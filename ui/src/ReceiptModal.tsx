@@ -1,5 +1,6 @@
 import { add, sub, sum, formatMoney, compare } from './decimal.mjs';
 import DocumentViewer from './DocumentViewer';
+import OcrTextPicker from './OcrTextPicker';
 import React, { useEffect, useState, useRef } from 'react';
 import { X, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { api } from './api';
@@ -73,12 +74,7 @@ export default function ReceiptModal({
   const [focusedSource, FS] = useState<any | null>(null),
     [focusedPage, FP] = useState(expense.ocrCandidate?.pages?.[0] || 1),
     [focusedToken, FT] = useState(0);
-  const [scanField, ScanField] = useState<string | null>(null),
-    [scanRegion, ScanRegion] = useState<any | null>(null),
-    [manualHighlights, ManualHighlights] = useState<any[]>([]),
-    [scanBusy, ScanBusy] = useState(false),
-    [scanError, ScanError] = useState(''),
-    [financeScanReason, FinanceScanReason] = useState('');
+  const [scanField, ScanField] = useState('amount');
   const [lookup, Lookup] = useState<Any | null>(null),
     [looking, Looking] = useState(false),
     [lookupError, LE] = useState(''),
@@ -511,39 +507,21 @@ export default function ReceiptModal({
       ? taxes[pct].rateId
       : rates(pct)[0]?.id || '',
   }));
-  const reconstructed = sum(taxRows.map((row) => add(row.base || '0', row.vat || '0')));
   const [vatRetry, VatRetry] = useState(0);
   const [vatCheck, VatCheck] = useState<Any | null>(null),
     [vatPending, VatPending] = useState(false),
     [vatCheckError, VatCheckError] = useState('');
-  const expected =
-    vatCheck?.expected ??
-    (d.taxCurrency === 'RON' && d.currency !== 'RON' ? null : String(d.amount || '0'));
-  const difference = expected === null ? 0 : sub(reconstructed, expected);
-  const used = taxRows.filter(
-    (row) =>
-      compare(row.base || '0', '0') !== 0 ||
-      compare(row.vat || '0', '0') !== 0 ||
-      row.state === 0 ||
-      row.state === 1,
-  );
-  const blankTax = taxRows.some((row) => row.base === '' || row.vat === '');
-  const localTaxError =
-    vat &&
-    (blankTax ||
-      used.length === 0 ||
-      used.some((row) =>
-        !row.rateId ||
-        (rates(row.pct).length > 1 && !taxes[row.pct]?.rateId) ||
-        (row.pct === 0 && compare(row.vat || '0', '0') !== 0)));
+  const zeroRated = taxes[0]?.zeroRated ?? (taxes[0]?.state === 2 || compare(taxes[0]?.base || '0', '0') !== 0);
+  const used = taxRows.filter(row => row.pct === 0 ? zeroRated : compare(row.vat || '0', '0') !== 0);
+  const blankTax = taxRows.some(row => row.pct !== 0 && row.vat === '');
+  const localTaxError = vat && (blankTax || used.length === 0 || used.some(row =>
+    !row.rateId || (rates(row.pct).length > 1 && !taxes[row.pct]?.rateId)));
+  const submittedTaxes = used.map(row => ({
+    ...row, base: '0', vat: String(row.vat || '0'), state: row.pct === 0 ? 2 : 3,
+  }));
   const validationKey = JSON.stringify({
-    ...d,
-    taxCurrency: d.currency,
-    amount: String(d.amount),
-    taxes:
-      d.vatTreatment && d.vatTreatment !== 'STANDARD'
-        ? []
-        : used.map((row) => ({ ...row, base: String(row.base), vat: String(row.vat) })),
+    ...d, calculateVatBases: true, taxCurrency: d.currency, amount: String(d.amount),
+    taxes: d.vatTreatment && d.vatTreatment !== 'STANDARD' ? [] : submittedTaxes,
   });
   useEffect(() => {
     let active = true;
@@ -572,6 +550,11 @@ export default function ReceiptModal({
     };
   }, [validationKey, vat, vatRetry]);
   const validationCurrent = vatCheck?.key === validationKey;
+  const calculatedTaxes: Any[] = validationCurrent ? vatCheck?.taxes || [] : [];
+  const baseFor = (row: Any) => String(calculatedTaxes.find(tax => tax.rateId === row.rateId)?.base ?? '0');
+  const reconstructed = sum(calculatedTaxes.map(row => add(row.base || '0', row.vat || '0')));
+  const expected = String(d.amount || '0');
+  const difference = sub(reconstructed, expected);
   const taxError =
     vat &&
     (((!d.vatTreatment || d.vatTreatment === 'STANDARD') && localTaxError) ||
@@ -600,25 +583,12 @@ export default function ReceiptModal({
     field?.focus();
   };
 
-  const sourceHighlights = [
-    ...Object.entries(expense.ocrCandidate?.fields || {})
-      .filter(([key, field]: [string, any]) =>
-        field?.box && field.value != null &&
-        String(d[key] ?? '').trim() === String(field.value).trim())
-      .map(([_key, field]: [string, any]) => ({ page: field.page, ...field.box })),
-    ...(d.country === 'RO' && d.hasCompanyCui === true
-      ? (expense.ocrCandidate?.taxes || [])
-          .filter((tax: Any) => tax.box)
-          .map((tax: Any) => ({ page: tax.page, ...tax.box }))
-      : []),
-  ];
   const scanAction = (key: string) =>
-    expense.sourceGroupId && expense.sourceAttachmentId && original ? (
-      <button type="button" className="ocr-scan-action"
-        aria-label={t('Selectează ' + key + ' din document', 'Select ' + key + ' from document')}
-        onClick={() => { ScanField(key); ScanRegion(null); ScanError(''); }}>
-        {t('Selectează pe bon', 'Select on receipt')}
-      </button>
+    expense.sourceGroupId && expense.sourceAttachmentId &&
+    ['supplier','cui','invoice','date','currency','amount','description','taxVat:11','taxVat:21'].includes(key) ? (
+      <button type="button" className="ocr-scan-action" onClick={() => {
+        ScanField(key); document.getElementById('receipt-ocr-text')?.scrollIntoView({block:'nearest'});
+      }}>{t('Alege din textul OCR','Choose from OCR text')}</button>
     ) : null;
   const trackedFields = vat
     ? ['date', 'invoice', 'supplier', 'cui', 'description', 'currency', 'amount']
@@ -649,47 +619,16 @@ export default function ReceiptModal({
       </>
     );
   };
-  const applyScan = async (reread = false) => {
-    if (!scanField || !scanRegion || !expense.sourceGroupId || !expense.sourceAttachmentId) return;
-    ScanBusy(true);
-    ScanError('');
-    try {
-      const detail = await api('/reports/' + expense.reportId);
-      if (finance && financeScanReason.trim().length < 3)
-        throw new Error(t('Completează motivul corecției Finance.', 'Enter a reason for the Finance correction.'));
-      await api(
-        '/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId
-          + '/groups/' + expense.sourceGroupId + '/select-field',
-        'POST',
-        { version: detail.report.version, field: scanField, region: scanRegion,
-          reread, reason: finance ? financeScanReason : 'Employee verified the source region' },
-      );
-      const review = await api(
-        '/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/review',
-      );
-      const updated = review.review?.candidates?.find((g: Any) => g.id === expense.sourceGroupId);
-      const value = updated?.fields?.[scanField]?.value;
-      if (value == null) throw new Error(t('Valoarea nu a fost recunoscută. Scrie-o manual.',
-        'The value could not be recognised. Enter it manually.'));
-      if (scanField.startsWith('taxBase:') || scanField.startsWith('taxVat:')) {
-        const [kind, rate] = scanField.split(':');
-        updateTax(Number(rate), kind === 'taxBase' ? 'base' : 'vat', String(value));
-      } else {
-        set(scanField, String(value));
-        if (scanField === 'currency') set('taxCurrency', String(value));
-      }
-      ManualHighlights((old) => [...old, scanRegion]);
-      FS(scanRegion);
-      FP(scanRegion.page);
-      FT((n: number) => n + 1);
-      ScanField(null);
-      ScanRegion(null);
-      await onSourceSelected?.();
-    } catch (e) {
-      ScanError((e as Error).message);
-    } finally {
-      ScanBusy(false);
+  const applyText = async (field: string, value: string) => {
+    modified.current = true;
+    OcrVerified(false);
+    if (field.startsWith('taxVat:')) updateTax(Number(field.split(':')[1]), 'vat', value);
+    else {
+      set(field, value);
+      if (field === 'currency') set('taxCurrency', value);
+      ManualFields(old => old.includes(field) ? old : [...old, field]);
     }
+    await onSourceSelected?.();
   };
   const fileSection = (
     <section className="receipt-section receipt-evidence-note">
@@ -737,47 +676,15 @@ export default function ReceiptModal({
                 key={original.url}
                 document={{ ...original, reportId: expense.reportId }}
                 t={t}
-                regions={expense.ocrCandidate?.regions || []}
-                highlights={[...sourceHighlights, ...manualHighlights]}
-                onRegionSelect={scanField ? ScanRegion : undefined}
-                focus={focusedSource}
                 focusPage={focusedPage}
                 focusToken={focusedToken}
               />
-              <p className="small muted">
-                {t('Zonele verzi sunt valori citite și folosite în formular; zona albastră indică informația selectată.',
-                   'Green regions are recognised values used in the form; the blue region is the selected source.')}
-              </p>
-              {scanField && (
-                <section className="ocr-scan-panel" role="region" aria-label={t('Selectare valoare din document', 'Select value from document')}>
-                  <h4>{t('Selectează valoarea pe document', 'Select the value on the document')}</h4>
-                  <p>{t('Apasă „Delimitează regiunea”, trasează peste text și confirmă. Poți oricând scrie manual în câmp.',
-                      'Choose “Select source region”, draw over the text and confirm. You can always type the value manually.')}</p>
-                  {scanRegion && <p role="status">{t('Regiune selectată', 'Region selected')}: {t('pagina', 'page')} {scanRegion.page}</p>}
-                  {finance && (
-                    <Field name={t('Motivul corecției OCR (Finance)', 'Reason for OCR correction (Finance)')}>
-                      <input required minLength={3} value={financeScanReason}
-                        onChange={(e) => FinanceScanReason(e.target.value)}
-                        placeholder={t('Ce informație a fost corectată?', 'What source information was corrected?')} />
-                    </Field>
-                  )}
-                  {scanError && <p className="error" role="alert">{scanError}</p>}
-                  <div className="actions">
-                    <button type="button" className="primary"
-                      disabled={!scanRegion || scanBusy || (finance && financeScanReason.trim().length < 3)}
-                      onClick={() => applyScan(false)}>
-                      {scanBusy ? t('Se citește…', 'Reading…') : t('Folosește textul existent', 'Use existing text')}
-                    </button>
-                    <button type="button" className="secondary"
-                      disabled={!scanRegion || scanBusy || (finance && financeScanReason.trim().length < 3)}
-                      onClick={() => applyScan(true)}>
-                      {t('Recitește zona cu OCR', 'Re-read region with OCR')}
-                    </button>
-                    <button type="button" className="secondary" onClick={() => { ScanField(null); ScanRegion(null); ScanError(''); }}>
-                      {t('Completez manual', 'Enter manually')}
-                    </button>
-                  </div>
-                </section>
+              {expense.sourceGroupId && expense.sourceAttachmentId && (
+                <div id="receipt-ocr-text"><OcrTextPicker
+                  endpoint={'/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/groups/' + expense.sourceGroupId}
+                  t={t} field={scanField} setField={ScanField} finance={finance}
+                  onApplied={applyText}
+                /></div>
               )}
             </aside>
           )}
@@ -814,8 +721,8 @@ export default function ReceiptModal({
                 saveNextRequested.current = false;
                 const savedSnapshot = latestDraft.current;
                 await save(
-                  {
-                    ...d,
+                  {                    ...d,
+                    calculateVatBases: true,
                     taxCurrency: d.currency,
                     amount: String(d.amount),
                     documentType: [
@@ -837,11 +744,7 @@ export default function ReceiptModal({
                     taxes: vat
                       ? d.vatTreatment && d.vatTreatment !== 'STANDARD'
                         ? []
-                        : used.map((row) => ({
-                            ...row,
-                            base: String(row.base),
-                            vat: String(row.vat),
-                          }))
+                        : submittedTaxes
                       : [],
                     cardId: d.payment === 'CompanyCard' ? d.cardId : null,
                   },
@@ -1472,20 +1375,19 @@ export default function ReceiptModal({
                 <div className="vat-breakdown">
                   <h3>
                     {t(
-                      'Baze și TVA pe cote — valori de pe bon',
-                      'Taxable bases and VAT by rate — receipt values',
+                      'TVA plătit pe cote — baze calculate automat', 'Paid VAT by rate — automatically calculated bases',
                     )}
                   </h3>
                   <p>
                     {t(
-                      'Pentru fiecare cotă de pe bon, copiază baza fără TVA și TVA-ul plătit. Lasă 0 la cotele care nu apar. Totalul se recompune din toate bazele + TVA.',
-                      'For each rate on the receipt, copy the base excluding VAT and the VAT paid. Leave unused rates at 0. The total is reconstructed from all bases plus VAT.',
+                      'Introdu doar TVA-ul plătit la 11% și 21%. Baza este calculată automat. Confirmă 0% numai dacă bonul conține poziții la 0%.', 'Enter only paid VAT at 11% and 21%. Confirm 0% only for documented zero-rated items.',
                     )}
                   </p>
                   <p className="small muted">
                     {t('Baza și TVA sunt în moneda documentului: ', 'Tax base and paid VAT use the document currency: ')}
                     <strong>{d.currency}</strong>.
                   </p>
+                  <label><input type="checkbox" checked={zeroRated} onChange={e => updateTax(0, 'zeroRated', e.target.checked)} /> {t('Bonul conține poziții la 0% TVA','Receipt contains zero-rated items')}</label>
                   <div className="vat-grid vat-head">
                     <span>{t('Cotă', 'Rate')}</span>
                     <span>{t('Bază fără TVA', 'Base excluding VAT')}</span>
@@ -1495,16 +1397,8 @@ export default function ReceiptModal({
                   {taxRows.map((row) => (
                     <div key={row.pct} className="vat-grid">
                       <strong>{row.pct}%</strong>
-                      <Field name={t('Bază ' + row.pct + '%', 'Base ' + row.pct + '%')}
-                        action={scanAction('taxBase:' + row.pct)}>
-                        <input
-                          data-ocr-field={'tax:' + row.pct}
-                          type="number"
-                          step="any"
-                          required
-                          value={row.base}
-                          onChange={(e) => updateTax(row.pct, 'base', e.target.value)}
-                        />
+                      <Field name={t('Bază ' + row.pct + '%', 'Base ' + row.pct + '%')}>
+                        <input type="text" readOnly value={validationCurrent ? baseFor(row) : '…'} />
                       </Field>
                       <Field name={t('TVA ' + row.pct + '%', 'VAT ' + row.pct + '%')}
                         action={row.pct === 0 ? null : scanAction('taxVat:' + row.pct)}>
@@ -1534,7 +1428,7 @@ export default function ReceiptModal({
                       )}
                       <span>
                         {formatMoney(
-                          add(row.base || '0', row.vat || '0'),
+                          add(baseFor(row), row.vat || '0'),
                           undefined,
                           vatCheck?.calculation?.policy?.exponent ?? 2,
                         )}{' '}
@@ -1564,8 +1458,7 @@ export default function ReceiptModal({
                         )
                       )}
                       {!row.rateId &&
-                        (compare(row.base || '0', '0') !== 0 ||
-                          compare(row.vat || '0', '0') !== 0) && (
+                        used.some(tax => tax.pct === row.pct) && (
                           <p className="vat-mapping issue blocking">
                             {t(
                               'Lipsește maparea activă pentru această cotă. Contactează Finance.',
@@ -1652,8 +1545,7 @@ export default function ReceiptModal({
                   {localTaxError && (
                     <p className="issue blocking" role="alert">
                       {t(
-                        'Verifică defalcarea: bazele + TVA trebuie să corespundă totalului bonului; TVA 0% trebuie să fie 0. TVA la 11% și 21% se verifică față de bază (toleranță de rotunjire maximum 1 RON).',
-                        'Check the breakdown: bases + VAT must match the receipt total; VAT at 0% must be 0. VAT at 11% and 21% is checked against the base (rounding tolerance up to 1 RON).',
+                        'Completează TVA-ul pe cote și verifică diferența față de total. Baza nu poate fi editată.', 'Enter paid VAT by rate and check the difference from gross. Bases cannot be edited.',
                       )}
                     </p>
                   )}
@@ -1828,10 +1720,9 @@ export default function ReceiptModal({
                       await saveDraft({
                         ...d,
                         amount: String(d.amount) || 0,
-                        taxes: used.map(({ rateId, base, vat }) => ({
-                          rateId,
-                          base: String(base || '0'),
-                          vat: String(vat || '0'),
+                        calculateVatBases: true,
+                        taxes: submittedTaxes.map(({ rateId, vat, state }) => ({
+                          rateId, base: String(calculatedTaxes.find(tax => tax.rateId === rateId)?.base ?? '0'), vat, state,
                         })),
                       });
                     } catch (e) {

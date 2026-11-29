@@ -1,0 +1,32 @@
+# Date demonstrative locale / Local demonstration data
+
+Datele sunt fictive, exclusiv pentru Development. Nu folosi codurile GL/ERP, CUI-urile sintetice sau cursurile de mai jos pentru contabilitate reală.
+
+## Instalare Windows
+
+Din PowerShell, în repository, execută:
+
+    git pull --ff-only origin main
+    docker compose --profile setup build web init
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+    .\Start-Local.ps1
+
+Scriptul creează datele demo la bootstrap, inclusiv dacă administratorul există deja, fără să reseteze parole și fără să suprascrie configurația existentă. Nu șterge volumele (altfel se pierd și asocierile OCR învățate).
+
+Pentru a vedea parola inițială locală, fără a o trimite nimănui:
+
+    Get-Content .env | Where-Object { $_ -match '^DEMO_PASSWORD=' }
+
+Conturi: demo_employee (Employee), demo_manager (Manager), demo_finance (Finance), demo_auditor (Auditor). Folosesc aceeași parolă inițială generată local; fiecare trebuie să o schimbe la prima autentificare. Parolele existente nu sunt resetate la relansare.
+
+## Scenariu de test
+
+1. Autentifică-te ca demo_employee. Creează un decont cu scop „Test decont local”, plată personală, centru DEMO-OPS.
+2. Alege DEMO-GENERAL, proiect DEMO-PROJECT, țară RO, monedă RON.
+3. Pentru bonul fictiv cu CUI companie 9000000046, furnizorul DEMO Market are CUI sintetic 9000000011; număr DEMO-001; total 121,00; TVA 21% = 21,00, TVA 11% = 0. Baza 21% devine 100,00.
+4. Încarcă un document de test (nu o dovadă fiscală reală). Așteaptă ClamAV și verifică grupul OCR. Selectează câmpul, rândul și valoarea din text; verifică manual toate propunerile.
+5. Salvează și trimite către demo_manager. Centrele DEMO au proprietar demo_manager. Apoi autentifică-te ca demo_finance pentru verificarea calculului, acceptare Finance și test export ERP. Acțiunile de aprobare/postare rămân explicite.
+6. Pentru plăți cu cardul companiei există DEMO-CARD-001 și tranzacția fictivă DEMO-TXN-121; verifică sensul tranzacției, valoarea și data înainte de reconciliere.
+7. Testează și un bon fără CUI, un bon în EUR (curs demonstrativ 5 RON/EUR), și un bon mixt de 232,00 RON cu TVA 11,00 la 11% și 21,00 la 21%.
+
+Dacă există nomenclatoare reale sau mapări TVA active, acestea au prioritate. Datele demo sunt adăugate numai când lipsesc și nu înlocuiesc configurația existentă. Pentru a opri încărcarea ulterioară, setează DEMO_DATA=false în .env. Aceasta nu șterge datele deja create. Nu activa în producție.

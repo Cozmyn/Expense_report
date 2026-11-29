@@ -13,7 +13,13 @@ public record OcrField(
     decimal? Confidence = null,
     SourceBox? Box = null,
     string? RawValue = null,
-    string Source = "Text"
+    string Source = "Text",
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? TextAnchor = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? TextValueIndex = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? TextValueCount = null
 );
 
 public record OcrTax(

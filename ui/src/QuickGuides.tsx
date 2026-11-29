@@ -21,8 +21,8 @@ export function ReportHelp({ t }: { t: Translator }) {
       </ol>
       <p className="small muted">
         {t(
-          'Fiecare bon trebuie să aibă document scanat. Dacă apare CUI-ul companiei, verifică baza și TVA-ul pe cote.',
-          'Each receipt needs scanned evidence. If the company VAT ID appears, check taxable bases and VAT by rate.',
+          'Fiecare bon trebuie să aibă document scanat. Dacă apare CUI-ul companiei, introdu totalul și TVA-ul pe cote; bazele se calculează automat.',
+          'Each receipt needs scanned evidence. If the company VAT ID appears, enter gross and VAT by rate; bases are calculated automatically.',
         )}
       </p>
     </section>
@@ -48,8 +48,8 @@ export function OcrHelp({ t }: { t: Translator }) {
         </li>
         <li>
           {t(
-            'Compară sugestiile cu originalul, corectează ce lipsește și confirmă fiecare bon.',
-            'Compare suggestions with the original, correct missing details and confirm each receipt.',
+            'Compară sugestiile cu originalul. Alege câmpul și rândul din textul OCR, confirmă valoarea și salvează bonul pentru a reține asocierea.',
+            'Compare suggestions with the original. Choose the field and OCR text line, confirm the value, then save the receipt to remember the mapping.',
           )}
         </li>
       </ol>

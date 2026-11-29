@@ -1,5 +1,12 @@
 # Decont — platformă de cheltuieli / expense platform
 
+## Instalare locală cu date demonstrative / Local demo setup
+
+`Start-Local.ps1` activează implicit datele fictive de test în mediul Docker Development, inclusiv la actualizarea unei instalări locale. Nu suprascrie master data existente și nu resetează parolele conturilor existente. Vezi [ghidul de testare](docs/LOCAL-DEMO.md). Pentru instalare fără date demo, setează `DEMO_DATA=false` în `.env` înainte de bootstrap. Nu utiliza datele demo sau codurile ERP fictive în producție.
+
+OCR rămâne activ: alege câmpul, rândul din textul extras și valoarea dorită. La confirmarea bonului, aplicația poate reutiliza tiparul textului pentru același furnizor. Baza TVA se calculează pe server din TVA-ul plătit; la 0% confirmă explicit existența pozițiilor respective.
+
+
 [![Validate expense platform](https://github.com/Cozmyn/Expense_report/actions/workflows/verify.yml/badge.svg)](https://github.com/Cozmyn/Expense_report/actions/workflows/verify.yml)
 
 **Stare / Status: platformă internă RO/EN cu bonuri multiple, OCR asistat, aprobări, Finance, reconciliere, exporturi și administrare. Verificarea exactă și dependențele de acceptanță sunt în `docs/STATUS.md`.**

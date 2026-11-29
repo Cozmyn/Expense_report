@@ -264,16 +264,13 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     .getByLabel('Descriere / justificare', { exact: true })
     .fill('Mixed-rate synthetic receipt');
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('335');
-  for (const rate of [0, 11, 21])
-    await dialog.getByLabel('Bază ' + rate + '%', { exact: true }).fill('100');
   await dialog.getByLabel('TVA 11%', { exact: true }).fill('11');
   await dialog.getByLabel('TVA 21%', { exact: true }).fill('21');
-  await dialog.getByLabel('Bază 0%', { exact: true }).clear();
-  await expect(dialog.getByLabel('Bază 0%', { exact: true })).toHaveValue('');
-  await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
-  await dialog.getByLabel('Bază 0%', { exact: true }).fill('100');
+  await expect(dialog.getByLabel('Bază 11%', { exact: true })).toHaveAttribute('readonly', '');
   await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('332');
+  await dialog.getByLabel('Bonul conține poziții la 0% TVA').check();
+  await expect(dialog.getByLabel('Bază 0%', { exact: true })).toHaveValue('100');
   await expect(dialog.getByText(/Încarcă documentul din secțiunea unică/)).toBeVisible();
   await shot(page, '03-receipt-vat-editor');
   await save();

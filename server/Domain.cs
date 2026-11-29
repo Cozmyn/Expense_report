@@ -91,7 +91,9 @@ public record ExpenseData(
     string TaxCurrency = "RON",
     AccountingOverride? Accounting = null,
     string VatTreatment = "STANDARD",
-    string? VatExplanation = null
+    string? VatExplanation = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool CalculateVatBases = false
 );
 
 public record TaxData(

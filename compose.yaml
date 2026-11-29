@@ -83,6 +83,8 @@ services:
       Bootstrap__Username: ${ADMIN_USERNAME:?Set ADMIN_USERNAME}
       Bootstrap__Email: ${ADMIN_EMAIL:?Set ADMIN_EMAIL}
       Bootstrap__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      Demo__Enabled: ${DEMO_DATA:-false}
+      Demo__Password: ${DEMO_PASSWORD:-}
     volumes: ["data:/app/.data"]
     depends_on:
       db: {condition: service_healthy}

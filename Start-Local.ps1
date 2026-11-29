@@ -13,6 +13,18 @@ if (-not (Test-Path '.env')) {
   $settings = "DATABASE_PASSWORD=$databaseSecret`nADMIN_USERNAME=administrator`nADMIN_EMAIL=admin@localhost.invalid`nADMIN_PASSWORD=$administratorSecret"
   [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot '.env'), $settings, (New-Object System.Text.UTF8Encoding $false))
 }
+# Local-only demo fixtures. A user can opt out with DEMO_DATA=false in .env.
+if (-not $env:DEMO_DATA -and -not (Select-String -Path '.env' -Pattern '^\s*DEMO_DATA\s*=' -Quiet)) {
+  [System.IO.File]::AppendAllText((Join-Path $PSScriptRoot '.env'), "`nDEMO_DATA=true", (New-Object System.Text.UTF8Encoding $false))
+}
+if (-not $env:DEMO_PASSWORD -and -not (Select-String -Path '.env' -Pattern '^\s*DEMO_PASSWORD\s*=' -Quiet)) {
+  $demoRng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $demoBytes = New-Object byte[] 24
+  $demoRng.GetBytes($demoBytes)
+  $demoRng.Dispose()
+  $demoPassword = 'Aa1!' + [Convert]::ToBase64String($demoBytes)
+  [System.IO.File]::AppendAllText((Join-Path $PSScriptRoot '.env'), "`nDEMO_PASSWORD=$demoPassword`n", (New-Object System.Text.UTF8Encoding $false))
+}
 docker compose up -d db scanner
 if ($LASTEXITCODE -ne 0) { throw 'Pornirea serviciilor a eșuat / Service startup failed.' }
 docker compose --profile setup run --rm init

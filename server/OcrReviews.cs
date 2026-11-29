@@ -98,6 +98,7 @@ public static class OcrReviews
         // Keep the original extraction immutable for audit. Supplier hints affect only
         // new, unverified group suggestions and never overwrite prior verified data.
         var suggested = editable ? await SupplierOcrLearning.Suggest(db, result) : result;
+        if (editable) suggested = await OcrTextLearning.Suggest(db, suggested);
         var json = Serialization.Write(result);
         var fingerprint = Serialization.Hash(json);
         var review = await db.DocumentReviews.FindAsync(document);
