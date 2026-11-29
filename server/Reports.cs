@@ -258,6 +258,8 @@ public class Reports(Db db, Posting? posting = null)
             "Totalul are prea multe zecimale pentru politica monedei. Verifică documentul sau contactează Finance.",
             "Gross exceeds the currency precision. Check the document or contact Finance."
         );
+        if (input.CalculateVatBases)
+            input = ReceiptVatEntry.Calculate(input, await db.Masters.ToListAsync(), currencyPolicy);
         var applicable = Rules.DomesticVat(input);
         var d = input with
         {

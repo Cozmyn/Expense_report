@@ -1,0 +1,110 @@
+using Decont;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Decont.Tests;
+
+public class ReceiptEntryAndTextLearningTests
+{
+    static Master Vat(List<Master> masters, int rate) => masters.Single(m => m.Kind == "vat" && Rules.Number(m, "rate") == rate);
+
+    static ExpenseData Expense(decimal gross, List<TaxData> taxes) => new(
+        "DEMO Market SRL (fictiv)", DemoData.SupplierCui, "DEMO-001", "2026-11-29", "RO",
+        "Receipt", "DEMO-GENERAL", "Demo office supplies", "Personal", null,
+        DemoData.Center, "DEMO-PROJECT", gross, "RON", taxes, true, true, CalculateVatBases: true);
+
+    [Fact]
+    public void ServerReconstructsBothBasesAndChecksGross()
+    {
+        var masters = DemoData.Masters();
+        var input = Expense(232m, [new(Vat(masters, 11).Id, 999m, 11m), new(Vat(masters, 21).Id, 1m, 21m)]);
+        var result = ReceiptVatEntry.Calculate(input, masters, new());
+        Assert.False(result.CalculateVatBases);
+        Assert.All(result.Taxes, t => Assert.Equal(100m, t.Base));
+        Assert.Equal(232m, Rules.TaxTotal(result));
+        var mismatched = new Line { Json = Serialization.Write(result with { Amount = 260m }), EstimatedRon = 260m };
+        Assert.Contains(Rules.VatIssues(mismatched, masters), p => p.Blocking && p.Code == "vat_total");
+    }
+
+    [Fact]
+    public void ZeroRateRequiresExplicitConfirmationAndCannotMaskNegativeResidual()
+    {
+        var masters = DemoData.Masters();
+        var taxes = new List<TaxData> { new(Vat(masters, 21).Id, 0m, 21m), new(Vat(masters, 0).Id, 0m, 0m) };
+        Assert.Throws<DomainException>(() => ReceiptVatEntry.Calculate(Expense(171m, taxes), masters, new()));
+        taxes[1] = taxes[1] with { State = VatEvidenceState.ExplicitZero };
+        var calculated = ReceiptVatEntry.Calculate(Expense(171m, taxes), masters, new());
+        Assert.Equal(50m, calculated.Taxes.Single(t => t.RateId == Vat(masters, 0).Id).Base);
+        Assert.Throws<DomainException>(() => ReceiptVatEntry.Calculate(Expense(100m, taxes), masters, new()));
+    }
+
+    static OcrResult TextReceipt(string cui, string total, string vat, bool parsedCui = true, bool repeated = false)
+    {
+        var fields = new Dictionary<string, OcrField> { ["amount"] = new("99.00", 1, "wrong parser amount") };
+        if (parsedCui) fields["cui"] = new(cui, 1, "CUI " + cui);
+        var text = "DEMO MARKET\nCUI " + cui + "\nTOTAL " + total + " RON\nTVA 21% 100,00 " + vat;
+        if (repeated) text += "\nTOTAL 900,00 RON";
+        return new("PaddleOCR", "ReviewRequired", text, [new OcrPage(1, text)],
+            [new OcrCandidate(Guid.NewGuid(), [1], fields, [], [])]);
+    }
+
+    [Fact]
+    public void TextSelectionLearnsFreshValuesEvenWhenParserWasWrong()
+    {
+        var old = TextReceipt(DemoData.SupplierCui, "121,00", "21,00");
+        var lines = OcrTextSelection.Lines(old, [new SourceRegion(1)]);
+        var total = lines.Single(l => l.Text.StartsWith("TOTAL"));
+        var vat = lines.Single(l => l.Text.StartsWith("TVA"));
+        Assert.Equal(new[] { "100.00", "21.00" }, OcrTextSelection.Values("taxVat:21", vat.Text));
+        var examples = new OcrTextLearning.Example[]
+        {
+            new(DemoData.SupplierCui, "amount", total.Anchor!, 0, 1),
+            new(DemoData.SupplierCui, "taxVat:21", vat.Anchor!, 1, 2),
+        };
+        var result = OcrTextLearning.Suggest(TextReceipt(DemoData.SupplierCui, "242,00", "42,00"), examples);
+        Assert.Equal("242.00", result.Candidates[0].Fields["amount"].Value);
+        Assert.Equal("42.00", result.Candidates[0].Fields["taxVat:21"].Value);
+        Assert.Equal("SupplierTextTemplate", result.Candidates[0].Fields["amount"].Source);
+        Assert.Equal("ReviewRequired", result.Candidates[0].Fields["amount"].State);
+        Assert.Equal("99.00", OcrTextLearning.Suggest(TextReceipt("9000000020", "242,00", "42,00"), examples).Candidates[0].Fields["amount"].Value);
+        Assert.Equal("99.00", OcrTextLearning.Suggest(TextReceipt(DemoData.SupplierCui, "242,00", "42,00", repeated: true), examples).Candidates[0].Fields["amount"].Value);
+        Assert.Empty(OcrTextSelection.Lines(old, [new SourceRegion(1, 0, 0, .5m, 1)]));
+    }
+
+    [Fact]
+    public async Task DemoSeedIsIdempotentAndSupportsCompleteReceiptValidationAndPosting()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        await DemoData.Seed(db, users, "Local-demo-Test1!");
+        var masterCount = await db.Masters.CountAsync();
+        var userCount = await db.Users.CountAsync();
+        var employee = (await users.FindByNameAsync("demo_employee"))!;
+        var manager = (await users.FindByNameAsync("demo_manager"))!;
+        var hash = employee.PasswordHash;
+        await DemoData.Seed(db, users, "Changed-demo-Test2!");
+        Assert.Equal(masterCount, await db.Masters.CountAsync());
+        Assert.Equal(userCount, await db.Users.CountAsync());
+        Assert.Equal(hash, (await users.FindByNameAsync("demo_employee"))!.PasswordHash);
+        Assert.True(await users.IsInRoleAsync(employee, "Employee"));
+        Assert.True(await users.IsInRoleAsync(manager, "Manager"));
+        Assert.True(Rules.ValidCui(DemoData.SupplierCui));
+        var masters = await db.Masters.ToListAsync();
+        var data = ReceiptVatEntry.Calculate(Expense(121m, [new(Vat(masters, 21).Id, 0m, 21m)]), masters, new());
+        var line = new Line { Json = Serialization.Write(data), EstimatedRon = 121m, Evidence = [new Evidence { Scan = "Clean" }] };
+        var report = new Report { EmployeeId = employee.Id, EmployeeWorker = employee.Worker, ManagerId = manager.Id,
+            Purpose = "Local demo", CostCenter = DemoData.Center, Payment = "Personal", Lines = [line] };
+        var routing = await CostCenterRouting.Preview(db, report);
+        Assert.True(routing.Ready, routing.MessageEn);
+        Assert.Equal(manager.Id, routing.ManagerId);
+        Assert.DoesNotContain(Rules.Validate(report, masters, erp: true), p => p.Blocking);
+        var posting = new Posting().Build(report, employee, masters);
+        Assert.NotEmpty(posting.Rows);
+        Assert.Equal(0m, Assert.Single(posting.Reconciliation).DifferenceRon);
+    }
+}

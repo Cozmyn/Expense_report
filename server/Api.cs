@@ -182,6 +182,7 @@ public static class Api
         DocumentPages.Map(api);
         OcrReviews.Map(api);
         OcrFieldSelection.Map(api);
+        OcrTextSelection.Map(api);
         ReceiptFiles.Map(api);
         FinanceRouting.Map(api);
         DocumentPreviews.Map(api);
@@ -597,6 +598,8 @@ public static class Api
                 Guard.Require(d.Amount != 0, "amount", "Suma nu poate fi zero.", "Amount cannot be zero.");
                 Guard.Require(DateOnly.TryParse(d.Date, out var day), "date", "Data nu este validă.", "Invalid date.");
                 var masters = await db.Masters.ToListAsync();
+                if (d.CalculateVatBases)
+                    d = ReceiptVatEntry.Calculate(d, masters, (await FinancialCalculations.Policy(db, d.Currency, day)).Policy);
                 decimal estimated = Rules.Money(d.Amount);
                 if (d.Currency != "RON")
                 {
@@ -610,6 +613,7 @@ public static class Api
                     issues = result.Issues,
                     expected = d.Amount,
                     reconstructed = result.Vat?.ReconstructedGross,
+                    taxes = d.Taxes,
                     calculation = result,
                 };
             }

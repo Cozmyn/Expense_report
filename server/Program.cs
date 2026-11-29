@@ -263,6 +263,8 @@ if (args.Contains("--init") || args.Contains("--bootstrap") || args.Contains("--
                 "Existing bootstrap account is not an active administrator."
             );
             Console.WriteLine("Administrator already initialized; password unchanged.");
+            if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Demo:Enabled"))
+                await DemoData.Seed(db, users, builder.Configuration["Demo:Password"]);
             return;
         }
         var user = new User
@@ -279,6 +281,8 @@ if (args.Contains("--init") || args.Contains("--bootstrap") || args.Contains("--
         if (!result.Succeeded)
             throw new InvalidOperationException(string.Join(";", result.Errors.Select(e => e.Code)));
         await users.AddToRoleAsync(user, "Admin");
+        if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Demo:Enabled"))
+            await DemoData.Seed(db, users, builder.Configuration["Demo:Password"]);
     }
     return;
 }

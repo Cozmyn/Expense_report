@@ -277,8 +277,9 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     .getByLabel('Descriere / justificare', { exact: true })
     .fill('Synthetic human correction demonstration');
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('12.10');
-  await dialog.getByLabel('Bază 21%', { exact: true }).fill('10');
+  await expect(dialog.getByLabel('Bază 21%', { exact: true })).toHaveAttribute('readonly', '');
   await dialog.getByLabel('TVA 21%', { exact: true }).fill('2.10');
+  await expect(dialog.getByLabel('Bază 21%', { exact: true })).toHaveValue(/^10(\.0+)?$/);
   await screenshot('04-vat-correction');
   await dialog
     .getByRole('button', { name: 'Salvează ciorna pentru verificare', exact: true })
