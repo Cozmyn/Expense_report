@@ -620,14 +620,9 @@ export default function OcrGroupBoard({
                   </a>
                   {g.state !== 'Verified' && (
                     <>
-                      <button
-                        className="secondary"
-                        onClick={() => {
-                          FieldGroup(g);
-                        }}
-                      >
+                      {!g.correctedExpense && <button className="secondary" onClick={() => FieldGroup(g)}>
                         {t('Alege un câmp din textul OCR', 'Choose a field from OCR text')}
-                      </button>
+                      </button>}
                       <button className="secondary" onClick={() => openRegions(g)}>
                         {t('Ajustează paginile / regiunea', 'Adjust pages / region')}
                       </button>

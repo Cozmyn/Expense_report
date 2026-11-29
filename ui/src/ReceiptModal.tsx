@@ -1403,10 +1403,8 @@ export default function ReceiptModal({
                       <Field name={t('TVA ' + row.pct + '%', 'VAT ' + row.pct + '%')}
                         action={row.pct === 0 ? null : scanAction('taxVat:' + row.pct)}>
                         <input
-                          type="number"
-                          step="any"
-                          required
-                          readOnly={row.pct === 0}
+                          data-ocr-field={'tax:' + row.pct}
+                          type="number" step="any" required readOnly={row.pct === 0}
                           value={row.vat}
                           onChange={(e) => updateTax(row.pct, 'vat', e.target.value)}
                         />

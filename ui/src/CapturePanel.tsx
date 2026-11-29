@@ -175,7 +175,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         if (!match || field?.value == null) continue;
         const rate = match[2];
         totals[rate] ??= { base: 0, vat: 0 };
-        totals[rate][match[1] === 'Base' ? 'base' : 'vat'] = String(field.value);
+        totals[rate].vat = String(field.value);
       }
       data.taxes = Object.entries(totals).flatMap(([rate, value]: [string, any]) => {
         const master = masters.find(
@@ -193,15 +193,6 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         data.project = candidate.defaults.project || data.project;
       }
       Object.assign(data, candidate.correctedExpense || {});
-      // A newer explicit text selection takes precedence over an older draft.
-      for (const [key, field] of Object.entries(candidate.fields || {}) as [string, Any][]) {
-        if (field.source !== 'HumanTextSelected' || field.value == null) continue;
-        if (key.startsWith('taxVat:')) {
-          const rate = Number(key.split(':')[1]);
-          const master = masters.find((m: Any) => m.kind === 'vat' && m.active && m.from <= data.date && (!m.to || m.to >= data.date) && Number(JSON.parse(m.json).rate) === rate);
-          if (master) data.taxes = [...data.taxes.filter((v: Any) => v.rateId !== master.id), { rateId: master.id, base: 0, vat: field.value }];
-        } else data[key] = field.value;
-      }
       edit({
         ...receipt,
         data,

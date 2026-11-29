@@ -80,9 +80,11 @@ public static class DemoData
         {
             requireCardMatchBeforeApproval = false, requireReapprovalOnPersonalIncrease = true,
         });
-        Add("policies", "expenseDefaults", "DEMO — Alocare implicită", "DEMO — Default allocation", new { costCenter = Center, project = "DEMO-PROJECT" });
+        Add("policies", "expenseDefaults", "DEMO — Alocare implicită", "DEMO — Default allocation", new { workers = new Dictionary<string, object> { ["DEMO-E001"] = new { costCenter = Center, project = "DEMO-PROJECT" } } });
         Add("policies", "vat", "DEMO — Politică TVA", "DEMO — VAT policy", new { vatZeroTolerance = 0 });
         Add("policies", VehicleDeductibility.Code, "DEMO — Deductibilitate auto", "DEMO — Vehicle deductibility", new { percentage = 50, version = 1 });
+        Add("fieldRules", "DEMO-GENERAL-PROJECT", "DEMO — Proiect opțional", "DEMO — Optional project",
+            new { field = "project", state = "OPTIONAL", priority = 1, category = "DEMO-GENERAL" });
         Add("notificationRules", "default", "DEMO — Notificări locale", "DEMO — Local notifications", new { inApp = true, email = false });
         return rows;
     }
@@ -149,7 +151,7 @@ public static class DemoData
             db.Transactions.Add(new()
             {
                 CardId = card.Id, Reference = "DEMO-TXN-121", Date = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd"),
-                Merchant = "DEMO Market SRL", Amount = -121m, Currency = "RON", SettledRon = -121m,
+                Merchant = "DEMO Market SRL", Amount = 121m, Currency = "RON", SettledRon = 121m,
             });
         await db.SaveChangesAsync();
         await tx.CommitAsync();

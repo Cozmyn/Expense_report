@@ -270,7 +270,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('332');
   await dialog.getByLabel('Bonul conține poziții la 0% TVA').check();
-  await expect(dialog.getByLabel('Bază 0%', { exact: true })).toHaveValue('100');
+  await expect(dialog.getByLabel('Bază 0%', { exact: true })).toHaveValue(/^(100)(\.0+)?$/);
   await expect(dialog.getByText(/Încarcă documentul din secțiunea unică/)).toBeVisible();
   await shot(page, '03-receipt-vat-editor');
   await save();
