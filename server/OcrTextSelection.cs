@@ -24,20 +24,20 @@ public static class OcrTextSelection
             return [];
         if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal))
         {
-            var matches = Money.Matches(text).Cast<Match>().ToArray();
+            var matches = Money.Matches(text).Cast<System.Text.RegularExpressions.Match>().ToArray();
             if (matches.Length == 0)
-                matches = Regex.Matches(text, @"(?<![\p{L}\d.,])[-+]?\d+(?![\p{L}\d.,%])").Cast<Match>().ToArray();
+                matches = Regex.Matches(text, @"(?<![\p{L}\d.,])[-+]?\d+(?![\p{L}\d.,%])").Cast<System.Text.RegularExpressions.Match>().ToArray();
             return matches.Select(m => ReceiptParser.Number(m.Value))
                 .Where(n => n != null).Select(n => n!.Value.ToString("0.00", CultureInfo.InvariantCulture)).ToArray();
         }
         if (field == "cui")
-            return Regex.Matches(text, @"(?<!\d)\d{2,10}(?!\d)").Cast<Match>()
+            return Regex.Matches(text, @"(?<!\d)\d{2,10}(?!\d)").Cast<System.Text.RegularExpressions.Match>()
                 .Select(m => Rules.Cui(m.Value)).Where(Rules.ValidCui).ToArray();
         if (field == "date")
-            return Date.Matches(text).Cast<Match>().Select(m => OcrFieldSelection.Extract(field, m.Value))
+            return Date.Matches(text).Cast<System.Text.RegularExpressions.Match>().Select(m => OcrFieldSelection.Extract(field, m.Value))
                 .OfType<string>().ToArray();
         if (field == "currency")
-            return Currency.Matches(text).Cast<Match>().Select(m => OcrFieldSelection.Extract(field, m.Value))
+            return Currency.Matches(text).Cast<System.Text.RegularExpressions.Match>().Select(m => OcrFieldSelection.Extract(field, m.Value))
                 .OfType<string>().ToArray();
         var value = OcrFieldSelection.Extract(field, text);
         return string.IsNullOrWhiteSpace(value) ? [] : [value];
