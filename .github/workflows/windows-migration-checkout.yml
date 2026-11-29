@@ -1,0 +1,37 @@
+name: Windows migration checkout integrity
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  migration-hashes:
+    runs-on: windows-latest
+    steps:
+      - name: Simulate the default Git for Windows line-ending conversion
+        shell: pwsh
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@v4
+      - name: Verify all reviewed SQL files retain their original SHA-256
+        shell: pwsh
+        run: |
+          git ls-files --eol -- server/Migrations
+          $source = Get-Content -Raw server/SchemaUpgrades.cs
+          $pins = [regex]::Matches($source, '\["([^"]+\.sql)"\]\s*=\s*"([0-9A-Fa-f]{64})"')
+          $files = @(Get-ChildItem -LiteralPath server/Migrations -Filter '*.sql' -File)
+          if ($pins.Count -eq 0 -or $pins.Count -ne $files.Count) {
+            throw "Migration hash pins must cover every reviewed SQL file."
+          }
+          $seen = @{}
+          foreach ($pin in $pins) {
+            $name = $pin.Groups[1].Value
+            if ($seen.ContainsKey($name)) { throw "Duplicate migration hash pin: $name" }
+            $seen[$name] = $true
+            $expected = $pin.Groups[2].Value
+            $actual = (Get-FileHash -LiteralPath "server/Migrations/$name" -Algorithm SHA256).Hash
+            if ($actual -cne $expected.ToUpperInvariant()) {
+              throw "Migration checkout changed $name (expected $expected, got $actual)."
+            }
+            Write-Host "Verified $name"
+          }

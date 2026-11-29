@@ -1,0 +1,2 @@
+# Reviewed migrations are SHA-256 pinned; preserve LF on every checkout.
+/server/Migrations/*.sql text eol=lf
