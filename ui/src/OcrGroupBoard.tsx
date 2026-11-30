@@ -1,5 +1,4 @@
 import DocumentViewer from './DocumentViewer';
-import OcrTextPicker from './OcrTextPicker';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
@@ -33,8 +32,6 @@ export default function OcrGroupBoard({
     [splitPages, SP] = useState(''),
     [regionGroup, RG] = useState<Any | null>(null),
     [regions, Regions] = useState<Region[]>([]),
-    [fieldGroup, FieldGroup] = useState<Any | null>(null),
-    [fieldKey, FieldKey] = useState('amount'),
     [history, H] = useState<Any[] | null>(null),
     [feedback, Feedback] = useState<Any[] | null>(null),
     [events, Events] = useState<Any[] | null>(null),
@@ -615,9 +612,6 @@ export default function OcrGroupBoard({
                   </a>
                   {g.state !== 'Verified' && (
                     <>
-                      {!g.correctedExpense && <button className="secondary" onClick={() => FieldGroup(g)}>
-                        {t('Alege un câmp din textul OCR', 'Choose a field from OCR text')}
-                      </button>}
                       <button className="secondary" onClick={() => openRegions(g)}>
                         {t('Ajustează paginile / regiunea', 'Adjust pages / region')}
                       </button>
@@ -681,13 +675,6 @@ export default function OcrGroupBoard({
             ))}
           </div>
         </div>
-        {fieldGroup && (
-          <section className="panel ocr-field-selector">
-            <button type="button" className="text-button" onClick={() => FieldGroup(null)}>{t('Închide','Close')}</button>
-            <OcrTextPicker endpoint={base + '/groups/' + fieldGroup.id} t={t}
-              field={fieldKey} setField={FieldKey} onApplied={async () => { await refresh(); }} />
-          </section>
-        )}
         {regionGroup && (
           <section className="panel">
             <h4>{t('Delimitarea sursei', 'Source boundaries')}</h4>

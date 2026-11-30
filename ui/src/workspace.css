@@ -132,3 +132,55 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 .master-data-editor{min-width:0}
 .master-data-panel .queue,.admin-users-list .queue{margin-top:0}
 @media(max-width:760px){header{height:auto;min-height:64px;padding:8px 12px}.sidebar{padding-bottom:max(16px,env(safe-area-inset-bottom))}.dashboard-stats .stat,.stats .stat{padding:12px}.vat-grid .field label{font-size:13px}}
+
+/* Field-first OCR assignment: the list is the target, raw text is the source. */
+.receipt-ocr-workspace{margin:0 0 16px;scroll-margin-top:12px}
+.ocr-field-first{padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface);min-width:0}
+.ocr-field-first .section-heading{margin:0 0 12px;gap:8px;align-items:center}
+.ocr-field-first .section-heading h3{margin:0;font-size:17px}
+.ocr-mapping-grid{display:grid;grid-template-columns:minmax(230px,.8fr) minmax(0,1.35fr);gap:14px;align-items:start}
+.ocr-targets,.ocr-source-pane{min-width:0}
+.ocr-targets h4,.ocr-source-pane h4{margin:0 0 8px;font-size:14px;color:var(--text)}
+.ocr-target-list{display:grid;gap:4px}
+.ocr-target-button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:center;min-height:44px;width:100%;padding:7px 10px;text-align:left;border:1px solid var(--border);border-radius:7px;background:#fff;color:var(--text);font:inherit;line-height:1.35}
+.ocr-target-button:hover:not(:disabled){border-color:var(--green)}
+.ocr-target-button[aria-pressed="true"]{border:2px solid var(--green);padding:6px 9px;background:#eef7f3;box-shadow:inset 3px 0 var(--green)}
+.ocr-target-label{font-size:13px;font-weight:600;min-width:0}
+.ocr-target-value{grid-column:1;min-width:0;overflow-wrap:anywhere;white-space:normal;font-size:15px;font-weight:600;color:var(--text)}
+.ocr-target-value.empty-value{font-size:13px;font-weight:400;color:var(--muted)}
+.ocr-target-state{grid-column:2;grid-row:1/3;align-self:center;color:var(--muted);font-size:11px;font-weight:600}
+.ocr-target-state.mapped{color:var(--green)}
+.ocr-source-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ocr-source-heading strong{color:var(--green);font-size:16px;overflow-wrap:anywhere}
+.ocr-source-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.ocr-source-controls input[type="search"]{flex:1 1 150px;width:0;min-width:120px}
+.ocr-source-controls .secondary{min-height:42px}
+.ocr-field-first .ocr-text-lines{max-height:clamp(240px,45vh,510px);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:7px;background:#f4f6f8;padding:5px;display:grid;gap:4px;align-content:start}
+.ocr-field-first .ocr-text-line{margin:0;min-height:44px;background:white;align-items:baseline}
+.ocr-field-first .ocr-text-line[aria-pressed="true"]{background:#e2f3ef;border-color:var(--green)}
+.ocr-field-first .ocr-text-line:disabled{background:transparent;color:#536575}
+.ocr-line-number{min-width:42px}
+.ocr-line-content{flex:1;min-width:0;overflow-wrap:anywhere}
+.ocr-line-choice-count{flex-shrink:0;font-family:inherit;font-size:12px;color:var(--green)}
+.ocr-value-options{display:flex;flex-wrap:wrap;gap:6px;padding:8px 8px 9px 45px;background:#e8f4ef;border-radius:0 0 7px 7px}
+.ocr-value-options>span{flex:1 1 100%;font-size:13px;font-weight:600;color:var(--text)}
+.ocr-value-options button{min-height:40px;padding:7px 12px;background:#fff;border:1px solid var(--green);border-radius:6px;color:var(--green);font-size:15px;font-weight:600;max-width:100%;overflow-wrap:anywhere}
+.ocr-mapping-feedback{margin:8px 0 0;min-height:20px;font-size:13px;color:var(--green)}
+.ocr-mapping-footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ocr-mapping-footer small{font-size:13px}
+.ocr-mapping-error{font-size:14px;margin:6px 0;overflow-wrap:anywhere}
+@media(min-width:1200px){.ocr-target-list{grid-template-columns:repeat(2,minmax(0,1fr))}.ocr-target-button{grid-template-columns:minmax(0,1fr)}.ocr-target-state{grid-column:1;grid-row:auto}}
+@media(max-width:760px){.ocr-field-first{padding:10px}.ocr-mapping-grid{grid-template-columns:minmax(0,1fr);gap:12px}.ocr-target-list{grid-template-columns:repeat(2,minmax(0,1fr))}.ocr-target-button{grid-template-columns:minmax(0,1fr);min-height:56px;padding:7px}.ocr-target-button[aria-pressed="true"]{padding:6px}.ocr-target-state{grid-column:1;grid-row:auto}.ocr-target-label{font-size:13px}.ocr-target-value{font-size:14px}.ocr-field-first .ocr-text-lines{max-height:270px}.ocr-line-choice-count{display:none}.ocr-value-options{padding-left:8px}.ocr-source-controls input[type="search"]{width:100%;flex-basis:100%}}
+
+/* Make field-first flow navigable on a small screen without extra scrolling. */
+.ocr-targets,.ocr-source-heading h4{scroll-margin-top:12px}
+.ocr-change-target{display:none}
+.ocr-line-value-preview{font:600 12px/1.35 ui-sans-serif,system-ui,sans-serif;color:var(--green);flex-shrink:0;max-width:96px;overflow-wrap:anywhere}
+@media(max-width:760px){.ocr-change-target{display:inline-flex;font-size:13px}.ocr-source-heading h4{flex:1 1 100%}.ocr-line-value-preview{max-width:80px}}
+
+/* Classification precedes OCR field mapping; the same controls serve manual entry. */
+.receipt-classification{border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin:0 0 12px;background:var(--surface);min-width:0}
+.receipt-classification .receipt-identity-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px 14px}
+.receipt-classification .field{margin-bottom:4px}
+.receipt-classification-summary{margin:4px 0 0;color:var(--muted);font-size:13px;font-weight:600}
+@media(max-width:760px){.receipt-classification{padding:10px}.receipt-classification .receipt-identity-grid{grid-template-columns:minmax(0,1fr)}}

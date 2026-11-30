@@ -1,23 +1,62 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { ocrFieldLabel } from './OcrLabels';
 import { Field } from './Fields';
-const keys = ['supplier', 'cui', 'invoice', 'date', 'currency', 'amount', 'description', 'taxVat:11', 'taxVat:21'];
+
+export function receiptOcrFields(withCompanyCui: boolean, standardVat: boolean): string[] {
+  return [
+    'amount', 'date',
+    ...(withCompanyCui ? ['cui', 'supplier', 'invoice'] : []),
+    'currency',
+    ...(withCompanyCui && standardVat ? ['taxVat:11', 'taxVat:21'] : []),
+    'description',
+  ];
+}
 type Line = { page: number; number: number; text: string; values: Record<string, string[]> };
 type Source = { version: number; attemptId: string | null; lines: Line[] };
-export default function OcrTextPicker({ endpoint, t, field, setField, finance, onApplied, onLineChosen }: {
-  endpoint: string; t: (ro: string, en: string) => string; field: string;
-  setField: (key: string) => void; finance?: boolean; onLineChosen?: (page: number) => void; onApplied: (field: string, value: string) => Promise<void>;
-}) {
+type SavedField = { value?: string | number | null; source?: string };
+type Props = {
+  endpoint: string;
+  t: (ro: string, en: string) => string;
+  field: string;
+  setField: (key: string) => void;
+  fields: string[];
+  companyCui?: string;
+  currentValues: Record<string, unknown>;
+  sourceFields: Record<string, SavedField>;
+  finance?: boolean;
+  disabled?: boolean;
+  onBusyChange?: (busy: boolean) => void;
+  onLineChosen?: (page: number) => void;
+  onOpenOriginal?: () => void;
+  onApplied: (field: string, value: string) => Promise<void>;
+};
+const display = (value: unknown) => value == null ? '' : String(value).trim();
+const same = (left: unknown, right: unknown) => display(left) !== '' && display(left) === display(right);
+
+export default function OcrTextPicker({
+  endpoint, t, field, setField, fields, companyCui, currentValues, sourceFields, finance, disabled,
+  onBusyChange, onApplied, onLineChosen, onOpenOriginal,
+}: Props) {
   const [source, Source] = useState<Source | null>(null);
   const [error, ErrorText] = useState('');
   const [busy, Busy] = useState(false);
   const [chosen, Chosen] = useState<Line | null>(null);
-  const [index, Index] = useState(0);
   const [reason, Reason] = useState('');
   const [revision, Revision] = useState(0);
   const [search, Search] = useState('');
-  const key = field || 'amount';
+  const [matchesOnly, MatchesOnly] = useState(false);
+  const [mapped, Mapped] = useState<Record<string, string>>({});
+  const [feedback, Feedback] = useState('');
+  const pending = useRef(false);
+  const linesRef = useRef<HTMLDivElement>(null);
+  const targetRef = useRef<HTMLDivElement>(null);
+  const sourceHeadingRef = useRef<HTMLHeadingElement>(null);
+  const key = fields.includes(field) ? field : fields[0];
+  const locked = busy || !!disabled;
+  const reasonReady = !finance || reason.trim().length >= 3;
+  const label = (id: string) => id === 'amount' ? t('Total bon', 'Receipt total') : ocrFieldLabel(id, t);
+
   useEffect(() => {
     let active = true;
     Source(null); Chosen(null); ErrorText('');
@@ -25,50 +64,145 @@ export default function OcrTextPicker({ endpoint, t, field, setField, finance, o
       .catch(e => { if (active) ErrorText(e.message); });
     return () => { active = false; };
   }, [endpoint, revision]);
-  useEffect(() => { Chosen(null); Index(0); }, [key]);
-  const values = chosen?.values[key] || [];
-  const apply = async () => {
-    if (!source || !chosen || !values[index]) return;
-    Busy(true); ErrorText('');
+  useEffect(() => {
+    Chosen(null); Search(''); Feedback('');
+    if (linesRef.current) linesRef.current.scrollTop = 0;
+  }, [key]);
+  useEffect(() => { Mapped({}); Reason(''); }, [endpoint]);
+
+  const isMapped = (id: string) => same(currentValues[id], mapped[id]) ||
+    (sourceFields[id]?.source === 'HumanTextSelected' && same(currentValues[id], sourceFields[id].value));
+  // Preserve the server's value indexes even when excluding our own company's
+  // CUI from the supplier choices. Never classify based on a generic CUI.
+  const choices = (line: Line) => (line.values[key] || []).map((value, index) => ({ value, index }))
+    .filter(option => key !== 'cui' || !companyCui || option.value.replace(/\D/g, '') !== companyCui);
+  const visible = (source?.lines || []).filter(line =>
+    (!matchesOnly || choices(line).length > 0) &&
+    line.text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const count = source?.lines.filter(line => choices(line).length > 0).length || 0;
+  const changeField = (id: string) => {
+    if (locked || pending.current) return;
+    if (key !== id) { Chosen(null); Search(''); Feedback(''); }
+    setField(id);
+    // On a phone the two columns stack. Take the user straight to the
+    // OCR text instead of making them scroll past the other eight fields.
+    if (window.matchMedia('(max-width:760px)').matches) {
+      sourceHeadingRef.current?.scrollIntoView({block: 'start'});
+      sourceHeadingRef.current?.focus({preventScroll: true});
+    }
+  };
+  const apply = async (line: Line, index: number) => {
+    const value = line.values[key]?.[index];
+    if (!source || value == null || !choices(line).some(option => option.index === index) || locked || pending.current || !reasonReady) return;
+    pending.current = true;
+    Busy(true); onBusyChange?.(true); ErrorText(''); Feedback('');
     try {
       const result = await api(endpoint + '/select-text', 'POST', {
         version: source.version, attemptId: source.attemptId, field: key,
-        page: chosen.page, line: chosen.number, valueIndex: index,
+        page: line.page, line: line.number, valueIndex: index,
         reason: finance ? reason : 'Employee selected OCR text',
       });
       Source(old => old ? { ...old, version: result.version } : old);
-      Chosen(null);
+      Mapped(old => ({ ...old, [key]: result.value }));
       await onApplied(key, result.value);
-    } catch (e) { ErrorText((e as Error).message); }
-    finally { Busy(false); }
+      Feedback(label(key) + ': ' + result.value + ' ✓');
+    } catch (e) {
+      ErrorText((e as Error).message);
+    } finally {
+      pending.current = false;
+      Busy(false); onBusyChange?.(false);
+    }
   };
-  return <section className="panel ocr-text-picker" aria-label={t('Asociere text OCR', 'OCR text mapping')}>
-    <h3>{t('Text OCR', 'OCR text')}</h3>
-    <p className="small muted">{t('Alege câmpul și rândul. Asocierea se reține la verificarea bonului.', 'Choose a field and line. The mapping is retained after verification.')}</p>
-    <div className="ocr-picker-filters">
-    <Field name={t('Câmp de completat', 'Field to populate')}>
-      <select value={key} onChange={e => setField(e.target.value)}>{keys.map(k => <option key={k} value={k}>{ocrFieldLabel(k,t)}</option>)}</select>
-    </Field>
-    <Field name={t('Caută în text', 'Search text')}><input type="search" value={search} onChange={e => Search(e.target.value)} /></Field>
+  const chooseLine = (line: Line) => {
+    const available = choices(line);
+    if (locked || pending.current || !available.length) return;
+    Chosen(line);
+    onLineChosen?.(line.page);
+    // Never guess which of several printed amounts is the intended value.
+    if (available.length === 1 && reasonReady) void apply(line, available[0].index);
+  };
+  const next = fields[(fields.indexOf(key) + 1) % fields.length];
+  return <section className="ocr-text-picker ocr-field-first" aria-label={t('Completare din text OCR', 'Fill from OCR text')} aria-busy={busy}>
+    <div className="section-heading">
+      <h3>{t('Completează bonul din OCR', 'Fill receipt from OCR')}</h3>
+      {onOpenOriginal && <button type="button" className="text-button" onClick={onOpenOriginal}>{t('Vezi bonul original', 'View original receipt')}</button>}
     </div>
-    {error && <p role="alert">{error} <button type="button" className="secondary" onClick={() => Revision(n => n+1)}>{t('Reîncarcă textul', 'Reload text')}</button></p>}
-    {!source && !error && <p role="status">{t('Se încarcă textul…', 'Loading text…')}</p>}
-    {source && source.lines.length > 0 && !source.lines.some(l => l.text.toLocaleLowerCase().includes(search.toLocaleLowerCase())) && <p className="muted">{t('Niciun rând găsit.', 'No matching lines.')}</p>}
-    {source && source.lines.length === 0 && <p>{t('Nu există rânduri OCR în acest grup. Completează manual.', 'No OCR lines in this group. Enter manually.')}</p>}
-    <div className="ocr-text-lines" aria-label={t('Rânduri OCR', 'OCR lines')}>
-      {source?.lines.filter(l => l.text.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(l =>
-        <button type="button" className="ocr-text-line" key={l.page + ':' + l.number} disabled={busy || !l.values[key]?.length}
-          aria-pressed={chosen?.page === l.page && chosen?.number === l.number}
-          onClick={() => { Chosen(l); Index(0); onLineChosen?.(l.page); }}>
-          <span className="ocr-line-number">{l.page}:{l.number}</span><span>{l.text}</span>
-        </button>)}
+    <div className="ocr-mapping-grid">
+      <div className="ocr-targets" ref={targetRef} role="group" aria-label={t('Câmpurile bonului', 'Receipt fields')}>
+        <h4>{t('1. Alege câmpul', '1. Choose field')}</h4>
+        <div className="ocr-target-list">
+          {fields.map(id => {
+            const value = display(currentValues[id]);
+            const mapped = isMapped(id);
+            return <button key={id} type="button" className="ocr-target-button" data-ocr-target={id}
+              aria-pressed={key === id} disabled={locked} onClick={() => changeField(id)}
+              aria-label={label(id) + (value ? ': ' + value : ': ' + t('Necompletat', 'Empty'))}>
+              <span className="ocr-target-label">{label(id)}</span>
+              <span className={'ocr-target-value' + (!value ? ' empty-value' : '')}>{value || '—'}</span>
+              <span className={'ocr-target-state' + (mapped ? ' mapped' : '')}>
+                {mapped ? t('Asociat', 'Mapped') : value ? t('De verificat', 'Review') : t('Lipsă', 'Empty')}
+              </span>
+            </button>;
+          })}
+        </div>
+      </div>
+      <div className="ocr-source-pane">
+        <div className="ocr-source-heading">
+          <h4 ref={sourceHeadingRef} tabIndex={-1}>{t('2. Alege din text', '2. Choose from text')}</h4>
+          <strong aria-live="polite">{label(key)}</strong>
+          <button type="button" className="text-button ocr-change-target" disabled={locked} onClick={() => {
+            targetRef.current?.scrollIntoView({block: 'start'});
+            targetRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({preventScroll: true});
+          }}>{t('Schimbă câmpul', 'Change field')}</button>
+        </div>
+        {finance && <Field name={t('Motiv corecție Finance', 'Finance correction reason')}><input disabled={locked} value={reason} onChange={e => Reason(e.target.value)} /></Field>}
+        <div className="ocr-source-controls">
+          <input type="search" aria-label={t('Caută în text', 'Search text')} placeholder={t('Caută în text…', 'Search text…')} value={search} disabled={locked}
+            onChange={e => { Search(e.target.value); Chosen(null); }} />
+          <button type="button" className="secondary" disabled={locked || !source} aria-pressed={matchesOnly}
+            onClick={() => { MatchesOnly(v => !v); Chosen(null); }}>
+            {matchesOnly ? t('Toate rândurile', 'All lines') : t('Doar potriviri', 'Matches only')} ({count})
+          </button>
+        </div>
+        {error && <div role="alert" className="ocr-mapping-error">{error}{' '}
+          <button type="button" className="text-button" disabled={locked} onClick={() => Revision(n => n + 1)}>{t('Reîncarcă textul', 'Reload text')}</button>
+        </div>}
+        {!source && !error && <p role="status">{t('Se încarcă textul…', 'Loading text…')}</p>}
+        {source && !source.lines.length && <p className="muted">{t('Nu există text OCR pentru acest bon. Completează manual în formular.', 'No OCR text for this receipt. Enter values manually in the form.')}</p>}
+        {source && source.lines.length > 0 && !visible.length && <p className="muted">{t('Niciun rând găsit.', 'No matching lines.')}</p>}
+        <div className="ocr-text-lines" ref={linesRef} aria-label={t('Rânduri OCR', 'OCR lines')}>
+          {visible.map(line => {
+            const values = choices(line);
+            const active = chosen?.page === line.page && chosen?.number === line.number;
+            return <div key={line.page + ':' + line.number}>
+              <button type="button" className="ocr-text-line" disabled={locked || !values.length}
+                aria-pressed={active} onClick={() => chooseLine(line)}>
+                <span className="ocr-line-number">{line.page}:{line.number}</span>
+                <span className="ocr-line-content">{line.text}</span>
+                {values.length > 1 && <span className="ocr-line-choice-count">{values.length} {t('valori', 'values')}</span>}
+                {values.length === 1 && values[0].value.length <= 14 && values[0].value !== line.text && (
+                  <span className="ocr-line-value-preview" aria-hidden="true">→ {values[0].value}</span>
+                )}
+              </button>
+              {active && (values.length > 1 || !reasonReady || !!finance) &&
+                <div className="ocr-value-options" role="group" aria-label={t('Valori disponibile', 'Available values')}>
+                  <span>{t('Alege valoarea exactă', 'Choose the exact value')}</span>
+                  {values.map(({ value, index }) => <button key={index} type="button" disabled={locked || !reasonReady} onClick={() => void apply(line, index)}>{value}</button>)}
+                  {!reasonReady && <small>{t('Completează motivul corecției.', 'Enter the correction reason.')}</small>}
+                </div>}
+            </div>;
+          })}
+        </div>
+        <div className="ocr-mapping-feedback" role="status">{busy ? t('Se completează…', 'Applying…') : feedback}</div>
+        <div className="ocr-mapping-footer">
+          <small>{t('Asocierea se învață după verificarea bonului.', 'Mappings are learned after receipt verification.')}</small>
+          <button type="button" className="text-button" disabled={locked} onClick={() => {
+            changeField(next);
+            if (!window.matchMedia('(max-width:760px)').matches)
+              targetRef.current?.querySelector<HTMLElement>('[data-ocr-target="' + next + '"]')?.focus();
+          }}>{t('Următorul câmp', 'Next field')} →</button>
+        </div>
+      </div>
     </div>
-    {chosen && <Field name={t('Valoare selectată', 'Selected value')}>
-      <select value={index} onChange={e => Index(Number(e.target.value))}>{values.map((v,i) => <option key={i} value={i}>{v}</option>)}</select>
-    </Field>}
-    {finance && <Field name={t('Motiv corecție Finance', 'Finance correction reason')}><input value={reason} onChange={e => Reason(e.target.value)} /></Field>}
-    <button type="button" className="primary" disabled={busy || !chosen || !values[index] || !!finance && reason.trim().length < 3} onClick={() => void apply()}>
-      {t('Aplică valoarea selectată', 'Apply selected value')}
-    </button>
   </section>;
 }

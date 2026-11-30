@@ -1,6 +1,6 @@
 import { add, sub, sum, formatMoney, compare } from './decimal.mjs';
 import DocumentViewer from './DocumentViewer';
-import OcrTextPicker from './OcrTextPicker';
+import OcrTextPicker, { receiptOcrFields } from './OcrTextPicker';
 import React, { useEffect, useState, useRef } from 'react';
 import { X, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { api } from './api';
@@ -62,7 +62,7 @@ export default function ReceiptModal({
       ? (expense.data.costCenter || '')
       : (employeeCostCenter || expense.data.costCenter || reportCostCenter || ''),
     hasCompanyCui:
-      expense.data.hasCompanyCui ??
+      expense.data.hasCompanyCui === null ? null : expense.data.hasCompanyCui ??
       (expense.data.documentType === 'InvoiceWithCui'
         ? true
         : expense.data.documentType === 'InvoiceWithoutCui'
@@ -75,6 +75,8 @@ export default function ReceiptModal({
     [focusedPage, FP] = useState(expense.ocrCandidate?.pages?.[0] || 1),
     [focusedToken, FT] = useState(0);
   const [scanField, ScanField] = useState('amount');
+  const [ocrSelecting, OcrSelecting] = useState(false);
+  const canMapText = !!(expense.sourceGroupId && expense.sourceAttachmentId && (!expense.id || finance));
   const [lookup, Lookup] = useState<Any | null>(null),
     [looking, Looking] = useState(false),
     [lookupError, LE] = useState(''),
@@ -155,6 +157,7 @@ export default function ReceiptModal({
   const requestCloseRef = useRef<() => void>(() => {});
   const saveNextRequested = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const receiptFormId = React.useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const draftQueue = useRef<Promise<any>>(Promise.resolve());
@@ -269,9 +272,13 @@ export default function ReceiptModal({
             // A stale or incomplete private draft must not erase a new
             // structured OCR suggestion from the same source version.
             for (const [key, source] of Object.entries(expense.ocrCandidate?.fields || {}) as [string, Any][]) {
+              // Classification must remain an explicit boolean or null. OCR
+              // text cannot turn an unanswered draft into a tax decision.
+              if (key === 'hasCompanyCui') continue;
               if ((merged[key] === '' || merged[key] == null) && source.value != null)
                 merged[key] = source.value;
             }
+            if (merged.country === 'RO' && typeof merged.hasCompanyCui !== 'boolean') merged.hasCompanyCui = null;
             return merged;
           });
           Taxes(saved.taxes || taxes);
@@ -343,7 +350,7 @@ export default function ReceiptModal({
       }));
   }, [reportPayment, reportCardId, draftReady]);
   const requestClose = async () => {
-    if (saving.current || busy) return;
+    if (saving.current || busy || ocrSelecting) return;
     if (!modified.current) { onClose(); return; }
     if (expense.id || !draftStorageKey) {
       if (window.confirm(t('Închizi fără salvarea modificărilor?', 'Discard unsaved changes?')))
@@ -379,6 +386,24 @@ export default function ReceiptModal({
   const set = (key: string, value: any) => D((old) => ({ ...old, [key]: value }));
   const domestic = d.country === 'RO',
     vat = domestic && d.hasCompanyCui === true;
+  const classificationReady = !!d.country && (!domestic || d.hasCompanyCui === true || d.hasCompanyCui === false);
+  const ocrFields = receiptOcrFields(vat, !d.vatTreatment || d.vatTreatment === 'STANDARD');
+  const companyPolicy = masters.find((m: Any) => m.kind === 'policies' && m.code === 'company' &&
+    m.active && (!d.date || m.from <= d.date && (!m.to || m.to >= d.date)));
+  const companyCui = companyPolicy ? String(JSON.parse(companyPolicy.json).cui || '').replace(/\D/g, '') : '';
+  const proposedCompanyCui = expense.ocrCandidate?.fields?.hasCompanyCui?.value;
+  const changeClassification = (country: string, hasCompanyCui: boolean | null) => {
+    modified.current = true;
+    OcrVerified(false);
+    D((old: Any) => ({
+      ...old, country, hasCompanyCui,
+      supplierConfirmed: false,
+      taxCurrency: old.currency,
+      // Keep suggestions in the open form when toggling; non-VAT saves
+      // already remove the inapplicable supplier CUI and tax rows.
+      ...(country !== 'RO' || hasCompanyCui !== true ? { vatTreatment: 'STANDARD', vatExplanation: null } : {}),
+    }));
+  };
   useEffect(() => {
     if (inline) return; // Inline form must not intercept keyboard shortcuts globally.
     const listener = (e: KeyboardEvent) => {
@@ -583,12 +608,17 @@ export default function ReceiptModal({
     field?.focus();
   };
 
+  const openTextField = (key: string) => {
+    const target = ocrFields.includes(key) ? key : ocrFields[0];
+    ScanField(target);
+    const picker = dialogRef.current?.querySelector<HTMLElement>('#receipt-ocr-text');
+    picker?.scrollIntoView({block: 'start'});
+    picker?.querySelector<HTMLElement>('[data-ocr-target="' + target + '"]')?.focus({preventScroll: true});
+  };
   const scanAction = (key: string) =>
-    expense.sourceGroupId && expense.sourceAttachmentId &&
-    ['supplier','cui','invoice','date','currency','amount','description','taxVat:11','taxVat:21'].includes(key) ? (
-      <button type="button" className="ocr-scan-action" aria-label={t('Alege din textul OCR: ', 'Choose from OCR text: ') + ocrFieldLabel(key, t)} onClick={() => {
-        ScanField(key); document.getElementById('receipt-ocr-text')?.scrollIntoView({block:'nearest'});
-      }}> {t('Din OCR','From OCR')}</button>
+    canMapText && classificationReady && ocrFields.includes(key) ? (
+      <button type="button" className="ocr-scan-action" disabled={ocrSelecting || busy} aria-label={t('Alege din textul OCR: ', 'Choose from OCR text: ') + ocrFieldLabel(key, t)} onClick={() => openTextField(key)}>
+        {t('Din OCR','From OCR')}</button>
     ) : null;
   const trackedFields = vat
     ? ['date', 'invoice', 'supplier', 'cui', 'description', 'currency', 'amount']
@@ -597,6 +627,9 @@ export default function ReceiptModal({
     ? attentionFields(d, expense.ocrCandidate.fields || {}, manualFields, ocrVerified, trackedFields)
     : [];
   const statusAction = (key: string) => {
+    // Mapped fields already have their live status in the field-first list;
+    // avoid a second (and potentially contradictory) provenance badge.
+    if (canMapText && ocrFields.includes(key)) return scanAction(key);
     if (!expense.ocrCandidate) return null;
     if (key === 'project' && !d.project) return null;
     const state = fieldProvenance({
@@ -624,14 +657,112 @@ export default function ReceiptModal({
   const applyText = async (field: string, value: string) => {
     modified.current = true;
     OcrVerified(false);
-    if (field.startsWith('taxVat:')) updateTax(Number(field.split(':')[1]), 'vat', value);
-    else {
-      set(field, value);
-      if (field === 'currency') set('taxCurrency', value);
+    if (field.startsWith('taxVat:')) {
+      updateTax(Number(field.split(':')[1]), 'vat', value);
+    } else {
+      D(old => {
+        if (field === 'currency') return { ...old, currency: value, taxCurrency: value };
+        if (field === 'date') return { ...old, date: value, supplierConfirmed: false };
+        // Apply the same supplier-confirmation reset as editing the CUI manually.
+        if (field === 'cui' && String(old.cui || '') !== value)
+          return { ...old, cui: value, supplier: '', supplierConfirmed: false };
+        if (field === 'supplier' && String(old.supplier || '') !== value)
+          return { ...old, supplier: value, supplierConfirmed: false };
+        return { ...old, [field]: value };
+      });
       ManualFields(old => old.includes(field) ? old : [...old, field]);
     }
     await onSourceSelected?.();
   };
+  const receiptIdentity = (
+              <div className="form-grid receipt-identity-grid">
+              <Field name={t('Tip document', 'Document type')}>
+                <select form={receiptFormId} disabled={busy || ocrSelecting}
+                  value={
+                    ['InvoiceWithCui', 'InvoiceWithoutCui'].includes(d.documentType)
+                      ? 'Invoice'
+                      : d.documentType
+                  }
+                  onChange={(e) => { modified.current = true; OcrVerified(false); set('documentType', e.target.value === 'Invoice' ? 'InvoiceWithCui' : e.target.value); }}
+                >
+                  <option value="Receipt">{t('Bon fiscal', 'Receipt')}</option>
+                  <option value="Invoice">{t('Factură', 'Invoice')}</option>
+                  {options('documentTypes')
+                    .filter(
+                      (m: Any) =>
+                        !['Receipt', 'Invoice', 'InvoiceWithCui', 'InvoiceWithoutCui'].includes(
+                          m.code,
+                        ),
+                    )
+                    .map((m: Any) => (
+                      <option key={m.id} value={m.code}>
+                        {label(m)}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+              <Field name={t('Furnizorul este din România?', 'Is the supplier from Romania?')}>
+                <select form={receiptFormId} disabled={busy || ocrSelecting}
+                  required
+                  value={!d.country ? '' : domestic ? 'yes' : 'no'}
+                  onChange={(e) => {
+                    const country = e.target.value === 'yes' ? 'RO' : e.target.value === 'no' ? 'ZZ' : '';
+                    changeClassification(country, country === 'RO' ? (d.country === 'RO' ? d.hasCompanyCui : null) : country ? false : null);
+                  }}
+                >
+                  <option value="">
+                    {t('Selectează țara furnizorului', 'Select supplier country')}
+                  </option>
+                  <option value="yes">{t('Da, din România', 'Yes, Romania')}</option>
+                  <option value="no">{t('Nu, din străinătate', 'No, outside Romania')}</option>
+                </select>
+              </Field>
+              {!!d.country &&
+                !domestic &&
+                options('countries').some((m: Any) => m.code !== 'RO') && (
+                  <Field name={t('Țara furnizorului (opțional)', 'Supplier country (optional)')}>
+                    <select form={receiptFormId} disabled={busy || ocrSelecting} value={d.country} onChange={(e) => changeClassification(e.target.value, false)}>
+                      <option value="ZZ">{t('Țară nespecificată', 'Unspecified country')}</option>
+                      {options('countries')
+                        .filter((m: Any) => m.code !== 'RO' && m.code !== 'ZZ')
+                        .map((m: Any) => (
+                          <option key={m.id} value={m.code}>
+                            {label(m)}
+                          </option>
+                        ))}
+                    </select>
+                  </Field>
+                )}
+              {domestic && (
+                <Field
+                  name={t(
+                    'Bonul are înscris CUI-ul companiei?',
+                    'Does the receipt show the company VAT ID?',
+                  )}
+                  note={companyCui
+                    ? t('CUI companie: ', 'Company VAT ID: ') + companyCui
+                    : t('CUI-ul companiei, nu al furnizorului.', 'Company VAT ID, not supplier VAT ID.')}
+                >
+                  <select form={receiptFormId} disabled={busy || ocrSelecting}
+                    required
+                    value={typeof d.hasCompanyCui !== 'boolean' ? '' : d.hasCompanyCui ? 'yes' : 'no'}
+                    onChange={(e) => changeClassification('RO', e.target.value === '' ? null : e.target.value === 'yes')}
+                  >
+                    <option value="">{t('Selectează da sau nu', 'Select yes or no')}</option>
+                    <option value="yes">
+                      {t('Da, CUI-ul companiei apare pe bon', 'Yes, company VAT ID is printed')}
+                    </option>
+                    <option value="no">
+                      {t(
+                        'Nu, CUI-ul companiei nu apare pe bon',
+                        'No, company VAT ID is not printed',
+                      )}
+                    </option>
+                  </select>
+                </Field>
+              )}
+              </div>
+  );
   const fileSection = (
     <section className="receipt-section receipt-evidence-note">
       <h3>{t('Document justificativ', 'Supporting document')}</h3>
@@ -662,10 +793,48 @@ export default function ReceiptModal({
             </h2>
             
           </div>
-          <button className="icon" aria-label={t('Închide', 'Close')} onClick={requestClose}>
+          <button className="icon" aria-label={t('Închide', 'Close')} disabled={ocrSelecting || busy} onClick={requestClose}>
             <X />
           </button>
         </div>
+        {canMapText && (
+          <section className="receipt-classification" aria-label={t('Tipul bonului', 'Receipt classification')}>
+            {receiptIdentity}
+            {domestic && !classificationReady && proposedCompanyCui != null && (
+              <p className="small muted">
+                {String(proposedCompanyCui) === 'true'
+                  ? t('OCR: CUI-ul companiei pare prezent. Confirmă pe original.', 'OCR: company VAT ID appears present. Confirm on original.')
+                  : t('OCR: CUI-ul companiei nu a fost identificat. Confirmă pe original.', 'OCR: company VAT ID was not detected. Confirm on original.')}
+              </p>
+            )}
+            <p className="receipt-classification-summary" role="status">
+              {!classificationReady
+                ? t('Alege țara și confirmă dacă apare CUI-ul companiei.', 'Choose the country and confirm whether the company VAT ID appears.')
+                : vat
+                  ? t('Cu CUI — completează furnizorul, numărul documentului și TVA, pe lângă datele de bază.', 'With company VAT ID — enter supplier, document number and VAT in addition to the basic fields.')
+                  : t('Fără CUI — completează doar datele de bază, fără detalii TVA.', 'Without company VAT ID — enter basic fields only, without VAT details.')}
+            </p>
+          </section>
+        )}
+        {canMapText && classificationReady && (
+          <div id="receipt-ocr-text" className="receipt-ocr-workspace">
+            <OcrTextPicker
+              endpoint={'/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/groups/' + expense.sourceGroupId}
+              t={t} field={scanField} setField={ScanField} finance={finance}
+              fields={ocrFields} companyCui={companyCui}
+              currentValues={{ ...d, 'taxVat:11': taxes[11]?.vat, 'taxVat:21': taxes[21]?.vat }}
+              sourceFields={expense.ocrCandidate?.fields || {}}
+              disabled={busy || !draftReady}
+              onBusyChange={OcrSelecting}
+              onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
+              onOpenOriginal={original ? () => {
+                const viewer = dialogRef.current?.querySelector<HTMLElement>('.receipt-original');
+                viewer?.scrollIntoView({block: 'start'});
+                viewer?.querySelector<HTMLElement>('a,button')?.focus({preventScroll: true});
+              } : undefined}
+            />
+          </div>
+        )}
         <div className={original ? 'receipt-editor-layout with-original' : 'receipt-editor-layout'}>
           {original && (
             <aside className="receipt-original">
@@ -675,17 +844,14 @@ export default function ReceiptModal({
                 t={t}
                 focusPage={focusedPage}
                 focusToken={focusedToken}
-              />
-              {expense.sourceGroupId && expense.sourceAttachmentId && (
-                <div id="receipt-ocr-text"><OcrTextPicker
-                  endpoint={'/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/groups/' + expense.sourceGroupId}
-                  t={t} field={scanField} setField={ScanField} finance={finance}
-                  onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
-                /></div>
-              )}
+              /> 
+              {canMapText && classificationReady && <button type="button" className="text-button" onClick={() => openTextField(scanField)}>
+                {t('Înapoi la textul OCR', 'Back to OCR text')}
+              </button>}
             </aside>
           )}
           <form
+            id={receiptFormId}
             ref={formRef}
             onChangeCapture={(event) => {
               modified.current = true;
@@ -709,7 +875,7 @@ export default function ReceiptModal({
             }}
             onSubmit={async (e) => {
               e.preventDefault();
-              if ((taxError && !finance) || supplierError) return;
+              if (!classificationReady || ocrSelecting || saving.current || busy || (taxError && !finance) || supplierError) return;
               saving.current = true;
               if (draftTimer.current) clearTimeout(draftTimer.current);
               await draftQueue.current.catch(() => {});
@@ -780,7 +946,7 @@ export default function ReceiptModal({
                       needsAttention.length + ' fields need review before confirmation')
                   : t('Câmpurile completate au fost confirmate', 'Completed fields have been confirmed')
                 }</strong>
-                {needsAttention.length > 0 && (
+                {needsAttention.length > 0 && !canMapText && (
                   <div className="actions">
                     {needsAttention.map(key => (
                       <button type="button" key={key} className="text-button"
@@ -792,7 +958,7 @@ export default function ReceiptModal({
                 )}
               </div>
             )}
-            {expense.ocrCandidate && (
+            {expense.ocrCandidate && !canMapText && (
               <details className="receipt-ocr-review" aria-label={t('Propuneri OCR', 'OCR suggestions')}>
                 <summary>{t('Propuneri OCR', 'OCR suggestions')}</summary>
                 <p className="small muted">{t('Selectează o propunere pentru a ajunge la câmp.', 'Choose a suggestion to jump to its field.')}</p>
@@ -972,116 +1138,7 @@ export default function ReceiptModal({
                   />
                 </Field>
               </div>
-              <div className="form-grid receipt-identity-grid">
-              <Field name={t('Tip document', 'Document type')}>
-                <select
-                  value={
-                    ['InvoiceWithCui', 'InvoiceWithoutCui'].includes(d.documentType)
-                      ? 'Invoice'
-                      : d.documentType
-                  }
-                  onChange={(e) =>
-                    set(
-                      'documentType',
-                      e.target.value === 'Invoice' ? 'InvoiceWithCui' : e.target.value,
-                    )
-                  }
-                >
-                  <option value="Receipt">{t('Bon fiscal', 'Receipt')}</option>
-                  <option value="Invoice">{t('Factură', 'Invoice')}</option>
-                  {options('documentTypes')
-                    .filter(
-                      (m: Any) =>
-                        !['Receipt', 'Invoice', 'InvoiceWithCui', 'InvoiceWithoutCui'].includes(
-                          m.code,
-                        ),
-                    )
-                    .map((m: Any) => (
-                      <option key={m.id} value={m.code}>
-                        {label(m)}
-                      </option>
-                    ))}
-                </select>
-              </Field>
-              <Field name={t('Furnizorul este din România?', 'Is the supplier from Romania?')}>
-                <select
-                  required
-                  value={!d.country ? '' : domestic ? 'yes' : 'no'}
-                  onChange={(e) =>
-                    D((old) => ({
-                      ...old,
-                      country:
-                        e.target.value === 'yes' ? 'RO' : e.target.value === 'no' ? 'ZZ' : '',
-                      hasCompanyCui: e.target.value === 'yes'
-                        ? (old.country === 'RO' ? old.hasCompanyCui : null) : false,
-                      cui: e.target.value === 'yes' ? old.cui : null,
-                      supplier: old.supplier,
-                      supplierConfirmed: e.target.value === 'yes' ? old.supplierConfirmed : false,
-                      taxCurrency: old.currency,
-                    }))
-                  }
-                >
-                  <option value="">
-                    {t('Selectează țara furnizorului', 'Select supplier country')}
-                  </option>
-                  <option value="yes">{t('Da, din România', 'Yes, Romania')}</option>
-                  <option value="no">{t('Nu, din străinătate', 'No, outside Romania')}</option>
-                </select>
-              </Field>
-              {!!d.country &&
-                !domestic &&
-                options('countries').some((m: Any) => m.code !== 'RO') && (
-                  <Field name={t('Țara furnizorului (opțional)', 'Supplier country (optional)')}>
-                    <select value={d.country} onChange={(e) => set('country', e.target.value)}>
-                      <option value="ZZ">{t('Țară nespecificată', 'Unspecified country')}</option>
-                      {options('countries')
-                        .filter((m: Any) => m.code !== 'RO' && m.code !== 'ZZ')
-                        .map((m: Any) => (
-                          <option key={m.id} value={m.code}>
-                            {label(m)}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
-                )}
-              {domestic && (
-                <Field
-                  name={t(
-                    'Bonul are înscris CUI-ul companiei?',
-                    'Does the receipt show the company VAT ID?',
-                  )}
-                  note={t(
-                    'CUI-ul companiei, nu al furnizorului.', 'Company VAT ID, not supplier VAT ID.',
-                  )}
-                >
-                  <select
-                    required
-                    value={d.hasCompanyCui === null ? '' : d.hasCompanyCui ? 'yes' : 'no'}
-                    onChange={(e) =>
-                      D((old) => ({
-                        ...old,
-                        hasCompanyCui: e.target.value === '' ? null : e.target.value === 'yes',
-                        cui: old.cui,
-                        supplier: old.supplier,
-                        supplierConfirmed: old.supplierConfirmed,
-                        taxCurrency: old.currency,
-                      }))
-                    }
-                  >
-                    <option value="">{t('Selectează da sau nu', 'Select yes or no')}</option>
-                    <option value="yes">
-                      {t('Da, CUI-ul companiei apare pe bon', 'Yes, company VAT ID is printed')}
-                    </option>
-                    <option value="no">
-                      {t(
-                        'Nu, CUI-ul companiei nu apare pe bon',
-                        'No, company VAT ID is not printed',
-                      )}
-                    </option>
-                  </select>
-                </Field>
-              )}
-              </div>
+              {!canMapText && receiptIdentity}
             </section>
             {vat && (
               <section className="receipt-section">
@@ -1647,8 +1704,9 @@ export default function ReceiptModal({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={busy}
+                  disabled={busy || ocrSelecting}
                   onClick={async () => {
+                    if (ocrSelecting || saving.current || busy) return;
                     DraftError('');
                     saving.current = true;
                     if (draftTimer.current) clearTimeout(draftTimer.current);
@@ -1658,9 +1716,11 @@ export default function ReceiptModal({
                         ...d,
                         amount: String(d.amount) || 0,
                         calculateVatBases: true,
-                        taxes: submittedTaxes.map(({ rateId, vat, state }) => ({
-                          rateId, base: String(calculatedTaxes.find(tax => tax.rateId === rateId)?.base ?? '0'), vat, state,
-                        })),
+                        cui: vat ? d.cui : null,
+                        taxes: vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD')
+                          ? submittedTaxes.map(({ rateId, vat, state }) => ({
+                              rateId, base: String(calculatedTaxes.find(tax => tax.rateId === rateId)?.base ?? '0'), vat, state,
+                            })) : [],
                       });
                     } catch (e) {
                       DraftError((e as Error).message);
@@ -1672,7 +1732,7 @@ export default function ReceiptModal({
                   {t('Salvează ciorna pentru verificare', 'Save review draft')}
                 </button>
               )}
-              <button type="button" className="secondary" onClick={requestClose}>
+              <button type="button" className="secondary" disabled={ocrSelecting || busy} onClick={requestClose}>
                 {t('Anulează', 'Cancel')}
               </button>
               <button
@@ -1680,8 +1740,8 @@ export default function ReceiptModal({
                 type="submit"
                 onClick={() => { saveNextRequested.current = false; }}
                 disabled={
-                  busy ||
-                  !d.country ||
+                  busy || ocrSelecting ||
+                  !classificationReady ||
                   (taxError && !finance) ||
                   supplierError ||
                   (domestic && d.hasCompanyCui === null)
@@ -1692,7 +1752,7 @@ export default function ReceiptModal({
               <button
                 type="submit" className="secondary"
                 onClick={() => { saveNextRequested.current = true; }}
-                disabled={busy || !d.country || (taxError && !finance) || supplierError
+                disabled={busy || ocrSelecting || !classificationReady || (taxError && !finance) || supplierError
                   || (domestic && d.hasCompanyCui === null)}
               >
                 {t('Salvează și următorul', 'Save and next')}
