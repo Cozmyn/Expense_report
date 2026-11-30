@@ -75,6 +75,8 @@ export default function DocumentViewer({
       P(target);
       L(false);
       F(false);
+      Draft(null);
+      KeyboardSelection(r => ({ ...r, page: target }));
     }
   }, [focus, focusPage, focusToken]);
   const pageChange = (value: number) => {
@@ -132,8 +134,10 @@ export default function DocumentViewer({
       className="document-viewer"
       aria-label={t('Previzualizare document', 'Document preview')}
     >
-      <h3>{t('Document original', 'Original document')}</h3>
-      <p className="small">{doc.name}</p>
+      <div className="document-title"><h3>{t('Document original', 'Original document')}</h3>
+        <span className="small muted" title={doc.name}>{doc.name}</span>
+        <a href={doc.url} target="_blank" rel="noopener noreferrer">{t('Deschide originalul', 'Open original')}</a>
+      </div>
       {paged && (
         <div className="document-toolbar">
           <button
@@ -141,8 +145,9 @@ export default function DocumentViewer({
             className="secondary"
             disabled={page <= 1}
             onClick={() => pageChange(page - 1)}
+            aria-label={t('Pagina anterioară', 'Previous page')} title={t('Pagina anterioară', 'Previous page')}
           >
-            {t('Pagina anterioară', 'Previous page')}
+            ‹
           </button>
           <label>
             {t('Pagina', 'Page')}{' '}
@@ -164,8 +169,9 @@ export default function DocumentViewer({
             className="secondary"
             disabled={page >= pages}
             onClick={() => pageChange(page + 1)}
+            aria-label={t('Pagina următoare', 'Next page')} title={t('Pagina următoare', 'Next page')}
           >
-            {t('Pagina următoare', 'Next page')}
+            ›
           </button>
         </div>
       )}
@@ -402,9 +408,7 @@ export default function DocumentViewer({
           )}
         </>
       )}
-      <a href={doc.url} target="_blank" rel="noopener noreferrer">
-        {t('Deschide originalul', 'Open original')}
-      </a>
+
     </section>
   );
 }

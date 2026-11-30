@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { api, upload as transfer } from './api';
 import { newReceipt } from './ReceiptModal';
 type Any = Record<string, any>;
-export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters }: Any) {
+export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, onManual, manualDisabled }: Any) {
   const [working, W] = useState(false),
     [progress, Progress] = useState(0),
     [receiptMode, ReceiptMode] = useState<'Single' | 'Multiple'>('Single'),
@@ -218,17 +218,13 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   // dialogs. The stable page/group workspace remains available after OCR.
   return (
     <section className="panel capture-panel">
-      <h2>{t('Încarcă documentele și extrage datele', 'Upload documents and extract details')}</h2>
-      <p>
-        {t(
-          'Încarcă o fotografie sau un PDF. Verifici fiecare bon înainte de salvare.',
-          'Upload a photo or PDF. You review each receipt before saving.',
-        )}
-      </p>
-      <p className="small muted">
-        {t('Alege câte bonuri conține fișierul. După citire, selectezi tu bonul din lista stabilă, cu originalul și formularul alături.',
-           'Choose how many receipts the file contains. After reading, choose the receipt from the stable list, with source and form side by side.')}
-      </p>
+      <div className="section-heading capture-heading">
+        <h2>{t('Documente și bonuri', 'Documents & receipts')}</h2>
+        <button type="button" className="secondary" disabled={manualDisabled || !!editing} onClick={onManual}>
+          {t('Adaugă bon / document', 'Add receipt / document')}
+        </button>
+      </div>
+      <div className="receipt-intake-grid">
       <fieldset className="receipt-mode-picker">
         <legend>{t('Ce conține documentul?', 'What does the document contain?')}</legend>
         <label className={receiptMode === 'Single' ? 'receipt-mode active' : 'receipt-mode'}>
@@ -243,7 +239,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
             checked={receiptMode === 'Multiple'} disabled={working}
             onChange={() => ReceiptMode('Multiple')} />
           <strong>{t('Mai multe bonuri', 'Multiple receipts')}</strong>
-          <span>{t('Le verifici unul câte unul, cu bonul curent evidențiat.', 'Review each receipt separately with its source highlighted.')}</span>
+          <span>{t('Câte un bon în fiecare grup.', 'One receipt in each group.')}</span>
         </label>
       </fieldset>
       <label className="field receipt-upload">
@@ -261,10 +257,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
             e.target.value = '';
           }} />
       </label>
-      <p className="small muted">
-        {t('Poți încărca mai multe fișiere, chiar dacă fiecare conține câte un singur bon. Pentru selecții multiple verifici tipul fiecărui fișier înainte de trimitere. Pe telefon poți fotografia bonul din selector.',
-           'You can upload multiple files even when each contains one receipt. For multi-file selections, review each file type before uploading. On mobile you can take a photo from the file picker.')}
-      </p>
+      </div>
       {uploadWarning && <div className="issue warning" role="alert">{uploadWarning}</div>}
       {queued.length > 0 && !working && (
         <section className="capture-file-queue" aria-label={t('Fișiere pregătite pentru încărcare', 'Files ready to upload')}>
@@ -445,12 +438,10 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
               />
             )}
             {ocr?.text && (
-              <section className="ocr-transcript">
-                <h4>{t('Textul citit din document', 'Text read from the document')}</h4>
-                <p className="small muted">{t('Textul brut nu înseamnă automat câmpuri recunoscute. Verifică propunerile de mai sus.',
-                  'Raw text is not the same as recognised form values. Review the proposals above.')}</p>
+              <details className="ocr-transcript">
+                <summary>{t('Text OCR complet', 'Full OCR text')}</summary>
                 <pre className="ocr-text">{ocr.text}</pre>
-              </section>
+              </details>
             )}
           </div>
         );

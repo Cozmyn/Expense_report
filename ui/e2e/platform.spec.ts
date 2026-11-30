@@ -198,7 +198,11 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const ocrHelp = page.locator('.report-instructions .quick-help').filter({
     hasText: 'Cum citește aplicația un bon?',
   });
-  await expect(ocrHelp).toContainText('OCR poate greși sau poate rata câmpuri.');
+  await expect(ocrHelp.locator('summary')).toBeVisible();
+  await expect(ocrHelp).not.toHaveAttribute('open', '');
+  await ocrHelp.locator('summary').click();
+  await expect(ocrHelp.getByText(/OCR poate greși sau poate rata câmpuri/)).toBeVisible();
+  await ocrHelp.locator('summary').click();
   await page.getByRole('button', { name: 'RO', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await expect(page.getByText('How does receipt scanning work?', { exact: true })).toBeVisible();
@@ -208,7 +212,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Salvează datele generale' }).click();
   await expect(
-    page.getByRole('heading', { name: 'Încarcă documentele și extrage datele', exact: true }),
+    page.getByRole('heading', { name: 'Documente și bonuri', exact: true }),
   ).toBeVisible();
   await expect(page.getByLabel('Nume angajat', { exact: true })).toHaveValue('employee-' + suffix);
   await expect(page.getByLabel('LantID', { exact: true })).toHaveValue('TEST-WORKER');
@@ -224,6 +228,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const begin = async () => {
     await page.getByRole('button', { name: 'Adaugă bon / document', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Adaugă un bon / document' })).toBeVisible();
+    await expect(page.locator('.report-detail')).toHaveClass(/is-editing/);
+    await expect(page.locator('.capture-panel')).not.toBeVisible();
     await expect(dialog.getByLabel('Metoda de plată', { exact: true })).toHaveCount(0);
     await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(cat);
   };
@@ -269,9 +275,15 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('Bază 11%', { exact: true })).toHaveAttribute('readonly', '');
   await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('332');
-  await dialog.getByLabel('Bonul conține poziții la 0% TVA').check();
+  const zeroRateCheck = dialog.getByLabel('Bonul conține poziții la 0% TVA');
+  await zeroRateCheck.check();
+  const zeroRateSize = await zeroRateCheck.boundingBox();
+  expect(zeroRateSize!.width).toBeLessThanOrEqual(24);
+  expect(zeroRateSize!.height).toBeLessThanOrEqual(24);
   await expect(dialog.getByLabel('Bază 0%', { exact: true })).toHaveValue(/^(100)(\.0+)?$/);
   await expect(dialog.getByText(/Încarcă documentul din secțiunea unică/)).toBeVisible();
+  await expect(dialog.getByLabel('Bază 0%', { exact: true })).toHaveAttribute('readonly', '');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
   await shot(page, '03-receipt-vat-editor');
   await save();
   await begin();

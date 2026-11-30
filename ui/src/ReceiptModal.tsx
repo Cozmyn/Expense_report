@@ -586,9 +586,9 @@ export default function ReceiptModal({
   const scanAction = (key: string) =>
     expense.sourceGroupId && expense.sourceAttachmentId &&
     ['supplier','cui','invoice','date','currency','amount','description','taxVat:11','taxVat:21'].includes(key) ? (
-      <button type="button" className="ocr-scan-action" onClick={() => {
+      <button type="button" className="ocr-scan-action" aria-label={t('Alege din textul OCR: ', 'Choose from OCR text: ') + ocrFieldLabel(key, t)} onClick={() => {
         ScanField(key); document.getElementById('receipt-ocr-text')?.scrollIntoView({block:'nearest'});
-      }}>{t('Alege din textul OCR','Choose from OCR text')}</button>
+      }}> {t('Din OCR','From OCR')}</button>
     ) : null;
   const trackedFields = vat
     ? ['date', 'invoice', 'supplier', 'cui', 'description', 'currency', 'amount']
@@ -597,17 +597,19 @@ export default function ReceiptModal({
     ? attentionFields(d, expense.ocrCandidate.fields || {}, manualFields, ocrVerified, trackedFields)
     : [];
   const statusAction = (key: string) => {
+    if (!expense.ocrCandidate) return null;
+    if (key === 'project' && !d.project) return null;
     const state = fieldProvenance({
       value: d[key], source: expense.ocrCandidate?.fields?.[key] || null,
       changed: manualFields.includes(key), verified: ocrVerified,
       calculated: key === 'costCenter' || key === 'project',
     });
     const names: Record<string, [string, string]> = {
-      unread: ['Necitit · verifică', 'Unread · check source'],
+      unread: ['De verificat', 'Review'],
       ocr: ['Propus OCR', 'OCR proposal'],
       calculated: ['Calculat', 'Calculated'],
-      manual: ['Modificat manual', 'Entered / changed manually'],
-      verified: ['Verificat de utilizator', 'Human verified'],
+      manual: ['Manual', 'Manual'],
+      verified: ['Verificat', 'Verified'],
     };
     return (
       <>
@@ -658,12 +660,7 @@ export default function ReceiptModal({
                 ? t('Editează bonul / documentul', 'Edit receipt / document')
                 : t('Adaugă un bon / document', 'Add receipt / document')}
             </h2>
-            <p className="muted small">
-              {t(
-                'Un rând în decont pentru fiecare bon. Completează valorile de pe documentul original.',
-                'One report line per receipt. Copy values from the original document.',
-              )}
-            </p>
+            
           </div>
           <button className="icon" aria-label={t('Închide', 'Close')} onClick={requestClose}>
             <X />
@@ -683,7 +680,7 @@ export default function ReceiptModal({
                 <div id="receipt-ocr-text"><OcrTextPicker
                   endpoint={'/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/groups/' + expense.sourceGroupId}
                   t={t} field={scanField} setField={ScanField} finance={finance}
-                  onApplied={applyText}
+                  onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
                 /></div>
               )}
             </aside>
@@ -796,14 +793,9 @@ export default function ReceiptModal({
               </div>
             )}
             {expense.ocrCandidate && (
-              <section className="receipt-ocr-review" aria-label={t('Propuneri OCR', 'OCR suggestions')}>
-                <h3>{t('Verifică datele propuse de OCR', 'Review the OCR suggestions')}</h3>
-                <p>
-                  {t(
-                    'Selectează o valoare ca să ajungi la câmpul ei și să verifici locul din original. Corectează ce este greșit sau lipsește.',
-                    'Select a value to open its field and check the source on the original. Correct anything missing or wrong.',
-                  )}
-                </p>
+              <details className="receipt-ocr-review" aria-label={t('Propuneri OCR', 'OCR suggestions')}>
+                <summary>{t('Propuneri OCR', 'OCR suggestions')}</summary>
+                <p className="small muted">{t('Selectează o propunere pentru a ajunge la câmp.', 'Choose a suggestion to jump to its field.')}</p>
                 {(ocrShortcuts.length > 0 || ocrTaxShortcuts.length > 0) && (
                   <div className="ocr-shortcuts">
                     {ocrShortcuts.map(({ key, value }) => (
@@ -825,18 +817,12 @@ export default function ReceiptModal({
                         onClick={() => focusOcrField('tax:' + tax.rate)}
                       >
                         <span>{t('TVA', 'VAT')} {tax.rate}%</span>
-                        <strong>{tax.base} + {tax.vat}</strong>
+                        <strong>{tax.vat}</strong>
                       </button>
                     ))}
                   </div>
                 )}
-                <p className="receipt-hint">
-                  {t(
-                    'Aceste valori sunt doar sugestii, nu confirmări. Documentul original este afișat lângă formular.',
-                    'These values are suggestions, not confirmations. The original document is shown beside the form.',
-                  )}
-                </p>
-              </section>
+                </details>
             )}
             {draftError && (
               <p className="error" role="alert">
@@ -986,6 +972,7 @@ export default function ReceiptModal({
                   />
                 </Field>
               </div>
+              <div className="form-grid receipt-identity-grid">
               <Field name={t('Tip document', 'Document type')}>
                 <select
                   value={
@@ -1057,14 +1044,6 @@ export default function ReceiptModal({
                     </select>
                   </Field>
                 )}
-              {!!d.country && !domestic && (
-                <p className="receipt-hint">
-                  {t(
-                    'Nu se solicită CUI furnizor sau defalcare TVA. Completează descrierea, moneda și suma bonului.',
-                    'Supplier VAT ID and domestic VAT breakdown are not required. Enter description, currency and receipt amount.',
-                  )}
-                </p>
-              )}
               {domestic && (
                 <Field
                   name={t(
@@ -1072,8 +1051,7 @@ export default function ReceiptModal({
                     'Does the receipt show the company VAT ID?',
                   )}
                   note={t(
-                    'Este CUI-ul companiei care decontează, nu CUI-ul furnizorului.',
-                    'This is the reimbursing company VAT ID, not the supplier VAT ID.',
+                    'CUI-ul companiei, nu al furnizorului.', 'Company VAT ID, not supplier VAT ID.',
                   )}
                 >
                   <select
@@ -1103,14 +1081,7 @@ export default function ReceiptModal({
                   </select>
                 </Field>
               )}
-              {domestic && d.hasCompanyCui === false && (
-                <p className="receipt-hint">
-                  {t(
-                    'Fără CUI-ul companiei: completează descrierea, moneda și suma. Nu completa CUI furnizor sau TVA.',
-                    'Without company VAT ID: enter description, currency and amount. Do not enter supplier VAT ID or VAT breakdown.',
-                  )}
-                </p>
-              )}
+              </div>
             </section>
             {vat && (
               <section className="receipt-section">
@@ -1170,10 +1141,10 @@ export default function ReceiptModal({
                   </div>
                 )}
                 {d.cui && (
-                  <section className="receipt-optional">
-                    <h4>
+                  <details className="receipt-optional">
+                    <summary>
                       {t('Verificare suplimentară a furnizorului', 'Additional supplier checks')}
-                    </h4>
+                    </summary>
                     <div className="actions">
                     <button
                       type="button"
@@ -1233,7 +1204,7 @@ export default function ReceiptModal({
                         </>
                       )}
                     </div>
-                  </section>
+                  </details>
                 )}
                 {lookup?.found &&
                   expense.ocrCandidate?.fields?.supplier?.value &&
@@ -1380,23 +1351,17 @@ export default function ReceiptModal({
                   </h3>
                   <p>
                     {t(
-                      'Introdu doar TVA-ul plătit la 11% și 21%. Baza este calculată automat. Confirmă 0% numai dacă bonul conține poziții la 0%.', 'Enter only paid VAT at 11% and 21%. Confirm 0% only for documented zero-rated items.',
+                      'Introdu TVA-ul plătit; baza se calculează automat.', 'Enter paid VAT; bases are calculated automatically.',
                     )}
                   </p>
                   <p className="small muted">
                     {t('Baza și TVA sunt în moneda documentului: ', 'Tax base and paid VAT use the document currency: ')}
                     <strong>{d.currency}</strong>.
                   </p>
-                  <label><input type="checkbox" checked={zeroRated} onChange={e => updateTax(0, 'zeroRated', e.target.checked)} /> {t('Bonul conține poziții la 0% TVA','Receipt contains zero-rated items')}</label>
-                  <div className="vat-grid vat-head">
-                    <span>{t('Cotă', 'Rate')}</span>
-                    <span>{t('Bază fără TVA', 'Base excluding VAT')}</span>
-                    <span>{t('TVA plătit', 'VAT paid')}</span>
-                    <span>{t('Total cotă', 'Rate total')}</span>
-                  </div>
+                  <label className="confirmation vat-zero"><input type="checkbox" checked={zeroRated} onChange={e => updateTax(0, 'zeroRated', e.target.checked)} /> {t('Bonul conține poziții la 0% TVA','Receipt contains zero-rated items')}</label>
                   {taxRows.map((row) => (
                     <div key={row.pct} className="vat-grid">
-                      <strong>{row.pct}%</strong>
+                      <strong className="vat-rate">{row.pct}%</strong>
                       <Field name={t('Bază ' + row.pct + '%', 'Base ' + row.pct + '%')}>
                         <input type="text" readOnly value={validationCurrent ? baseFor(row) : '…'} />
                       </Field>
@@ -1409,22 +1374,7 @@ export default function ReceiptModal({
                           onChange={(e) => updateTax(row.pct, 'vat', e.target.value)}
                         />
                       </Field>
-                      {expense.ocrCandidate?.taxes?.some(
-                        (tax: Any) => Number(tax.rate) === row.pct
-                      ) && (
-                        <small className="receipt-hint">
-                          {expense.ocrCandidate.taxes.some(
-                            (tax: Any) => Number(tax.rate) === row.pct && tax.source === 'Derived'
-                          ) ? t(
-                            'ATENȚIE: baza TVA este calculată, nu citită din bon. Confirmă valoarea pe original.',
-                            'WARNING: taxable base is calculated, not read from the receipt. Verify it against the original.'
-                          ) : t(
-                            'Propus din original; verifică baza și TVA-ul efectiv.',
-                            'Suggested from the original; verify the taxable base and actual paid VAT.'
-                          )}
-                        </small>
-                      )}
-                      <span>
+                      <span className="vat-row-total"><small>{t('Total cotă', 'Rate total')}</small>
                         {formatMoney(
                           add(baseFor(row), row.vat || '0'),
                           undefined,
@@ -1432,6 +1382,9 @@ export default function ReceiptModal({
                         )}{' '}
                         {d.taxCurrency}
                       </span>
+                      {expense.ocrCandidate?.taxes?.some((tax: Any) => Number(tax.rate) === row.pct) && (
+                        <small className="vat-row-note">{t('TVA propus de OCR — verifică pe bon.', 'OCR VAT suggestion — check the receipt.')}</small>
+                      )}
                       {rates(row.pct).length > 1 && (
                         finance ? (
                           <Field name={t('Mapare TVA pentru cotă ' + row.pct + '%',
@@ -1551,22 +1504,9 @@ export default function ReceiptModal({
               )}
             </section>
             <section className="receipt-section">
-              <h3>{t('Plată și alocare contabilă', 'Payment and accounting allocation')}</h3>
-              <p className="small muted">
-                {t(
-                  'Metoda de plată și cardul sunt stabilite în antet. Centrul de cost al fiecărui bon se poate modifica separat.',
-                  'Payment method and card are set in the report header. Each receipt can have a different cost centre.',
-                )}
-              </p>
+              <h3>{t('Alocare contabilă', 'Accounting allocation')}</h3>
               <div className="form-grid">
-                {reportPayment ? (
-                  <p className="small">
-                    {t(
-                      'Datele de plată sunt preluate din antetul decontului.',
-                      'Payment details are inherited from the report header.',
-                    )}
-                  </p>
-                ) : (
+                {reportPayment ? null : (
                   <>
                     <Field name={t('Metoda de plată', 'Payment method')}>
                       <select
@@ -1598,8 +1538,7 @@ export default function ReceiptModal({
                 )}
                 <Field name={t('Centru de cost al bonului', 'Receipt cost centre')}
                   action={statusAction('costCenter')}
-                  note={t('Propus din alocarea angajatului. Poți modifica doar acest bon; antetul și celelalte cheltuieli nu se schimbă.',
-                          'Prefilled from the employee allocation. Changing it affects only this receipt, not the header or other expenses.')}>
+                  note={t('Modificarea afectează doar acest bon.', 'Changes affect this receipt only.')}>
                     <select
                       required
                       value={d.costCenter}

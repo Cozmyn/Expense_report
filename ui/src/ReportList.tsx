@@ -10,10 +10,10 @@ export function Stat({ title, value, note, icon }: Any) {
     <section className="stat panel">
       <div className="stat-top">
         <span>{title}</span>
-        <span className="stat-icon">{icon}</span>
+        <span className="stat-icon" aria-hidden="true">{icon}</span>
       </div>
       <strong>{value}</strong>
-      <small>{note}</small>
+      {note && <small>{note}</small>}
     </section>
   );
 }

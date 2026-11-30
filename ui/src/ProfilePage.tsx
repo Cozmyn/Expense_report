@@ -70,6 +70,7 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
       <div className="page-heading">
         <h1>{c.title}</h1>
       </div>
+      <div className="profile-layout">
       <section className="panel profile-panel">
         <dl className="profile-facts">
           {[
@@ -162,6 +163,7 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
           </button>
         </form>
       </section>
+      </div>
     </>
   );
 }

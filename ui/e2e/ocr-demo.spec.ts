@@ -261,6 +261,11 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   const sourceGroups = await review();
   await picker.getByRole('button').nth(sourceGroups.candidates.findIndex((g: any) => g.pages.includes(1))).click();
   await board.getByRole('button', { name: 'Revizuiește și creează bonul' }).click();
+  await expect(dialog.locator('.ocr-text-picker')).toBeVisible();
+  await expect(dialog.locator('.ocr-text-line').first()).toBeVisible();
+  const selectableOcrLine = dialog.locator('.ocr-text-line:not(:disabled)').first();
+  await selectableOcrLine.click();
+  await expect(selectableOcrLine).toHaveAttribute('aria-pressed', 'true');
   await dialog
     .getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true })
     .selectOption('yes');
