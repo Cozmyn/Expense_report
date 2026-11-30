@@ -261,11 +261,33 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   const sourceGroups = await review();
   await picker.getByRole('button').nth(sourceGroups.candidates.findIndex((g: any) => g.pages.includes(1))).click();
   await board.getByRole('button', { name: 'Revizuiește și creează bonul' }).click();
-  await expect(dialog.locator('.ocr-text-picker')).toBeVisible();
-  await expect(dialog.locator('.ocr-text-line').first()).toBeVisible();
-  const selectableOcrLine = dialog.locator('.ocr-text-line:not(:disabled)').first();
-  await selectableOcrLine.click();
-  await expect(selectableOcrLine).toHaveAttribute('aria-pressed', 'true');
+  const textMapper = dialog.getByRole('region', { name: 'Completare din text OCR' });
+  await expect(textMapper).toBeVisible();
+  await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(9);
+  // Field first, then choose from the original OCR text. A unique match is
+  // applied immediately; ambiguous amounts require an explicit value choice.
+  const amountTarget = textMapper.locator('[data-ocr-target="amount"]');
+  await amountTarget.click();
+  await expect(amountTarget).toHaveAttribute('aria-pressed', 'true');
+  await textMapper.getByRole('searchbox').fill('TOTAL');
+  const totalLine = textMapper.locator('.ocr-text-line:not(:disabled)').filter({hasText: /TOTAL\s+121[.,]00/i}).first();
+  await totalLine.click();
+  await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue(/^121(\.0+)?$/);
+  await expect(amountTarget).toContainText('Asociat');
+  await expect.poll(async () => (await review()).candidates.find((g: any) => g.pages.includes(1)).fields.amount.source).toBe('HumanTextSelected');
+  const vatTarget = textMapper.locator('[data-ocr-target="taxVat:21"]');
+  await vatTarget.click();
+  await textMapper.getByRole('searchbox').fill('TVA');
+  const vatLine = textMapper.locator('.ocr-text-line:not(:disabled)').filter({hasText: /100[.,]00.*21[.,]00/}).first();
+  await vatLine.click();
+  const choices = textMapper.getByRole('group', {name: 'Valori disponibile'});
+  await expect(choices.getByRole('button', {name: '100.00', exact: true})).toBeVisible();
+  await choices.getByRole('button', {name: '21.00', exact: true}).click();
+  await expect(vatTarget).toContainText('Asociat');
+  await expect.poll(async () => (await review()).candidates.find((g: any) => g.pages.includes(1)).fields['taxVat:21'].value).toBe('21.00');
+  await expect(textMapper.locator('select')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+  await screenshot('03b-field-first-text-mapping');
   await dialog
     .getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true })
     .selectOption('yes');

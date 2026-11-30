@@ -1,6 +1,6 @@
 import { add, sub, sum, formatMoney, compare } from './decimal.mjs';
 import DocumentViewer from './DocumentViewer';
-import OcrTextPicker from './OcrTextPicker';
+import OcrTextPicker, { OCR_RECEIPT_FIELDS } from './OcrTextPicker';
 import React, { useEffect, useState, useRef } from 'react';
 import { X, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { api } from './api';
@@ -75,6 +75,8 @@ export default function ReceiptModal({
     [focusedPage, FP] = useState(expense.ocrCandidate?.pages?.[0] || 1),
     [focusedToken, FT] = useState(0);
   const [scanField, ScanField] = useState('amount');
+  const [ocrSelecting, OcrSelecting] = useState(false);
+  const canMapText = !!(expense.sourceGroupId && expense.sourceAttachmentId && (!expense.id || finance));
   const [lookup, Lookup] = useState<Any | null>(null),
     [looking, Looking] = useState(false),
     [lookupError, LE] = useState(''),
@@ -343,7 +345,7 @@ export default function ReceiptModal({
       }));
   }, [reportPayment, reportCardId, draftReady]);
   const requestClose = async () => {
-    if (saving.current || busy) return;
+    if (saving.current || busy || ocrSelecting) return;
     if (!modified.current) { onClose(); return; }
     if (expense.id || !draftStorageKey) {
       if (window.confirm(t('Închizi fără salvarea modificărilor?', 'Discard unsaved changes?')))
@@ -583,12 +585,16 @@ export default function ReceiptModal({
     field?.focus();
   };
 
+  const openTextField = (key: string) => {
+    ScanField(key);
+    const picker = dialogRef.current?.querySelector<HTMLElement>('#receipt-ocr-text');
+    picker?.scrollIntoView({block: 'start'});
+    picker?.querySelector<HTMLElement>('[data-ocr-target="' + key + '"]')?.focus({preventScroll: true});
+  };
   const scanAction = (key: string) =>
-    expense.sourceGroupId && expense.sourceAttachmentId &&
-    ['supplier','cui','invoice','date','currency','amount','description','taxVat:11','taxVat:21'].includes(key) ? (
-      <button type="button" className="ocr-scan-action" aria-label={t('Alege din textul OCR: ', 'Choose from OCR text: ') + ocrFieldLabel(key, t)} onClick={() => {
-        ScanField(key); document.getElementById('receipt-ocr-text')?.scrollIntoView({block:'nearest'});
-      }}> {t('Din OCR','From OCR')}</button>
+    canMapText && OCR_RECEIPT_FIELDS.includes(key) ? (
+      <button type="button" className="ocr-scan-action" disabled={ocrSelecting || busy} aria-label={t('Alege din textul OCR: ', 'Choose from OCR text: ') + ocrFieldLabel(key, t)} onClick={() => openTextField(key)}>
+        {t('Din OCR','From OCR')}</button>
     ) : null;
   const trackedFields = vat
     ? ['date', 'invoice', 'supplier', 'cui', 'description', 'currency', 'amount']
@@ -624,10 +630,18 @@ export default function ReceiptModal({
   const applyText = async (field: string, value: string) => {
     modified.current = true;
     OcrVerified(false);
-    if (field.startsWith('taxVat:')) updateTax(Number(field.split(':')[1]), 'vat', value);
-    else {
-      set(field, value);
-      if (field === 'currency') set('taxCurrency', value);
+    if (field.startsWith('taxVat:')) {
+      updateTax(Number(field.split(':')[1]), 'vat', value);
+    } else {
+      D(old => {
+        if (field === 'currency') return { ...old, currency: value, taxCurrency: value };
+        // Apply the same supplier-confirmation reset as editing the CUI manually.
+        if (field === 'cui' && String(old.cui || '') !== value)
+          return { ...old, cui: value, supplier: '', supplierConfirmed: false };
+        if (field === 'supplier' && String(old.supplier || '') !== value)
+          return { ...old, supplier: value, supplierConfirmed: false };
+        return { ...old, [field]: value };
+      });
       ManualFields(old => old.includes(field) ? old : [...old, field]);
     }
     await onSourceSelected?.();
@@ -662,10 +676,28 @@ export default function ReceiptModal({
             </h2>
             
           </div>
-          <button className="icon" aria-label={t('Închide', 'Close')} onClick={requestClose}>
+          <button className="icon" aria-label={t('Închide', 'Close')} disabled={ocrSelecting || busy} onClick={requestClose}>
             <X />
           </button>
         </div>
+        {canMapText && (
+          <div id="receipt-ocr-text" className="receipt-ocr-workspace">
+            <OcrTextPicker
+              endpoint={'/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/groups/' + expense.sourceGroupId}
+              t={t} field={scanField} setField={ScanField} finance={finance}
+              currentValues={{ ...d, 'taxVat:11': taxes[11]?.vat, 'taxVat:21': taxes[21]?.vat }}
+              sourceFields={expense.ocrCandidate?.fields || {}}
+              disabled={busy || !draftReady}
+              onBusyChange={OcrSelecting}
+              onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
+              onOpenOriginal={original ? () => {
+                const viewer = dialogRef.current?.querySelector<HTMLElement>('.receipt-original');
+                viewer?.scrollIntoView({block: 'start'});
+                viewer?.querySelector<HTMLElement>('a,button')?.focus({preventScroll: true});
+              } : undefined}
+            />
+          </div>
+        )}
         <div className={original ? 'receipt-editor-layout with-original' : 'receipt-editor-layout'}>
           {original && (
             <aside className="receipt-original">
@@ -675,14 +707,10 @@ export default function ReceiptModal({
                 t={t}
                 focusPage={focusedPage}
                 focusToken={focusedToken}
-              />
-              {expense.sourceGroupId && expense.sourceAttachmentId && (
-                <div id="receipt-ocr-text"><OcrTextPicker
-                  endpoint={'/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/groups/' + expense.sourceGroupId}
-                  t={t} field={scanField} setField={ScanField} finance={finance}
-                  onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
-                /></div>
-              )}
+              /> 
+              {canMapText && <button type="button" className="text-button" onClick={() => openTextField(scanField)}>
+                {t('Înapoi la textul OCR', 'Back to OCR text')}
+              </button>}
             </aside>
           )}
           <form
@@ -709,7 +737,7 @@ export default function ReceiptModal({
             }}
             onSubmit={async (e) => {
               e.preventDefault();
-              if ((taxError && !finance) || supplierError) return;
+              if (ocrSelecting || saving.current || busy || (taxError && !finance) || supplierError) return;
               saving.current = true;
               if (draftTimer.current) clearTimeout(draftTimer.current);
               await draftQueue.current.catch(() => {});
@@ -792,7 +820,7 @@ export default function ReceiptModal({
                 )}
               </div>
             )}
-            {expense.ocrCandidate && (
+            {expense.ocrCandidate && !canMapText && (
               <details className="receipt-ocr-review" aria-label={t('Propuneri OCR', 'OCR suggestions')}>
                 <summary>{t('Propuneri OCR', 'OCR suggestions')}</summary>
                 <p className="small muted">{t('Selectează o propunere pentru a ajunge la câmp.', 'Choose a suggestion to jump to its field.')}</p>
@@ -1647,8 +1675,9 @@ export default function ReceiptModal({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={busy}
+                  disabled={busy || ocrSelecting}
                   onClick={async () => {
+                    if (ocrSelecting || saving.current || busy) return;
                     DraftError('');
                     saving.current = true;
                     if (draftTimer.current) clearTimeout(draftTimer.current);
@@ -1672,7 +1701,7 @@ export default function ReceiptModal({
                   {t('Salvează ciorna pentru verificare', 'Save review draft')}
                 </button>
               )}
-              <button type="button" className="secondary" onClick={requestClose}>
+              <button type="button" className="secondary" disabled={ocrSelecting || busy} onClick={requestClose}>
                 {t('Anulează', 'Cancel')}
               </button>
               <button
@@ -1680,7 +1709,7 @@ export default function ReceiptModal({
                 type="submit"
                 onClick={() => { saveNextRequested.current = false; }}
                 disabled={
-                  busy ||
+                  busy || ocrSelecting ||
                   !d.country ||
                   (taxError && !finance) ||
                   supplierError ||
@@ -1692,7 +1721,7 @@ export default function ReceiptModal({
               <button
                 type="submit" className="secondary"
                 onClick={() => { saveNextRequested.current = true; }}
-                disabled={busy || !d.country || (taxError && !finance) || supplierError
+                disabled={busy || ocrSelecting || !d.country || (taxError && !finance) || supplierError
                   || (domestic && d.hasCompanyCui === null)}
               >
                 {t('Salvează și următorul', 'Save and next')}
