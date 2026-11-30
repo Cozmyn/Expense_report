@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, ArrowUpRight, Upload, Download } from 'lucide-react';
 import { api } from './api';
 import { Field } from './Fields';
+import { roleLabel } from './UiLabels';
 import { money } from './ReportDisplay';
 import { minimum, compare, masterJson } from './decimal.mjs';
 import { ConfigurationImport } from './PlatformPages';
@@ -189,7 +190,7 @@ export function MasterPage({ t, run, refresh }: Any) {
           </p>
         </div>
       </div>
-      <ConfigurationImport
+      <details className="panel admin-import"><summary>{t('Import nomenclatoare', 'Import master data')}</summary><ConfigurationImport
         kind={kind}
         t={t}
         run={run}
@@ -197,8 +198,8 @@ export function MasterPage({ t, run, refresh }: Any) {
           await load();
           await refresh();
         }}
-      />
-      <section className="panel">
+      /></details>
+      <section className="panel master-data-panel">
         <Field name={t('Nomenclator', 'Master type')}>
           <select
             value={kind}
@@ -377,7 +378,7 @@ export function MasterPage({ t, run, refresh }: Any) {
               <div className="simple-row" key={m.id}>
                 <span>
                   <strong>
-                    {m.code} · {m.nameRo}
+                    {m.code} · {t(m.nameRo, m.nameEn || m.nameRo)}
                   </strong>
                   <small>
                     {m.from} → {m.to || '∞'}
@@ -463,7 +464,7 @@ export function UsersPage({ t, run }: Any) {
           </p>
         </div>
       </div>
-      <EmployeeImport t={t} run={run} refresh={load} />
+      <details className="panel admin-import"><summary>{t('Import angajați și manageri', 'Import employees and managers')}</summary><EmployeeImport t={t} run={run} refresh={load} /></details>
       <section className="panel">
         <h2>
           {id ? t('Editează contul', 'Edit account') : t('Creează un cont', 'Create an account')}
@@ -727,7 +728,7 @@ export function UsersPage({ t, run }: Any) {
                     : t('Aprobare după centru', 'Cost-centre approval')}
                 </small>
               </span>
-              <span>{u.roles.join(' · ')}</span>
+              <span>{u.roles.map((r: string) => roleLabel(r, t)).join(' · ')}</span>
               <ArrowUpRight size={16} />
             </button>
           ))}

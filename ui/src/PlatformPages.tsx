@@ -8,8 +8,8 @@ export function Comments({ detail, t, run, refresh, allowed }: Any) {
   const [text, T] = useState(''),
     [line, L] = useState('');
   return (
-    <section className="panel">
-      <h2>{t('Observații pe decont și bonuri', 'Report and receipt comments')}</h2>
+    <details className="panel report-comments" open={(detail.comments || []).length > 0 || undefined}>
+      <summary>{t('Observații pe decont și bonuri', 'Report and receipt comments')} ({(detail.comments || []).length})</summary>
       {(detail.comments || []).map((c: Any) => (
         <article className="simple-row" key={c.id}>
           <div>
@@ -65,7 +65,7 @@ export function Comments({ detail, t, run, refresh, allowed }: Any) {
           <button className="secondary">{t('Adaugă observația', 'Add comment')}</button>
         </form>
       )}
-    </section>
+    </details>
   );
 }
 export function ConfigurationImport({ kind, t, run, refresh }: Any) {

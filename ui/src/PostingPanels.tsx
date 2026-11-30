@@ -189,8 +189,8 @@ function TraceLines({ lines, t, onSource }: Any) {
               )}
             </div>
             <p>{d.description}</p>
-            <section>
-              <h4>{t('Sursă și mapare', 'Source & mapping')}</h4>
+            <details className="posting-line-details">
+              <summary>{t('Sursă și mapare', 'Source & mapping')}</summary>
               <dl className="posting-facts">
                 <dt>{t('Document original', 'Original document')}</dt>
                 <dd>
@@ -224,7 +224,7 @@ function TraceLines({ lines, t, onSource }: Any) {
                   {t('Vezi documentul sursă', 'View source document')}
                 </button>
               )}
-            </section>
+            </details>
           </article>
         );
       })}
@@ -286,8 +286,7 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
       </div>
       <p>
         {t(
-          'Valorile sunt cele ale fișierului Import, în ordinea A:X. Aplicația nu adaugă un al doilea calcul TVA și nu modifică sumele pentru a forța egalitatea debit/credit.',
-          'Values match the Import file in A:X order. The application does not add another VAT calculation or alter amounts to force debit/credit equality.',
+          'Aceleași valori ca în fișierul Import (A:X), fără recalcularea TVA.', 'Same values as the Import file (A:X), without recalculating VAT.',
         )}
       </p>
       {!data ? (
@@ -310,10 +309,6 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
             <div><strong>{data.issues?.filter((issue: Any) => issue.blocking).length || 0}</strong>
               <span>{t('probleme care blochează', 'blocking issues')}</span></div>
           </div>
-          <p className="small muted">
-            {t('Verifică rezumatul și bonurile. Tabelul complet cu cele 24 de coloane rămâne disponibil pentru audit.',
-              'Review the summary and receipts. The complete 24-column file remains available for audit.')}
-          </p>
           {data.issues?.map((p: Any, i: number) => (
             <p className={'issue ' + (p.blocking ? 'blocking' : 'warning')} key={i}>
               {p.lineId &&

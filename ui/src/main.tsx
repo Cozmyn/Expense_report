@@ -52,6 +52,8 @@ import {
 } from 'lucide-react';
 import { api, SESSION_EXPIRED_EVENT } from './api';
 import './style.css';
+import './workspace.css';
+import { roleLabel } from './UiLabels';
 import { money, stateText } from './ReportDisplay';
 import { Stat, ReportList } from './ReportList';
 import { ReportHelp, OcrHelp } from './QuickGuides';
@@ -456,17 +458,12 @@ function App() {
             );
           })}
         </nav>
-        <div className="sidebar-note">
-          {t(
-            'Aplicație internă · Acces conform rolurilor',
-            'Internal application · Role-based access',
-          )}
-        </div>
+
         <div className="user">
           <span className="avatar">{me.name?.slice(0, 2).toUpperCase()}</span>
           <div>
             <strong>{me.name}</strong>
-            <small>{me.roles.join(' · ')}</small>
+            <small>{me.roles.map((r: string) => roleLabel(r, t)).join(' · ')}</small>
           </div>
           <button
             className="icon"
@@ -719,7 +716,7 @@ function App() {
                   </div>
                 </section>
               )}
-              <div className="stats">
+              <div className="stats dashboard-stats">
                 <Stat
                   title={t('Total deconturi', 'Total reports')}
                   value={String(reports.length)}
@@ -744,8 +741,6 @@ function App() {
                   icon={<WalletCards />}
                   note={t('Valori estimate sau reconciliate', 'Estimated or reconciled values')}
                 />
-              </div>
-              <div className="stats">
                 {role('Employee') && (
                   <Stat
                     title={t('Rambursare personală în curs', 'Personal reimbursement in progress')}
@@ -797,13 +792,8 @@ function App() {
                   {list(reports.slice(0, 5))}
                 </section>
                 <section className="panel report-instructions">
-                  <h2>{t('Ai nevoie de ajutor?', 'Need a hand?')}</h2>
-                  <p>
-                    {t(
-                      'Poți folosi fotografii, PDF-uri sau completarea manuală. Verifică originalele înainte de trimitere.',
-                      'Use photos, PDFs or manual entry. Check the originals before submitting.',
-                    )}
-                  </p>
+                  <h2>{t('Ghiduri', 'Help guides')}</h2>
+                  
                   <ReportHelp t={t} />
                   <OcrHelp t={t} />
                 </section>
@@ -898,10 +888,7 @@ function App() {
           {page === 'delegations' && <DelegationPage t={t} run={run} />}
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
           {page === 'jobs' && <JobsPage t={t} run={run} />}
-          <footer>
-            decont <span>·</span>{' '}
-            {t('Aplicație internă de deconturi', 'Internal expense application')}
-          </footer>
+
         </main>
       </div>
     </div>
@@ -1024,7 +1011,7 @@ function ReportDetail({
           )
         : null;
   return (
-    <>
+    <div className={'report-detail' + (editing ? ' is-editing' : '')}>
       <button className="text-button back" onClick={back}>
         <ChevronLeft size={17} />
         {t('Înapoi la deconturi', 'Back to reports')}
@@ -1112,16 +1099,9 @@ function ReportDetail({
           {money(sum(r.lines.filter((l: Any) => l.reconciled).map((l: Any) => l.settledRon)))} RON
         </span>
       </div>
-      <section className="panel compact">
-        <h2>{t('1. Datele decontului', '1. Report details')}</h2>
-        <p className="small muted">
-          {detail.approvalRouting?.routingMode === 'Fixed'
-            ? t('Centrul de cost implicit se propune în antet și pe fiecare bon, separat. Pentru acest angajat, aprobatorul este o persoană fixă configurată de Admin.',
-                'Cost centre defaults are shown independently in the header and each receipt. This employee has an Admin-configured fixed approver.')
-            : t('Centrul de cost implicit se propune aici și pe fiecare bon, separat. Aprobatorul se calculează din centrul cu cel mai mare total în RON.',
-                'The default cost centre is prefilled here and on each receipt independently. Approval follows the cost centre with the highest RON total.')}
-        </p>
-        <div className="form-grid">
+      <section className="panel compact report-metadata">
+        <h2>{t('Datele decontului', 'Report details')}</h2>
+        <div className="form-grid report-facts-grid">
           <Field name={t('Nume angajat', 'Employee name')}>
             <input
               readOnly
@@ -1135,8 +1115,7 @@ function ReportDetail({
             note={detail.approvalRouting?.routingMode === 'Fixed'
               ? t('Excepție aprobată în Admin: manager fix pentru acest angajat.',
                   'Admin-configured exception: this employee has a named approver.')
-              : t('Determinarea se face pe totalurile în RON ale bonurilor grupate după centru de cost.',
-                  'Determined from RON totals of receipts grouped by cost centre.')}>
+              : t('Centrul cu cel mai mare total în RON.', 'Highest-total cost centre in RON.')}>
             <input readOnly value={
               (own || r.state === 'DRAFT' || r.state === 'REJECTED')
                 ? (detail.approvalRouting?.ready
@@ -1165,12 +1144,6 @@ function ReportDetail({
             />
           </Field>
         </div>
-        <p className="small muted">
-          {t(
-            'Angajatul și departamentul provin din profil. Managerul de aprobare se determină din proprietarii centrelor de cost, nu din managerul organizațional.',
-            'Employee and department come from the profile. Approval uses cost centre ownership, not the organisational manager.',
-          )}
-        </p>
         {!detail.approvalRouting?.ready && (own || r.state === 'DRAFT') && (
           <p className="issue warning" role="status">
             {t(detail.approvalRouting?.messageRo || 'Configurează responsabilul centrului de cost.',
@@ -1193,8 +1166,7 @@ function ReportDetail({
         <section className="panel compact">
           <div className="form-grid">
             <Field name={t('Centru de cost al decontului', 'Report cost centre')}
-              note={t('Se propune din alocarea angajatului și poate fi schimbat. Modificarea antetului NU rescrie centrele de cost ale bonurilor.',
-                      'Prefilled from the employee assignment and editable. Changing the header does NOT overwrite receipt cost centres.')}>
+              note={t('Schimbarea nu modifică alocarea bonurilor.', 'Changing this does not change receipt allocations.')}>
               <select value={headerCostCenter} onChange={(e) => HCC(e.target.value)}>
                 <option value="">{t('Selectează centrul de cost', 'Select cost centre')}</option>
                 {masters.filter((m: Any) => m.kind === 'costCenters' && m.active
@@ -1243,8 +1215,7 @@ function ReportDetail({
           </div>
           <p className="small muted">
             {t(
-              'Alege o singură dată. Toate bonurile vor folosi aceeași metodă și același card. Pentru alte date de plată, creează un decont separat.',
-              'Choose once. All receipts use this payment method and card. Create a separate report for different payment details.',
+              'Un decont = o singură metodă de plată și un singur card.', 'One report = one payment method and card.',
             )}
           </p>
           <div className="header-edit">
@@ -1318,27 +1289,30 @@ function ReportDetail({
           edit={Editing}
           editing={editing}
           masters={masters}
+          onManual={() => Editing(newReceipt())}
+          manualDisabled={r.lines.length >= 50 || !r.payment}
         />
       )}
       {tab === 'expenses' && editing && (
         <section className="receipt-workbench-shell" id="receipt-workbench"
           aria-label={t('Spațiu de lucru pentru bonuri', 'Receipt review workspace')}>
-          <aside className="receipt-workbench-index">
-            <h3>{t('Bonuri în decont', 'Receipts in report')}</h3>
-            <p className="small muted">{t(
-              'Închide sau salvează formularul înainte de a alege alt bon, pentru a nu pierde modificări.',
-              'Close or save the form before choosing another receipt to avoid losing edits.'
-            )}</p>
-            <ol>
-              {r.lines.map((line: Any) => (
+          <div className="receipt-workbench-index">
+            <div className="workbench-context">
+              <strong>{r.purpose || t('Decont nou', 'New report')}</strong>
+              <span className="muted">{r.number} · {r.lines.length} {t('bonuri salvate', 'saved receipts')}</span>
+            </div>
+            {finance && <Field name={t('Motiv / observații', 'Reason / comments')}>
+              <input value={reason} onChange={(e) => Reason(e.target.value)} />
+            </Field>}
+            {r.lines.length > 0 && <details className="workbench-receipts">
+              <summary>{t('Bonuri în decont', 'Receipts in report')} ({r.lines.length})</summary>
+              <ol>{r.lines.map((line: Any) => (
                 <li key={line.id} aria-current={editing.id === line.id ? 'step' : undefined}>
                   {line.position}. {line.data.description || t('Bon', 'Receipt')} · {line.data.amount} {line.data.currency}
-                  {editing.id === line.id && <strong> · {t('Deschis', 'Open')}</strong>}
                 </li>
-              ))}
-              {!editing.id && <li aria-current="step">{t('Bon nou în lucru', 'New receipt in progress')}</li>}
-            </ol>
-          </aside>
+              ))}</ol>
+            </details>}
+          </div>
           <div className="receipt-workbench-editor">
           {tab === 'expenses' && editing && (
             <ExpenseModal
@@ -1447,16 +1421,7 @@ function ReportDetail({
               <h2>
                 {t('Cheltuieli', 'Expenses')} <span className="count">{r.lines.length}/50</span>
               </h2>
-              {editable && (
-                <button
-                  className="secondary"
-                  disabled={r.lines.length >= 50 || !r.payment}
-                  onClick={() => Editing(newReceipt())}
-                >
-                  <Plus size={16} />
-                  {t('Adaugă bon / document', 'Add receipt / document')}
-                </button>
-              )}
+
             </div>
             {!r.lines.length && (
               <div className="empty">
@@ -1568,10 +1533,6 @@ function ReportDetail({
                       >
                         {t('Arhivează', 'Archive')}
                       </button>
-                      <p className="small muted">{t(
-                        'Pentru documente folosește încărcarea unică de mai sus.',
-                        'Upload documents using the single upload section above.',
-                      )}</p>
                     </>
                   )}
                   {finance && editable && (
@@ -1652,12 +1613,6 @@ function ReportDetail({
               </div>
             )}
             <h2>{t('Verificare înainte de trimitere', 'Submission checklist')}</h2>
-            <p className="muted">
-              {t(
-                'Aceleași verificări se aplică și la salvarea pe server.',
-                'The same checks are enforced on the server.',
-              )}
-            </p>
             {detail.issues.length ? (
               detail.issues.map((p: Any, i: number) => (
                 <div className={'issue ' + (p.blocking ? 'blocking' : 'warning')} key={i}>
@@ -1710,7 +1665,7 @@ function ReportDetail({
           </aside>
         </div>
       )}
-      <Comments detail={detail} t={t} run={run} refresh={refresh} allowed={decision || finance} />
+      {((detail.comments || []).length > 0 || decision || finance) && <Comments detail={detail} t={t} run={run} refresh={refresh} allowed={decision || finance} />}
       {tab === 'history' && <RevisionComparison detail={detail} t={t} run={run} />}{' '}
       {tab === 'history' && <ReportJobs report={r} t={t} run={run} />}{' '}
       {tab === 'history' && (
@@ -1840,7 +1795,7 @@ function ReportDetail({
         </section>
       )}
 
-    </>
+    </div>
   );
 }
 function ReceiptAccounting({ line, masters, t }: Any) {

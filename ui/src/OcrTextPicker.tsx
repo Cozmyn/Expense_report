@@ -5,9 +5,9 @@ import { Field } from './Fields';
 const keys = ['supplier', 'cui', 'invoice', 'date', 'currency', 'amount', 'description', 'taxVat:11', 'taxVat:21'];
 type Line = { page: number; number: number; text: string; values: Record<string, string[]> };
 type Source = { version: number; attemptId: string | null; lines: Line[] };
-export default function OcrTextPicker({ endpoint, t, field, setField, finance, onApplied }: {
+export default function OcrTextPicker({ endpoint, t, field, setField, finance, onApplied, onLineChosen }: {
   endpoint: string; t: (ro: string, en: string) => string; field: string;
-  setField: (key: string) => void; finance?: boolean; onApplied: (field: string, value: string) => Promise<void>;
+  setField: (key: string) => void; finance?: boolean; onLineChosen?: (page: number) => void; onApplied: (field: string, value: string) => Promise<void>;
 }) {
   const [source, Source] = useState<Source | null>(null);
   const [error, ErrorText] = useState('');
@@ -43,22 +43,24 @@ export default function OcrTextPicker({ endpoint, t, field, setField, finance, o
     finally { Busy(false); }
   };
   return <section className="panel ocr-text-picker" aria-label={t('Asociere text OCR', 'OCR text mapping')}>
-    <h3>{t('Text OCR — selectează rândul', 'OCR text — choose a line')}</h3>
-    <p>{t('Alege câmpul, apoi rândul și valoarea. Asocierea este reținută după salvarea și verificarea bonului.', 'Choose the field, then a line and value. The mapping is remembered after saving and verifying the receipt.')}</p>
+    <h3>{t('Text OCR', 'OCR text')}</h3>
+    <p className="small muted">{t('Alege câmpul și rândul. Asocierea se reține la verificarea bonului.', 'Choose a field and line. The mapping is retained after verification.')}</p>
+    <div className="ocr-picker-filters">
     <Field name={t('Câmp de completat', 'Field to populate')}>
       <select value={key} onChange={e => setField(e.target.value)}>{keys.map(k => <option key={k} value={k}>{ocrFieldLabel(k,t)}</option>)}</select>
     </Field>
-    <Field name={t('Caută în text', 'Search text')}><input value={search} onChange={e => Search(e.target.value)} /></Field>
+    <Field name={t('Caută în text', 'Search text')}><input type="search" value={search} onChange={e => Search(e.target.value)} /></Field>
+    </div>
     {error && <p role="alert">{error} <button type="button" className="secondary" onClick={() => Revision(n => n+1)}>{t('Reîncarcă textul', 'Reload text')}</button></p>}
     {!source && !error && <p role="status">{t('Se încarcă textul…', 'Loading text…')}</p>}
+    {source && source.lines.length > 0 && !source.lines.some(l => l.text.toLocaleLowerCase().includes(search.toLocaleLowerCase())) && <p className="muted">{t('Niciun rând găsit.', 'No matching lines.')}</p>}
     {source && source.lines.length === 0 && <p>{t('Nu există rânduri OCR în acest grup. Completează manual.', 'No OCR lines in this group. Enter manually.')}</p>}
-    <div style={{maxHeight: '22rem', overflowY: 'auto', display: 'grid', gap: '.25rem'}}>
+    <div className="ocr-text-lines" aria-label={t('Rânduri OCR', 'OCR lines')}>
       {source?.lines.filter(l => l.text.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(l =>
-        <button type="button" className="secondary" key={l.page + ':' + l.number}
-          style={{textAlign: 'left', whiteSpace: 'normal'}} disabled={busy || !l.values[key]?.length}
+        <button type="button" className="ocr-text-line" key={l.page + ':' + l.number} disabled={busy || !l.values[key]?.length}
           aria-pressed={chosen?.page === l.page && chosen?.number === l.number}
-          onClick={() => { Chosen(l); Index(0); }}>
-          {l.page}:{l.number} · {l.text}
+          onClick={() => { Chosen(l); Index(0); onLineChosen?.(l.page); }}>
+          <span className="ocr-line-number">{l.page}:{l.number}</span><span>{l.text}</span>
         </button>)}
     </div>
     {chosen && <Field name={t('Valoare selectată', 'Selected value')}>

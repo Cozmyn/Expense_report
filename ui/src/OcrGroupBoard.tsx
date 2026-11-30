@@ -196,14 +196,14 @@ export default function OcrGroupBoard({
           </button>
         </div>
       )}
-      <section className="quick-help">
-        <h4>{t('Mai multe bonuri într-un PDF?', 'Multiple receipts in one PDF?')}</h4>
+      <details className="quick-help">
+        <summary>{t('Mai multe bonuri într-un PDF?', 'Multiple receipts in one PDF?')}</summary>
         <ol>
           <li>{t('Deschide delimitarea și configurează paginile/regiunile fiecărui bon.', 'Open boundaries and configure pages/regions for each receipt.')}</li>
           <li>{t('Creează câte un grup separat și verifică datele extrase.', 'Create one document group per receipt and review the extracted fields.')}</li>
           <li>{t('Confirmă fiecare grup pentru a crea cheltuieli separate.', 'Confirm each group to create separate expenses.')}</li>
         </ol>
-      </section>
+      </details>
       {(file.receiptMode !== 'Single' || review.tombstones?.some(
         (g: Any) => g.state === 'Split'
       )) && (
@@ -486,17 +486,9 @@ export default function OcrGroupBoard({
                 previewUrl: file.mime === 'image/heic' ? base + '/preview' : null,
               }}
               t={t}
-              focusPage={activeGroup?.pages?.[0] || focusPage}
+              focusPage={focusPage}
               focusToken={focusToken}
             />
-            {!focus && (
-              <p className="small muted">
-                {t(
-                  'Când coordonatele nu sunt disponibile, verifică manual pagina sursă.',
-                  'When precise coordinates are unavailable, check the source page manually.',
-                )}
-              </p>
-            )}
           </aside>
           <div className="ocr-review-groups">
             {groups.map((g: Any, index: number) => activeGroup?.id !== g.id ? null : (
@@ -517,11 +509,11 @@ export default function OcrGroupBoard({
                   />
                   {t('Selectează documentul', 'Select document')} {index + 1}
                 </label>
-                <p className="small muted">{grouping(g.groupingReason)}</p>
-                <section>
-                  <h4>
+                <details className="ocr-grouping-details">
+                  <summary>
                     {t('Dovezi și alternative de grupare', 'Grouping evidence and alternatives')}
-                  </h4>
+                  </summary>
+                  <p className="small muted">{grouping(g.groupingReason)}</p>
                   {g.alternatives?.map((a: Any, n: number) => (
                     <div key={n}>
                       <strong>
@@ -530,7 +522,7 @@ export default function OcrGroupBoard({
                       {Object.entries(a.alternatives || a.fields).map(
                         ([key, value]: [string, any]) => (
                           <p key={key}>
-                            {key}:{' '}
+                            {ocrFieldLabel(key, t)}:{' '}
                             {(Array.isArray(value) ? value : [value])
                               .map((v: Any) => v.value ?? t('Necunoscut', 'Unknown'))
                               .join(' / ')}
@@ -539,7 +531,7 @@ export default function OcrGroupBoard({
                       )}
                     </div>
                   ))}
-                </section>
+                </details>
                 <dl className="ocr-fields">
                   {Object.entries(g.fields).map(([key, f]: [string, any]) => (
                     <div
@@ -556,13 +548,13 @@ export default function OcrGroupBoard({
                       <dd>
                         {f.value ?? t('Necunoscut', 'Unknown')}{' '}
                         <small>
-                          {t('Verifică pe original', 'Check original')} · {t('pagina', 'page')}{' '}
+                          {t('Pagina', 'Page')}{' '}
                           {f.page}
                         </small>
-                        <section className="ocr-field-more">
-                          <h4>
+                        <details className="ocr-field-more">
+                          <summary>
                             {t('Cum a fost citit', 'Recognition details')}
-                          </h4>
+                          </summary>
                           <blockquote>{f.evidence}</blockquote>
                           <span className="small">
                             {typeof f.confidence === 'number'
@@ -576,9 +568,9 @@ export default function OcrGroupBoard({
                                     'Score unavailable; check the original',
                                   )}
                           </span>
-                        </section>
+                        </details>
                         <button
-                          className="text-button"
+                          type="button" className="text-button"
                           onClick={() => {
                             FP(f.page);
                             Focus(f.box ? { page: f.page, ...f.box } : null);
@@ -591,7 +583,7 @@ export default function OcrGroupBoard({
                     </div>
                   ))}
                 </dl>
-                {g.warnings.map((w: string, n: number) => (
+                {Array.from(new Set<string>(g.warnings || [])).map((w: string, n: number) => (
                   <p className="issue warning" key={n}>
                     {warning(w)}
                   </p>
