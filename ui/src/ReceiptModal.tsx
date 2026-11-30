@@ -588,7 +588,7 @@ export default function ReceiptModal({
     ['supplier','cui','invoice','date','currency','amount','description','taxVat:11','taxVat:21'].includes(key) ? (
       <button type="button" className="ocr-scan-action" aria-label={t('Alege din textul OCR: ', 'Choose from OCR text: ') + ocrFieldLabel(key, t)} onClick={() => {
         ScanField(key); document.getElementById('receipt-ocr-text')?.scrollIntoView({block:'nearest'});
-      }> {t('Din OCR','From OCR')}</button>
+      }}> {t('Din OCR','From OCR')}</button>
     ) : null;
   const trackedFields = vat
     ? ['date', 'invoice', 'supplier', 'cui', 'description', 'currency', 'amount']
