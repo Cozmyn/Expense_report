@@ -1301,7 +1301,7 @@ function ReportDetail({
               <strong>{r.purpose || t('Decont nou', 'New report')}</strong>
               <span className="muted">{r.number} · {r.lines.length} {t('bonuri salvate', 'saved receipts')}</span>
             </div>
-            {finance && <Field name={t('Motiv / observații', 'Reason / comments')}>
+            {finance && <Field name={t('Motiv modificare bon', 'Receipt change reason')}>
               <input value={reason} onChange={(e) => Reason(e.target.value)} />
             </Field>}
             {r.lines.length > 0 && <details className="workbench-receipts">

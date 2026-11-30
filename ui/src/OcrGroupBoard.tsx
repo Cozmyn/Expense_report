@@ -23,6 +23,7 @@ export default function OcrGroupBoard({
   const [focus, Focus] = useState<Region | null>(null),
     [focusPage, FP] = useState(1),
     [focusToken, FT] = useState(0);
+  const [focusGroup, FocusGroup] = useState<string | null>(null);
   const [changing, Changing] = useState(false);
   const [data, Data] = useState<Any | null>(null),
     [error, E] = useState(''),
@@ -465,6 +466,7 @@ export default function OcrGroupBoard({
                 onClick={() => {
                   ActiveGroup(g.id);
                   FP(g.pages?.[0] || 1);
+                  FocusGroup(g.id);
                   Focus(g.regions?.[0] || null);
                   FT((n) => n + 1);
                 }}>
@@ -486,7 +488,7 @@ export default function OcrGroupBoard({
                 previewUrl: file.mime === 'image/heic' ? base + '/preview' : null,
               }}
               t={t}
-              focusPage={focusPage}
+              focusPage={focusGroup === activeGroup?.id ? focusPage : activeGroup?.pages?.[0] || 1}
               focusToken={focusToken}
             />
           </aside>
@@ -573,6 +575,7 @@ export default function OcrGroupBoard({
                           type="button" className="text-button"
                           onClick={() => {
                             FP(f.page);
+                            FocusGroup(g.id);
                             Focus(f.box ? { page: f.page, ...f.box } : null);
                             FT((n) => n + 1);
                           }}

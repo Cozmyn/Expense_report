@@ -200,6 +200,7 @@ export function MasterPage({ t, run, refresh }: Any) {
         }}
       /></details>
       <section className="panel master-data-panel">
+        <div className="master-data-editor">
         <Field name={t('Nomenclator', 'Master type')}>
           <select
             value={kind}
@@ -368,7 +369,9 @@ export function MasterPage({ t, run, refresh }: Any) {
             {t('Creează versiune', 'Create version')}
           </button>
         </form>
+        </div>
         <div className="queue">
+          <h2>{t("Înregistrări existente", "Existing records")}</h2>
           <Field name={t('Închidere perioadă la', 'Close period on')}>
             <input type="date" value={retireDate} onChange={(e) => RD(e.target.value)} />
           </Field>
@@ -465,7 +468,8 @@ export function UsersPage({ t, run }: Any) {
         </div>
       </div>
       <details className="panel admin-import"><summary>{t('Import angajați și manageri', 'Import employees and managers')}</summary><EmployeeImport t={t} run={run} refresh={load} /></details>
-      <section className="panel">
+      <section className="panel admin-users-layout">
+        <div className="admin-users-editor">
         <h2>
           {id ? t('Editează contul', 'Edit account') : t('Creează un cont', 'Create an account')}
         </h2>
@@ -672,6 +676,8 @@ export function UsersPage({ t, run }: Any) {
             </form>
           </section>
         )}
+        </div>
+        <div className="admin-users-list">
         <section className="admin-user-search" aria-label={t('Căutare utilizatori', 'User search')}>
           <h3>{t('Găsește un utilizator', 'Find a user')}</h3>
           <div className="form-grid">
@@ -733,6 +739,7 @@ export function UsersPage({ t, run }: Any) {
             </button>
           ))}
         </div>
+      </div>
       </section>
     </>
   );
