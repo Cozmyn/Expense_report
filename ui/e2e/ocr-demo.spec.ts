@@ -262,6 +262,21 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await picker.getByRole('button').nth(sourceGroups.candidates.findIndex((g: any) => g.pages.includes(1))).click();
   await board.getByRole('button', { name: 'Revizuiește și creează bonul' }).click();
   const textMapper = dialog.getByRole('region', { name: 'Completare din text OCR' });
+  await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('yes');
+  const companyVat = dialog.getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true });
+  await expect(companyVat).toHaveValue('');
+  await expect(textMapper).not.toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Salvează bonul', exact: true })).toBeDisabled();
+  // A supplier CUI is not the company's CUI. Without company CUI, only
+  // the four basic OCR targets remain; no supplier identity or VAT inputs.
+  await companyVat.selectOption('no');
+  await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(4);
+  await expect(textMapper.locator('[data-ocr-target="cui"]')).toHaveCount(0);
+  await expect(textMapper.locator('[data-ocr-target="taxVat:21"]')).toHaveCount(0);
+  await expect(dialog.getByLabel('CUI furnizor', { exact: true })).not.toBeVisible();
+  await expect(dialog.getByLabel('TVA 21%', { exact: true })).not.toBeVisible();
+  await screenshot('03a-without-company-cui');
+  await companyVat.selectOption('yes');
   await expect(textMapper).toBeVisible();
   await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(9);
   // Field first, then choose from the original OCR text. A unique match is
@@ -288,9 +303,6 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(textMapper.locator('select')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
   await screenshot('03b-field-first-text-mapping');
-  await dialog
-    .getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true })
-    .selectOption('yes');
   await dialog.getByLabel('CUI furnizor', { exact: true }).fill('18546294');
   const confirmation = dialog.getByRole('checkbox', { name: /Am verificat CUI-ul/ });
   const merchant = dialog.getByLabel('Denumire furnizor', { exact: true });
@@ -324,7 +336,13 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     const index = state.candidates.findIndex((g: any) => g.state !== 'Verified');
     await picker.getByRole('button').nth(index).click();
     await board.getByRole('button', { name: 'Revizuiește și creează bonul' }).click();
-    await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('no');
+    if (step === 1) {
+      // Complete a real domestic receipt WITHOUT company CUI, proving that
+      // supplier name, invoice number, CUI and VAT are not prerequisites.
+      await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('yes');
+      await dialog.getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true }).selectOption('no');
+      await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(4);
+    } else await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('no');
     await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(category);
       await dialog
       .getByLabel('Descriere / justificare', { exact: true })
@@ -335,6 +353,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   }
   const verified = await detail();
   expect(verified.lines).toHaveLength(9);
+  const withoutCompanyCui = verified.lines.find((l: any) => l.data.country === 'RO' && l.data.hasCompanyCui === false);
+  expect(withoutCompanyCui).toBeTruthy();
+  expect(withoutCompanyCui.data.cui).toBeNull();
+  expect(withoutCompanyCui.data.taxes).toEqual([]);
   let pageCoverage = await review();
   expect(pageCoverage.coverageRequired).toBe(true);
   expect(pageCoverage.missingCoveragePages).toHaveLength(11);

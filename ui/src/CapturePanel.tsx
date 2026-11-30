@@ -159,8 +159,10 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         )
           data[key] = f.value;
         if (key === 'amount' && f.value != null) data.amount = String(f.value);
-        if (key === 'hasCompanyCui') data.hasCompanyCui = f.value === 'true';
+        // Company CUI detection is a suggestion, not a confirmed tax treatment.
+        // The user explicitly classifies a new Romanian receipt before mapping.
       }
+      data.hasCompanyCui = data.country && data.country !== 'RO' ? false : null;
       data.taxCurrency = data.currency;
       const totals: Any = {};
       for (const tax of candidate.taxes || []) {

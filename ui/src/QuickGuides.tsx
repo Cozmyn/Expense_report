@@ -48,8 +48,8 @@ export function OcrHelp({ t }: { t: Translator }) {
         </li>
         <li>
           {t(
-            'Alege câmpul din lista bonului, apoi valoarea din textul OCR. Verifică și salvează bonul pentru a reține asocierea.',
-            'Choose a receipt field, then a value from the OCR text. Verify and save the receipt to remember the mapping.',
+            'Confirmă dacă apare CUI-ul companiei. Alege câmpul necesar, apoi valoarea din text. Verifică și salvează bonul.',
+            'Confirm whether the company VAT ID is printed. Choose a required field, then a value from the text. Verify and save the receipt.',
           )}
         </li>
       </ol>

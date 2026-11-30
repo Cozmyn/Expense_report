@@ -16,6 +16,26 @@ public class ReceiptEntryAndTextLearningTests
         DemoData.Center, "DEMO-PROJECT", gross, "RON", taxes, true, true, CalculateVatBases: true);
 
     [Fact]
+    public void CompanyCuiDeterminesWhichFieldsAreRequired()
+    {
+        var masters = DemoData.Masters();
+        var withCui = Expense(121m, [new(Vat(masters, 21).Id, 100m, 21m)]);
+        var withoutCui = withCui with { HasCompanyCui = false, Supplier = "", Cui = null, Invoice = "" };
+        var withoutFields = Rules.FieldStates(withoutCui, masters);
+        var withFields = Rules.FieldStates(withCui, masters);
+        foreach (var key in new[] { "supplier", "cui", "taxes" })
+        {
+            Assert.Equal("REQUIRED", withFields[key]);
+            Assert.Equal("NOT_APPLICABLE", withoutFields[key]);
+        }
+        Assert.Equal("REQUIRED", withFields["invoice"]);
+        Assert.Equal("OPTIONAL", withoutFields["invoice"]);
+        foreach (var key in new[] { "amount", "date", "currency", "description", "category", "costCenter" })
+            Assert.Equal("REQUIRED", withoutFields[key]);
+        Assert.Empty(ReceiptVatEntry.Calculate(withoutCui, masters, new()).Taxes);
+    }
+
+    [Fact]
     public void ServerReconstructsBothBasesAndChecksGross()
     {
         var masters = DemoData.Masters();

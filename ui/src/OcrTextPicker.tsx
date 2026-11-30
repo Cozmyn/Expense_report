@@ -3,7 +3,15 @@ import { api } from './api';
 import { ocrFieldLabel } from './OcrLabels';
 import { Field } from './Fields';
 
-export const OCR_RECEIPT_FIELDS = ['amount', 'date', 'cui', 'supplier', 'invoice', 'currency', 'taxVat:11', 'taxVat:21', 'description'];
+export function receiptOcrFields(withCompanyCui: boolean, standardVat: boolean): string[] {
+  return [
+    'amount', 'date',
+    ...(withCompanyCui ? ['cui', 'supplier', 'invoice'] : []),
+    'currency',
+    ...(withCompanyCui && standardVat ? ['taxVat:11', 'taxVat:21'] : []),
+    'description',
+  ];
+}
 type Line = { page: number; number: number; text: string; values: Record<string, string[]> };
 type Source = { version: number; attemptId: string | null; lines: Line[] };
 type SavedField = { value?: string | number | null; source?: string };
@@ -12,6 +20,8 @@ type Props = {
   t: (ro: string, en: string) => string;
   field: string;
   setField: (key: string) => void;
+  fields: string[];
+  companyCui?: string;
   currentValues: Record<string, unknown>;
   sourceFields: Record<string, SavedField>;
   finance?: boolean;
@@ -25,7 +35,7 @@ const display = (value: unknown) => value == null ? '' : String(value).trim();
 const same = (left: unknown, right: unknown) => display(left) !== '' && display(left) === display(right);
 
 export default function OcrTextPicker({
-  endpoint, t, field, setField, currentValues, sourceFields, finance, disabled,
+  endpoint, t, field, setField, fields, companyCui, currentValues, sourceFields, finance, disabled,
   onBusyChange, onApplied, onLineChosen, onOpenOriginal,
 }: Props) {
   const [source, Source] = useState<Source | null>(null);
@@ -42,7 +52,7 @@ export default function OcrTextPicker({
   const linesRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLDivElement>(null);
   const sourceHeadingRef = useRef<HTMLHeadingElement>(null);
-  const key = OCR_RECEIPT_FIELDS.includes(field) ? field : OCR_RECEIPT_FIELDS[0];
+  const key = fields.includes(field) ? field : fields[0];
   const locked = busy || !!disabled;
   const reasonReady = !finance || reason.trim().length >= 3;
   const label = (id: string) => id === 'amount' ? t('Total bon', 'Receipt total') : ocrFieldLabel(id, t);
@@ -62,10 +72,14 @@ export default function OcrTextPicker({
 
   const isMapped = (id: string) => same(currentValues[id], mapped[id]) ||
     (sourceFields[id]?.source === 'HumanTextSelected' && same(currentValues[id], sourceFields[id].value));
+  // Preserve the server's value indexes even when excluding our own company's
+  // CUI from the supplier choices. Never classify based on a generic CUI.
+  const choices = (line: Line) => (line.values[key] || []).map((value, index) => ({ value, index }))
+    .filter(option => key !== 'cui' || !companyCui || option.value.replace(/\D/g, '') !== companyCui);
   const visible = (source?.lines || []).filter(line =>
-    (!matchesOnly || !!line.values[key]?.length) &&
+    (!matchesOnly || choices(line).length > 0) &&
     line.text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
-  const count = source?.lines.filter(line => !!line.values[key]?.length).length || 0;
+  const count = source?.lines.filter(line => choices(line).length > 0).length || 0;
   const changeField = (id: string) => {
     if (locked || pending.current) return;
     if (key !== id) { Chosen(null); Search(''); Feedback(''); }
@@ -79,7 +93,7 @@ export default function OcrTextPicker({
   };
   const apply = async (line: Line, index: number) => {
     const value = line.values[key]?.[index];
-    if (!source || value == null || locked || pending.current || !reasonReady) return;
+    if (!source || value == null || !choices(line).some(option => option.index === index) || locked || pending.current || !reasonReady) return;
     pending.current = true;
     Busy(true); onBusyChange?.(true); ErrorText(''); Feedback('');
     try {
@@ -100,13 +114,14 @@ export default function OcrTextPicker({
     }
   };
   const chooseLine = (line: Line) => {
-    if (locked || pending.current || !line.values[key]?.length) return;
+    const available = choices(line);
+    if (locked || pending.current || !available.length) return;
     Chosen(line);
     onLineChosen?.(line.page);
     // Never guess which of several printed amounts is the intended value.
-    if (line.values[key].length === 1 && reasonReady) void apply(line, 0);
+    if (available.length === 1 && reasonReady) void apply(line, available[0].index);
   };
-  const next = OCR_RECEIPT_FIELDS[(OCR_RECEIPT_FIELDS.indexOf(key) + 1) % OCR_RECEIPT_FIELDS.length];
+  const next = fields[(fields.indexOf(key) + 1) % fields.length];
   return <section className="ocr-text-picker ocr-field-first" aria-label={t('Completare din text OCR', 'Fill from OCR text')} aria-busy={busy}>
     <div className="section-heading">
       <h3>{t('Completează bonul din OCR', 'Fill receipt from OCR')}</h3>
@@ -116,7 +131,7 @@ export default function OcrTextPicker({
       <div className="ocr-targets" ref={targetRef} role="group" aria-label={t('Câmpurile bonului', 'Receipt fields')}>
         <h4>{t('1. Alege câmpul', '1. Choose field')}</h4>
         <div className="ocr-target-list">
-          {OCR_RECEIPT_FIELDS.map(id => {
+          {fields.map(id => {
             const value = display(currentValues[id]);
             const mapped = isMapped(id);
             return <button key={id} type="button" className="ocr-target-button" data-ocr-target={id}
@@ -157,7 +172,7 @@ export default function OcrTextPicker({
         {source && source.lines.length > 0 && !visible.length && <p className="muted">{t('Niciun rând găsit.', 'No matching lines.')}</p>}
         <div className="ocr-text-lines" ref={linesRef} aria-label={t('Rânduri OCR', 'OCR lines')}>
           {visible.map(line => {
-            const values = line.values[key] || [];
+            const values = choices(line);
             const active = chosen?.page === line.page && chosen?.number === line.number;
             return <div key={line.page + ':' + line.number}>
               <button type="button" className="ocr-text-line" disabled={locked || !values.length}
@@ -165,14 +180,14 @@ export default function OcrTextPicker({
                 <span className="ocr-line-number">{line.page}:{line.number}</span>
                 <span className="ocr-line-content">{line.text}</span>
                 {values.length > 1 && <span className="ocr-line-choice-count">{values.length} {t('valori', 'values')}</span>}
-                {values.length === 1 && values[0].length <= 14 && values[0] !== line.text && (
-                  <span className="ocr-line-value-preview" aria-hidden="true">→ {values[0]}</span>
+                {values.length === 1 && values[0].value.length <= 14 && values[0].value !== line.text && (
+                  <span className="ocr-line-value-preview" aria-hidden="true">→ {values[0].value}</span>
                 )}
               </button>
               {active && (values.length > 1 || !reasonReady || !!finance) &&
                 <div className="ocr-value-options" role="group" aria-label={t('Valori disponibile', 'Available values')}>
                   <span>{t('Alege valoarea exactă', 'Choose the exact value')}</span>
-                  {values.map((value, index) => <button key={index} type="button" disabled={locked || !reasonReady} onClick={() => void apply(line, index)}>{value}</button>)}
+                  {values.map(({ value, index }) => <button key={index} type="button" disabled={locked || !reasonReady} onClick={() => void apply(line, index)}>{value}</button>)}
                   {!reasonReady && <small>{t('Completează motivul corecției.', 'Enter the correction reason.')}</small>}
                 </div>}
             </div>;

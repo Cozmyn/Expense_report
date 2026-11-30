@@ -177,3 +177,10 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 .ocr-change-target{display:none}
 .ocr-line-value-preview{font:600 12px/1.35 ui-sans-serif,system-ui,sans-serif;color:var(--green);flex-shrink:0;max-width:96px;overflow-wrap:anywhere}
 @media(max-width:760px){.ocr-change-target{display:inline-flex;font-size:13px}.ocr-source-heading h4{flex:1 1 100%}.ocr-line-value-preview{max-width:80px}}
+
+/* Classification precedes OCR field mapping; the same controls serve manual entry. */
+.receipt-classification{border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin:0 0 12px;background:var(--surface);min-width:0}
+.receipt-classification .receipt-identity-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px 14px}
+.receipt-classification .field{margin-bottom:4px}
+.receipt-classification-summary{margin:4px 0 0;color:var(--muted);font-size:13px;font-weight:600}
+@media(max-width:760px){.receipt-classification{padding:10px}.receipt-classification .receipt-identity-grid{grid-template-columns:minmax(0,1fr)}}
