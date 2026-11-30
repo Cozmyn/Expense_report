@@ -603,6 +603,9 @@ export default function ReceiptModal({
     ? attentionFields(d, expense.ocrCandidate.fields || {}, manualFields, ocrVerified, trackedFields)
     : [];
   const statusAction = (key: string) => {
+    // Mapped fields already have their live status in the field-first list;
+    // avoid a second (and potentially contradictory) provenance badge.
+    if (canMapText && OCR_RECEIPT_FIELDS.includes(key)) return scanAction(key);
     if (!expense.ocrCandidate) return null;
     if (key === 'project' && !d.project) return null;
     const state = fieldProvenance({
@@ -808,7 +811,7 @@ export default function ReceiptModal({
                       needsAttention.length + ' fields need review before confirmation')
                   : t('Câmpurile completate au fost confirmate', 'Completed fields have been confirmed')
                 }</strong>
-                {needsAttention.length > 0 && (
+                {needsAttention.length > 0 && !canMapText && (
                   <div className="actions">
                     {needsAttention.map(key => (
                       <button type="button" key={key} className="text-button"

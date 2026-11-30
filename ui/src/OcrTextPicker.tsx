@@ -40,6 +40,8 @@ export default function OcrTextPicker({
   const [feedback, Feedback] = useState('');
   const pending = useRef(false);
   const linesRef = useRef<HTMLDivElement>(null);
+  const targetRef = useRef<HTMLDivElement>(null);
+  const sourceHeadingRef = useRef<HTMLHeadingElement>(null);
   const key = OCR_RECEIPT_FIELDS.includes(field) ? field : OCR_RECEIPT_FIELDS[0];
   const locked = busy || !!disabled;
   const reasonReady = !finance || reason.trim().length >= 3;
@@ -68,6 +70,12 @@ export default function OcrTextPicker({
     if (locked || pending.current) return;
     if (key !== id) { Chosen(null); Search(''); Feedback(''); }
     setField(id);
+    // On a phone the two columns stack. Take the user straight to the
+    // OCR text instead of making them scroll past the other eight fields.
+    if (window.matchMedia('(max-width:760px)').matches) {
+      sourceHeadingRef.current?.scrollIntoView({block: 'start'});
+      sourceHeadingRef.current?.focus({preventScroll: true});
+    }
   };
   const apply = async (line: Line, index: number) => {
     const value = line.values[key]?.[index];
@@ -105,7 +113,7 @@ export default function OcrTextPicker({
       {onOpenOriginal && <button type="button" className="text-button" onClick={onOpenOriginal}>{t('Vezi bonul original', 'View original receipt')}</button>}
     </div>
     <div className="ocr-mapping-grid">
-      <div className="ocr-targets" role="group" aria-label={t('Câmpurile bonului', 'Receipt fields')}>
+      <div className="ocr-targets" ref={targetRef} role="group" aria-label={t('Câmpurile bonului', 'Receipt fields')}>
         <h4>{t('1. Alege câmpul', '1. Choose field')}</h4>
         <div className="ocr-target-list">
           {OCR_RECEIPT_FIELDS.map(id => {
@@ -125,8 +133,12 @@ export default function OcrTextPicker({
       </div>
       <div className="ocr-source-pane">
         <div className="ocr-source-heading">
-          <h4>{t('2. Alege din text', '2. Choose from text')}</h4>
+          <h4 ref={sourceHeadingRef} tabIndex={-1}>{t('2. Alege din text', '2. Choose from text')}</h4>
           <strong aria-live="polite">{label(key)}</strong>
+          <button type="button" className="text-button ocr-change-target" disabled={locked} onClick={() => {
+            targetRef.current?.scrollIntoView({block: 'start'});
+            targetRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({preventScroll: true});
+          }}>{t('Schimbă câmpul', 'Change field')}</button>
         </div>
         {finance && <Field name={t('Motiv corecție Finance', 'Finance correction reason')}><input disabled={locked} value={reason} onChange={e => Reason(e.target.value)} /></Field>}
         <div className="ocr-source-controls">
@@ -153,6 +165,9 @@ export default function OcrTextPicker({
                 <span className="ocr-line-number">{line.page}:{line.number}</span>
                 <span className="ocr-line-content">{line.text}</span>
                 {values.length > 1 && <span className="ocr-line-choice-count">{values.length} {t('valori', 'values')}</span>}
+                {values.length === 1 && values[0].length <= 14 && values[0] !== line.text && (
+                  <span className="ocr-line-value-preview" aria-hidden="true">→ {values[0]}</span>
+                )}
               </button>
               {active && (values.length > 1 || !reasonReady || !!finance) &&
                 <div className="ocr-value-options" role="group" aria-label={t('Valori disponibile', 'Available values')}>
@@ -168,7 +183,8 @@ export default function OcrTextPicker({
           <small>{t('Asocierea se învață după verificarea bonului.', 'Mappings are learned after receipt verification.')}</small>
           <button type="button" className="text-button" disabled={locked} onClick={() => {
             changeField(next);
-            linesRef.current?.closest('.ocr-field-first')?.querySelector<HTMLElement>('[data-ocr-target="' + next + '"]')?.focus();
+            if (!window.matchMedia('(max-width:760px)').matches)
+              targetRef.current?.querySelector<HTMLElement>('[data-ocr-target="' + next + '"]')?.focus();
           }}>{t('Următorul câmp', 'Next field')} →</button>
         </div>
       </div>

@@ -171,3 +171,9 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 .ocr-mapping-error{font-size:14px;margin:6px 0;overflow-wrap:anywhere}
 @media(min-width:1200px){.ocr-target-list{grid-template-columns:repeat(2,minmax(0,1fr))}.ocr-target-button{grid-template-columns:minmax(0,1fr)}.ocr-target-state{grid-column:1;grid-row:auto}}
 @media(max-width:760px){.ocr-field-first{padding:10px}.ocr-mapping-grid{grid-template-columns:minmax(0,1fr);gap:12px}.ocr-target-list{grid-template-columns:repeat(2,minmax(0,1fr))}.ocr-target-button{grid-template-columns:minmax(0,1fr);min-height:56px;padding:7px}.ocr-target-button[aria-pressed="true"]{padding:6px}.ocr-target-state{grid-column:1;grid-row:auto}.ocr-target-label{font-size:13px}.ocr-target-value{font-size:14px}.ocr-field-first .ocr-text-lines{max-height:270px}.ocr-line-choice-count{display:none}.ocr-value-options{padding-left:8px}.ocr-source-controls input[type="search"]{width:100%;flex-basis:100%}}
+
+/* Make field-first flow navigable on a small screen without extra scrolling. */
+.ocr-targets,.ocr-source-heading h4{scroll-margin-top:12px}
+.ocr-change-target{display:none}
+.ocr-line-value-preview{font:600 12px/1.35 ui-sans-serif,system-ui,sans-serif;color:var(--green);flex-shrink:0;max-width:96px;overflow-wrap:anywhere}
+@media(max-width:760px){.ocr-change-target{display:inline-flex;font-size:13px}.ocr-source-heading h4{flex:1 1 100%}.ocr-line-value-preview{max-width:80px}}
