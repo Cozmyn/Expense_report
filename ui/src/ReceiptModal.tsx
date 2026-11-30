@@ -272,9 +272,13 @@ export default function ReceiptModal({
             // A stale or incomplete private draft must not erase a new
             // structured OCR suggestion from the same source version.
             for (const [key, source] of Object.entries(expense.ocrCandidate?.fields || {}) as [string, Any][]) {
+              // Classification must remain an explicit boolean or null. OCR
+              // text cannot turn an unanswered draft into a tax decision.
+              if (key === 'hasCompanyCui') continue;
               if ((merged[key] === '' || merged[key] == null) && source.value != null)
                 merged[key] = source.value;
             }
+            if (merged.country === 'RO' && typeof merged.hasCompanyCui !== 'boolean') merged.hasCompanyCui = null;
             return merged;
           });
           Taxes(saved.taxes || taxes);
@@ -741,7 +745,7 @@ export default function ReceiptModal({
                 >
                   <select form={receiptFormId} disabled={busy || ocrSelecting}
                     required
-                    value={d.hasCompanyCui == null ? '' : d.hasCompanyCui ? 'yes' : 'no'}
+                    value={typeof d.hasCompanyCui !== 'boolean' ? '' : d.hasCompanyCui ? 'yes' : 'no'}
                     onChange={(e) => changeClassification('RO', e.target.value === '' ? null : e.target.value === 'yes')}
                   >
                     <option value="">{t('Selectează da sau nu', 'Select yes or no')}</option>

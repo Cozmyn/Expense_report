@@ -16,6 +16,19 @@ public class ReceiptEntryAndTextLearningTests
         DemoData.Center, "DEMO-PROJECT", gross, "RON", taxes, true, true, CalculateVatBases: true);
 
     [Fact]
+    public void ReceiptParserSeparatesCompanyCuiFromSupplierCui()
+    {
+        const string company = "9000000046";
+        var text = "DEMO MARKET\nBON FISCAL NR 100\nCUI " + DemoData.SupplierCui + "\n15.10.2026\nTOTAL 121,00 RON";
+        var without = Assert.Single(ReceiptParser.Parse([new OcrPage(1, text)], company).Candidates);
+        Assert.Equal("false", without.Fields["hasCompanyCui"].Value);
+        Assert.Equal(DemoData.SupplierCui, without.Fields["cui"].Value);
+        var with = Assert.Single(ReceiptParser.Parse([new OcrPage(1, text + "\nCLIENT VAT ID RO" + company)], company).Candidates);
+        Assert.Equal("true", with.Fields["hasCompanyCui"].Value);
+        Assert.Equal(DemoData.SupplierCui, with.Fields["cui"].Value);
+    }
+
+    [Fact]
     public void CompanyCuiDeterminesWhichFieldsAreRequired()
     {
         var masters = DemoData.Masters();

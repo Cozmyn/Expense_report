@@ -125,6 +125,9 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   }, 'PUT');
   await master('accounting', category, { mainAccount: 'DEMO-GL', localAccount: 'DEMO-LOCAL' });
   const configured = await (await admin.get('/api/configuration/masters')).json();
+  const companyPolicy = configured.find((m: any) => m.kind === 'policies' && m.code === 'company' && m.active);
+  const companyCui = companyPolicy ? String(JSON.parse(companyPolicy.json).cui).replace(/\D/g, '') : '9000000046';
+  if (!companyPolicy) await master('policies', 'company', { cui: companyCui });
   for (const rate of [0, 11, 21])
     if (!configured.some((m: any) => m.kind === 'vat' && JSON.parse(m.json).rate === rate))
       await master('vat', 'DEMO-' + rate, {
@@ -167,6 +170,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       'TEST VENDOR',
       'INVOICE NO FIRST-' + tag,
       'CUI 18546294',
+      'CLIENT VAT ID RO' + companyCui,
       '15.10.2026',
       'DESCRIPTION: motorina',
       'TVA 21% 100.00 21.00',
@@ -279,6 +283,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await companyVat.selectOption('yes');
   await expect(textMapper).toBeVisible();
   await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(9);
+  // Selecting supplier CUI must never offer the known company CUI.
+  await textMapper.locator('[data-ocr-target="cui"]').click();
+  await textMapper.getByRole('searchbox').fill(companyCui);
+  await expect(textMapper.locator('.ocr-text-line').first()).toBeDisabled();
   // Field first, then choose from the original OCR text. A unique match is
   // applied immediately; ambiguous amounts require an explicit value choice.
   const amountTarget = textMapper.locator('[data-ocr-target="amount"]');
