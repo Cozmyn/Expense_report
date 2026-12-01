@@ -101,6 +101,10 @@ public interface IDocumentExtractor
         Func<OcrProgress, Task> progress,
         CancellationToken ct
     ) => Extract(bytes, name, mime, companyCui, ct);
+    Task<OcrResult> ExtractIntake(
+        byte[] bytes, string name, string mime, string? companyCui, string? receiptMode,
+        Func<OcrProgress, Task> progress, CancellationToken ct
+    ) => ExtractProgress(bytes, name, mime, companyCui, progress, ct);
 }
 
 public static class ReceiptParser
@@ -599,15 +603,18 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
         return (useRaster ? raster : native) with { BoundaryReview = uncertain };
     }
 
-    public async Task<OcrResult> ExtractProgress(
-        byte[] bytes,
-        string name,
-        string mime,
-        string? companyCui,
-        Func<OcrProgress, Task> progress,
-        CancellationToken ct
+    public Task<OcrResult> ExtractProgress(
+        byte[] bytes, string name, string mime, string? companyCui,
+        Func<OcrProgress, Task> progress, CancellationToken ct
+    ) => ExtractIntake(bytes, name, mime, companyCui, null, progress, ct);
+
+    public async Task<OcrResult> ExtractIntake(
+        byte[] bytes, string name, string mime, string? companyCui, string? receiptMode,
+        Func<OcrProgress, Task> progress, CancellationToken ct
     )
     {
+        // Same full-page model; recursive segmentation only for multiple/legacy intake.
+        bool singleReceipt = receiptMode == "Single";
         var temp = Path.Combine(Path.GetTempPath(), "decont-ocr-" + Guid.NewGuid());
         Directory.CreateDirectory(temp);
         try
@@ -720,10 +727,11 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                             await progress(new("Extracting", i, images.Count, pages.Count(p => p.Error != null)));
                         }
                         var raster = await DocumentOrientation.Recover(
-                            await PaddleOcrClient.Recognize(config, images[i], i + 1, ct),
+                            await PaddleOcrClient.Recognize(config, images[i], i + 1, ct, singleRegion: singleReceipt),
                             images[i],
                             config,
-                            ct
+                            ct,
+                            singleRegion: singleReceipt
                         );
                         page = native == null ? raster : PreferCompletePage(native, raster, companyCui);
                         }

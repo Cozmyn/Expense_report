@@ -1071,7 +1071,7 @@ export default function ReceiptModal({
                 ? t('Editează bonul / documentul', 'Edit receipt / document')
                 : t('Adaugă un bon / document', 'Add receipt / document')}
             </h2>
-            {!expense.id && expense.receiptCount > 0 && <div className="receipt-detected-summary">
+            {!expense.id && expense.sourceOriginal?.receiptMode !== 'Single' && expense.receiptCount > 0 && <div className="receipt-detected-summary">
               <strong>{t('OCR a detectat', 'OCR detected')} {expense.receiptCount} {expense.receiptCount === 1 ? t('bon', 'receipt') : t('bonuri', 'receipts')}</strong>
               <p className="receipt-position" role="status">
                 {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
@@ -1082,7 +1082,7 @@ export default function ReceiptModal({
             {onSeparateReceipts && !expense.id && canMapText && <button type="button" className="primary"
               disabled={ocrSelecting || busy || submitting || !draftReady}
               onClick={() => void requestClose(onSeparateReceipts)}>
-              {t('Selectează din nou bonurile', 'Select receipts again')}
+              {t('Selectează manual bonurile', 'Select receipts manually')}
             </button>}
             <button type="button" className="icon" aria-label={t('Închide', 'Close')} disabled={ocrSelecting || busy} onClick={() => void requestClose()}>
               <X />

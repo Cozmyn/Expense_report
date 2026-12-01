@@ -477,11 +477,12 @@ public class Worker(
             Guard.Require(evidence.Scan == "Clean", "scan", "Document neverificat.", "Document is not scanned.");
             var policies = await db.Masters.Where(m => m.Kind == "policies" && m.Code == "company").ToListAsync(ct);
             var policy = policies.FirstOrDefault(m => Rules.Effective(m, DateOnly.FromDateTime(DateTime.UtcNow)));
-            var result = await extractor.ExtractProgress(
+            var result = await extractor.ExtractIntake(
                 bytes,
                 evidence.Name,
                 evidence.Mime,
                 policy == null ? null : Rules.Text(policy, "cui"),
+                (evidence as ReportAttachment)?.ReceiptMode,
                 p => Progress(job, evidence, p, ct),
                 ct
             );

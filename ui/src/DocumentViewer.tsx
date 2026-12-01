@@ -280,6 +280,8 @@ export default function DocumentViewer({
               'Drag across the image, or use the percentage fields and confirm button.',
             )}
           </p>}
+          <details open={!directSelection ? true : undefined}>
+            <summary>{t('Selectare cu tastatura', 'Keyboard selection')}</summary>
           <fieldset>
             <legend>{t('Regiune accesibilă prin tastatură', 'Keyboard accessible source region')}</legend>
             {([
@@ -311,6 +313,7 @@ export default function DocumentViewer({
               {t('Confirmă regiunea', 'Confirm source region')}
             </button>
           </fieldset>
+          </details>
         </div>
       )}
       {unsupported ? (
