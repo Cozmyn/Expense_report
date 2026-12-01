@@ -557,14 +557,9 @@ public static class OcrReviews
             "Regiunile se suprapun cu un bon verificat. Corectează delimitarea.",
             "Regions overlap a verified receipt. Correct the boundaries."
         );
-        var duplicateGroups = await DuplicateVerifiedGroups(db, source);
-        Guard.Require(
-            !duplicateGroups.Any(g => Regions(g).Any(a => regions.Any(b => Overlap(a, b)))),
-            "duplicate_source",
-            "Bonul din această zonă a fost deja înregistrat din același fișier. Verifică bonul existent sau renunță la copia nesalvată.",
-            "A receipt in this region was already registered from the same file. Check the existing receipt or discard the unsaved copy.",
-            409
-        );
+        // The same uploaded bytes may legitimately be reused in a draft or another report.
+        // Cross-upload duplicate findings are Finance warnings; same-group and same-document
+        // overlap checks above still prevent accidental repeated writes.
         DocumentCapture.Link(report, line, document, svc, context, reason);
         var check = new Report
         {

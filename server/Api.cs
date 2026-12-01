@@ -254,6 +254,8 @@ public static class Api
                 var lineIds = r.Lines.Select(l => l.Id).ToList();
                 var pendingIntake = new HashSet<Guid>();
                 var issues = await svc.Validate(r, pendingIntake: pendingIntake);
+                if (!c.User.IsInRole("Finance") && !c.User.IsInRole("Auditor"))
+                    issues.RemoveAll(p => p.Code is "duplicate_exact" or "duplicate_probable");
                 return Results.Ok(
                     new
                     {

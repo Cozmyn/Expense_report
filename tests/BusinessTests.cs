@@ -197,7 +197,7 @@ public class BusinessTests
         await db.SaveChangesAsync();
         var issues = await new Reports(db).Validate(report, true);
         Assert.Equal(2, issues.Count(p => p.Code == "duplicate_exact"));
-        Assert.All(issues.Where(p => p.Code == "duplicate_exact"), p => Assert.True(p.Blocking));
+        Assert.All(issues.Where(p => p.Code == "duplicate_exact"), p => Assert.False(p.Blocking));
     }
 
     [Fact]

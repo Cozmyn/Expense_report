@@ -456,6 +456,9 @@ public class Reports(Db db, Posting? posting = null)
             .Where(e => !e.Archived && e.ReportId != r.Id)
             .Select(e => e.Hash)
             .ToListAsync()).ToHashSet();
+        var repeatedLocalHashes = r.Attachments.Where(a => !a.Archived && !string.IsNullOrWhiteSpace(a.Hash))
+            .GroupBy(a => a.Hash).Where(g => g.Select(a => a.Id).Distinct().Count() > 1)
+            .Select(g => g.Key).ToHashSet();
         var otherReportLineIds = otherLines.Where(x => x.ReportId != r.Id).Select(x => x.Id).ToHashSet();
         // Preserve lazy parsing so unrelated malformed history does not change validation outcomes.
         var parsedLines = new Dictionary<Guid, ExpenseData>();
@@ -487,17 +490,17 @@ public class Reports(Db db, Posting? posting = null)
                 || l.Evidence.Any(e => !e.Archived && otherBundleHashes.Contains(e.Hash))
                 || r.Attachments.Where(e => !e.Archived && e.Covers(l.Id))
                     .Any(e =>
-                        otherBundleHashes.Contains(e.Hash)
+                        otherBundleHashes.Contains(e.Hash) || repeatedLocalHashes.Contains(e.Hash)
                         || hashes.GetValueOrDefault(e.Hash)?.Any(id => otherReportLineIds.Contains(id)) == true
                     );
             if (exact)
                 problems.Add(
                     new(
                         "duplicate_exact",
-                        "Document duplicat. Finance trebuie să decidă.",
-                        "Duplicate document. Finance must resolve it.",
+                        "Posibil document duplicat. Verifică în Finance.",
+                        "Possible duplicate document. Review in Finance.",
                         l.Id,
-                        erp
+                        false
                     )
                 );
             else if (
@@ -517,9 +520,9 @@ public class Reports(Db db, Posting? posting = null)
                     new(
                         "duplicate_probable",
                         "Posibil duplicat. Necesită verificare.",
-                        "Possible duplicate. Review required.",
+                        "Possible duplicate. Review in Finance.",
                         l.Id,
-                        erp
+                        false
                     )
                 );
         }

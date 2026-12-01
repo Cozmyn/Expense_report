@@ -261,7 +261,7 @@ public class OcrReviewTests
     }
 
     [Fact]
-    public async Task DuplicateUploadReviewIdentifiesOnlyOverlappingReceiptBeforeSave()
+    public async Task DuplicateUploadAllowsSavingAndReportsFinanceWarning()
     {
         await using var f = new Factory();
         await f.Seed();
@@ -299,18 +299,19 @@ public class OcrReviewTests
         Assert.False(candidates[1].GetProperty("duplicateSource").GetBoolean());
         Assert.Equal(JsonValueKind.Null,candidates[1].GetProperty("existingReceiptId").ValueKind);
         Key(alice);
-        var blocked=await alice.PostAsJsonAsync($"/api/reports/{r}/lines",
+        var savedCopy=await alice.PostAsJsonAsync($"/api/reports/{r}/lines",
             new LineEdit(review.GetProperty("version").GetInt64(),Data(),null,copy,candidates[0].GetProperty("id").GetGuid()));
-        Assert.Equal(HttpStatusCode.Conflict,blocked.StatusCode);
-        Assert.Contains("duplicate_source",await blocked.Content.ReadAsStringAsync());
-        Key(alice);
-        var discard=await alice.PostAsJsonAsync($"/api/reports/{r}/documents/{copy}/groups",
-            new GroupCommand(review.GetProperty("version").GetInt64(),"discard",[candidates[0].GetProperty("id").GetGuid()],
-                Reason:"Discard duplicate copy"));
-        Assert.True(discard.IsSuccessStatusCode,await discard.Content.ReadAsStringAsync());
+        Assert.True(savedCopy.IsSuccessStatusCode,await savedCopy.Content.ReadAsStringAsync());
         using var finalScope=f.Services.CreateScope();
         var finalDb=finalScope.ServiceProvider.GetRequiredService<Db>();
-        Assert.Single(await finalDb.Lines.Where(l=>l.ReportId==r && !l.Archived).ToListAsync());
+        Assert.Equal(2,await finalDb.Lines.CountAsync(l=>l.ReportId==r && !l.Archived));
+        var finance=await Login(f,"finance");
+        var financeView=await finance.GetFromJsonAsync<JsonElement>($"/api/reports/{r}");
+        Assert.Contains(financeView.GetProperty("issues").EnumerateArray(), p =>
+            p.GetProperty("code").GetString()=="duplicate_exact" && !p.GetProperty("blocking").GetBoolean());
+        var employeeView=await alice.GetFromJsonAsync<JsonElement>($"/api/reports/{r}");
+        Assert.DoesNotContain(employeeView.GetProperty("issues").EnumerateArray(), p =>
+            p.GetProperty("code").GetString()=="duplicate_exact");
         Assert.False((await finalDb.ReportAttachments.SingleAsync(x=>x.Id==d)).Archived);
     }
 
