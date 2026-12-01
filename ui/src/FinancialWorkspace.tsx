@@ -13,6 +13,7 @@ export default function FinancialWorkspace({
   editable,
   me,
   masters,
+  compact = false,
 }: Any) {
   const [rows, R] = useState<Any[]>([]);
   const load = async () => R(await api(`/reports/${report.id}/financials`));
@@ -22,12 +23,12 @@ export default function FinancialWorkspace({
   return (
     <section className="panel">
       <h2>{t('Calcul și curs valutar', 'Calculations & exchange rates')}</h2>
-      <p className="muted">
+      {!compact && <p className="muted">
         {t(
           'Finance verifică sumele finale. Pentru RON nu este necesar un curs valutar. Pentru valută, estimarea în RON este folosită la aprobare; înainte de închiderea decontului Finance confirmă estimarea, suma din bancă (dacă există reconciliere) sau un curs / o sumă justificată. Diferențele de rotunjire nu devin bază TVA 0%.',
           'Finance checks final amounts. RON needs no exchange rate. For foreign currency, approval uses the RON estimate; before completing the report Finance confirms that estimate, the bank amount (if matched), or a documented rate / amount. Rounding differences never become zero-rated VAT base.',
         )}
-      </p>
+      </p>}
       {rows.map((row) => (
         <FinancialLine
           key={row.id}
@@ -44,7 +45,7 @@ export default function FinancialWorkspace({
           {t('Adaugă un bon pentru a vedea calculul.', 'Add a receipt to see its calculation.')}
         </p>
       )}
-      {finance && (
+      {finance && !compact && (
         <aside className="finance-settings-notice" aria-label={t('Configurare financiară', 'Finance configuration')}>
           <strong>{t('Reguli aplicate, nu configurare globală', 'Applied rules, not global configuration')}</strong>
           <p className="small muted">
