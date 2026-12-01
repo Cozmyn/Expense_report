@@ -300,12 +300,12 @@ export default function DocumentViewer({
               </label>
             ))}
             <button type="button" className="secondary"
-              disabled={rotation !== 0 || keyboardSelection.width <= 0 || keyboardSelection.height <= 0
+              disabled={!loaded || rotation !== 0 || keyboardSelection.width <= 0 || keyboardSelection.height <= 0
                 || keyboardSelection.x + keyboardSelection.width > 1
                 || keyboardSelection.y + keyboardSelection.height > 1}
               onClick={() => {
                 const selected = { ...keyboardSelection, page };
-                Draft(selected);
+                Draft(directSelection ? null : selected);
                 onRegionSelect?.(selected);
               }}>
               {t('Confirmă regiunea', 'Confirm source region')}

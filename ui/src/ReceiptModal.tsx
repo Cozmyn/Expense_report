@@ -1064,9 +1064,12 @@ export default function ReceiptModal({
                 ? t('Editează bonul / documentul', 'Edit receipt / document')
                 : t('Adaugă un bon / document', 'Add receipt / document')}
             </h2>
-            {!expense.id && expense.receiptCount > 0 && <p className="receipt-position" role="status">
-              {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
-            </p>}
+            {!expense.id && expense.receiptCount > 0 && <div className="receipt-detected-summary">
+              <strong>{t('OCR a detectat', 'OCR detected')} {expense.receiptCount} {expense.receiptCount === 1 ? t('bon', 'receipt') : t('bonuri', 'receipts')}</strong>
+              <p className="receipt-position" role="status">
+                {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
+              </p>
+            </div>}
           </div>
           <div className="actions">
             {onSeparateReceipts && !expense.id && canMapText && <button type="button" className="primary"

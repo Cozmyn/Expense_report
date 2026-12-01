@@ -146,7 +146,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       reason: 'CI isolated test setup',
     });
   const manager = await create('manager-' + suffix, ['Manager']);
-  const employeeUser = await create('employee-' + suffix, ['Employee'], manager.id);
+  const employeeRoles = suffix === 'chromium' ? ['Employee','Manager'] : ['Employee'];
+  const employeeUser = await create('employee-' + suffix, employeeRoles, manager.id);
   await create('finance-' + suffix, ['Finance']);
   const master = async (kind: string, code: string, data: any) =>
     mutation(admin, '/api/configuration/masters', {
@@ -191,7 +192,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     managerId: manager.id,
     costCenter: cc,
     active: true,
-    roles: ['Employee'],
+    roles: employeeRoles,
     password: null,
     reason: 'CI cost centre allocation',
   }, 'PUT');
@@ -598,6 +599,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await shot(page, '04-report');
   await page.getByRole('button', { name: 'Trimite la aprobare' }).click();
   await expect(page.getByText('La manager', { exact: true }).first()).toBeVisible();
+  await page.goto('/dashboard');
+  const approvalStat = page.locator('.stat').filter({has:page.getByText('În curs de aprobare',{exact:true})});
+  await expect(approvalStat.locator('strong')).toHaveText('1');
+  if (suffix === 'chromium') {
+    const ownQueue = page.locator('.stat').filter({has:page.getByText('De aprobat de mine',{exact:true})});
+    await expect(ownQueue.locator('strong')).toHaveText('0');
+  }
+  await page.goto(reportUrl);
   const employee = await request.newContext({ baseURL: 'http://127.0.0.1:5080' });
   await login(employee, 'employee-' + suffix, changed);
   const reports = await (await employee.get('/api/reports')).json();
@@ -1170,6 +1179,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   }, {timeout:150000, intervals:[500,1000,2000,3000], message:'Three independent OCR receipts must be detected'}).toBe(3);
   expect(photoReview.duplicateUpload, 'Desktop and mobile fixtures must have different image bytes').toBe(false);
   await expect(dialog).toBeVisible({timeout:30000});
+  await expect(dialog.getByText('OCR a detectat 3 bonuri',{exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Selectează din nou bonurile',exact:true})).toBeVisible();
   expect(photoReview.candidates).toHaveLength(3);
   for (let n=0; n<3; n++) {
     await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue(threeTotals[n]);

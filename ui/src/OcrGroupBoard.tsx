@@ -302,7 +302,7 @@ export default function OcrGroupBoard({
         {splitGroup && <section className="manual-receipt-split" ref={splitRef}
           aria-label={t('Separare manuală bonuri', 'Manual receipt separation')}>
           <h4>{t('Desenează câte un dreptunghi pentru fiecare bon', 'Draw one rectangle for each receipt')}</h4>
-          <p className="small">{t('Trage direct pe pagină, apoi selectează următorul bon. Poți schimba pagina. Bonurile salvate nu se modifică.', 'Drag directly on the page, then select the next receipt. You can change pages. Saved receipts are not modified.')}</p>
+          <p className="small">{t('Trage direct pe pagină, apoi selectează următorul bon. Poți schimba pagina. Bonurile salvate sunt marcate cu contur verde și nu se modifică. Pentru o factură cu mai multe pagini, folosește gestionarea documentelor multipagină.', 'Drag directly on the page, then select the next receipt. You can change pages. Saved receipts are outlined in green and are not modified. For a multipage invoice, use multipage document management.')}</p>
           <DocumentViewer key={'split:'+splitGroup.id}
             document={{name:file.name, url:'/api/report-attachments/'+file.id, mime:file.mime, id:file.id, reportId:report.id,
               pageCount:review.pageCount, initialPage:splitGroup.pages?.[0] || 1,
@@ -319,7 +319,7 @@ export default function OcrGroupBoard({
               onClick={()=>SplitRegions(old=>old.slice(0,-1))}>{t('Anulează ultima zonă', 'Undo last area')}</button>
             {splitConflict && <p role="alert" className="issue blocking">{t('Zonele se suprapun. Anulează ultima zonă și redesenează.', 'Regions overlap. Undo the last area and redraw.')}</p>}
             {splitRegions.length >= splitLimit && <p className="small">{t('Ai atins limita de bonuri.', 'The receipt limit has been reached.')}</p>}
-            <button type="button" className="primary" disabled={!splitRegions.length || splitConflict || (file.receiptMode === 'Single' && splitRequired && splitRegions.length<2)}
+            <button type="button" className="primary" disabled={!splitRegions.length || splitConflict}
               onClick={()=>void saveManualSplit()}>{t('Confirmă selecția și recitește OCR', 'Confirm selection and re-read OCR')}</button>
             <button type="button" className="secondary" onClick={()=>{SplitGroup(null);SplitRegions([]);}}>{t('Anulează selecția', 'Cancel selection')}</button>
           </div>
@@ -347,6 +347,12 @@ export default function OcrGroupBoard({
               </div>
             ))}
           </div>
+        )}
+        {!splitGroup && !technicalOpen && !review.unassignedPages.length &&
+          (review.dispositions?.length > 0 || pendingGroups.some((g:Any)=>g.pages.length > 1)) && (
+          <button type="button" className="secondary" onClick={openTechnical}>
+            {t('Gestionează paginile justificative / documentele multipagină', 'Manage supporting pages / multipage documents')}
+          </button>
         )}
         {review.duplicateUpload && (
           <p className="issue warning" role="status">
