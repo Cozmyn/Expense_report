@@ -18,6 +18,18 @@ Procedura completă, exemplele de `docker run --migrate`, rolurile DB și gate-u
 
 ## Actualizarea unei instalări existente / Existing installation upgrade
 
+### Windows: verificarea scripturilor Docker
+
+Dacă instalarea dependențelor OCR se oprește imediat cu exit code 2, verifică mai întâi liniile anterioare din log. Git for Windows poate converti scripturile Bash în CRLF în checkout-uri vechi; Bash poate raporta `set: pipefail: invalid option name`. Repository-ul fixează LF pentru scripturile `.sh` și Dockerfile-uri; build-ul elimină și eventualele CR de la sfârșitul liniilor din copia temporară a installerului. Nu schimbă lista de pachete sau verificarea semnăturilor.
+
+```powershell
+git ls-files --eol -- deploy/install-image-dependencies.sh
+docker compose --progress plain --profile setup build ocr
+```
+
+Dacă există altă eroare, păstrează logul complet al etapei de build. Nu șterge volumele Docker și nu reseta baza de date pentru o eroare de instalare a dependențelor.
+
+
 Pentru Development local se menține comanda `docker compose --profile setup run --rm init`; **NU** o utilizați pentru Production. În Production realizați întâi snapshot coordonat DB+S3+chei, izolați/descărcați workerii, testați migratorul pe copia restaurată, apoi aplicați aceeași imagine OCI prin digest și execuția explicită `--migrate`.
 
 Nu ștergeți volume/tabele pentru a forța instalarea și nu rulați downgrade SQL distructiv. Pentru rollback, promovați digestul anterior al aplicației pe schema compatibilă sau urmați recuperarea coordonată aprobată din runbook.
