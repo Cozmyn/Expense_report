@@ -16,6 +16,7 @@ export default function OcrGroupBoard({
   autoOpen,
   onAutoOpenDeclined,
   disabled,
+  createDisabled,
 }: Any) {
   const advancedRef = React.useRef<HTMLDetailsElement>(null);
   // Preserve advanced controls while the user works: resolving the final
@@ -268,7 +269,7 @@ export default function OcrGroupBoard({
                   </small>
                 </div>
                 {g.state === 'Verified' ? <span className="small muted">{t('Salvat', 'Saved')}</span> :
-                  <button type="button" className="primary" onClick={() => propose({...g, sourceGroupId:g.id})}>
+                  <button type="button" className="primary" disabled={createDisabled} onClick={() => propose({...g, sourceGroupId:g.id})}>
                     {t('Revizuiește și creează bonul', 'Review and create receipt')}
                   </button>}
               </div>
@@ -648,7 +649,7 @@ export default function OcrGroupBoard({
                 <div className="actions">
                   <button
                     className="primary"
-                    disabled={g.state === 'Verified' || splitRequired}
+                    disabled={g.state === 'Verified' || splitRequired || createDisabled}
                     onClick={() => propose({ ...g, sourceGroupId: g.id })}
                   >
                     {t('Revizuiește și creează bonul', 'Review and create receipt')}

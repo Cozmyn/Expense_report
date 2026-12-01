@@ -137,6 +137,9 @@ function App() {
   // The URL is only a destination. All report access still goes through
   // the existing authenticated, scoped API, including after reload/login.
   const routeRef = useRef(route);
+  // Ignore responses from an earlier authenticated identity. In particular,
+  // a background report refresh must never restore data after sign-out.
+  const authEpoch = useRef(0);
   const [detailError, DetailError] = useState('');
   const resumeAfterLogin = useRef<{ userId: string } | null>(null);
   const page = me && !canVisit(route, me.roles) ? 'forbidden' : route.page;
@@ -172,11 +175,12 @@ function App() {
     if (!me || me.changePassword || page !== 'detail' || !route.reportId) return;
     let active = true;
     const id = route.reportId;
+    const epoch = authEpoch.current;
     DetailError('');
     api('/reports/' + id).then(result => {
-      if (active && routeRef.current.reportId === id) D(result);
+      if (active && epoch === authEpoch.current && routeRef.current.reportId === id) D(result);
     }).catch(error => {
-      if (active && routeRef.current.reportId === id) {
+      if (active && epoch === authEpoch.current && routeRef.current.reportId === id) {
         D(null);
         DetailError(error.message);
       }
@@ -222,7 +226,9 @@ function App() {
     }
   }
   async function load() {
+    const epoch = authEpoch.current;
     const [rs, ms, ns] = await Promise.all([api('/reports'), api('/masters'), api('/notices')]);
+    if (epoch !== authEpoch.current) return;
     R(rs);
     Masters(ms);
     Notices(ns);
@@ -244,10 +250,11 @@ function App() {
     navigate({page:'detail', reportId:id.toLowerCase(), tab:'expenses'});
   }
   async function refresh(id?: string) {
+    const epoch = authEpoch.current;
     await load();
-    if (id && routeRef.current.reportId === id) {
+    if (epoch === authEpoch.current && id && routeRef.current.reportId === id) {
       const updated = await api('/reports/' + id);
-      if (routeRef.current.reportId === id) D(updated);
+      if (epoch === authEpoch.current && routeRef.current.reportId === id) D(updated);
     }
   }
   async function change(path: string, body: any, method = 'POST') {
@@ -294,6 +301,7 @@ function App() {
                 const u = await api('/me');
                 const previous = resumeAfterLogin.current;
                 resumeAfterLogin.current = null;
+                authEpoch.current++;
                 // Keep a requested deep link across login, unless the user
                 // explicitly reauthenticates with a different identity.
                 if (previous && previous.userId !== u.id) P('dashboard', true);
@@ -514,8 +522,10 @@ function App() {
             onClick={() =>
               run(async () => {
                 await api('/auth/logout', 'POST');
+                authEpoch.current++;
                 M(null);
                 D(null);
+                R([]); Masters([]); Notices([]);
                 resumeAfterLogin.current = null;
                 Password('');
                 P('dashboard', true);
@@ -632,8 +642,10 @@ function App() {
                     'Any unsaved changes may be lost. Sign in again?',
                   ))) return;
                   resumeAfterLogin.current = {userId: me.id};
+                  authEpoch.current++;
                   SessionExpired(false);
                   D(null);
+                  R([]); Masters([]); Notices([]);
                   M(null);
                   Password('');
                 }}

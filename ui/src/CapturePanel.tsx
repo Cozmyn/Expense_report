@@ -439,7 +439,8 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 refresh={refresh}
                 autoOpen={autoReviewId === file.id && !editing && !working && !manualDisabled && !!ocr && !['Pending','Processing','Failed'].includes(ocr.state)}
                 onAutoOpenDeclined={() => AutoReviewId(old => old === file.id ? null : old)}
-                disabled={working || !!editing || manualDisabled}
+                disabled={working || !!editing}
+                createDisabled={manualDisabled}
                 propose={(candidate: Any) => propose(file, candidate)}
                 linkExisting={(candidate: Any, line: Any) =>
                   edit({
