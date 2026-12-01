@@ -172,9 +172,12 @@ public static class SupplierOcrLearning
             .AsNoTracking()
             .Where(g => g.State == "Verified" && g.CorrectedExpense != null)
             .OrderByDescending(g => g.VerifiedAt)
-            .Select(g => new { g.BundleId, g.Fields, g.CorrectedExpense })
+            .Select(g => new { g.BundleId, g.Regions, g.Fields, g.CorrectedExpense,
+                Hash=db.ReportAttachments.Where(a=>a.Id==g.BundleId).Select(a=>a.Hash).FirstOrDefault() })
             .AsAsyncEnumerable();
         var perVendorCounts = implicitVendors.ToDictionary(c => c, _ => 0, StringComparer.Ordinal);
+        var sourceHashes=new Dictionary<string,Guid>(StringComparer.Ordinal);
+        var sampled=new HashSet<(Guid Source,string Regions)>();
         await foreach (var item in verified)
         {
             try
@@ -183,12 +186,19 @@ public static class SupplierOcrLearning
                 var cui = Cui(expense.Cui);
                 if (!implicitVendors.Contains(cui) || perVendorCounts[cui] >= 300)
                     continue;
+                var evidenceBundle=item.BundleId;
+                if(!string.IsNullOrWhiteSpace(item.Hash))
+                {
+                    sourceHashes.TryAdd(item.Hash,item.BundleId);
+                    evidenceBundle=sourceHashes[item.Hash];
+                }
+                if(!sampled.Add((evidenceBundle,item.Regions))) continue;
                 perVendorCounts[cui]++;
                 var fields = Serialization.Read<Dictionary<string, OcrField>>(item.Fields);
                 foreach (var (key, field) in fields)
                     if (field.Source == "HumanSelected" && field.Box != null
                         && MatchesVerifiedValue(expense, key, field))
-                        examples.Add(new(cui, item.BundleId, key, field.Box));
+                        examples.Add(new(cui, evidenceBundle, key, field.Box));
             }
             catch (Exception)
             {

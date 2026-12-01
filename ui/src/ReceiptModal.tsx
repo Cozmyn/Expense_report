@@ -476,7 +476,7 @@ export default function ReceiptModal({
   const companyCui = companyPolicy ? String(JSON.parse(companyPolicy.json).cui || '').replace(/\D/g, '') : '';
   const supplierIsCompany = !!companyCui && supplierCode?.replace(/^RO/, '') === companyCui;
   const officialSupplierName = lookup?.date === d.date && supplierCode?.replace(/^RO/, '') === lookup?.cui
-    ? String(lookup.name || '') : '';
+    ? String(lookup?.name || '') : '';
   const supplierFormatRo = 'Format CUI incorect: folosește RO urmat de cifre (de exemplu RO 12345) sau numai cifre. Nu folosi alte litere, semne sau spații între cifre.';
   const supplierFormatEn = 'Incorrect tax ID format: enter RO followed by digits (for example RO 12345) or digits only. No other letters, symbols or spaces between digits.';
   const proposedCompanyCui = expense.ocrCandidate?.fields?.hasCompanyCui?.value;

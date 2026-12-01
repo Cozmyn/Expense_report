@@ -140,7 +140,14 @@ public static class OcrReviews
                 var warnings = parsed.SelectMany(c => c.Warnings).Distinct().ToList();
                 if (parsed.Count > 1)
                 {
-                    fields.Clear();
+                    // Keep only values on which all sections agree.
+                    // Never carry competing totals, invoice numbers or tax
+                    // rows into the single-receipt editor.
+                    fields=fields.Where(f=>f.Key!="amount" && f.Key!="invoice" && f.Key!="supplier"
+                        && !f.Key.StartsWith("tax",StringComparison.Ordinal)
+                        && parsed.All(c=>c.Fields.TryGetValue(f.Key,out var value)
+                            && !string.IsNullOrWhiteSpace(value.Value) && value.Value==f.Value.Value))
+                        .ToDictionary(f=>f.Key,f=>f.Value);
                     warnings.Add("MULTIPLE_SECTIONS_SINGLE: OCR nu a identificat câmpuri sigure pentru bonul unic. Verifică originalul. / OCR could not identify reliable single-receipt fields. Check the original.");
                 }
                 if (result.Pages.Any(p => p.BoundaryReview) && !warnings.Any(w => w.StartsWith("BOUNDARY_REVIEW:")))
@@ -1274,12 +1281,11 @@ public static class OcrReviews
                             Guard.Require(warnings.Any(w => w.StartsWith("MULTIPLE_SECTIONS_SINGLE:") || w.StartsWith("BOUNDARY_REVIEW:")),
                                 "group_state", "Bonul nu necesită confirmare suplimentară.",
                                 "This receipt does not require additional confirmation.", 409);
-                            // Preserve original extraction and history; never reuse ambiguous financial data.
-                            item.Fields = "{}";
-                            item.Taxes = "[]";
-                            item.CorrectedExpense = null;
+                            // Import already removed conflicting values. Confirming
+                            // the original must not erase the remaining reliable
+                            // suggestions or subsequent user corrections.
                             warnings.RemoveAll(w => w.StartsWith("MULTIPLE_SECTIONS_SINGLE:") || w.StartsWith("BOUNDARY_REVIEW:"));
-                            warnings.Add("Bon unic confirmat vizual. Completează valorile direct din original. / Single receipt visually confirmed. Enter values from the original.");
+                            warnings.Add("Bon unic confirmat vizual. Verifică și completează valorile din original. / Single receipt visually confirmed. Review and complete values from the original.");
                             item.Warnings = Serialization.Write(warnings.Distinct().ToList());
                         }
                         else if (i.Action == "confirm-boundaries")

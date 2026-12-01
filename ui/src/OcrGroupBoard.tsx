@@ -312,7 +312,7 @@ export default function OcrGroupBoard({
           <DocumentViewer document={{name:file.name, url:'/api/report-attachments/'+file.id, mime:file.mime, id:file.id, reportId:report.id, pageCount:review.pageCount,
             previewUrl:file.mime === 'image/heic' ? base+'/preview' : null}} t={t}/>
           {groups.length === 1 && pendingGroups.length === 1 && <button type="button" className="primary" onClick={() => {
-            if (!window.confirm(t('Confirmi că originalul conține un singur bon sau o singură factură? Câmpurile OCR neclare vor fi golite pentru completare din original.', 'Confirm that the original contains one receipt or invoice? Uncertain OCR fields will be cleared for entry from the original.'))) return;
+            if (!window.confirm(t('Confirmi că originalul conține un singur bon sau o singură factură? Verifică valorile propuse și completează câmpurile neclare.', 'Confirm that the original contains one receipt or invoice? Review suggested values and fill unclear fields.'))) return;
             void command('confirm-single', {groups:[pendingGroups[0].id], reason:reason.trim().length >= 3 ? reason : 'User visually confirmed one receipt'});
           }}>{t('Confirmă bonul unic', 'Confirm single receipt')}</button>}
         </section>}

@@ -168,7 +168,8 @@ public class OcrReviewTests
         var view = await View(alice, r, d);
         var review = view.GetProperty("review");
         var group = Assert.Single(review.GetProperty("candidates").EnumerateArray());
-        Assert.Empty(group.GetProperty("fields").EnumerateObject());
+        Assert.False(group.GetProperty("fields").TryGetProperty("amount",out _));
+        Assert.False(group.GetProperty("fields").TryGetProperty("invoice",out _));
         Assert.Empty(group.GetProperty("taxes").EnumerateArray());
         Assert.Contains(group.GetProperty("warnings").EnumerateArray(),
             w => w.GetString()!.StartsWith("MULTIPLE_SECTIONS_SINGLE:"));
@@ -210,7 +211,8 @@ public class OcrReviewTests
         review = (await View(alice, r, d)).GetProperty("review");
         var after = Assert.Single(review.GetProperty("candidates").EnumerateArray());
         Assert.Equal(id, after.GetProperty("id").GetGuid());
-        Assert.Empty(after.GetProperty("fields").EnumerateObject());
+        Assert.False(after.GetProperty("fields").TryGetProperty("amount",out _));
+        Assert.False(after.GetProperty("fields").TryGetProperty("invoice",out _));
         Assert.Empty(after.GetProperty("taxes").EnumerateArray());
         Assert.DoesNotContain(after.GetProperty("warnings").EnumerateArray(), w =>
             w.GetString()!.StartsWith("MULTIPLE_SECTIONS_SINGLE:") || w.GetString()!.StartsWith("BOUNDARY_REVIEW:"));

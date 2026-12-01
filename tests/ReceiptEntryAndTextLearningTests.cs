@@ -433,6 +433,21 @@ public class ReceiptEntryAndTextLearningTests
     }
 
     [Fact]
+    public void ReceiptAnchorsSeparatePrintedRatesFromPaidAmounts()
+    {
+        Assert.Equal(new[]{"42.00"},OcrTextSelection.Values("taxVat:21","TVA A 21.00% 42,00"));
+        Assert.Equal(new[]{"11.00"},OcrTextSelection.Values("taxVat:11","TVA B11.00% 11,00"));
+        Assert.Empty(OcrTextSelection.Values("taxVat:11","TVA B 5.00% 5,00"));
+        Assert.Equal(new[]{"0.00"},OcrTextSelection.Values("taxVat:0","TVA C 0.00% 0,00"));
+        Assert.Null(OcrFieldSelection.Extract("taxVat:11","TVA B 5.00% 5,00"));
+        var source="BON FISCAL NR 100\nCIF: RO18546294\nTOTAL\n121,00 RON\nTVA A 21.00% 21,00";
+        var receipt=Assert.Single(ReceiptParser.Parse([new OcrPage(1,source)],"9000000046").Candidates);
+        Assert.Equal("121.00",receipt.Fields["amount"].Value);
+        Assert.Equal("RO18546294",receipt.Fields["cui"].Value);
+        Assert.Equal(21m,Assert.Single(receipt.Taxes).Vat);
+    }
+
+    [Fact]
     public void DemoVatMappingsFillOnlyUncoveredPeriods()
     {
         var existing = DemoData.Masters().Where(m => m.Kind == "vat").ToList();

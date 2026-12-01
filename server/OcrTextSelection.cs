@@ -11,13 +11,13 @@ public record OcrTextChoice(long Version, string Field, int Page, int Line, int 
 /// corrections keep source evidence but cannot teach an unsafe extraction rule.</summary>
 public static class OcrTextSelection
 {
-    public static readonly string[] Fields = ["supplier", "cui", "invoice", "date", "currency", "amount", "hasCompanyCui", "taxVat:11", "taxVat:21"];
+    public static readonly string[] Fields = ["supplier", "cui", "invoice", "date", "currency", "amount", "hasCompanyCui", "taxVat:0", "taxVat:11", "taxVat:21"];
     public static bool Learnable(string field) => field != "hasCompanyCui" && (Fields.Contains(field) || (field.StartsWith("tax", StringComparison.Ordinal) && OcrFieldSelection.Supported(field)));
     static readonly Regex Money = new(@"(?<!\d)[-+]?\d+(?:[ .,]\d{3})*[.,]\d{2}(?!\d)");
     // Explicit percentages or a till VAT class followed by a printed
     // rate such as TVA A 21.00. A plain "TVA 21,00" is an amount, not a rate.
     static readonly Regex VatPrefix = new(
-        @"^\s*(?:TVA|VAT|TAX)\s+(?:(?<letter>[A-Z])\s+)?(?<rate>\d{1,2}(?:[.,]\d+)?)(?:\s*(?<percent>%))?(?=\s|[:=]|$)",
+        @"^\s*(?:TVA|VAT|TAX)\s*(?:(?<letter>[A-Z])\s*)?(?<rate>\d{1,2}(?:[.,]\d+)?)(?:\s*(?<percent>%))?(?=\s|[:=]|$)",
         RegexOptions.IgnoreCase);
     public static System.Text.RegularExpressions.Match VatLabel(string text)
     {
@@ -55,6 +55,18 @@ public static class OcrTextSelection
             return [];
         if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal) || field.StartsWith("taxBase:", StringComparison.Ordinal))
         {
+            // Never offer a printed VAT rate as a monetary value, or use
+            // the amount from a row belonging to a different printed rate.
+            if (field.StartsWith("tax", StringComparison.Ordinal))
+            {
+                var rate=VatLabel(text);
+                if(rate.Success)
+                {
+                    if(!decimal.TryParse(field.Split(':')[1],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var expected)
+                        || ReceiptParser.Number(rate.Groups["rate"].Value)!=expected) return [];
+                    text=text[(rate.Index+rate.Length)..].TrimStart(' ',':','=');
+                }
+            }
             var matches = Money.Matches(text).Cast<System.Text.RegularExpressions.Match>().ToArray();
             if (matches.Length == 0)
                 matches = Regex.Matches(text, @"(?<![\p{L}\d.,])[-+]?\d+(?![\p{L}\d.,%])").Cast<System.Text.RegularExpressions.Match>().ToArray();

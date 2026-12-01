@@ -388,6 +388,16 @@ public static class ReceiptParser
                     })
                     .Where(x => x.Amounts.Count > 0)
                     .ToList();
+                // OCR often puts a label and its right-hand value on
+                // separate rows. Accept only an immediate, value-only line.
+                for (int i=0;i+1<lines.Count;i++)
+                {
+                    if(!Regex.IsMatch(lines[i],@"(?i)^\s*(?:TOTAL(?:\s+(?:DE\s+PLAT[ĂA]|GENERAL))?|GRAND\s+TOTAL|AMOUNT\s+DUE)\s*[:=]?\s*$")) continue;
+                    var value=Regex.Match(lines[i+1],@"(?i)^\s*(?<amount>[-+]?\d+(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{2})\s*(?:RON|LEI|EUR|USD|GBP)?\s*$");
+                    if(value.Success && Number(value.Groups["amount"].Value) is decimal gross)
+                        totalCandidates.Add(new { Line=lines[i]+"\n"+lines[i+1], Amounts=new List<decimal>{gross},
+                            Score=Regex.IsMatch(lines[i],@"(?i)DE\s+PLAT|GENERAL|GRAND\s+TOTAL|AMOUNT\s+DUE")?2:1 });
+                }
                 if (totalCandidates.Count > 0)
                 {
                     var bestScore = totalCandidates.Max(x => x.Score);

@@ -27,6 +27,16 @@ public static class OcrFieldSelection
             return null;
         if (field == "amount" || field.StartsWith("taxBase:") || field.StartsWith("taxVat:"))
         {
+            if(field.StartsWith("tax",StringComparison.Ordinal))
+            {
+                var rate=OcrTextSelection.VatLabel(text);
+                if(rate.Success)
+                {
+                    if(!decimal.TryParse(field.Split(':')[1],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var expected)
+                        || ReceiptParser.Number(rate.Groups["rate"].Value)!=expected) return null;
+                    text=text[(rate.Index+rate.Length)..].TrimStart(' ',':','=');
+                }
+            }
             var numbers = Regex.Matches(
                 text, @"(?<!\d)[-+]?\d+(?:[ .,]\d{3})*[.,]\d{2}(?!\d)"
             );

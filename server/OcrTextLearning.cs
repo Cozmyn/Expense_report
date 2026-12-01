@@ -71,14 +71,14 @@ public static class OcrTextLearning
     // Semantic label-only lines may anchor the value directly beneath them.
     static string? NextLineLabel(string field, string text)
     {
-        var label = LabelKey(text.TrimEnd(':', '='));
+        var label = LabelKey(text.Trim().TrimEnd(':', '=','-'));
         return field switch
         {
             "amount" when label is "TOTAL" or "TOTAL DE PLATĂ" or "TOTAL DE PLATA" or "GRAND TOTAL" => label,
             "date" when label is "DATA" or "DATA EMITERII" or "DATA BONULUI" => label,
             "invoice" when label is "NR. BON" or "NR BON" or "BON FISCAL NR." or "NUMĂR DOCUMENT" => label,
             "supplier" when label is "FURNIZOR" or "EMITENT" or "SUPPLIER" or "MERCHANT" => label,
-            "cui" when label is "CUI FURNIZOR" or "CIF FURNIZOR" or "COD FISCAL FURNIZOR" => label,
+            "cui" when label is "CUI" or "CIF" or "C.U.I." or "C.I.F." or "COD FISCAL" or "CUI FURNIZOR" or "CIF FURNIZOR" or "COD FISCAL FURNIZOR" => label,
             "currency" when label is "MONEDA" or "MONEDĂ" or "VALUTA" or "VALUTĂ" or "CURRENCY" => label,
             "description" when label is "DESCRIERE" or "DESCRIPTION" => label,
             _ => null
@@ -243,9 +243,14 @@ public static class OcrTextLearning
             ? values[example.ValueIndex] : null;
     }
 
-    static IEnumerable<string> SupplierIds(IEnumerable<OcrTextLine> lines) =>
-        lines.Where(l => System.Text.RegularExpressions.Regex.IsMatch(l.Text, @"(?i)\b(?:CUI|CIF|VAT\s+ID|COD\s+FISCAL|R[O0]\s*\d)"))
-            .SelectMany(l => OcrTextSelection.Values("cui", l.Text)).Select(Rules.Cui);
+    static IEnumerable<string> SupplierIds(IEnumerable<OcrTextLine> lines)
+    {
+        var rows=lines.ToList();
+        return rows.Where(l=>System.Text.RegularExpressions.Regex.IsMatch(l.Text,@"(?i)\b(?:CUI|CIF|VAT\s+ID|COD\s+FISCAL|R[O0]\s*\d)"))
+            .SelectMany(l=>OcrTextSelection.Values("cui",l.Text))
+            .Concat(AnchoredRows("cui",rows).Where(x=>x.Anchor?.StartsWith("next:cui:")==true).SelectMany(x=>x.Values))
+            .Select(Rules.Cui).Distinct();
+    }
 
     /// <summary>Learn safe relative anchors from an already verified document,
     /// even if the person entered the final amount using the keyboard. The
@@ -265,7 +270,7 @@ public static class OcrTextLearning
             if (group.Key is decimal rate && group.Count() == 1)
             {
                 var suffix = rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-                if (group.Single().Vat != 0) fields.Add("taxVat:" + suffix);
+                if (group.Single().Vat != 0 || (rate == 0 && group.Single().State == VatEvidenceState.ExplicitZero)) fields.Add("taxVat:" + suffix);
                 if (group.Single().Base != 0) fields.Add("taxBase:" + suffix);
             }
         var result = new List<Example>();
@@ -386,10 +391,14 @@ public static class OcrTextLearning
         var examples = new List<Example>();
         // Shared fiscal layouts are sampled across verified documents, not per
         // supplier. Keep legacy supplier examples for invoices and identity fields.
-        var historical = new List<(Guid Bundle, string Regions, ExpenseData Expense, string Fields)>();
+        var historical = new List<(Guid Bundle, Guid EvidenceBundle, string Regions, ExpenseData Expense, string Fields)>();
+        var sourceHashes = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        var sampledRegions = new HashSet<(Guid Source,string Regions)>();
         var sharedCount = 0;
         var verified = db.DocumentGroups.AsNoTracking().Where(g => g.State == "Verified" && g.CorrectedExpense != null)
-            .OrderByDescending(g => g.VerifiedAt).Select(g => new { g.BundleId, g.Regions, g.Fields, g.CorrectedExpense }).AsAsyncEnumerable();
+            .OrderByDescending(g => g.VerifiedAt)
+            .Select(g => new { g.BundleId, g.Regions, g.Fields, g.CorrectedExpense,
+                Hash=db.ReportAttachments.Where(a=>a.Id==g.BundleId).Select(a=>a.Hash).FirstOrDefault() }).AsAsyncEnumerable();
         await foreach (var row in verified)
         {
             try
@@ -397,17 +406,26 @@ public static class OcrTextLearning
                 var expense = Serialization.Read<ExpenseData>(row.CorrectedExpense!);
                 var cui = Rules.Cui(expense.Cui);
                 if (managed.Contains(cui)) continue;
+                // Repeated uploads are valid receipts, but the same source
+                // bytes are not independent corroboration for new anchors.
+                var evidenceBundle=row.BundleId;
+                if(!string.IsNullOrWhiteSpace(row.Hash))
+                {
+                    sourceHashes.TryAdd(row.Hash,row.BundleId);
+                    evidenceBundle=sourceHashes[row.Hash];
+                }
+                if(!sampledRegions.Add((evidenceBundle,row.Regions))) continue;
                 var sharedSample = hasReceipt && sharedCount < 120 && expense.Country == "RO" && expense.DocumentType == "Receipt";
                 if (sharedSample)
                 {
-                    historical.Add((row.BundleId, row.Regions, expense, row.Fields));
+                    historical.Add((row.BundleId, evidenceBundle, row.Regions, expense, row.Fields));
                     sharedCount++;
                 }
                 if (counts.TryGetValue(cui, out var count) && count < 300)
                 {
                     counts[cui]++;
                     if (!sharedSample && count < 12 && historical.Count < 180)
-                        historical.Add((row.BundleId, row.Regions, expense, row.Fields));
+                        historical.Add((row.BundleId, evidenceBundle, row.Regions, expense, row.Fields));
                     foreach (var (key, field) in Serialization.Read<Dictionary<string, OcrField>>(row.Fields))
                         if (field.Source == "HumanTextSelected" && field.TextAnchor != null
                             && field.TextValueIndex is int index && field.TextValueCount is int length
@@ -431,7 +449,7 @@ public static class OcrTextLearning
                 foreach (var receipt in sample)
                     examples.AddRange(ConfirmedExamples(extraction,
                         Serialization.Read<List<SourceRegion>>(receipt.Regions), receipt.Expense, masters,
-                        Serialization.Read<Dictionary<string, OcrField>>(receipt.Fields), receipt.Bundle));
+                        Serialization.Read<Dictionary<string, OcrField>>(receipt.Fields), receipt.EvidenceBundle));
             }
             catch (Exception) { /* Unreadable legacy evidence cannot teach. */ }
         }
