@@ -336,6 +336,56 @@ public class OcrReviewTests
     }
 
     [Fact]
+    public async Task EmployeeCanRemapAlreadySavedReceiptInOwnDraft()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 1);
+        var employee = await Login(f, "alice");
+        var view = await View(employee, r, d);
+        var group = view.GetProperty("review").GetProperty("candidates")[0].GetProperty("id").GetGuid();
+        Key(employee);
+        var created = await employee.PostAsJsonAsync($"/api/reports/{r}/lines", new LineEdit(2, Data(), null, d, group));
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        var path = $"/api/reports/{r}/documents/{d}/groups/{group}";
+        var source = await employee.GetFromJsonAsync<JsonElement>(path + "/text-lines");
+        var line = source.GetProperty("lines").EnumerateArray().Single(l => l.GetProperty("text").GetString()!.Contains("TOTAL"));
+        var attempt = source.GetProperty("attemptId");
+        var choice = new OcrTextChoice(source.GetProperty("version").GetInt64(), "amount",
+            line.GetProperty("page").GetInt32(), line.GetProperty("number").GetInt32(), 0,
+            attempt.ValueKind == JsonValueKind.Null ? null : attempt.GetGuid(), "Employee rechecked receipt", "12.00");
+        Key(employee);
+        var selected = await employee.PostAsJsonAsync(path + "/select-text", choice);
+        Assert.True(selected.IsSuccessStatusCode, await selected.Content.ReadAsStringAsync());
+        var selectedResult = await selected.Content.ReadFromJsonAsync<JsonElement>();
+        var newVersion = selectedResult.GetProperty("version").GetInt64();
+        Guid lineId;
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            var receipt = await db.Lines.SingleAsync();
+            lineId = receipt.Id;
+            Assert.Equal(10m, receipt.Data().Amount);
+            var savedGroup = await db.DocumentGroups.SingleAsync();
+            var mapped = Serialization.Read<Dictionary<string, OcrField>>(savedGroup.Fields)["amount"];
+            Assert.Equal("12.00", mapped.Value);
+            Assert.Equal("HumanTextCorrected", mapped.Source);
+            Assert.Null(mapped.TextAnchor);
+            Assert.Equal(10m, Serialization.Read<ExpenseData>(savedGroup.CorrectedExpense!).Amount);
+        }
+        Key(employee);
+        var saved = await employee.PatchAsJsonAsync($"/api/reports/{r}/lines/{lineId}",
+            new LineEdit(newVersion, Data() with { Amount = 12m }, null, d, group));
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            Assert.Equal(12m, (await db.Lines.SingleAsync()).Data().Amount);
+            Assert.Equal(12m, Serialization.Read<ExpenseData>((await db.DocumentGroups.SingleAsync()).CorrectedExpense!).Amount);
+        }
+    }
+
+    [Fact]
     public async Task FinanceRetainsGroupingRightsWhileEmployeeCannotEditFinancialReview()
     {
         await using var f = new Factory();

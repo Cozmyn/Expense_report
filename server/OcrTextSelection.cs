@@ -5,12 +5,14 @@ using Microsoft.EntityFrameworkCore;
 namespace Decont;
 
 public record OcrTextLine(int Page, int Number, string Text, string? Anchor);
-public record OcrTextChoice(long Version, string Field, int Page, int Line, int ValueIndex, Guid? AttemptId, string? Reason);
+public record OcrTextChoice(long Version, string Field, int Page, int Line, int ValueIndex, Guid? AttemptId, string? Reason, string? CorrectedValue = null);
 
-/// <summary>Choose from existing server-side OCR text, not from pixels or client-supplied values.</summary>
+/// <summary>Associate an existing server-side OCR row with a field. Explicit manual
+/// corrections keep source evidence but cannot teach an unsafe extraction rule.</summary>
 public static class OcrTextSelection
 {
-    public static readonly string[] Fields = ["supplier", "cui", "invoice", "date", "currency", "amount", "description", "taxVat:11", "taxVat:21"];
+    public static readonly string[] Fields = ["supplier", "cui", "invoice", "date", "currency", "amount", "hasCompanyCui", "taxVat:11", "taxVat:21"];
+    public static bool Learnable(string field) => Fields.Contains(field) && field != "hasCompanyCui";
     static readonly Regex Money = new(@"(?<!\d)[-+]?\d+(?:[ .,]\d{3})*[.,]\d{2}(?!\d)");
     static readonly Regex Currency = new(@"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK)\b", RegexOptions.IgnoreCase);
     static readonly Regex Date = new(@"\b(\d{2}[./-]\d{2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\b");
@@ -30,7 +32,7 @@ public static class OcrTextSelection
             return matches.Select(m => ReceiptParser.Number(m.Value))
                 .Where(n => n != null).Select(n => n!.Value.ToString("0.00", CultureInfo.InvariantCulture)).ToArray();
         }
-        if (field == "cui")
+        if (field is "cui" or "hasCompanyCui")
             return Regex.Matches(text, @"(?<!\d)\d{2,10}(?!\d)").Cast<System.Text.RegularExpressions.Match>()
                 .Select(m => Rules.Cui(m.Value)).Where(Rules.ValidCui).ToArray();
         if (field == "date")
@@ -41,6 +43,36 @@ public static class OcrTextSelection
                 .OfType<string>().ToArray();
         var value = OcrFieldSelection.Extract(field, text);
         return string.IsNullOrWhiteSpace(value) ? [] : [value];
+    }
+
+    // Explicit corrections are deliberately distinct from automatically parsed
+    // values. Validate the entire input, never silently extract a partial number.
+    public static string? NormalizeCorrection(string field, string input)
+    {
+        if (!Learnable(field) || input.Length is 0 or > 1000) return null;
+        var text = input.Trim();
+        if (text.Length == 0 || text.Any(char.IsControl)) return null;
+        if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal))
+        {
+            // Accept whole numbers and either decimal separator; spaces can group
+            // thousands. Reject ambiguous punctuation and excess decimal digits.
+            if (!Regex.IsMatch(text, @"\A[+-]?(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?\z"))
+                return null;
+            return ReceiptParser.Number(text)?.ToString("0.00", CultureInfo.InvariantCulture);
+        }
+        if (field == "date")
+            return DateOnly.TryParseExact(text,
+                ["d.M.yyyy", "d/M/yyyy", "d-M-yyyy", "yyyy-MM-dd"],
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+        if (field == "currency")
+        {
+            var code = text.ToUpperInvariant();
+            return code == "LEI" ? "RON" : Regex.IsMatch(code, @"\A[A-Z]{3}\z") ? code : null;
+        }
+        if (field == "cui")
+            return Rules.ValidCui(text) ? Rules.Cui(text) : null;
+        return text.Length <= 240 ? text : null;
     }
 
     // Use the same ordered tokens as the original OCR. A partial-page group
@@ -120,11 +152,14 @@ public static class OcrTextSelection
                 var context = await Load(db, report, document, group);
                 var item = context.Group;
                 var unverified = item.State == "ReviewRequired" && item.ExpenseId == null;
-                var finance = c.User.IsInRole("Finance") && States.FinanceEdit(report.State)
-                    && item.State == "Verified" && item.ExpenseId != null
+                var linked = item.State == "Verified" && item.ExpenseId != null
                     && report.Lines.Any(l => l.Id == item.ExpenseId && !l.Archived);
-                Guard.Require(unverified || finance, "ocr_group_state",
-                    "Doar Finance poate corecta OCR-ul unui bon verificat.", "Only Finance can correct verified OCR.", 409);
+                var employee = linked && c.User.IsInRole("Employee")
+                    && report.EmployeeId == Reports.Actor(c.User) && States.EmployeeEdit(report.State);
+                var finance = linked && c.User.IsInRole("Finance") && States.FinanceEdit(report.State);
+                Guard.Require(unverified || employee || finance, "ocr_group_state",
+                    "OCR-ul poate fi corectat doar într-un decont editabil.",
+                    "OCR can only be corrected in an editable report.", 409);
                 if (finance) Guard.Reason(input.Reason);
                 Guard.Require(context.Attempt == input.AttemptId, "ocr_attempt",
                     "Extragerea s-a schimbat. Reîncarcă textul.", "Extraction changed. Reload the text.", 409);
@@ -133,18 +168,53 @@ public static class OcrTextSelection
                 Guard.Require(line != null && Fields.Contains(input.Field), "ocr_line",
                     "Rândul sau câmpul nu este disponibil în acest bon.", "Line or field unavailable in this receipt.");
                 var values = Values(input.Field, line!.Text);
-                Guard.Require(input.ValueIndex >= 0 && input.ValueIndex < values.Length, "ocr_value",
-                    "Alege o valoare validă din rând.", "Choose a valid value from the line.");
-                var value = values[input.ValueIndex];
+                var index = input.ValueIndex;
+                string? value;
+                if (input.CorrectedValue != null)
+                {
+                    value = NormalizeCorrection(input.Field, input.CorrectedValue);
+                    Guard.Require(value != null, "ocr_corrected_value",
+                        "Introdu o valoare validă pentru câmpul ales (de exemplu 121,50 sau 15.10.2026).",
+                        "Enter a valid value for the selected field (for example 121.50 or 15.10.2026).");
+                    // Learn only if a manual correction exactly matches one
+                    // unambiguous parsed value in the selected original row.
+                    var matching = Enumerable.Range(0, values.Length).Where(i => values[i] == value).ToArray();
+                    index = matching.Length == 1 ? matching[0] : -1;
+                }
+                else
+                {
+                    Guard.Require(index >= 0 && index < values.Length, "ocr_value",
+                        "Alege o valoare validă din rând.", "Choose a valid value from the line.");
+                    value = values[index];
+                }
+                if (input.Field is "cui" or "hasCompanyCui")
+                {
+                    var companyPolicies = await db.Masters.Where(m => m.Kind == "policies" && m.Code == "company" && m.Active).ToListAsync();
+                    var companyMatch = companyPolicies.Any(m => Rules.Cui(Rules.Text(m, "cui")) == value);
+                    if (input.Field == "hasCompanyCui")
+                    {
+                        Guard.Require(input.CorrectedValue == null && companyMatch,
+                            "ocr_company_cui", "Rândul nu conține CUI-ul companiei configurate.",
+                            "The line does not contain the configured company VAT ID.");
+                        value = "true";
+                    }
+                    else Guard.Require(!companyMatch,
+                        "ocr_company_cui", "CUI-ul companiei nu poate fi CUI-ul furnizorului.",
+                        "The company's VAT ID cannot be the supplier's VAT ID.");
+                }
+                var exact = index >= 0;
+                var learnable = exact && Learnable(input.Field);
                 var before = item.Fields;
                 var fields = Serialization.Read<Dictionary<string, OcrField>>(before);
                 fields[input.Field] = new OcrField(value, line.Page, line.Text,
                     finance ? "FinanceCorrected" : "ReviewRequired", RawValue: line.Text,
-                    Source: "HumanTextSelected", TextAnchor: line.Anchor,
-                    TextValueIndex: input.ValueIndex, TextValueCount: values.Length);
+                    Source: exact ? "HumanTextSelected" : "HumanTextCorrected",
+                    TextAnchor: learnable ? line.Anchor : null,
+                    TextValueIndex: learnable ? index : null, TextValueCount: learnable ? values.Length : null);
                 item.Fields = Serialization.Write(fields);
                 Reports.Touch(report);
-                var selection = new { item.Id, input.Field, input.Page, input.Line, input.ValueIndex, extractionAttemptId = context.Attempt };
+                var selection = new { item.Id, input.Field, input.Page, input.Line, ValueIndex = index,
+                    correctedManually = input.CorrectedValue != null, value, extractionAttemptId = context.Attempt };
                 DocumentEvents.Emit(db, id, document, "OcrSourceSelected", Reports.Actor(c.User),
                     group + "|text|" + report.Version + "|" + input.Field, selection);
                 svc.Log(c.User, id, document.ToString(), "OcrSourceSelected", before, selection, input.Reason);

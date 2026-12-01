@@ -29,4 +29,9 @@ Conturi: demo_employee (Employee), demo_manager (Manager), demo_finance (Finance
 6. Pentru plăți cu cardul companiei există DEMO-CARD-001 și tranzacția fictivă DEMO-TXN-121; verifică sensul tranzacției, valoarea și data înainte de reconciliere.
 7. Testează și un bon fără CUI, un bon în EUR (curs demonstrativ 5 RON/EUR), și un bon mixt de 232,00 RON cu TVA 11,00 la 11% și 21,00 la 21%.
 
-Dacă există nomenclatoare reale sau mapări TVA active, acestea au prioritate. Datele demo sunt adăugate numai când lipsesc și nu înlocuiesc configurația existentă. Pentru a opri încărcarea ulterioară, setează DEMO_DATA=false în .env. Aceasta nu șterge datele deja create. Nu activa în producție.
+Dacă există nomenclatoare reale sau mapări TVA valabile la data bonului, acestea au prioritate. Pentru TVA 0%, 11% și 21%, inițializarea demo completează automat numai intervalele neacoperite începând cu 01.08.2025, inclusiv după expirarea unei mapări; nu creează cote suprapuse și nu modifică înregistrările existente. Codurile DEMO sunt fictive și nu reprezintă mapări ERP aprobate. În cazul unei date lipsă, completează mai întâi data bonului; nu este necesară o mapare manuală. Pentru a opri încărcarea ulterioară, setează DEMO_DATA=false în .env. Aceasta nu șterge datele deja create. Nu activa în producție.
+
+
+Bazele TVA și diferența față de total se afișează imediat din sumele TVA introduse, chiar și când data sau maparea contabilă lipsește. Previzualizarea folosește aritmetică zecimală exactă și două zecimale; serverul rămâne autoritatea pentru rotunjire, validarea finală și maparea ERP. Cota de 0% primește diferența numai dacă utilizatorul confirmă poziții la 0% pe bon.
+
+Editorul OCR are un singur formular cu câmpuri editabile, acțiuni Din OCR lângă câmpurile compatibile, text extras și original în paralel pe desktop. Un angajat poate asocia sau reasocia în propriul decont editabil, inclusiv într-un bon deja salvat; după trimiterea la aprobare, drepturile de modificare rămân neschimbate. Descrierea și alocarea contabilă sunt completate în același formular, nu într-o a doua etapă duplicată.

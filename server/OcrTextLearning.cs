@@ -40,6 +40,7 @@ public static class OcrTextLearning
 
     public static OcrResult Suggest(OcrResult result, IReadOnlyList<Example> examples)
     {
+        examples = examples.Where(e => OcrTextSelection.Learnable(e.Field)).ToList();
         if (examples.Count == 0) return result;
         return result with { Candidates = result.Candidates.Select(candidate =>
         {
@@ -100,7 +101,7 @@ public static class OcrTextLearning
                 foreach (var (key, field) in Serialization.Read<Dictionary<string, OcrField>>(row.Fields))
                     if (field.Source == "HumanTextSelected" && field.TextAnchor != null
                         && field.TextValueIndex is int index && field.TextValueCount is int length
-                        && OcrTextSelection.Fields.Contains(key) && Matches(expense, key, field, masters))
+                        && OcrTextSelection.Learnable(key) && Matches(expense, key, field, masters))
                         examples.Add(new(cui, key, field.TextAnchor, index, length));
             }
             catch (Exception) { /* Invalid legacy evidence cannot teach new suggestions. */ }

@@ -29,6 +29,20 @@ public class ReceiptEntryAndTextLearningTests
     }
 
     [Fact]
+    public void CompanyCuiCanBeSelectedButMustNotTeachTaxClassification()
+    {
+        Assert.Contains("hasCompanyCui", OcrTextSelection.Fields);
+        Assert.Equal(new[] { "9000000046" }, OcrTextSelection.Values("hasCompanyCui", "CLIENT VAT ID RO9000000046"));
+        Assert.Null(OcrTextSelection.NormalizeCorrection("hasCompanyCui", "true"));
+        Assert.False(OcrTextSelection.Learnable("hasCompanyCui"));
+        Assert.DoesNotContain("description", OcrTextSelection.Fields);
+        Assert.Empty(OcrTextSelection.Values("description", "DESCRIPTION: motorina"));
+        Assert.Null(OcrTextSelection.NormalizeCorrection("description", "motorina"));
+        Assert.Empty(OcrTextSelection.Values("currency", "TOTAL 121,00"));
+        Assert.Equal("RON", OcrTextSelection.NormalizeCorrection("currency", "RON"));
+    }
+
+    [Fact]
     public void CompanyCuiDeterminesWhichFieldsAreRequired()
     {
         var masters = DemoData.Masters();
@@ -83,6 +97,25 @@ public class ReceiptEntryAndTextLearningTests
             [new OcrCandidate(Guid.NewGuid(), [1], fields, [], [])]);
     }
 
+    [Theory]
+    [InlineData("amount", "121,5", "121.50")]
+    [InlineData("amount", "1 234,50", "1234.50")]
+    [InlineData("amount", "121", "121.00")]
+    [InlineData("taxVat:21", "-21,00", "-21.00")]
+    [InlineData("amount", "TOTAL 121,00", null)]
+    [InlineData("amount", "121,005", null)]
+    [InlineData("amount", "1.234,50", null)]
+    [InlineData("date", "1/2/2026", "2026-02-01")]
+    [InlineData("date", "31.02.2026", null)]
+    [InlineData("currency", "lei", "RON")]
+    [InlineData("currency", "X1Y", null)]
+    [InlineData("cui", "RO18546294", "18546294")]
+    [InlineData("cui", "RO18546295", null)]
+    [InlineData("invoice", "AB 012/26", "AB 012/26")]
+    [InlineData("supplier", "  DEMO Market SRL ", "DEMO Market SRL")]
+    public void ManualOcrCorrectionValidatesWholeValue(string field, string input, string? expected)
+        => Assert.Equal(expected, OcrTextSelection.NormalizeCorrection(field, input));
+
     [Fact]
     public void TextSelectionLearnsFreshValuesEvenWhenParserWasWrong()
     {
@@ -104,6 +137,40 @@ public class ReceiptEntryAndTextLearningTests
         Assert.Equal("99.00", OcrTextLearning.Suggest(TextReceipt("9000000020", "242,00", "42,00"), examples).Candidates[0].Fields["amount"].Value);
         Assert.Equal("99.00", OcrTextLearning.Suggest(TextReceipt(DemoData.SupplierCui, "242,00", "42,00", repeated: true), examples).Candidates[0].Fields["amount"].Value);
         Assert.Empty(OcrTextSelection.Lines(old, [new SourceRegion(1, 0, 0, .5m, 1)]));
+    }
+
+    [Fact]
+    public void DemoVatMappingsFillOnlyUncoveredPeriods()
+    {
+        var existing = DemoData.Masters().Where(m => m.Kind == "vat").ToList();
+        var retired = existing.Single(m => Rules.Number(m, "rate") == 11);
+        retired.To = new DateOnly(2026, 9, 30);
+        var future = existing.Single(m => Rules.Number(m, "rate") == 21);
+        future.From = new DateOnly(2027, 1, 1);
+        var inactive = existing.Single(m => Rules.Number(m, "rate") == 0);
+        inactive.Active = false;
+        var gaps = DemoData.MissingVatMappings(existing);
+        Assert.Equal(3, gaps.Count);
+        Assert.Equal(new DateOnly(2026, 10, 1), gaps.Single(m => Rules.Number(m, "rate") == 11).From);
+        Assert.Equal(new DateOnly(2026, 12, 31), gaps.Single(m => Rules.Number(m, "rate") == 21).To);
+        Assert.Equal(3, gaps.Select(m => m.Code).Distinct().Count());
+        Assert.All(gaps, m =>
+        {
+            Assert.DoesNotContain(existing, old => old.Code == m.Code);
+            Assert.StartsWith("DEMO-", Rules.Text(m, "salesTaxGroup"));
+            Assert.StartsWith("DEMO-", Rules.Text(m, "itemTaxGroup"));
+            Assert.NotEmpty(Rules.Text(m, "deductible50Code"));
+            Assert.NotEmpty(Rules.Text(m, "nonDeductible50Code"));
+        });
+        var combined = existing.Concat(gaps).ToList();
+        foreach (var date in new[] { new DateOnly(2025, 8, 1), new DateOnly(2026, 10, 1), new DateOnly(2027, 1, 1) })
+            foreach (var rate in new[] { 0, 11, 21 })
+                Assert.Single(combined.Where(m => Rules.Number(m, "rate") == rate && Rules.Effective(m, date)));
+        Assert.Empty(DemoData.MissingVatMappings(combined));
+        Assert.False(inactive.Active);
+        Assert.Equal(new DateOnly(2026, 9, 30), retired.To);
+        Assert.Equal(new DateOnly(2027, 1, 1), future.From);
+        Assert.DoesNotContain(gaps, m => m.From < new DateOnly(2025, 8, 1));
     }
 
     [Fact]
