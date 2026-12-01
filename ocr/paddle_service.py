@@ -89,16 +89,19 @@ def paper_seams(image, axis="x"):
     if w < 160 or h < 80:
         return []
     dx = g[:, 6:] - g[:, :-6]
+    # Clipping commutes with indexing. Compute each polarity once for the
+    # small background image, rather than twice for every candidate slope.
+    positive_edges = np.clip(dx, 0, 40)
+    negative_edges = np.clip(-dx, 0, 40)
     ys = np.arange(round(h * .04), round(h * .96))
     xs = np.arange(round(w * .07), round(w * .93))
     scores = np.zeros(len(xs), dtype=float)
     for slope in np.linspace(-.15, .15, 31):
         px = np.clip(np.rint(xs[None, :] + slope * (ys[:, None] - h / 2)).astype(int) - 3, 0, w - 7)
-        values = dx[ys[:, None], px]
         # Require a persistent edge, but tolerate a missing end caused by a
         # shorter or slightly overlapping/tilted receipt.
-        positive = np.clip(values, 0, 40)
-        negative = np.clip(-values, 0, 40)
+        positive = positive_edges[ys[:, None], px]
+        negative = negative_edges[ys[:, None], px]
         score = np.maximum(np.mean(positive, axis=0), np.mean(negative, axis=0))
         # A local edge supported over at least two thirds of the span.
         n = max(1, len(ys) // 3)
@@ -312,6 +315,31 @@ def recognize_image(image, predict, *, single_region=False, include_review=False
     return (merged,panels,review) if include_review else (merged,panels)
 
 
+def cpu_options(value):
+    """Leave the model defaults intact unless an operator explicitly tunes CPU threads."""
+    if value is None or value == "":
+        return {}
+    if not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= 64:
+        raise ValueError("OCR_CPU_THREADS must be an integer from 1 to 64")
+    return {"cpu_threads": int(value)}
+
+
+class TimedPrediction:
+    """Collect numeric inference timings only; never retain source or text."""
+    def __init__(self, predict):
+        self.predict = predict
+        self.calls = 0
+        self.seconds = 0.0
+
+    def __call__(self, pixels):
+        start = time.monotonic()
+        self.calls += 1
+        try:
+            return list(self.predict(pixels))
+        finally:
+            self.seconds += time.monotonic() - start
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "ExpensePaddleOCR/1"
 
@@ -357,8 +385,19 @@ class Handler(BaseHTTPRequestHandler):
                 image = ImageOps.exif_transpose(raw).convert("RGB")
                 size = image.size
             with _LOCK:
-                words, panels, boundary_review = recognize_image(image, _PIPELINE.predict,
-                    single_region=self.headers.get("X-OCR-Single-Region") == "1", include_review=True)
+                start = time.monotonic()
+                prediction = TimedPrediction(_PIPELINE.predict)
+                try:
+                    words, panels, boundary_review = recognize_image(image, prediction,
+                        single_region=self.headers.get("X-OCR-Single-Region") == "1", include_review=True)
+                finally:
+                    if os.environ.get("OCR_TIMING_LOGS") == "1":
+                        print(json.dumps({
+                            "event": "ocr_timing",
+                            "predictionCalls": prediction.calls,
+                            "predictionMs": round(prediction.seconds * 1000),
+                            "recognitionMs": round((time.monotonic() - start) * 1000),
+                        }), flush=True)
             self.respond(200, {
                 "engine": MODEL_NAME, "width": size[0], "height": size[1],
                 "words": words, "panels": panels, "boundaryReview": boundary_review,
@@ -378,6 +417,7 @@ def main():
         use_doc_unwarping=False,
         use_textline_orientation=True,
         device="cpu",
+        **cpu_options(os.environ.get("OCR_CPU_THREADS")),
     )
     port = int(os.environ.get("OCR_PORT", "8750"))
     HTTPServer(("0.0.0.0", port), Handler).serve_forever()

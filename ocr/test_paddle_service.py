@@ -1,9 +1,31 @@
 """Unit tests run without installing model weights or transferring real documents."""
 import unittest
-from paddle_service import normalize_result, prepare_image, paper_seams, recognize_image, fiscal_evidence
+from paddle_service import (normalize_result, prepare_image, paper_seams, recognize_image,
+                            fiscal_evidence, cpu_options, TimedPrediction)
 
 
 class AdapterTests(unittest.TestCase):
+    def test_cpu_tuning_is_opt_in_and_bounded(self):
+        self.assertEqual(cpu_options(None), {})
+        self.assertEqual(cpu_options(""), {})
+        self.assertEqual(cpu_options("4"), {"cpu_threads": 4})
+        for invalid in ("0", "-1", "65", "4.5", "a", " 4"):
+            with self.assertRaises(ValueError):
+                cpu_options(invalid)
+
+    def test_timing_preserves_results_and_counts_failed_predictions(self):
+        expected = [object(), object()]
+        timed = TimedPrediction(lambda _: iter(expected))
+        self.assertEqual(timed(None), expected)
+        self.assertEqual(timed.calls, 1)
+        self.assertGreaterEqual(timed.seconds, 0)
+        def fail(_):
+            raise RuntimeError("test")
+        timed.predict = fail
+        with self.assertRaises(RuntimeError):
+            timed(None)
+        self.assertEqual(timed.calls, 2)
+
     def test_normalized_coordinates_and_confidence(self):
         source = {"res": {"rec_texts": ["Bon fiscal", "TOTAL 123,45 RON"],
                           "rec_scores": [0.99, 0.75],

@@ -20,6 +20,8 @@ services:
       dockerfile: ocr/Dockerfile
     environment:
       OCR_PORT: "8750"
+      OCR_CPU_THREADS: ${OCR_CPU_THREADS:-}
+      OCR_TIMING_LOGS: ${OCR_TIMING_LOGS:-0}
       HOME: /models
     expose: ["8750"]
     volumes: ["paddle-models:/models"]

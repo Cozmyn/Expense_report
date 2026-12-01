@@ -21,6 +21,22 @@ The PaddleOCR model is downloaded **on initial startup** to the named `paddle-mo
 - Health: `GET http://ocr:8750/health` **within the Compose network only**.
 - No second OCR engine runs in parallel. If PaddleOCR is unavailable, processing fails and users can review/enter receipts manually. Do not silently fall back to lower-quality extraction.
 
+## Performance measurement and CPU tuning
+
+The current image engine remains unchanged (same model, preprocessing, confidence, OCR validation, and review safeguards). Edge polarity is precomputed once per crop to avoid redundant work across candidate seam slopes.
+
+For the local Compose deployment, set `OCR_TIMING_LOGS=1` in the existing local `.env` and recreate only the OCR service:
+
+```sh
+docker compose up -d --no-deps ocr
+docker compose logs -f ocr
+docker stats --no-stream
+```
+
+Each `ocr_timing` log entry contains the number of PaddleOCR calls and aggregate prediction/recognition milliseconds, including incomplete recognition attempts. It excludes filenames, receipt text, images, identifiers and field values. Recognition time starts after image decode and does not include upload, scanner, background queue, HTTP transfer or later field parsing. Compare job StartedAt/CompletedAt in the app for the broader flow. If a separate OCR image is deployed, rebuild/pull the new image before recreating the service.
+
+`OCR_CPU_THREADS` is optional (integer 1–64). Leave it empty to retain the SDK defaults. On an isolated test deployment, compare 2, 4 and 8 threads according to available CPU allocation; more threads may be slower if Docker or other services share the same cores. Retain the 5 GiB OCR memory limit unless actual peak measurements justify changing it. Keep the same model, image inputs and review requirements in comparisons. Use representative approved receipts, record warm median/p95 end-to-end times and per-field correctness against adjudicated values; compare multiple-receipt segmentation and correction time as well. No claimed production speed-up or accuracy improvement until this test passes. GPU inference needs a separately validated GPU-compatible runtime; this CPU image does not enable it.
+
 ## Explicit single vs. multiple receipt intake
 
 Single intake keeps one review group and uses full-page PaddleOCR without recursive multi-receipt segmentation, retaining orientation recovery, PDF text extraction and financial validation. Ambiguous detected sections are not mixed: confirm the single receipt visually (clearing ambiguous fields) or discard the unsaved document and upload in Multiple receipts mode. Multiple intake retains automatic segmentation and offers manual selection with explicit count, numbered non-overlapping rectangles, edit/removal and independent OCR re-reading. Verified receipts and original extraction history are preserved. Speed and field accuracy must be measured on approved real documents.
