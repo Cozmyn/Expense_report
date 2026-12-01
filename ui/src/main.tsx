@@ -39,6 +39,8 @@ import {
   LogOut,
   Search,
   ChevronLeft,
+  ChevronRight,
+  Lock,
   FileText,
   Upload,
   Download,
@@ -961,6 +963,8 @@ function ReportDetail({
   const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || 'Personal'),
     [headerCard, HC] = useState(r.cardId || r.lines[0]?.data.cardId || ''),
     [headerCostCenter, HCC] = useState(r.costCenter || '');
+  const captureRef = useRef<HTMLElement>(null);
+  const continueAfterHeader = useRef(false);
   useEffect(() => {
     Purpose(r.purpose);
     HP(r.payment || r.lines[0]?.data.payment || 'Personal');
@@ -982,12 +986,40 @@ function ReportDetail({
     me.roles.includes('Manager') &&
     ['MANAGER_REVIEW', 'REAPPROVAL_REQUIRED'].includes(r.state) &&
     r.employeeId !== me.id;
+  // A prefilled payment choice is not yet a persisted report header.
+  const needsHeader = editable && !r.payment;
+  // Do not conceal historical receipts or restrict read-only reviewers.
+  const headerSetup = own && needsHeader && r.lines.length === 0;
+  const headerChanged = purpose !== r.purpose || headerPayment !== r.payment ||
+    (headerPayment === 'CompanyCard' ? headerCard || null : null) !== (r.cardId || null) ||
+    headerCostCenter !== (r.costCenter || '');
+  const headerSaveDisabled = busy || !headerChanged || (headerPayment === 'CompanyCard' && !headerCard);
   const version = { version: r.version, reason };
   const action = (a: string) => change('/reports/' + r.id + '/actions/' + a, version);
+  const saveHeader = async () => {
+    if (headerSaveDisabled) return;
+    if (needsHeader) {
+      continueAfterHeader.current = true;
+      T('expenses');
+    }
+    const result = await change('/reports/' + r.id, {
+      ...version, purpose, payment: headerPayment,
+      cardId: headerPayment === 'CompanyCard' ? headerCard : null,
+      costCenter: headerCostCenter,
+    }, 'PATCH');
+    if (!result) continueAfterHeader.current = false;
+  };
+  useEffect(() => {
+    // Unlock and navigate only when the refreshed server report has a saved payment.
+    if (!r.payment || tab !== 'expenses' || !continueAfterHeader.current || !captureRef.current) return;
+    continueAfterHeader.current = false;
+    captureRef.current.focus({ preventScroll: true });
+    captureRef.current.scrollIntoView({ block: 'start' });
+  }, [r.payment, tab, editable]);
   const blockingCount = (detail.issues || []).filter((issue: Any) => issue.blocking).length;
   const nextStep = own
     ? !r.payment
-      ? t('Alege mai întâi metoda de plată.', 'Choose how you paid first.')
+      ? t('Confirmă datele generale pentru a adăuga bonuri.', 'Confirm report details to add receipts.')
       : !r.lines.length
         ? t(
             'Adaugă primul bon: fotografie, PDF sau manual.',
@@ -1024,7 +1056,7 @@ function ReportDetail({
           <h1>{r.purpose || t('Decont nou', 'New expense report')}</h1>
           <span className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</span>
         </div>
-        <div className="actions">
+        {!headerSetup && <div className="actions">
           <a
             className="secondary"
             href={'/api/reports/' + r.id + '/pdf'}
@@ -1044,9 +1076,9 @@ function ReportDetail({
               {t('Bonuri și TVA (XLSX)', 'Receipts and VAT (XLSX)')}
             </a>
           )}
-        </div>
+        </div>}
       </div>
-      {nextStep && (
+      {nextStep && !headerSetup && (
         <section className="report-next-step" aria-label={t('Următorul pas', 'Next step')}>
           <strong>{t('Următorul pas', 'Next step')}</strong>
           <p>{nextStep}</p>
@@ -1163,7 +1195,8 @@ function ReportDetail({
         )}
       </section>
       {editable && (
-        <section className="panel compact">
+        <section className={'panel compact report-header-step' + (needsHeader ? ' awaiting-confirmation' : '')} aria-label={t('Date generale', 'General details')}>
+          <h2>{needsHeader ? t('1. Date generale', '1. General details') : t('Date generale', 'General details')}</h2>
           <div className="form-grid">
             <Field name={t('Centru de cost al decontului', 'Report cost centre')}
               note={t('Schimbarea nu modifică alocarea bonurilor.', 'Changing this does not change receipt allocations.')}>
@@ -1231,35 +1264,31 @@ function ReportDetail({
                 <input value={reason} onChange={(e) => Reason(e.target.value)} required />
               </Field>
             )}
-            <button
-              className="secondary"
-              disabled={
-                busy ||
-                (headerPayment === 'CompanyCard' && !headerCard) ||
-                (purpose === r.purpose &&
-                  headerPayment === r.payment &&
-                  (headerCard || null) === (r.cardId || null) &&
-                  headerCostCenter === (r.costCenter || ''))
-              }
-              onClick={() =>
-                change(
-                  '/reports/' + r.id,
-                  {
-                    ...version,
-                    purpose,
-                    payment: headerPayment,
-                    cardId: headerPayment === 'CompanyCard' ? headerCard : null,
-                    costCenter: headerCostCenter,
-                  },
-                  'PATCH',
-                )
-              }
-            >
-              {t('Salvează datele generale', 'Save report header')}
+          </div>
+          <div className="report-header-actions">
+            <button type="button" className={needsHeader ? 'primary' : 'secondary'}
+              disabled={headerSaveDisabled} onClick={() => void saveHeader()}>
+              {needsHeader ? t('Confirmă și treci la cheltuieli', 'Confirm and continue to expenses') : t('Salvează modificările', 'Save changes')}
+              {needsHeader && <ChevronRight size={18} aria-hidden="true" />}
             </button>
+            {needsHeader && <span className="header-confirmation-note">
+              {headerPayment === 'CompanyCard' && !headerCard
+                ? t('Selectează cardul pentru a continua.', 'Select a card to continue.')
+                : t('Confirmarea deblochează adăugarea bonurilor.', 'Confirmation unlocks receipt entry.')}
+            </span>}
           </div>
         </section>
       )}
+      {headerSetup && (
+        <section className="panel receipt-step-locked" aria-label={t('Cheltuieli blocate', 'Expenses locked')}>
+          <Lock size={21} aria-hidden="true" />
+          <div>
+            <h2>{t('2. Cheltuieli și documente', '2. Expenses and documents')}</h2>
+            <p>{t('Disponibil după confirmarea datelor generale.', 'Available after confirming general details.')}</p>
+          </div>
+        </section>
+      )}
+      {!headerSetup && <>
       {finance && editable && (
         <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} />
       )}
@@ -1282,6 +1311,7 @@ function ReportDetail({
       {tab === 'expenses' && editable && r.payment && (
         <CapturePanel
           report={r}
+          sectionRef={captureRef}
           t={t}
           run={run}
           refresh={refresh}
@@ -1425,14 +1455,16 @@ function ReportDetail({
             </div>
             {!r.lines.length && (
               <div className="empty">
-                <Receipt size={36} />
-                <h3>{t('Începe cu prima cheltuială.', 'Start with your first expense.')}</h3>
-                <p>
-                  {t(
-                    'Completează datele și atașează documentul original.',
-                    'Enter the details and attach the original document.',
-                  )}
-                </p>
+                <Receipt size={30} aria-hidden="true" />
+                <h3>{t('Nu există încă bonuri salvate.', 'No saved receipts yet.')}</h3>
+                {editable && r.payment && <button type="button" className="text-button"
+                  onClick={() => {
+                    captureRef.current?.focus({ preventScroll: true });
+                    captureRef.current?.scrollIntoView({ block: 'start' });
+                  }}>
+                  {t('Mergi la adăugarea bonurilor', 'Go to receipt entry')}
+                </button>}
+                {editable && !r.payment && <p>{t('Confirmă mai întâi datele generale.', 'Confirm general details first.')}</p>}
               </div>
             )}
             {r.lines.map((l: Any) => (
@@ -1794,7 +1826,7 @@ function ReportDetail({
           </div>
         </section>
       )}
-
+      </>}
     </div>
   );
 }

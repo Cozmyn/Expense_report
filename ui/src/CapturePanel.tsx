@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { api, upload as transfer } from './api';
 import { newReceipt } from './ReceiptModal';
 type Any = Record<string, any>;
-export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, onManual, manualDisabled }: Any) {
+export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, onManual, manualDisabled, sectionRef }: Any) {
   const [working, W] = useState(false),
     [progress, Progress] = useState(0),
     [receiptMode, ReceiptMode] = useState<'Single' | 'Multiple'>('Single'),
@@ -219,10 +219,11 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   // UX-02: do not interrupt the user with automatically opened receipt
   // dialogs. The stable page/group workspace remains available after OCR.
   return (
-    <section className="panel capture-panel">
+    <section className="panel capture-panel" ref={sectionRef} tabIndex={-1}
+      aria-label={t('Documente și bonuri', 'Documents & receipts')}>
       <div className="section-heading capture-heading">
         <h2>{t('Documente și bonuri', 'Documents & receipts')}</h2>
-        <button type="button" className="secondary" disabled={manualDisabled || !!editing} onClick={onManual}>
+        <button type="button" className="primary" disabled={manualDisabled || !!editing || working} onClick={onManual}>
           {t('Adaugă bon / document', 'Add receipt / document')}
         </button>
       </div>

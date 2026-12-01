@@ -184,3 +184,20 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 .receipt-classification .field{margin-bottom:4px}
 .receipt-classification-summary{margin:4px 0 0;color:var(--muted);font-size:13px;font-weight:600}
 @media(max-width:760px){.receipt-classification{padding:10px}.receipt-classification .receipt-identity-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Report setup: the next step stays unavailable until the saved header exists. */
+.report-header-step{padding:16px}
+.report-header-step.awaiting-confirmation{border-color:#9bbfb3}
+.report-header-step h2{margin-bottom:14px}
+.report-header-step .header-edit{margin-top:8px}
+.report-header-step .header-edit .field{min-width:0}
+.report-header-actions{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-wrap:wrap;margin-top:16px}
+.report-header-actions>.primary,.report-header-actions>.secondary{min-height:44px;max-width:100%;justify-content:center;text-align:left}
+.header-confirmation-note{font-size:13px;color:var(--muted)}
+.receipt-step-locked{display:flex;align-items:flex-start;gap:12px;background:#eef1f4;border:1px dashed #b6c1ca;color:#4a5d6b}
+.receipt-step-locked svg{flex-shrink:0;margin-top:2px}
+.receipt-step-locked h2{font-size:17px;margin:0 0 4px;color:#425466}
+.receipt-step-locked p{font-size:14px;margin:0;color:#526373}
+.capture-panel{scroll-margin-top:16px}
+.capture-panel:focus{outline:2px solid #177b70;outline-offset:3px}
+@media(max-width:760px){.report-header-step{padding:12px}.report-header-actions{align-items:flex-start;gap:8px;flex-direction:column}.report-header-actions>.primary{width:100%;justify-content:space-between}.receipt-step-locked h2{font-size:16px}}

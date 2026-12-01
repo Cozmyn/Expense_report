@@ -208,12 +208,49 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(page.getByText('How does receipt scanning work?', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await page.getByRole('button', { name: 'Decont nou', exact: true }).click();
+  const confirmHeader = page.getByRole('button', { name: 'Confirmă și treci la cheltuieli', exact: true });
+  const lockedExpenses = page.getByRole('region', { name: 'Cheltuieli blocate', exact: true });
+  const receiptEntry = page.getByRole('region', { name: 'Documente și bonuri', exact: true });
+  await expect(confirmHeader).toBeVisible();
+  await expect(lockedExpenses).toBeVisible();
+  await expect(receiptEntry).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Adaugă bon / document', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Trimite la aprobare', exact: true })).toHaveCount(0);
+  const paymentChoice = page.getByLabel('Metoda de plată a decontului', { exact: true });
+  await expect(paymentChoice).toHaveValue('Personal');
+  await paymentChoice.selectOption('CompanyCard');
+  await expect(confirmHeader).toBeDisabled();
+  await expect(lockedExpenses).toBeVisible();
+  await paymentChoice.selectOption('Personal');
   await page.getByLabel('Scopul decontului').fill('Client visit ' + suffix);
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
-  await page.getByRole('button', { name: 'Salvează datele generale' }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Documente și bonuri', exact: true }),
-  ).toBeVisible();
+  await expect(confirmHeader).toBeEnabled();
+  const buttonBox = await confirmHeader.boundingBox();
+  const headerBox = await page.locator('.report-header-step').boundingBox();
+  const purposeBox = await page.getByLabel('Scopul decontului').boundingBox();
+  expect(buttonBox!.x - headerBox!.x).toBeLessThan(30);
+  expect(buttonBox!.y).toBeGreaterThan(purposeBox!.y + purposeBox!.height);
+  await shot(page, '02b-report-header-locked');
+  // A rejected save must not unlock the expense step.
+  const headerRoute = '**/api/reports/*';
+  await page.route(headerRoute, async route => {
+    if (route.request().method() === 'PATCH') {
+      await route.fulfill({ status: 400, json: {
+        code: 'test_header_rejected', ro: 'Confirmarea de test a fost respinsă.', en: 'Test confirmation rejected.',
+      } });
+    } else await route.continue();
+  });
+  await confirmHeader.click();
+  await expect(page.getByText('Confirmarea de test a fost respinsă.', { exact: true })).toBeVisible();
+  await expect(lockedExpenses).toBeVisible();
+  await expect(receiptEntry).toHaveCount(0);
+  await page.unroute(headerRoute);
+  await confirmHeader.click();
+  await expect(receiptEntry).toBeVisible();
+  await expect(receiptEntry).toBeFocused();
+  await expect(lockedExpenses).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Documente și bonuri', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Adaugă bon / document', exact: true })).toBeEnabled();
   await expect(page.getByLabel('Nume angajat', { exact: true })).toHaveValue('employee-' + suffix);
   await expect(page.getByLabel('LantID', { exact: true })).toHaveValue('TEST-WORKER');
   await expect(
@@ -583,7 +620,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await page.reload();
   await page.getByRole('button', { name: 'OCR multipage ' + suffix }).click();
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
-  await page.getByRole('button', { name: 'Salvează datele generale' }).click();
+  await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
   const pdfFixture = (() => {
     const objects = [
       '<< /Type /Catalog /Pages 2 0 R >>',
@@ -705,7 +742,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await page.reload();
   await page.getByRole('button', { name: 'OCR scanned ' + suffix }).click();
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
-  await page.getByRole('button', { name: 'Salvează datele generale' }).click();
+  await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
   const scanData = await page.evaluate((tag) => {
     const canvas = document.createElement('canvas');
     canvas.width = 1200;
@@ -756,7 +793,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await page.reload();
     await page.getByRole('button', { name: extraReport.purpose }).click();
     await page.getByLabel('Centru de cost al decontului').selectOption(cc);
-  await page.getByRole('button', { name: 'Salvează datele generale' }).click();
+  await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
     const data = await page.evaluate(
       ({ mode, tag }) => {
         const source = document.createElement('canvas');
