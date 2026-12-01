@@ -194,6 +194,34 @@ public class OcrReviewTests
     }
 
     [Fact]
+    public async Task AmbiguousSingleReceiptCanBeConfirmedWithoutCreatingAnotherReceipt()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 1, "BON FISCAL NR A1\nTOTAL 10.00 RON\nBON FISCAL NR B2\nTOTAL 20.00 RON", "Single");
+        var alice = await Login(f, "alice");
+        var review = (await View(alice, r, d)).GetProperty("review");
+        var group = Assert.Single(review.GetProperty("candidates").EnumerateArray());
+        var id = group.GetProperty("id").GetGuid();
+        Key(alice);
+        var confirmed = await alice.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/groups",
+            new GroupCommand(review.GetProperty("version").GetInt64(), "confirm-single", [id], Reason: "Visually confirmed one receipt"));
+        Assert.True(confirmed.IsSuccessStatusCode, await confirmed.Content.ReadAsStringAsync());
+        review = (await View(alice, r, d)).GetProperty("review");
+        var after = Assert.Single(review.GetProperty("candidates").EnumerateArray());
+        Assert.Equal(id, after.GetProperty("id").GetGuid());
+        Assert.Empty(after.GetProperty("fields").EnumerateObject());
+        Assert.Empty(after.GetProperty("taxes").EnumerateArray());
+        Assert.DoesNotContain(after.GetProperty("warnings").EnumerateArray(), w =>
+            w.GetString()!.StartsWith("MULTIPLE_SECTIONS_SINGLE:") || w.GetString()!.StartsWith("BOUNDARY_REVIEW:"));
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        Assert.Single(await db.DocumentGroups.Where(g=>g.BundleId == d).ToListAsync());
+        Assert.Equal("Single", (await db.ReportAttachments.SingleAsync(a=>a.Id == d)).ReceiptMode);
+        Assert.Contains("TOTAL 20.00 RON", (await db.DocumentReviews.SingleAsync(x=>x.Id == d)).OriginalExtraction);
+    }
+
+    [Fact]
     public async Task ManualRegionSplitReplacesOneGroupAtomicallyWithoutMixingValues()
     {
         await using var f = new Factory();

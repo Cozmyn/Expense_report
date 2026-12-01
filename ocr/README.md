@@ -21,6 +21,10 @@ The PaddleOCR model is downloaded **on initial startup** to the named `paddle-mo
 - Health: `GET http://ocr:8750/health` **within the Compose network only**.
 - No second OCR engine runs in parallel. If PaddleOCR is unavailable, processing fails and users can review/enter receipts manually. Do not silently fall back to lower-quality extraction.
 
+## Explicit single vs. multiple receipt intake
+
+Single intake keeps one review group and uses full-page PaddleOCR without recursive multi-receipt segmentation, retaining orientation recovery, PDF text extraction and financial validation. Ambiguous detected sections are not mixed: confirm the single receipt visually (clearing ambiguous fields) or discard the unsaved document and upload in Multiple receipts mode. Multiple intake retains automatic segmentation and offers manual selection with explicit count, numbered non-overlapping rectangles, edit/removal and independent OCR re-reading. Verified receipts and original extraction history are preserved. Speed and field accuracy must be measured on approved real documents.
+
 ## How multiple receipts on a page work
 
 The parser still proposes document boundaries using headings, totals, page numbering and geometrical text positions. In the verification screen a user can explicitly select the region belonging to each receipt, create a new document group for that region, and then review/confirm it as a separate expense. Original bytes, raw extraction, audit events and corrections remain available. Two receipts on one page must not overlap once verified. The parser cannot guarantee correct separation on scanned thermal paper: human review remains required.

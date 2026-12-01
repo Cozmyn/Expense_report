@@ -28,7 +28,8 @@ public static class DocumentOrientation
         OcrPage baseline,
         string image,
         IConfiguration config,
-        CancellationToken ct
+        CancellationToken ct,
+        bool singleRegion = false
     )
     {
         var rank = Rank(baseline);
@@ -66,7 +67,7 @@ public static class DocumentOrientation
                     ],
                     ct
                 );
-                var page = await PaddleOcrClient.Recognize(config, output, baseline.Number, ct);
+                var page = await PaddleOcrClient.Recognize(config, output, baseline.Number, ct, singleRegion: singleRegion);
                 page = page with
                 {
                     Words = page.Words?.Select(w => w with { Box = ToOriginal(w.Box, degrees) }).ToList(),

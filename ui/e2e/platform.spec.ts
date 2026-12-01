@@ -1149,6 +1149,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       });
     await expect(dialog).toBeVisible({timeout:90000});
     await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('123.45');
+    await expect(dialog.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toHaveCount(0);
     const result = (await (await employee.get('/api/reports/' + extraReport.id)).json()).report;
     const extracted = JSON.parse(result.attachments[0].ocr);
     expect(extracted.candidates[0].fields.amount.value).toBe('123.45');
@@ -1197,6 +1198,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     }
     return canvas.toDataURL('image/png').split(',')[1];
   }, {totals:threeTotals, printedDate});
+  await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Multiple');
   await page.getByLabel('Adaugă PDF sau fotografie', {exact:true}).setInputFiles({
     name: 'three-fiscal-' + suffix + '.png', mimeType:'image/png', buffer:Buffer.from(multiPhoto,'base64')
   });
@@ -1213,7 +1215,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   expect(photoReview.duplicateUpload, 'Desktop and mobile fixtures must have different image bytes').toBe(false);
   await expect(dialog).toBeVisible({timeout:30000});
   await expect(dialog.getByText('OCR a detectat 3 bonuri',{exact:true})).toBeVisible();
-  await expect(dialog.getByRole('button',{name:'Selectează din nou bonurile',exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toBeVisible();
   expect(photoReview.candidates).toHaveLength(3);
   for (let n=0; n<3; n++) {
     await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue(threeTotals[n]);
