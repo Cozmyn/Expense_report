@@ -574,9 +574,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const savedRows = page.locator('.saved-expense-row');
   await expect(savedRows).toHaveCount(3);
   await expect(savedRows.first()).toContainText('Mixed-rate synthetic receipt');
-  await expect(savedRows.first()).toContainText('Cu CUI companie');
-  await expect(savedRows.first()).toContainText('Aprobator decont');
-  await expect(savedRows.nth(1)).toContainText('Fără CUI companie');
+  await expect(page.getByRole('columnheader',{name:'Furnizor / categorie',exact:true})).toBeVisible();
+  await expect(page.getByRole('columnheader',{name:'Sumă',exact:true})).toBeVisible();
+  await expect(savedRows.first()).not.toContainText('Aprobator decont');
+  await expect(page.locator('[data-expense-total]')).toBeVisible();
   await expect(savedRows.nth(2)).toContainText('EUR');
   await expect(page.getByRole('button', {name:'Calcul și FX', exact:true})).toHaveCount(0);
   await expect(page.getByRole('button', {name:'Istoric valori corectate', exact:true})).toHaveCount(0);
@@ -1205,6 +1206,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog).not.toBeVisible();
   const threeSaved = (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report;
   expect(threeSaved.lines).toHaveLength(3);
+  await expect(page.locator('[data-expense-total]')).toHaveText('27,60 RON');
   await page.getByLabel('Adaugă PDF sau fotografie', {exact:true}).setInputFiles({
     name: 'cancel-fiscal-' + suffix + '.pdf', mimeType:'application/pdf',
     buffer:pdf([['CANCEL TEST ' + suffix, printedDate, 'TOTAL 99.10 RON', 'BON FISCAL']])

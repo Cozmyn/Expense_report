@@ -233,6 +233,48 @@ public class OcrReviewTests
     }
 
     [Fact]
+    public async Task ReselectAllUnsavedRegionsCanCorrectTheCountWithoutReplacingVerifiedReceipt()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 2);
+        var alice = await Login(f, "alice");
+        var review = (await View(alice, r, d)).GetProperty("review");
+        var groups = review.GetProperty("candidates").EnumerateArray().ToArray();
+        var first = groups[0].GetProperty("id").GetGuid();
+        var second = groups[1].GetProperty("id").GetGuid();
+        Key(alice);
+        var saved = await alice.PostAsJsonAsync($"/api/reports/{r}/lines",
+            new LineEdit(review.GetProperty("version").GetInt64(), Data(), null, d, first));
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        review = (await View(alice, r, d)).GetProperty("review");
+        var version = review.GetProperty("version").GetInt64();
+        var endpoint = $"/api/reports/{r}/documents/{d}/groups";
+        Key(alice);
+        var rejected = await alice.PostAsJsonAsync(endpoint, new GroupCommand(version, "reselect-regions", [second],
+            [new(1, .1m, .1m, .4m, .4m)], Reason:"Would overlap verified receipt"));
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+        Key(alice);
+        var split = await alice.PostAsJsonAsync(endpoint, new GroupCommand(version, "reselect-regions", [second],
+            [new(2, 0, 0, .5m, 1),new(2,.5m,0,.5m,1)], Reason:"New selection"));
+        Assert.True(split.IsSuccessStatusCode, await split.Content.ReadAsStringAsync());
+        review = (await View(alice,r,d)).GetProperty("review");
+        var pending = review.GetProperty("candidates").EnumerateArray().Where(g=>g.GetProperty("state").GetString()=="ReviewRequired").ToArray();
+        Assert.Equal(2,pending.Length);
+        Key(alice);
+        var combined = await alice.PostAsJsonAsync(endpoint, new GroupCommand(review.GetProperty("version").GetInt64(), "reselect-regions",
+            pending.Select(g=>g.GetProperty("id").GetGuid()).ToArray(), [new(2)], Reason:"Actually one receipt"));
+        Assert.True(combined.IsSuccessStatusCode, await combined.Content.ReadAsStringAsync());
+        review = (await View(alice,r,d)).GetProperty("review");
+        var current = review.GetProperty("candidates").EnumerateArray().ToArray();
+        Assert.Equal(2,current.Length);
+        Assert.Contains(current,g=>g.GetProperty("id").GetGuid()==first && g.GetProperty("state").GetString()=="Verified");
+        var replacement = Assert.Single(current.Where(g=>g.GetProperty("state").GetString()=="ReviewRequired"));
+        Assert.Empty(replacement.GetProperty("fields").EnumerateObject());
+        Assert.Equal(2,replacement.GetProperty("parents").GetArrayLength());
+    }
+
+    [Fact]
     public async Task GroupsAreScopedVersionedAndSupportSplitMergeAndDisposition()
     {
         await using var f = new Factory();

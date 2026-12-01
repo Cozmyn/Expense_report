@@ -1064,15 +1064,15 @@ export default function ReceiptModal({
                 ? t('Editează bonul / documentul', 'Edit receipt / document')
                 : t('Adaugă un bon / document', 'Add receipt / document')}
             </h2>
-            {!expense.id && expense.receiptCount > 1 && <p className="receipt-position" role="status">
+            {!expense.id && expense.receiptCount > 0 && <p className="receipt-position" role="status">
               {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
             </p>}
           </div>
           <div className="actions">
-            {onSeparateReceipts && !expense.id && canMapText && <button type="button" className="secondary"
+            {onSeparateReceipts && !expense.id && canMapText && <button type="button" className="primary"
               disabled={ocrSelecting || busy || submitting || !draftReady}
               onClick={() => void requestClose(onSeparateReceipts)}>
-              {t('Separă manual bonurile', 'Separate receipts manually')}
+              {t('Selectează din nou bonurile', 'Select receipts again')}
             </button>}
             <button type="button" className="icon" aria-label={t('Închide', 'Close')} disabled={ocrSelecting || busy} onClick={() => void requestClose()}>
               <X />
@@ -2093,22 +2093,14 @@ export default function ReceiptModal({
                 t={t} field={activeScanField} selectionToken={scanRequest}
                 finance={finance} financeReason={financeReason} fields={ocrFields} companyCui={companyCui}
                 disabled={busy || !draftReady} onBusyChange={OcrSelecting}
-                onFocusField={focusManualField} onNextField={focusNextField}
                 getSelectionContext={getSelectionContext} onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
-                onOpenOriginal={original ? () => {
-                  const panel = dialogRef.current?.querySelector<HTMLElement>('.receipt-source-workspace .receipt-original');
-                  if (window.matchMedia('(max-width:980px)').matches) panel?.scrollIntoView({block: 'start'});
-                  panel?.querySelector<HTMLElement>('a,button')?.focus({preventScroll: true});
-                } : undefined}
               />
             </div>
             {original && <div className="receipt-original">
               <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
                 regions={expense.ocrCandidate?.regions || []} isolateReceipt focus={focusedSource}
                 focusPage={focusedPage} focusToken={focusedToken} />
-              <button type="button" className="text-button ocr-view-original" onClick={() => openTextField(activeScanField)}>
-                {t('Înapoi la textul OCR', 'Back to OCR text')}
-              </button>
+
             </div>}
           </aside>}
         </div>

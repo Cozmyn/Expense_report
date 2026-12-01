@@ -24,21 +24,18 @@ type Props = {
   selectionToken: number;
   fields: string[];
   companyCui?: string;
-  onFocusField: (field: string) => void;
-  onNextField: (field: string) => void;
   finance?: boolean;
   financeReason?: string;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
   onLineChosen?: (page: number) => void;
-  onOpenOriginal?: () => void;
   getSelectionContext: () => Record<string, number>;
   onApplied: (field: string, value: string, context: Record<string, number>) => Promise<boolean>;
 };
 export default function OcrTextPicker({
-  endpoint, t, field, selectionToken, fields, companyCui, onFocusField, onNextField,
+  endpoint, t, field, selectionToken, fields, companyCui,
   finance, financeReason = '', disabled,
-  onBusyChange, getSelectionContext, onApplied, onLineChosen, onOpenOriginal,
+  onBusyChange, getSelectionContext, onApplied, onLineChosen,
 }: Props) {
   const [source, Source] = useState<Source | null>(null);
   const [error, ErrorText] = useState('');
@@ -50,7 +47,6 @@ export default function OcrTextPicker({
   const clearLine = () => { Chosen(null); EditingValue(false); CorrectedValue(''); CorrectionError(''); };
   const [revision, Revision] = useState(0);
   const [search, Search] = useState('');
-  const [matchesOnly, MatchesOnly] = useState(false);
   const [feedback, Feedback] = useState('');
   // Serialize mutations against the authoritative report version. Unlike
   // an inert form, this permits choosing the next field/row immediately.
@@ -83,7 +79,7 @@ export default function OcrTextPicker({
   }, [endpoint, revision]);
   useEffect(() => {
     interaction.current++;
-    clearLine(); Search(''); MatchesOnly(false); Feedback(''); ErrorText('');
+    clearLine(); Search(''); Feedback(''); ErrorText('');
     if (linesRef.current) linesRef.current.scrollTop = 0;
   }, [key, selectionToken]);
   // Preserve the server's value indexes even when excluding our own company's
@@ -95,9 +91,7 @@ export default function OcrTextPicker({
       return key !== 'cui' || !companyCui || digits !== companyCui;
     }).filter((option, i, all) => all.findIndex(other => other.value === option.value) === i);
   const visible = (source?.lines || []).filter(line =>
-    (!matchesOnly || choices(line).length > 0) &&
     line.text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
-  const count = source?.lines.filter(line => choices(line).length > 0).length || 0;
   const openCorrection = (line: Line, suggested?: string) => {
     EditingValue(true);
     CorrectionError('');
@@ -190,27 +184,21 @@ export default function OcrTextPicker({
     onLineChosen?.(line.page);
     apply(line, index);
   };
-  const next = fields[(fields.indexOf(key) + 1) % fields.length];
   return <section className="ocr-text-picker ocr-field-first ocr-source-only" aria-label={t('Text extras OCR', 'Extracted OCR text')} aria-busy={busy}>
     <div className="ocr-source-pane">
       <div className="section-heading">
         <h3 ref={sourceHeadingRef} tabIndex={-1}>{t('Text OCR', 'OCR text')}</h3>
-        {onOpenOriginal && <button type="button" className="text-button ocr-view-original" onClick={onOpenOriginal}>{t('Vezi originalul', 'View original')}</button>}
+
       </div>
       <div className="ocr-source-heading">
         <strong aria-live="polite">{label(key)}</strong>
-        <button type="button" className="text-button" disabled={locked} onClick={() => onFocusField(key)}>
-          {t('Completează manual', 'Enter manually')}
-        </button>
+
       </div>
         {finance && !reasonReady && <p className="small issue warning">{t('Completează motivul Finance din antet.', 'Enter the Finance reason in the header.')}</p>}
         <div className="ocr-source-controls">
           <input type="search" aria-label={t('Caută în text', 'Search text')} placeholder={t('Caută în text…', 'Search text…')} value={search} disabled={locked}
             onChange={e => { interaction.current++; Search(e.target.value); clearLine(); }} />
-          <button type="button" className="secondary" disabled={locked || !source} aria-pressed={matchesOnly}
-            onClick={() => { interaction.current++; MatchesOnly(v => !v); clearLine(); }}>
-            {matchesOnly ? t('Toate rândurile', 'All lines') : t('Doar potriviri', 'Matches only')} ({count})
-          </button>
+
         </div>
         <p className="small muted ocr-reselection-note">{classificationField
           ? companyCui
@@ -272,11 +260,7 @@ export default function OcrTextPicker({
           })}
         </div>
         <div className="ocr-mapping-feedback" role="status">{busy ? t('Se salvează asocierile… Poți continua.', 'Saving mappings… You can continue.') : feedback}</div>
-        <div className="ocr-mapping-footer">
-          <button type="button" className="text-button" disabled={locked} onClick={() => onNextField(next)}>
-            {t('Următorul câmp', 'Next field')} →
-          </button>
-        </div>
+
     </div>
   </section>;
 }

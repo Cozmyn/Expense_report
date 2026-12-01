@@ -1174,24 +1174,31 @@ public static class OcrReviews
                             );
                             New((i.Regions ?? []).ToList());
                         }
-                        else if (i.Action == "split-regions")
+                        else if (i.Action is "split-regions" or "reselect-regions")
                         {
-                            Guard.Require(selected.Count == 1 && selected[0].ExpenseId == null, "group",
-                                "Selectează un singur bon neverificat pentru separare.",
-                                "Select one unverified receipt to split.");
+                            var reselect = i.Action == "reselect-regions";
+                            Guard.Require(selected.All(g => g.ExpenseId == null)
+                                && (reselect
+                                    ? ids.ToHashSet().SetEquals(all.Where(g => g.State == "ReviewRequired").Select(g => g.Id))
+                                    : selected.Count == 1),
+                                "group", "Selectează toate bonurile nesalvate pentru o nouă delimitare.",
+                                "Select all unsaved receipts for a new selection.");
                             var regions = (i.Regions ?? []).ToList();
                             ValidateRegions(regions, review.PageCount);
-                            Guard.Require(regions.Count >= 2 && all.Count(Active) - 1 + regions.Count <= 50, "region_count",
-                                "Delimitează cel puțin două bonuri (maximum 50 per document).",
-                                "Select at least two receipts (maximum 50 per document).");
-                            var parent = selected[0];
+                            Guard.Require(regions.Count >= (reselect ? 1 : 2) && all.Count(Active) - selected.Count + regions.Count <= 50, "region_count",
+                                "Selectează bonuri valide (maximum 50 per document).",
+                                "Select valid receipts (maximum 50 per document).");
                             Guard.Require(!regions.SelectMany((r, n) => regions.Skip(n + 1).Select(q => Overlap(r,q))).Any(x => x)
-                                && !all.Where(g => Active(g) && g.Id != parent.Id).Any(g => Regions(g).Any(a => regions.Any(b => Overlap(a,b)))),
+                                && !all.Where(g => Active(g) && !ids.Contains(g.Id)).Any(g => Regions(g).Any(a => regions.Any(b => Overlap(a,b)))),
                                 "region_overlap", "Regiunile se suprapun. Redesenază bonurile.", "Regions overlap. Redraw the receipts.", 409);
+                            var supporting = Serialization.Read<List<PageDisposition>>(review.Dispositions);
+                            Guard.Require(!regions.Any(r => supporting.Any(d => d.Page == r.Page)), "region_supporting",
+                                "Pagina este marcată justificativă. Reverifică pagina înainte de selecție.",
+                                "Page is marked supporting. Review the page again before selection.", 409);
                             // Atomic replacement: keep the original and parent evidence.
                             // The children start with no inherited total or tax values;
                             // each can then be independently re-read or completed manually.
-                            parent.State = "Split";
+                            foreach (var parent in selected) parent.State = "Split";
                             foreach (var region in regions)
                             {
                                 var child = new DocumentGroup

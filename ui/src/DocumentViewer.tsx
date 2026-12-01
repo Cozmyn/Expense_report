@@ -22,6 +22,7 @@ type Props = {
   focusToken?: number;
   onRegionSelect?: (r: Region) => void;
   isolateReceipt?: boolean;
+  directSelection?: boolean;
 };
 /** View/crop coordinates refer to the original rendered page; originals are never modified. */
 export default function DocumentViewer({
@@ -34,6 +35,7 @@ export default function DocumentViewer({
   focusToken,
   onRegionSelect,
   isolateReceipt = false,
+  directSelection = false,
 }: Props) {
   const regions = normalizeRegions(rawRegions);
   const highlights = normalizeRegions(rawHighlights);
@@ -47,7 +49,7 @@ export default function DocumentViewer({
     [ratio, Ratio] = useState(1),
     [page, P] = useState(doc.initialPage || Number(doc.url.match(/#page=(\d+)/)?.[1]) || 1),
     [pages, Pages] = useState(doc.pageCount || 1),
-    [crop, Crop] = useState(false),
+    [crop, Crop] = useState(directSelection),
     [draft, Draft] = useState<Region | null>(null),
     [keyboardSelection, KeyboardSelection] = useState<Region>({
       page: 1, x: .1, y: .1, width: .8, height: .8,
@@ -136,7 +138,7 @@ export default function DocumentViewer({
       y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
     };
   };
-  const outline = (r: Region, key: string, color: string) => (
+  const outline = (r: Region, key: string, color: string, number?:number) => (
     <div
       key={key}
       aria-hidden="true"
@@ -150,7 +152,7 @@ export default function DocumentViewer({
         background: color + '18',
         boxSizing: 'border-box',
       }}
-    />
+    >{number != null && <span className="receipt-region-number">{number}</span>}</div>
   );
   return (
     <section
@@ -159,7 +161,7 @@ export default function DocumentViewer({
     >
       <div className="document-title"><h3>{t('Document original', 'Original document')}</h3>
         <span className="small muted" title={doc.name}>{doc.name}</span>
-        <a href={doc.url} target="_blank" rel="noopener noreferrer">{t('Deschide originalul', 'Open original')}</a>
+        {!directSelection && <a href={doc.url} target="_blank" rel="noopener noreferrer">{t('Deschide originalul', 'Open original')}</a>}
       </div>
       {isolateReceipt && invalidRegions && <p role="alert">{t('Delimitarea nu poate fi afișată sigur. Verifică regiunile pe pagina originală.', 'The boundaries cannot be displayed safely. Review the regions on the original page.')}</p>}
       {isolateReceipt && !invalidRegions && (targetRegion || (paged && groupPages.length > 0 && groupPages.length < pages)) && <div className="document-toolbar">
@@ -232,7 +234,7 @@ export default function DocumentViewer({
           >
             +
           </button>
-          <button
+          {!directSelection && <button
             type="button"
             className="secondary"
             onClick={() => {
@@ -242,7 +244,7 @@ export default function DocumentViewer({
             }}
           >
             {t('Rotește', 'Rotate')}
-          </button>
+          </button>}
           <button
             type="button"
             className="secondary"
@@ -251,13 +253,13 @@ export default function DocumentViewer({
               if (groupPages.length && !groupPages.includes(page)) pageChange(groupPages[0]);
               FullPage(false);
               R(0);
-              Crop(false);
+              Crop(directSelection);
               Draft(null);
             }}
           >
             {t('Resetează', 'Reset')}
           </button>
-          {onRegionSelect && (
+          {onRegionSelect && !directSelection && (
             <button
               type="button"
               className="secondary"
@@ -271,13 +273,13 @@ export default function DocumentViewer({
         </div>
       )}
       {crop && (
-        <div>
-          <p className="small" role="status">
+        <div className={directSelection ? 'direct-selection-accessibility' : undefined}>
+          {!directSelection && <p className="small" role="status">
             {t(
               'Trage pe imagine sau folosește câmpurile procentuale și butonul de confirmare.',
               'Drag across the image, or use the percentage fields and confirm button.',
             )}
-          </p>
+          </p>}
           <fieldset>
             <legend>{t('Regiune accesibilă prin tastatură', 'Keyboard accessible source region')}</legend>
             {([
@@ -390,7 +392,7 @@ export default function DocumentViewer({
                   cursor: crop ? 'crosshair' : 'grab',
                 }}
                 onPointerDown={(e) => {
-                  if (!crop || rotation !== 0) return;
+                  if (!crop || rotation !== 0 || !loaded || e.button !== 0) return;
                   e.preventDefault();
                   start.current = point(e);
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -420,7 +422,7 @@ export default function DocumentViewer({
                     height: Math.abs(p.y - a.y),
                   };
                   if (selected.width > 0.01 && selected.height > 0.01) {
-                    Draft(selected);
+                    Draft(directSelection ? null : selected);
                     onRegionSelect?.(selected);
                   }
                   if (e.currentTarget.hasPointerCapture(e.pointerId))
@@ -450,15 +452,14 @@ export default function DocumentViewer({
                   </mask></defs><rect x="0" y="0" width="1" height="1" fill="white" mask={'url(#'+maskId+')'}/>
                 </svg>}
                 <div style={{ ...layer, pointerEvents: 'none' }}>
-                  {regions
-                    .filter((r) => r.page === page && !isolated)
-                    .map((r, n) => outline(r, 'region' + n, '#075e50'))}
+                  {regions.map((r,n) => r.page === page && !isolated
+                    ? outline(r, 'region' + n, '#075e50', directSelection ? n+1 : undefined) : null)}
                   {highlights
                     .filter((r) => r.page === page)
                     .map((r, n) => outline(r, 'recognised' + n, '#16a34a'))}
                   {focus?.page === page && outline(focus, 'focus', '#1d4ed8')}
                   {draft?.page === page && outline(draft, 'draft', '#b45309')}
-                  {crop && outline({ ...keyboardSelection, page }, 'keyboard', '#2563eb')}
+                  {crop && !directSelection && outline({ ...keyboardSelection, page }, 'keyboard', '#2563eb')}
                 </div>
               </div>
             </div>

@@ -46,20 +46,19 @@ export default function OcrGroupBoard({
     [visibleCounts, VisibleCounts] = useState<Record<number, number>>({});
   const [splitGroup, SplitGroup] = useState<Any | null>(null);
   const [splitRegions, SplitRegions] = useState<Region[]>([]);
-  const [splitDrawIndex, SplitDrawIndex] = useState<number | null>(null);
   const [splitNotice, SplitNotice] = useState('');
   const splitRef = React.useRef<HTMLElement>(null);
   const beginManualSplit = (group: Any) => {
-    if (!group || group.state !== 'ReviewRequired') return;
+    if (!group) return;
     TechnicalOpen(true);
-    ActiveGroup(group.id);
-    SplitGroup(group); SplitRegions([]); SplitDrawIndex(null); SplitNotice('');
+    ActiveGroup(group.id || null);
+    SplitGroup(group); SplitRegions([]); SplitNotice('');
   };
   useEffect(() => {
     const review = data?.review;
     if (!requestedSplitGroupId || !review || review.version !== report.version || disabled) return;
     const group = review.candidates.find((g:Any) => g.id === requestedSplitGroupId && g.state === 'ReviewRequired');
-    if (group) beginManualSplit(group);
+    if (group) beginManualSplit({id:file.id, pages:group.pages});
     else SplitNotice(t('Bonul a fost modificat. Selectează un bon neverificat pentru separare.', 'The receipt has changed. Select an unverified receipt to split.'));
     onSplitRequestHandled?.();
   }, [requestedSplitGroupId, data, report.version, disabled]);
@@ -110,7 +109,7 @@ export default function OcrGroupBoard({
   // Normal OCR intake directly fills the report's inline form. Grouping
   // exceptions remain explicit and never start an editor during regrouping.
   const openCandidate = (candidate: Any, automatic = false) => {
-    if (uncertainBoundary(candidate)) { TechnicalOpen(true); return false; }
+    if (uncertainBoundary(candidate)) { beginManualSplit({id:file.id,pages:candidate.pages}); return false; }
     const accepted = propose({...candidate, sourceGroupId: candidate.id}, automatic);
     if (accepted) {
       TechnicalOpen(false);
@@ -119,7 +118,7 @@ export default function OcrGroupBoard({
   };
   useEffect(() => {
     const review = data?.review;
-    if (review && !disabled && (review.unassignedPages?.length || review.pageStates?.some((p: Any) => p.error) || review.candidates?.some(uncertainBoundary)))
+    if (review && !disabled && (review.unassignedPages?.length || review.pageStates?.some((p: Any) => p.error)))
       TechnicalOpen(true);
   }, [data, disabled]);
   useEffect(() => {
@@ -196,37 +195,36 @@ export default function OcrGroupBoard({
     Math.round(a.y*1e6) < Math.round((b.y+b.height)*1e6) &&
     Math.round(b.y*1e6) < Math.round((a.y+a.height)*1e6);
   const otherRegions = splitGroup
-    ? normalizeRegions(groups.filter((g:Any)=>g.id !== splitGroup.id).flatMap((g:Any)=>g.regions || [])) : [];
+    ? normalizeRegions(groups.filter((g:Any)=>g.state === 'Verified').flatMap((g:Any)=>g.regions || [])) : [];
   const splitConflict = splitRegions.some((r,i) =>
     splitRegions.slice(i+1).some(q=>splitOverlaps(r,q)) || otherRegions.some(q=>splitOverlaps(r,q)));
-  const splitLimit = Math.min(50 - groups.length + 1, 50);
-  const saveManualSplit = (reread: boolean) => {
-    if (!splitGroup || splitConflict || splitRegions.length < 2 || splitRegions.length > splitLimit || reason.trim().length < 3) return;
-    const parentId = splitGroup.id;
+  const splitLimit = Math.max(0, 50 - groups.filter((g:Any)=>g.state==='Verified').length);
+  const saveManualSplit = () => {
+    if (!splitGroup || splitConflict || !splitRegions.length || splitRegions.length > splitLimit) return;
+    const parents = pendingGroups.map((g:Any)=>g.id);
     const regions = splitRegions;
+    const selectionReason = reason.trim().length >= 3 ? reason : 'User manually reselected receipt boundaries';
     return perform(async () => {
-      const result = await api(base + '/groups', 'POST', {version:report.version, action:'split-regions', groups:[parentId], regions, reason});
-      SplitGroup(null); SplitRegions([]); SplitDrawIndex(null);
-      S([]); RG(null); ActiveGroup(null);
+      const result = await api(base + '/groups', 'POST', {version:report.version, action:'reselect-regions', groups:parents, regions, reason:selectionReason});
+      SplitGroup(null); SplitRegions([]); S([]); RG(null); ActiveGroup(null);
       SplitNotice(t('Bonurile au fost separate. Originalul a fost păstrat.', 'Receipts were separated. The original was preserved.'));
       try {
-        if (reread) {
-          const latest = (await api(base + '/review')).review;
-          const created = latest.candidates.filter((g:Any) => g.parents?.includes(parentId) && g.state === 'ReviewRequired');
-          if (created.length !== regions.length || latest.version !== result.version)
-            throw new Error(t('Grupurile s-au modificat. Recitește fiecare bon din lista actualizată.', 'Groups have changed. Re-read each receipt from the updated list.'));
-          let version = result.version;
-          for (let n=0; n<created.length; n++) {
-            SplitNotice(t('Se recitește OCR bonul ', 'Re-reading receipt ') + (n+1) + '/' + created.length);
-            const next = await api(base + '/groups', 'POST', {version, action:'reread', groups:[created[n].id], reason});
-            version = next.version;
-          }
-          SplitNotice(t('Bonurile au fost separate și recitite individual. Verifică fiecare bon înainte de salvare.', 'Receipts were separated and re-read individually. Review each receipt before saving.'));
+        const latest = (await api(base + '/review')).review;
+        const created = latest.candidates.filter((g:Any) => g.state === 'ReviewRequired');
+        if (created.length !== regions.length || latest.version !== result.version)
+          throw new Error(t('Grupurile s-au modificat. Recitește fiecare bon din lista actualizată.', 'Groups have changed. Re-read each receipt from the updated list.'));
+        let version = result.version;
+        for (let n=0; n<created.length; n++) {
+          SplitNotice(t('Se recitește OCR bonul ', 'Re-reading receipt ') + (n+1) + '/' + created.length);
+          const next = await api(base + '/groups', 'POST', {version, action:'reread', groups:[created[n].id], reason:selectionReason});
+          version = next.version;
         }
+        SplitNotice(t('Bonurile au fost separate și recitite individual. Verifică fiecare bon înainte de salvare.', 'Receipts were separated and re-read individually. Review each receipt before saving.'));
       } catch (e) {
-        SplitNotice(t('Separarea a fost salvată. Recitirea OCR nu s-a finalizat: ', 'The split was saved. OCR re-reading did not finish: ') + (e as Error).message +
-          ' ' + t('Recitește individual bonurile rămase sau completează manual.', 'Re-read the remaining receipts individually or enter them manually.'));
+        SplitNotice(t('Selecția a fost salvată. Recitirea OCR nu s-a finalizat: ', 'Selection was saved. OCR re-reading did not finish: ') + (e as Error).message +
+          ' ' + t('Poți completa bonurile manual.', 'You can enter the receipts manually.'));
       } finally {
+        TechnicalOpen(false);
         await refresh();
       }
     });
@@ -277,49 +275,12 @@ export default function OcrGroupBoard({
       aria-label={t('Verificarea documentelor', 'Document review')}
     >
       <div className="ocr-review-summary-heading">
-        <h3>{pendingGroups.length ? t('Documente în curs de completare', 'Documents being completed') : t('Pagini de confirmat', 'Pages to confirm')}</h3>
-        <span className="small muted">{pendingGroups.length ? pendingGroups.length + ' ' + t('de completat', 'to enter') : t('Verificare pagini', 'Page verification')}</span>
+        <h3>{t('Bonuri detectate', 'Detected receipts')}: {groups.length}</h3>
+        <span className="small muted">{pendingGroups.length} {t('de completat', 'to enter')}</span>
       </div>
-      {file.receiptMode === 'Single' && groups.some((g: Any) =>
-        g.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:'))
-      ) && (
-        <div className="issue warning" role="alert">
-          <strong>{t('Au fost detectate mai multe bonuri', 'Several receipts were detected')}</strong>
-          <p>{t(
-            'Nu salva un total combinat. Separă documentele fără să încarci din nou fișierul.',
-            'Do not save a combined total. Separate the receipts without uploading again.'
-          )}</p>
-          <button type="button" className="primary" disabled={controlsDisabled}
-            onClick={() => perform(async () => {
-              const candidate = groups.find((g: Any) => g.warnings?.some(
-                (w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')));
-              if (!candidate) return;
-              await api(base + '/groups', 'POST', {
-                version: report.version,
-                action: 'expand',
-                groups: [candidate.id],
-                reason: 'Separate multiple OCR receipt candidates selected as one receipt',
-              });
-              await refresh();
-            })}>
-            {t('Separă bonurile detectate', 'Separate detected receipts')}
-          </button>
-        </div>
-      )}
+      {splitRequired && !splitGroup && <p className="issue warning" role="alert">{t('OCR a găsit mai multe secțiuni într-un singur bon. Selectează din nou bonurile pe original.', 'OCR found several sections in one receipt. Select the receipts again on the original.')}</p>}
       {splitNotice && <p role="status" className="small">{splitNotice}</p>}
       {groups.some(uncertainBoundary) && <p className="issue warning" role="alert">{t('Delimitarea nu este sigură. Compară fiecare bon cu pagina, ajustează zonele sau adaugă bonurile lipsă înainte de salvare.', 'Boundaries are uncertain. Compare each receipt with the page, adjust regions or add missing receipts before saving.')}</p>}
-      {technicalOpen && !splitGroup && (
-        <button type="button" className="secondary"
-          onClick={() => { RG({ id: 'new-region', pages: [1] }); Regions([]); DrawIndex(null); }}>
-          {t('Nu este detectat un bon? Adaugă un grup', 'Missing a receipt? Add a group')}
-        </button>
-      )}
-      {technicalOpen && review.attempts > 1 && (
-        <p className="small muted">{t(
-          'Câmpurile selectate folosesc ultima tentativă OCR, păstrând toate încercările în istoric.',
-          'Selected fields use the latest OCR attempt; previous attempts remain in the history.'
-        )}</p>
-      )}
       {(changing || stale) && (
         <p role="status">
           {t(
@@ -334,47 +295,35 @@ export default function OcrGroupBoard({
         </p>
       )}
       <fieldset className="ocr-review-controls" disabled={controlsDisabled}>
-        {!splitGroup && pendingGroups.length === 1 && <button type="button" className="secondary"
-          onClick={() => beginManualSplit(pendingGroups[0])}>{t('Separă manual bonurile', 'Separate receipts manually')}</button>}
-        {splitGroup && <section className="panel manual-receipt-split" ref={splitRef}
+        {!splitGroup && (pendingGroups.length > 0 || review.missingCoveragePages?.length > 0 || review.unassignedPages.length > 0) && splitLimit > 0 &&
+          <button type="button" className="primary" onClick={() => beginManualSplit({id:file.id,pages:pendingGroups[0]?.pages || [review.unassignedPages[0] || 1]})}>
+            {t('Selectează din nou bonurile', 'Select receipts again')}
+          </button>}
+        {splitGroup && <section className="manual-receipt-split" ref={splitRef}
           aria-label={t('Separare manuală bonuri', 'Manual receipt separation')}>
-          <h4>{t('Separă manual bonurile din acest document', 'Manually separate receipts in this document')}</h4>
-          <p>{t('Desenează câte un dreptunghi pentru fiecare bon, pe aceeași pagină sau pe pagini diferite. Zonele nu trebuie să se suprapună. Fiecare dreptunghi devine un bon separat.', 'Draw one rectangle for each receipt, on the same page or different pages. Regions must not overlap. Each rectangle becomes a separate receipt.')}</p>
+          <h4>{t('Desenează câte un dreptunghi pentru fiecare bon', 'Draw one rectangle for each receipt')}</h4>
+          <p className="small">{t('Trage direct pe pagină, apoi selectează următorul bon. Poți schimba pagina. Bonurile salvate nu se modifică.', 'Drag directly on the page, then select the next receipt. You can change pages. Saved receipts are not modified.')}</p>
           <DocumentViewer key={'split:'+splitGroup.id}
             document={{name:file.name, url:'/api/report-attachments/'+file.id, mime:file.mime, id:file.id, reportId:report.id,
               pageCount:review.pageCount, initialPage:splitGroup.pages?.[0] || 1,
               previewUrl:file.mime === 'image/heic' ? base+'/preview' : null}}
-            t={t} regions={splitRegions} highlights={otherRegions}
+            t={t} regions={splitRegions} highlights={otherRegions} directSelection
             onRegionSelect={r => {
               const next = snapRegion(r);
               if (next.width <= 0 || next.height <= 0) return;
-              SplitRegions(old => splitDrawIndex != null
-                ? old.map((v,i)=>i === splitDrawIndex ? next : v)
-                : old.length < splitLimit ? [...old,next] : old);
-              SplitDrawIndex(null);
+              SplitRegions(old => old.length < splitLimit ? [...old,next] : old);
             }}/>
-          <p className="small" role="status">{t('Bonuri delimitate', 'Receipts selected')}: {splitRegions.length}</p>
-          {splitRegions.map((r,i) => <div className="simple-row" key={i}>
-            <span>{t('Bonul', 'Receipt')} {i+1} · {t('Pagina', 'Page')} {r.page}</span>
-            <div className="actions">
-              <button type="button" className={splitDrawIndex===i?'primary':'secondary'} aria-pressed={splitDrawIndex===i}
-                onClick={()=>SplitDrawIndex(i)}>{t('Redesenează bonul', 'Redraw receipt')} {i+1}</button>
-              <button type="button" className="secondary" onClick={()=>{SplitRegions(old=>old.filter((_,n)=>n!==i));SplitDrawIndex(null);}}>
-                {t('Elimină zona', 'Remove area')} {i+1}</button>
-            </div>
-          </div>)}
-          <button type="button" className="secondary" disabled={splitRegions.length>=splitLimit}
-            onClick={()=>SplitDrawIndex(null)}>{t('Desenează următorul bon', 'Draw next receipt')}</button>
-          {splitConflict && <p role="alert" className="issue blocking">{t('Regiunile se suprapun. Redesenază zonele înainte de salvare.', 'Regions overlap. Redraw areas before saving.')}</p>}
-          <Field name={t('Motivul separării', 'Reason for separation')}><input value={reason} onChange={e=>R(e.target.value)}/></Field>
-          <p className="small muted">{t('Ciorna grupului inițial nu va fi copiată în bonurile noi. Originalul și istoricul grupării sunt păstrate. După separare poți reciti sau completa manual fiecare bon.', 'The initial group draft will not be copied to the new receipts. The original and grouping history are preserved. After separating, re-read or enter each receipt manually.')}</p>
-          <div className="actions">
-            <button type="button" className="primary" disabled={splitRegions.length<2 || splitConflict || reason.trim().length<3}
-              onClick={()=>void saveManualSplit(true)}>{t('Salvează separarea și recitește OCR', 'Save split and re-read OCR')}</button>
-            <button type="button" className="secondary" disabled={splitRegions.length<2 || splitConflict || reason.trim().length<3}
-              onClick={()=>void saveManualSplit(false)}>{t('Salvează separarea fără recitire', 'Save split without re-reading')}</button>
-            <button type="button" className="secondary" onClick={()=>{SplitGroup(null);SplitRegions([]);SplitDrawIndex(null);}}>{t('Închide separarea', 'Close separation')}</button>
+          <div className="selection-footer">
+            <strong role="status">{t('Bonuri delimitate', 'Receipts selected')}: {splitRegions.length}</strong>
+            <button type="button" className="secondary" disabled={!splitRegions.length}
+              onClick={()=>SplitRegions(old=>old.slice(0,-1))}>{t('Anulează ultima zonă', 'Undo last area')}</button>
+            {splitConflict && <p role="alert" className="issue blocking">{t('Zonele se suprapun. Anulează ultima zonă și redesenează.', 'Regions overlap. Undo the last area and redraw.')}</p>}
+            {splitRegions.length >= splitLimit && <p className="small">{t('Ai atins limita de bonuri.', 'The receipt limit has been reached.')}</p>}
+            <button type="button" className="primary" disabled={!splitRegions.length || splitConflict || (file.receiptMode === 'Single' && splitRequired && splitRegions.length<2)}
+              onClick={()=>void saveManualSplit()}>{t('Confirmă selecția și recitește OCR', 'Confirm selection and re-read OCR')}</button>
+            <button type="button" className="secondary" onClick={()=>{SplitGroup(null);SplitRegions([]);}}>{t('Anulează selecția', 'Cancel selection')}</button>
           </div>
+          <p className="small muted">{t('Selecția nouă înlocuiește doar bonurile nesalvate; datele introduse în acestea nu se copiază. Documentul și istoricul rămân păstrate.', 'The new selection replaces only unsaved receipts; their entered values are not copied. The document and history are retained.')}</p>
         </section>}
         {!technicalOpen && !splitRequired && pendingGroups.length > 0 && (
           automaticEntry ? <p role="status">{t('Se deschide formularul bonului…', 'Opening receipt entry…')}</p> :
@@ -382,9 +331,9 @@ export default function OcrGroupBoard({
             {pendingGroups.map((g: Any, index: number) => (
               <div className="pending-receipt-row" key={g.id}>
               <button type="button" className="secondary pending-receipt-button"
-                data-ocr-group-id={g.id} disabled={createDisabled}
+                data-ocr-group-id={g.id} disabled={createDisabled || uncertainBoundary(g)}
                 onClick={() => openCandidate(g)}>
-                {t('Continuă completarea', 'Resume receipt')} {index + 1}/{pendingGroups.length} · {t('Pagini', 'Pages')} {g.pages.join(', ')}
+                {uncertainBoundary(g) ? t('Verifică delimitarea', 'Check boundaries') : t('Continuă completarea', 'Resume receipt')} {index + 1}/{pendingGroups.length} · {t('Pagini', 'Pages')} {g.pages.join(', ')}
               </button>
               <button type="button" className="secondary"
                 onClick={() => {
@@ -398,11 +347,6 @@ export default function OcrGroupBoard({
               </div>
             ))}
           </div>
-        )}
-        {!technicalOpen && !splitRequired &&
-          (!automaticEntry || pendingGroups.length === 0) &&
-          (pendingGroups.length > 0 || review.missingCoveragePages?.length > 0) && (
-          <button type="button" className="text-button" onClick={openTechnical}>{t('Corectează delimitarea bonurilor', 'Correct receipt boundaries')}</button>
         )}
         {review.duplicateUpload && (
           <p className="issue warning" role="status">
@@ -425,7 +369,7 @@ export default function OcrGroupBoard({
           {t('documente verificate', 'documents verified')} · {review.unassignedPages.length}{' '}
           {t('pagini neatribuite', 'unassigned pages')}
         </p>}
-        {review.unassignedPages.length > 0 && (
+        {!splitGroup && review.unassignedPages.length > 0 && (
           <div className="issue warning ocr-page-warning" role="status">
             <strong>
               {t('Pagini de verificat', 'Pages needing review')}: {review.unassignedPages.join(', ')}
@@ -451,7 +395,7 @@ export default function OcrGroupBoard({
             </button>
           </div>
         )}
-        {review.coverageRequired && review.missingCoveragePages?.length > 0 && (technicalOpen || pendingGroups.length === 0) && (
+        {!splitGroup && review.coverageRequired && review.missingCoveragePages?.length > 0 && (technicalOpen || pendingGroups.length === 0) && (
           <section className="panel" aria-label={t('Confirmarea tuturor bonurilor', 'Confirm all visible receipts')}>
             <h4>{t('Confirmă fiecare bon vizibil pe pagină', 'Account for every visible receipt on each page')}</h4>
             <p className="small">
@@ -791,9 +735,7 @@ export default function OcrGroupBoard({
                       <button className="secondary" onClick={() => openRegions(g)}>
                         {t('Ajustează paginile / regiunea', 'Adjust pages / region')}
                       </button>
-                      {pendingGroups.length > 1 && <button type="button" className="secondary" onClick={()=>beginManualSplit(g)}>
-                        {t('Separă manual bonurile', 'Separate receipts manually')}
-                      </button>}
+
                       <button
                         className="secondary"
                         disabled={reason.trim().length < 3}

@@ -58,6 +58,7 @@ import './style.css';
 import './workspace.css';
 import { roleLabel } from './UiLabels';
 import { money, stateText } from './ReportDisplay';
+import { approvalCounts, expenseCurrencyTotals } from './expenseOverview.mjs';
 import { Stat, ReportList } from './ReportList';
 import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
@@ -472,6 +473,7 @@ function App() {
           new Date(a.updated || a.created).getTime())
     : [];
   const unfinishedReport = unfinishedReports[0] || null;
+  const approvals = approvalCounts(reports, me.id);
   return (
     <div className="shell">
       <aside className={mobile ? 'sidebar open' : 'sidebar'}>
@@ -776,18 +778,24 @@ function App() {
                   icon={<Receipt />}
                   note={t('În spațiul tău de lucru', 'In your workspace')}
                 />
-                <Stat
+                {role('Employee') && <Stat
                   title={t('În curs de aprobare', 'Awaiting approval')}
-                  value={String(
-                    reports.filter((r) =>
-                      role('Manager')
-                        ? r.canApprove
-                        : ['MANAGER_REVIEW', 'REAPPROVAL_REQUIRED'].includes(r.state),
-                    ).length,
-                  )}
+                  value={String(approvals.own)}
                   icon={<Clock />}
-                  note={t('Următorul pas: manager', 'Next step: manager')}
-                />
+                  note={t('Deconturile mele la manager', 'My reports awaiting manager')}
+                />}
+                {role('Manager') && <Stat
+                  title={t('De aprobat de mine', 'My pending approvals')}
+                  value={String(approvals.actionable)}
+                  icon={<CheckCheck />}
+                  note={t('Deconturi alocate sau delegate', 'Assigned or delegated reports')}
+                />}
+                {!role('Employee') && !role('Manager') && <Stat
+                  title={t('În curs de aprobare', 'Awaiting approval')}
+                  value={String(approvals.visible)}
+                  icon={<Clock />}
+                  note={t('Deconturi vizibile la manager', 'Visible reports awaiting manager')}
+                />}
                 <Stat
                   title={t('Valoare totală', 'Total amount')}
                   value={money(sum(reports.map((r) => r.total))) + ' RON'}
@@ -1548,13 +1556,16 @@ function ReportDetail({
       )}
       {tab === 'expenses' && editing && editable && !r.payment && receiptEditor}
        {tab === 'expenses' && (
-        <div className="detail-grid">
-          <section className="panel">
-            <div className="section-heading">
-              <h2>
-                {t('Cheltuieli', 'Expenses')} <span className="count">{r.lines.length}/50</span>
-              </h2>
-
+        <div className="detail-grid expense-detail-grid">
+          <section className="panel expense-table-panel">
+            <div className="expense-table-heading">
+              <h2>{t('Cheltuieli salvate', 'Saved expenses')} <span className="count">{r.lines.length}/50</span></h2>
+              <div className="expense-total-top" aria-label={t('Total cheltuieli', 'Expense total')}>
+                <span>{t('Total cheltuieli', 'Expense total')}</span>
+                <strong>{money(r.total)} RON</strong>
+                {r.lines.some((l:Any)=>l.data.currency !== 'RON' && l.financeRon == null && !l.reconciled) &&
+                  <small>{t('Include valori estimate în valută', 'Includes estimated foreign-currency values')}</small>}
+              </div>
             </div>
             {!r.lines.length && (
               <div className="empty">
@@ -1570,61 +1581,59 @@ function ReportDetail({
                 {editable && !r.payment && <p>{t('Confirmă mai întâi datele generale.', 'Confirm general details first.')}</p>}
               </div>
             )}
-            <div className="saved-expense-list" aria-label={t('Cheltuieli salvate', 'Saved expenses')}>
+            {r.lines.length > 0 && <div className="expense-table-scroll" role="region" aria-label={t('Tabel cheltuieli', 'Expense table')} tabIndex={0}>
+            <table className="saved-expense-table">
+              <thead><tr>
+                <th scope="col">#</th>
+                <th scope="col">{t('Data', 'Date')}</th>
+                <th scope="col">{t('Furnizor / categorie', 'Supplier / category')}</th>
+                <th scope="col">{t('Descriere', 'Description')}</th>
+                <th scope="col" className="expense-number">{t('Sumă', 'Amount')}</th>
+                <th scope="col">{t('Acțiuni', 'Actions')}</th>
+              </tr></thead>
+              <tbody>
             {r.lines.map((l: Any) => {
               const d = l.data;
               const category = masters.find((m: Any) => m.kind === 'expenseTypes' && m.code === d.category && m.from <= d.date && (!m.to || m.to >= d.date));
-              const card = masters.find((m: Any) => m.kind === 'cards' && m.id === d.cardId);
-              const approver = (!own && detail.managerName) || (detail.approvalRouting?.ready && detail.approvalRouting.managerName) || t('Neconfigurat', 'Not configured');
-              const printedCompany = d.country === 'RO' ? (d.hasCompanyCui ?? d.documentType === 'InvoiceWithCui') : false;
               const originals = [...(r.attachments || []).filter((a: Any) => !a.archived && JSON.parse(a.coveredLines || '[]').includes(l.id)).map((a: Any) => {
                 const group = detail.sourceGroups?.find((g: Any) => g.expenseId === l.id && g.bundleId === a.id);
                 const page = group ? JSON.parse(group.regions || '[]')[0]?.page : null;
                 return {...a, url: '/api/report-attachments/' + a.id + (page && a.mime === 'application/pdf' ? '#page=' + page : '')};
               }), ...l.evidence.map((e: Any) => ({...e, url:'/api/evidence/' + e.id}))];
               const finalRon = l.financeRon ?? (l.reconciled ? l.settledRon : null);
-              return <article className="saved-expense-row" key={l.id} data-expense-id={l.id}>
-                <div className="saved-expense-identity">
-                  <strong>{l.position}. {d.supplier || (category ? label(category) : d.category) || t('Bon', 'Receipt')}</strong>
-                  <span>{d.date}{d.invoice ? ' · ' + d.invoice : ''}</span>
-                  <span>{d.country === 'RO' ? t('România', 'Romania') : t('Străinătate', 'Abroad') + (d.country && d.country !== 'ZZ' ? ' (' + d.country + ')' : '')} · {printedCompany ? t('Cu CUI companie', 'Company ID printed') : t('Fără CUI companie', 'No company ID')}</span>
-                  {d.cui && <span>CUI: {d.cui}{d.supplierVatRegistered === false ? ' · ' + t('Fără TVA', 'Non-VAT') : ''}</span>}
-                </div>
-                <div className="saved-expense-description">
-                  <strong>{category ? label(category) : d.category || '—'}</strong>
-                  <span>{d.description}</span>
-                  <span>{t('Centru de cost', 'Cost centre')}: {d.costCenter || '—'}{d.project ? ' · ' + t('Proiect', 'Project') + ': ' + d.project : ''}</span>
-                </div>
-                <div className="saved-expense-payment">
-                  <strong>{d.payment === 'CompanyCard' ? t('Card companie', 'Company card') : t('Plată personală', 'Personal payment')}</strong>
-                  {d.payment === 'CompanyCard' && <span>{card ? label(card) : t('Card neconfigurat', 'Card not configured')}</span>}
-                  <span>{t('Aprobator decont', 'Report approver')}: {approver}</span>
-                  {l.reconciled && <span>{t('Reconciliat', 'Reconciled')}</span>}
-                </div>
-                <div className="saved-expense-amount">
-                  <strong>{formatOriginal(d.amount)} {d.currency}</strong>
-                  {d.currency !== 'RON' && <span>{finalRon != null
+              const supplier = d.supplier || (category ? label(category) : d.category) || t('Bon', 'Receipt');
+              const date = /^\d{4}-\d{2}-\d{2}$/.test(d.date || '') ? d.date.split('-').reverse().join('.') : d.date || '—';
+              return <React.Fragment key={l.id}>
+              <tr className="saved-expense-row" data-expense-id={l.id}>
+                <td>{l.position}</td>
+                <td className="expense-date">{date}</td>
+                <td title={supplier}>{supplier}</td>
+                <td className="expense-description" title={d.description || ''}>{d.description || '—'}</td>
+                <td className="expense-number"><strong>{formatOriginal(d.amount)} {d.currency}</strong>
+                  {showFinancials && d.currency !== 'RON' && <small>{finalRon != null
                     ? t('Final', 'Final') + ': ' + money(finalRon) + ' RON'
-                    : t('Estimat', 'Estimated') + ': ' + money(l.estimatedRon) + ' RON'}</span>}
-                  {d.currency === 'RON' && finalRon != null && compare(String(finalRon), String(d.amount)) !== 0 &&
-                    <span>{t('Final', 'Final')}: {money(finalRon)} RON</span>}
-                </div>
-                <div className="saved-expense-actions">
+                    : t('Estimat', 'Estimated') + ': ' + money(l.estimatedRon) + ' RON'}</small>}
+                  {showFinancials && d.currency === 'RON' && finalRon != null && compare(String(finalRon), String(d.amount)) !== 0 &&
+                    <small>{t('Final', 'Final')}: {money(finalRon)} RON</small>}
+                </td>
+                <td><div className="expense-row-actions">
                   {originals.filter((o: Any) => o.scan === 'Clean').map((o: Any, index: number) =>
-                    <a key={o.id} href={o.url} target="_blank" rel="noreferrer" className="text-button"
-                      title={o.name}>{t('Original', 'Original')}{originals.length > 1 ? ' ' + (index + 1) : ''}</a>)}
-                  {!originals.some((o: Any) => o.scan === 'Clean') && <span className="small error">{t('Lipsește originalul verificat', 'Verified original missing')}</span>}
+                    <a key={o.id} href={o.url} target="_blank" rel="noreferrer" className="secondary"
+                      title={o.name}>{t('Original', 'Original')}{originals.filter((x:Any)=>x.scan==='Clean').length > 1 ? ' ' + (index + 1) : ''}</a>)}
+                  {!originals.some((o: Any) => o.scan === 'Clean') && <span className="small error">{t('Lipsește originalul', 'Missing original')}</span>}
                   {editable && <>
                     <button className="secondary" disabled={busy || !!editing} onClick={() => { HeaderEditing(false); Editing(l); }}>
                       {t('Editează', 'Edit')}
                     </button>
-                    <button className="text-button danger" disabled={busy || !!editing}
+                    <button className="icon danger" title={t('Arhivează', 'Archive')} aria-label={t('Arhivează', 'Archive')} disabled={busy || !!editing}
                       onClick={() => { if (window.confirm(t('Arhivezi această cheltuială?', 'Archive this expense?')))
                         change(`/reports/${r.id}/lines/${l.id}/archive`, version); }}>
-                      {t('Arhivează', 'Archive')}
+                      <X size={15} aria-hidden="true"/>
                     </button>
                   </>}
-                </div>
+                </div></td>
+              </tr>
+              {financeReview && !editing && <tr className="expense-finance-row"><td colSpan={6}>
                 <div className="saved-expense-finance-actions">
                   {financeReview && !editing && (
                     <>
@@ -1679,9 +1688,19 @@ function ReportDetail({
                     </>
                   )}
                 </div>
-              </article>;
+              </td></tr>}
+              </React.Fragment>;
             })}
-            </div>
+              </tbody>
+              <tfoot><tr><th scope="row" colSpan={4}>{t('TOTAL CHELTUIELI', 'TOTAL EXPENSES')} ({r.lines.length})</th>
+                <td className="expense-number" data-expense-total><strong>{money(r.total)} RON</strong></td><td/>
+              </tr></tfoot>
+            </table>
+            </div>}
+            {r.lines.length > 0 && Object.keys(expenseCurrencyTotals(r.lines)).some(c=>c !== 'RON') && <div className="expense-currency-totals" aria-label={t('Totaluri în moneda documentelor', 'Totals by document currency')}>
+              <span>{t('Sume originale:', 'Original amounts:')}</span>
+              {Object.entries(expenseCurrencyTotals(r.lines)).map(([currency,value])=><strong key={currency}>{formatOriginal(value)} {currency}</strong>)}
+            </div>}
           </section>
           <aside className="review-panel panel">
              <h2>{t('Verificare înainte de trimitere', 'Submission checklist')}</h2>
