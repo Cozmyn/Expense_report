@@ -7,6 +7,7 @@ import { api } from './api';
 import { Field } from './Fields';
 import { ocrFieldLabel } from './OcrLabels';
 import { attentionFields, fieldProvenance } from './receiptProvenance.mjs';
+import { draftVatRows, draftVatRate } from './receiptDraftTaxes.mjs';
 import { stageEncryptedDraft, recoverEncryptedDrafts, clearOwnEncryptedDraftIfMatch,
   discardEncryptedDraft } from './encryptedDraft.mjs';
 type Any = Record<string, any>;
@@ -132,12 +133,7 @@ export default function ReceiptModal({
         ]),
       ).map((pct) => {
         const old = d.taxes.find(
-          (x: Any) =>
-            Number(
-              masters.find((m: Any) => m.id === x.rateId)?.json
-                ? JSON.parse(masters.find((m: Any) => m.id === x.rateId).json).rate
-                : -1,
-            ) === pct,
+          (x: Any) => draftVatRate(x, masters) === pct,
         );
         return [
           pct,
@@ -573,7 +569,7 @@ export default function ReceiptModal({
   const canValidateVat = vat && vatDateReady && grossReady &&
     (!standardVat || (!blankTax && !missingVatMapping && !ambiguousVatMapping));
   const submittedTaxes = used.map(row => ({
-    ...row, base: '0', vat: String(row.vat || '0'), state: row.pct === 0 ? 2 : 3,
+    ...row, printedRate: undefined, base: '0', vat: String(row.vat || '0'), state: row.pct === 0 ? 2 : 3,
   }));
   const validationKey = JSON.stringify({
     ...d, calculateVatBases: true, taxCurrency: d.currency, amount: String(d.amount),
@@ -1748,9 +1744,9 @@ export default function ReceiptModal({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={busy || ocrSelecting || !financeReasonReady}
+                  disabled={busy || ocrSelecting || !draftReady || !financeReasonReady}
                   onClick={async () => {
-                    if (ocrSelecting || saving.current || busy || !financeReasonReady) return;
+                    if (ocrSelecting || saving.current || busy || !draftReady || !financeReasonReady) return;
                     DraftError('');
                     saving.current = true;
                     if (draftTimer.current) clearTimeout(draftTimer.current);
@@ -1758,13 +1754,13 @@ export default function ReceiptModal({
                     try {
                       await saveDraft({
                         ...d,
-                        amount: String(d.amount) || 0,
+                        amount: String(d.amount ?? '').trim() || '0',
+                        cardId: d.payment === 'CompanyCard' ? d.cardId || null : null,
+                        taxCurrency: d.currency,
                         calculateVatBases: true,
                         cui: vat ? d.cui : null,
                         taxes: vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD')
-                          ? submittedTaxes.map(({ rateId, vat, state }) => ({
-                              rateId, base: String(calculatedTaxes.find(tax => tax.rateId === rateId)?.base ?? '0'), vat, state,
-                            })) : [],
+                          ? draftVatRows(submittedTaxes, baseFor) : [],
                       });
                     } catch (e) {
                       DraftError((e as Error).message);

@@ -348,9 +348,18 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await companyLine.click();
   const manualValue = textMapper.getByLabel('Valoare corectată', { exact: true });
   await expect(manualValue).toBeVisible();
+  // Invalid correction must stay in the form, without an unnecessary 422.
+  let invalidSelectionRequests = 0;
+  const countInvalidSelection = (req: import('@playwright/test').Request) => {
+    if (req.url().endsWith('/select-text') && req.method() === 'POST') invalidSelectionRequests++;
+  };
+  await expect(textMapper.getByRole('region',{name:'Text extras OCR'})).toHaveAttribute('aria-busy','false');
+  page.on('request', countInvalidSelection);
   await manualValue.fill(companyCui);
   await textMapper.getByRole('button', { name: 'Aplică valoarea corectată', exact: true }).click();
   await expect(textMapper.getByRole('alert')).toContainText('CUI-ul companiei nu poate fi CUI-ul furnizorului.');
+  expect(invalidSelectionRequests).toBe(0);
+  page.off('request', countInvalidSelection);
   // Field first, then choose from the original OCR text. A unique match is
   // applied immediately; ambiguous amounts require an explicit value choice.
   const amountTarget = textMapper.locator('[data-ocr-target="amount"]');
@@ -445,14 +454,29 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await dialog.getByLabel('TVA 21%', { exact: true }).fill('2.10');
   await expect(dialog.getByLabel('Bază 21%', { exact: true })).toHaveValue(/^10(\.0+)?$/);
   await screenshot('04-vat-correction');
-  await dialog
-    .getByRole('button', { name: 'Salvează ciorna pentru verificare', exact: true })
-    .click();
+  // Reproduce the reported HTTP 400: no effective VAT mapping while the
+  // document date is blank. Saving the draft must retain VAT by printed rate.
+  const dateInput = dialog.getByLabel('Data bonului / documentului', {exact:true});
+  await dateInput.fill('');
+  await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue(/^10(\.0+)?$/);
+  const [savedDraft] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/fields') && response.request().method() === 'PATCH'),
+    dialog.getByRole('button', { name: 'Salvează ciorna pentru verificare', exact: true }).click(),
+  ]);
+  expect(savedDraft.ok(), await savedDraft.text()).toBeTruthy();
   await expect(dialog).not.toBeVisible();
+  const draft = (await review()).candidates.find((g: any) => g.pages.includes(1)).correctedExpense;
+  expect(draft.taxes.find((tax: any) => Number(tax.printedRate) === 21)).toMatchObject({
+    rateId:'00000000-0000-0000-0000-000000000000',
+  });
   await board.getByRole('button', { name: 'Revizuiește și creează bonul' }).first().click();
-  await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue(
-    '12.10',
-  );
+  await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue('12.10');
+  await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveValue(/^2\.10$/);
+  await dateInput.fill('2026-10-15');
+  // The incomplete draft deliberately invalidates the date-specific
+  // supplier confirmation. Restore it after the lookup.
+  await expect.poll(async () => (await confirmation.isVisible()) || (await dialog.locator('.supplier-result').count()) > 0).toBeTruthy();
+  if (await confirmation.isVisible()) await confirmation.check();
   await dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ }).check();
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
   await expect(dialog).not.toBeVisible();

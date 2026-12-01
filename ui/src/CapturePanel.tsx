@@ -1,4 +1,5 @@
 import { add } from './decimal.mjs';
+import { UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
 import OcrGroupBoard from './OcrGroupBoard';
 import React, { useEffect, useState } from 'react';
 import { api, upload as transfer } from './api';
@@ -69,7 +70,9 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
             (!m.to || m.to >= data.date) &&
             Number(JSON.parse(m.json).rate) === Number(rate),
         );
-        return master ? [{ rateId: master.id, ...value }] : [];
+        return master ? [{ rateId: master.id, ...value }] :
+          [0, 11, 21].includes(Number(rate))
+            ? [{ ...value, rateId: UNMAPPED_VAT_ID, printedRate: Number(rate) }] : [];
       });
       if (candidate.defaults) {
         data.costCenter = candidate.defaults.costCenter || data.costCenter;

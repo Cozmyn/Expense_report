@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { ocrFieldLabel } from './OcrLabels';
 import { Field } from './Fields';
+import { correctionIssue } from './ocrCorrection.mjs';
 
 export function receiptOcrFields(domestic: boolean, withCompanyCui: boolean, standardVat: boolean): string[] {
   // Basic fields are always selectable. Classification is a final-save
@@ -45,7 +46,8 @@ export default function OcrTextPicker({
   const [chosen, Chosen] = useState<Line | null>(null);
   const [editingValue, EditingValue] = useState(false);
   const [correctedValue, CorrectedValue] = useState('');
-  const clearLine = () => { Chosen(null); EditingValue(false); CorrectedValue(''); };
+  const [correctionError, CorrectionError] = useState('');
+  const clearLine = () => { Chosen(null); EditingValue(false); CorrectedValue(''); CorrectionError(''); };
   const [revision, Revision] = useState(0);
   const [search, Search] = useState('');
   const [matchesOnly, MatchesOnly] = useState(false);
@@ -98,6 +100,7 @@ export default function OcrTextPicker({
   const count = source?.lines.filter(line => choices(line).length > 0).length || 0;
   const openCorrection = (line: Line, suggested?: string) => {
     EditingValue(true);
+    CorrectionError('');
     CorrectedValue(suggested ?? line.text);
   };
   const apply = (line: Line, index: number, correction?: string) => {
@@ -105,6 +108,23 @@ export default function OcrTextPicker({
     if (!source || value == null || !value || locked || !reasonReady ||
         (correction === undefined && !choices(line).some(option => option.index === index))) return;
     const field = key;
+    if (correction !== undefined) {
+      const issue = correctionIssue(field, correction, companyCui);
+      if (issue) {
+        const messages: Record<string, [string,string]> = {
+          amount: ['Introdu doar suma (de exemplu 121,50).', 'Enter only the amount (for example 121.50).'],
+          date: ['Introdu o dată calendaristică validă (de exemplu 15.10.2026).', 'Enter a valid calendar date (for example 15.10.2026).'],
+          currency: ['Introdu codul monedei din trei litere (de exemplu RON).', 'Enter a three-letter currency code (for example RON).'],
+          cui: ['Introdu un CUI valid.', 'Enter a valid VAT ID.'],
+          company: ['CUI-ul companiei nu poate fi CUI-ul furnizorului.', 'The company\'s VAT ID cannot be the supplier\'s VAT ID.'],
+          invalid: ['Introdu o valoare validă pentru câmpul ales.', 'Enter a valid value for the selected field.'],
+        };
+        ErrorText('');
+        CorrectionError(t(...messages[issue]));
+        return;
+      }
+    }
+    CorrectionError('');
     const context = getSelectionContext();
     const attempt = source.attemptId;
     const reason = finance ? financeReason : null;
@@ -134,7 +154,7 @@ export default function OcrTextPicker({
         ? (field === 'hasCompanyCui' ? t('Da', 'Yes') : result.value) + ' ✓'
         : t('Valoarea manuală a fost păstrată', 'Manual value preserved')));
     }).catch(e => {
-      if (mounted.current) ErrorText((e as Error).message);
+      if (mounted.current) ErrorText(label(field) + ': ' + (e as Error).message);
     }).finally(() => {
       pendingCount.current--;
       if (mounted.current && pendingCount.current === 0) {
@@ -219,7 +239,7 @@ export default function OcrTextPicker({
                   <Field name={t('Valoare corectată', 'Corrected value')}>
                     <input type="text" maxLength={1000} value={correctedValue} disabled={locked}
                       autoFocus onFocus={e => e.currentTarget.select()}
-                      onChange={e => CorrectedValue(e.target.value)}
+                      onChange={e => { CorrectedValue(e.target.value); CorrectionError(''); }}
                       onKeyDown={e => {
                         if (e.key === 'Enter') { e.preventDefault(); apply(line, -1, correctedValue); }
                       }} />
@@ -228,6 +248,7 @@ export default function OcrTextPicker({
                     onClick={() => apply(line, -1, correctedValue)}>
                     {t('Aplică valoarea corectată', 'Apply corrected value')}
                   </button>
+                  {correctionError && <p className="issue blocking" role="alert">{correctionError}</p>}
                 </div>
               </div>}
             </div>;

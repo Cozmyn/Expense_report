@@ -76,6 +76,20 @@ public class ReceiptEntryAndTextLearningTests
     }
 
     [Fact]
+    public void DraftCanRoundTripUnmappedPrintedRateWithoutInventingAnAccountingCode()
+    {
+        var masters = DemoData.Masters();
+        var draft = Expense(121m, [new(Guid.Empty, 100m, 21m, PrintedRate: 21m)]);
+        var restored = Serialization.Read<ExpenseData>(Serialization.Write(draft));
+        var row = Assert.Single(restored.Taxes);
+        Assert.Equal(Guid.Empty, row.RateId);
+        Assert.Equal(21m, row.PrintedRate);
+        Assert.Equal(21m, row.Vat);
+        Assert.Equal(100m, row.Base);
+        Assert.Throws<DomainException>(() => ReceiptVatEntry.Calculate(restored, masters, new()));
+    }
+
+    [Fact]
     public void ZeroRateRequiresExplicitConfirmationAndCannotMaskNegativeResidual()
     {
         var masters = DemoData.Masters();
