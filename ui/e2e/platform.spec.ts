@@ -716,10 +716,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       buffer: pdfFixture,
     });
   const board = page.getByRole('region', { name: 'Verificarea documentelor', exact: true });
-  const picker = board.getByRole('group', { name: 'Selectează bonul pentru verificare' });
-  await expect(picker.getByRole('button')).toHaveCount(2, { timeout: 90000 });
-  // The uploader no longer interrupts the user. Open each original deliberately.
-  await expect(dialog).not.toBeVisible();
+  await expect(dialog).toBeVisible({timeout:90000});
+  await expect(board).not.toBeVisible();
+  // Clean extraction opens the first receipt directly. The second follows
+  // via Save and next, without revisiting the technical preview.
   await page.screenshot({ path: 'test-results/' + suffix + '-ocr-review.png', fullPage: true });
   for (let n = 0; n < 2; n++) {
     const reviewJson = await employee.get('/api/reports/' + ocrReport.id + '/documents/'
@@ -729,8 +729,6 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const review = (await reviewJson.json()).review;
     const next = review.candidates.findIndex((g: any) => g.state !== 'Verified');
     expect(next).toBeGreaterThanOrEqual(0);
-    await picker.getByRole('button').nth(next).click();
-    await board.getByRole('button', { name: 'Revizuiește și creează bonul' }).click();
     await expect(dialog).toBeVisible({ timeout: 90000 });
     await expect(
       dialog.getByLabel('Total bon în moneda documentului', { exact: true }),
@@ -743,12 +741,13 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const verifiedBefore = (await (await employee.get('/api/reports/' + ocrReport.id)).json()).report.lines.length;
     const confirmed = dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ });
     if (await confirmed.count()) await confirmed.check();
-    await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
-    // User-controlled selection; check the saved receipt before opening another group.
+    await dialog.getByRole('button', { name: n === 0 ? 'Salvează și următorul' : 'Salvează bonul', exact: true }).click();
+    // Verify each receipt was saved, including automatic next-group entry.
     await expect.poll(async () =>
       ((await (await employee.get('/api/reports/' + ocrReport.id)).json()).report.lines.length),
     ).toBe(verifiedBefore + 1);
-    await expect(dialog).not.toBeVisible();
+    if (n === 0) await expect(dialog).toBeVisible();
+    else await expect(dialog).not.toBeVisible();
   }
   const captured = (await (await employee.get('/api/reports/' + ocrReport.id)).json()).report;
   expect(captured.lines).toHaveLength(2);
@@ -806,12 +805,12 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       mimeType: 'image/png',
       buffer: Buffer.from(scanData, 'base64'),
     });
-  // UX-02: OCR never opens the receipt editor automatically.
-  // Wait for the detected document in the stable review board instead.
-  const scanBoard = page.getByRole('region', { name: 'Verificarea documentelor', exact: true });
-  await expect(scanBoard.getByRole('button', { name: 'Revizuiește și creează bonul' }))
-    .toBeVisible({ timeout: 90000 });
-  await expect(dialog).not.toBeVisible();
+  // New clean scan goes straight to the unified editor; no preliminary
+  // viewer and no click on Review and create is required.
+  await expect(dialog).toBeVisible({timeout:90000});
+  await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('10.00');
+  await expect(dialog.locator('.receipt-source-workspace .receipt-original')).toBeVisible();
+  await expect(page.getByRole('region', {name:'Verificarea documentelor', exact:true})).not.toBeVisible();
   const scanSaved = (await (await employee.get('/api/reports/' + scannedReport.id)).json()).report;
   const scanResult = JSON.parse(scanSaved.attachments[0].ocr);
   const scannedTotal = scanResult.candidates[0].fields.amount;
@@ -870,10 +869,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
         mimeType: 'image/png',
         buffer: Buffer.from(data, 'base64'),
       });
-    const extraBoard = page.getByRole('region', { name: 'Verificarea documentelor', exact: true });
-    await expect(extraBoard.getByRole('button', { name: 'Revizuiește și creează bonul' }))
-      .toBeVisible({ timeout: 90000 });
-    await expect(dialog).not.toBeVisible();
+    await expect(dialog).toBeVisible({timeout:90000});
+    await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('123.45');
     const result = (await (await employee.get('/api/reports/' + extraReport.id)).json()).report;
     const extracted = JSON.parse(result.attachments[0].ocr);
     expect(extracted.candidates[0].fields.amount.value).toBe('123.45');
@@ -883,9 +880,13 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       fullPage: true,
     });
   }
-  // OCR screenshots inspect source groups without opening or committing
-  // a receipt. The stable board remains available when visiting the profile.
+  // Close the editor without saving: the same newly uploaded document
+  // must not reopen automatically and its compact review action is available.
+  await dialog.getByRole('button', {name:'Închide', exact:true}).click();
   await expect(dialog).not.toBeVisible();
+  const compact = page.getByRole('region', {name:'Verificarea documentelor', exact:true});
+  await expect(compact.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toBeVisible();
+  await expect(compact.locator('.ocr-review-layout')).toHaveCount(0);
   // Self-service profile and password change must work on desktop and mobile.
   await page.getByRole('button', { name: 'Profilul meu', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: 'Profilul meu', exact: true })).toBeVisible();

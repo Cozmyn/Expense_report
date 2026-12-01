@@ -207,10 +207,15 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     });
   const board = page.getByRole('region', { name: 'Verificarea documentelor', exact: true });
   const dialog = page.locator('.receipt-modal-inline');
-  const picker = board.getByRole('group', { name: 'Selectează bonul pentru verificare' });
-  await expect(picker.getByRole('button')).toHaveCount(9, { timeout: 180000 });
-  // OCR must not open an editor automatically over an unreviewed PDF.
+  // This PDF contains an unassigned cover page and requires explicit
+  // exception handling; clean uploads take the direct editor path.
+  const technical = board.getByRole('button', {name:'Verificare avansată: pagini și grupare', exact:true});
+  await expect(technical).toBeVisible({timeout:180000});
   await expect(dialog).not.toBeVisible();
+  await expect(board.locator('.ocr-review-layout')).toHaveCount(0);
+  await technical.click();
+  const picker = board.getByRole('group', { name: 'Selectează bonul pentru verificare' });
+  await expect(picker.getByRole('button')).toHaveCount(9, {timeout:180000});
   const detail = async () =>
     (await (await employee.get('/api/reports/' + report.id)).json()).report;
   const source = (await detail()).attachments[0];
@@ -484,6 +489,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     ),
   ).toBeTruthy();
   await screenshot('05-verified-values-and-history');
+  await page.locator('.capture-document-tools summary').first().click();
   await page.getByRole('button', { name: 'Extrage / reîncearcă OCR', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Extrage / reîncearcă OCR', exact: true }),

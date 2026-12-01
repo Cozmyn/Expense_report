@@ -19,7 +19,7 @@ import {
   FinanceDashboard,
   FinanceRouting,
 } from './PlatformPages';
-import CapturePanel from './CapturePanel';
+import CapturePanel, { prepareReceipt } from './CapturePanel';
 import ReceiptAuditReview from './ReceiptAuditReview';
 import ExpenseModal, { newReceipt } from './ReceiptModal';
 import { Field } from './Fields';
@@ -1466,7 +1466,19 @@ function ReportDetail({
                   ? result.lines.find((l: Any) => l.id === editing.id)
                   : result.lines.find((l: Any) => !existingIds.has(l.id));
                 if (!files.length) {
-                  Editing(openNext ? (nextReceipt || newReceipt()) : null);
+                  if (openNext && editing.sourceGroupId && !editing.id) {
+                    // Follow the remaining OCR groups in this same original,
+                    // not a blank manual form. The save above is already final.
+                    const file = result.attachments?.find((a: Any) => a.id === editing.sourceAttachmentId && !a.archived);
+                    Editing(null);
+                    if (file) await run(async () => {
+                      const review = (await api('/reports/' + r.id + '/documents/' + file.id + '/review')).review;
+                      const next = review?.candidates?.find((g: Any) => g.state === 'ReviewRequired');
+                      if (next) Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh));
+                    });
+                  } else {
+                    Editing(openNext ? (nextReceipt || newReceipt()) : null);
+                  }
                   return;
                 }
                 Editing(savedLine);

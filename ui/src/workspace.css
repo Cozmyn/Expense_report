@@ -290,3 +290,17 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 
 .receipt-single-form .receipt-basic-fields{border-top:0;padding-top:4px}
 .receipt-single-form .receipt-basic-fields h3{margin:0 0 10px}
+
+/* Normal receipt intake: one primary action per candidate, no duplicate
+   preview before opening the single-form editor. */
+.capture-document-tools{margin:6px 0;font-size:13px;color:var(--muted)}
+.capture-document-tools>summary{cursor:pointer;min-height:28px;width:fit-content}
+.capture-document-tools>.actions{margin-top:8px}
+.ocr-review-summary-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ocr-review-summary-heading h3{margin:0;font-size:16px}
+.ocr-direct-list{display:grid;gap:8px;margin:6px 0}
+.ocr-direct-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);min-width:0}
+.ocr-direct-row>div{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.ocr-direct-row .primary{flex:0 0 auto;max-width:65%;min-height:42px}
+.ocr-technical-toggle{margin:6px 0;display:inline-flex}
+@media(max-width:760px){.ocr-direct-row{flex-wrap:wrap}.ocr-direct-row .primary{max-width:none;flex-basis:100%}}

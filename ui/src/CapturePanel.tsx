@@ -4,125 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { api, upload as transfer } from './api';
 import { newReceipt } from './ReceiptModal';
 type Any = Record<string, any>;
-export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, onManual, manualDisabled, sectionRef }: Any) {
-  const [working, W] = useState(false),
-    [progress, Progress] = useState(0),
-    [receiptMode, ReceiptMode] = useState<'Single' | 'Multiple'>('Single'),
-    [queued, Queued] = useState<Array<{ file: File; mode: 'Single' | 'Multiple' }>>([]),
-    [activeFile, ActiveFile] = useState(''),
-    [completedFiles, CompletedFiles] = useState(0),
-    [uploadWarning, UploadWarning] = useState('');
-  const files = (report.attachments || []).filter((f: Any) => !f.archived);
-  useEffect(() => {
-    if (
-      files.some(
-        (f: Any) =>
-          f.scan === 'Pending' ||
-          (f.ocr && ['Pending', 'Processing'].includes(JSON.parse(f.ocr).state)),
-      )
-    ) {
-      const timer = setInterval(() => run(refresh), 2500);
-      return () => clearInterval(timer);
-    }
-  }, [report.version, JSON.stringify(files)]);
-  const complete = (file: Any) =>
-    run(async () => {
-      const grant = await api(
-        `/reports/${report.id}/document-bundles/${file.id}/authorization`,
-        'POST',
-        { version: report.version, reason },
-      );
-      await api(`/reports/${report.id}/document-bundles/${file.id}/complete`, 'POST', {
-        version: grant.version,
-        token: grant.token,
-        reason,
-      });
-      await refresh();
-    });
-  const upload = (selected: Array<{ file: File; mode: 'Single' | 'Multiple' }>) =>
-    run(async () => {
-      W(true);
-      let version = report.version;
-      CompletedFiles(0);
-      UploadWarning('');
-      let succeeded = 0;
-      let pendingRegistration = false;
-      let uncertainName = '';
-      try {
-        for (const [index, item] of selected.entries()) {
-          const { file, mode } = item;
-          ActiveFile(file.name);
-          uncertainName = file.name;
-          pendingRegistration = false;
-          CompletedFiles(index);
-          Progress(0);
-          const hash = Array.from(
-            new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())),
-          )
-            .map((b) => b.toString(16).padStart(2, '0'))
-            .join('');
-          const ext = file.name.split('.').pop()?.toLowerCase();
-          const mime =
-            (
-              {
-                pdf: 'application/pdf',
-                png: 'image/png',
-                jpg: 'image/jpeg',
-                jpeg: 'image/jpeg',
-                heic: 'image/heic',
-                heif: 'image/heic',
-              } as Any
-            )[ext || ''] || file.type;
-          const grant = await api('/reports/' + report.id + '/document-bundles', 'POST', {
-            version,
-            name: file.name,
-            size: file.size,
-            mime,
-            hash,
-            reason,
-            receiptMode: mode,
-          });
-          // Once a document has been registered, automatic retry could create a duplicate.
-          pendingRegistration = true;
-          const form = new FormData();
-          form.append('version', String(version));
-          form.append('reason', reason);
-          form.append('file', file);
-          const result = await transfer(grant.uploadUrl, form, Progress, {
-            'X-Upload-Token': grant.token,
-          });
-          version = result.version;
-          const done = await api(
-            `/reports/${report.id}/document-bundles/${grant.documentId}/complete`,
-            'POST',
-            { version, token: grant.token, reason },
-          );
-          version = done.version;
-          pendingRegistration = false;
-          succeeded = index + 1;
-          CompletedFiles(succeeded);
-        }
-        Queued([]);
-      } catch (error) {
-        // Do not automatically register the same attachment twice when the server
-        // has already issued a document ID. The user can complete it from the
-        // document list (or review its status before choosing to upload again).
-        Queued(selected.slice(succeeded + (pendingRegistration ? 1 : 0)));
-        if (pendingRegistration) {
-          UploadWarning(t(
-            'Încărcarea pentru „' + uncertainName + '” a fost întreruptă după înregistrare. Verifică documentul în listă și folosește „Finalizează încărcarea”, dacă apare. Nu reîncărca automat același document.',
-            'Upload of “' + uncertainName + '” was interrupted after registration. Check the document list and use “Complete upload” if offered. Do not automatically add the same file again.',
-          ));
-        }
-        throw error;
-      } finally {
-        W(false);
-        ActiveFile('');
-        await refresh();
-      }
-    });
-  const propose = (file: Any, candidate: Any) =>
-    run(async () => {
+export async function prepareReceipt(report: Any, file: Any, candidate: Any, masters: Any[], t: Any, refresh: () => Promise<any>) {
       const latest = await api(`/reports/${report.id}/documents/${file.id}/review`);
       const group = latest.review?.candidates?.find((g: Any) => g.id === candidate.sourceGroupId);
       if (!group || group.state === 'Verified')
@@ -194,7 +76,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         data.project = candidate.defaults.project || data.project;
       }
       Object.assign(data, candidate.correctedExpense || {});
-      edit({
+      return {
         ...receipt,
         data,
         ocrVersion: latest.review.version,
@@ -212,17 +94,153 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
               : null,
         },
         ocrCandidate: candidate,
-      });
-    });
+      };
+}
 
-  // UX-02: do not interrupt the user with automatically opened receipt
-  // dialogs. The stable page/group workspace remains available after OCR.
+export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, onManual, manualDisabled, sectionRef }: Any) {
+  const [working, W] = useState(false),
+    [progress, Progress] = useState(0),
+    [receiptMode, ReceiptMode] = useState<'Single' | 'Multiple'>('Single'),
+    [queued, Queued] = useState<Array<{ file: File; mode: 'Single' | 'Multiple' }>>([]),
+    [activeFile, ActiveFile] = useState(''),
+    [completedFiles, CompletedFiles] = useState(0),
+    [uploadWarning, UploadWarning] = useState(''),
+    [autoReviewId, AutoReviewId] = useState<string | null>(null);
+  const files = (report.attachments || []).filter((f: Any) => !f.archived);
+  useEffect(() => {
+    if (
+      files.some(
+        (f: Any) =>
+          f.scan === 'Pending' ||
+          (f.ocr && ['Pending', 'Processing'].includes(JSON.parse(f.ocr).state)),
+      )
+    ) {
+      const timer = setInterval(() => run(refresh), 2500);
+      return () => clearInterval(timer);
+    }
+  }, [report.version, JSON.stringify(files)]);
+  const complete = (file: Any) =>
+    run(async () => {
+      const grant = await api(
+        `/reports/${report.id}/document-bundles/${file.id}/authorization`,
+        'POST',
+        { version: report.version, reason },
+      );
+      await api(`/reports/${report.id}/document-bundles/${file.id}/complete`, 'POST', {
+        version: grant.version,
+        token: grant.token,
+        reason,
+      });
+      await refresh();
+    });
+  const upload = (selected: Array<{ file: File; mode: 'Single' | 'Multiple' }>) =>
+    run(async () => {
+      W(true);
+      let version = report.version;
+      CompletedFiles(0);
+      UploadWarning('');
+      AutoReviewId(null);
+      let succeeded = 0;
+      let completedId: string | null = null;
+      let pendingRegistration = false;
+      let uncertainName = '';
+      try {
+        for (const [index, item] of selected.entries()) {
+          const { file, mode } = item;
+          ActiveFile(file.name);
+          uncertainName = file.name;
+          pendingRegistration = false;
+          CompletedFiles(index);
+          Progress(0);
+          const hash = Array.from(
+            new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())),
+          )
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('');
+          const ext = file.name.split('.').pop()?.toLowerCase();
+          const mime =
+            (
+              {
+                pdf: 'application/pdf',
+                png: 'image/png',
+                jpg: 'image/jpeg',
+                jpeg: 'image/jpeg',
+                heic: 'image/heic',
+                heif: 'image/heic',
+              } as Any
+            )[ext || ''] || file.type;
+          const grant = await api('/reports/' + report.id + '/document-bundles', 'POST', {
+            version,
+            name: file.name,
+            size: file.size,
+            mime,
+            hash,
+            reason,
+            receiptMode: mode,
+          });
+          // Once a document has been registered, automatic retry could create a duplicate.
+          pendingRegistration = true;
+          const form = new FormData();
+          form.append('version', String(version));
+          form.append('reason', reason);
+          form.append('file', file);
+          const result = await transfer(grant.uploadUrl, form, Progress, {
+            'X-Upload-Token': grant.token,
+          });
+          version = result.version;
+          const done = await api(
+            `/reports/${report.id}/document-bundles/${grant.documentId}/complete`,
+            'POST',
+            { version, token: grant.token, reason },
+          );
+          version = done.version;
+          pendingRegistration = false;
+          succeeded = index + 1;
+          completedId = grant.documentId;
+          CompletedFiles(succeeded);
+        }
+        Queued([]);
+        if (selected.length === 1 && completedId) AutoReviewId(completedId);
+      } catch (error) {
+        // Do not automatically register the same attachment twice when the server
+        // has already issued a document ID. The user can complete it from the
+        // document list (or review its status before choosing to upload again).
+        Queued(selected.slice(succeeded + (pendingRegistration ? 1 : 0)));
+        if (pendingRegistration) {
+          UploadWarning(t(
+            'Încărcarea pentru „' + uncertainName + '” a fost întreruptă după înregistrare. Verifică documentul în listă și folosește „Finalizează încărcarea”, dacă apare. Nu reîncărca automat același document.',
+            'Upload of “' + uncertainName + '” was interrupted after registration. Check the document list and use “Complete upload” if offered. Do not automatically add the same file again.',
+          ));
+        }
+        throw error;
+      } finally {
+        W(false);
+        ActiveFile('');
+        await refresh();
+      }
+    });
+  const opening = React.useRef(false);
+  const propose = (file: Any, candidate: Any) => {
+    if (opening.current || editing || working || manualDisabled) return;
+    opening.current = true;
+    AutoReviewId(null);
+    return run(async () => {
+      try {
+        edit(await prepareReceipt(report, file, candidate, masters, t, refresh));
+      } finally {
+        opening.current = false;
+      }
+    });
+  };
+
+  // Auto-open is armed only by a successful new upload in this tab.
+  // Refreshes, retries, old attachments and closing the editor never reopen it.
   return (
     <section className="panel capture-panel" ref={sectionRef} tabIndex={-1}
       aria-label={t('Documente și bonuri', 'Documents & receipts')}>
       <div className="section-heading capture-heading">
         <h2>{t('Documente și bonuri', 'Documents & receipts')}</h2>
-        <button type="button" className="primary" disabled={manualDisabled || !!editing || working} onClick={onManual}>
+        <button type="button" className="primary" disabled={manualDisabled || !!editing || working} onClick={() => { AutoReviewId(null); onManual(); }}>
           {t('Adaugă bon / document', 'Add receipt / document')}
         </button>
       </div>
@@ -358,6 +376,8 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
               </div>
             )}
             {file.scan === 'Clean' && (
+              <details className="capture-document-tools">
+                <summary>{t('Opțiuni document', 'Document options')}</summary>
               <div className="actions">
                 <a
                   className="secondary"
@@ -385,6 +405,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                     : t('Extrage / reîncearcă OCR', 'Extract / retry OCR')}
                 </button>
               </div>
+              </details>
             )}
             {ocr?.state === 'Failed' && (
               <div className="issue warning">
@@ -415,6 +436,9 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 t={t}
                 run={run}
                 refresh={refresh}
+                autoOpen={autoReviewId === file.id && !editing && !working && !manualDisabled && !['Pending','Processing','Failed'].includes(ocr?.state)}
+                onAutoOpenDeclined={() => AutoReviewId(old => old === file.id ? null : old)}
+                disabled={working || !!editing || manualDisabled}
                 propose={(candidate: Any) => propose(file, candidate)}
                 linkExisting={(candidate: Any, line: Any) =>
                   edit({
@@ -439,12 +463,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 }
               />
             )}
-            {ocr?.text && (
-              <details className="ocr-transcript">
-                <summary>{t('Text OCR complet', 'Full OCR text')}</summary>
-                <pre className="ocr-text">{ocr.text}</pre>
-              </details>
-            )}
+
           </div>
         );
       })}

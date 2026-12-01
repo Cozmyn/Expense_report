@@ -48,8 +48,8 @@ export function OcrHelp({ t }: { t: Translator }) {
         </li>
         <li>
           {t(
-            'Completează fiecare câmp direct sau prin Din OCR. Verifică textul și documentul original în paralel. Scrie descrierea manual.',
-            'Enter each field directly or choose From OCR. Compare the text and original side by side. Write the description manually.',
+            'După citire se deschide editorul bonului. Completează fiecare câmp direct sau prin Din OCR. Pentru PDF-uri cu probleme de grupare, deschide verificarea avansată.',
+            'After reading, the receipt editor opens. Enter each field directly or choose From OCR. For PDFs with grouping issues, open advanced review.',
           )}
         </li>
       </ol>
