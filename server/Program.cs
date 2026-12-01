@@ -455,6 +455,13 @@ app.Use(
 );
 app.UseAuthorization();
 app.MapGet("/health/live", () => Results.Ok(new { state = "alive" }));
+// Local diagnostics only. Production deployments do not disclose the source revision.
+if (app.Environment.IsDevelopment())
+    app.MapGet("/health/version", (HttpContext context) =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Text(Environment.GetEnvironmentVariable("EXPENSE_BUILD_REVISION") ?? "unknown");
+    }).AllowAnonymous();
 app.MapGet(
     "/health/ready",
     async (Db db) => await db.Database.CanConnectAsync() ? Results.Ok(new { state = "ready" }) : Results.StatusCode(503)

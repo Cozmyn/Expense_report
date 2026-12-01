@@ -1066,6 +1066,10 @@ function ReportDetail({
   const selfFinance = r.employeeId === me.id && finance;
   const auditFinance = (financeWorkspace && finance) || (r.employeeId !== me.id && (finance || me.roles.includes('Auditor')));
   const showFinancials = auditFinance;
+  // Role membership alone must not show Finance-only warnings in personal reports.
+  const visibleIssues = (detail.issues || []).filter((p:Any) =>
+    financeWorkspace || (me.roles.includes('Auditor') && r.employeeId !== me.id)
+    || !(p.code === 'duplicate_exact' || p.code === 'duplicate_probable' || String(p.code || '').startsWith('supplier_registry_')));
   // Finance checks registration at the receipt date independently of the name lookup.
   // Keep the registry outside the render/save critical path and respect its rate limit.
   const registryPairs = Array.from(new Map<string,Any>(r.lines.filter((l:Any)=>l.data.country==='RO' && l.data.hasCompanyCui && /^(RO\\s*)?\\d+$/i.test(String(l.data.cui||'')) && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(l.data.date||'')))
@@ -1142,7 +1146,7 @@ function ReportDetail({
     captureRef.current.focus({ preventScroll: true });
     captureRef.current.scrollIntoView({ block: 'start' });
   }, [headerReady, tab, editable]);
-  const blockingCount = (detail.issues || []).filter((issue: Any) => issue.blocking).length;
+  const blockingCount = visibleIssues.filter((issue: Any) => issue.blocking).length;
   const nextStep = own
     ? !headerReady
       ? t('Confirmă datele generale pentru a adăuga bonuri.', 'Confirm report details to add receipts.')
@@ -1880,9 +1884,9 @@ function ReportDetail({
             </div>}
           </section>
           <aside className="review-panel panel">
-             <h2>{financeWorkspace ? t('Verificări','Checks') + ' · ' + detail.issues.length : t('Verificare înainte de trimitere', 'Submission checklist')}</h2>
-            {detail.issues.length ? (
-              detail.issues.map((p: Any, i: number) => (
+             <h2>{financeWorkspace ? t('Verificări','Checks') + ' · ' + visibleIssues.length : t('Verificare înainte de trimitere', 'Submission checklist')}</h2>
+            {visibleIssues.length ? (
+              visibleIssues.map((p: Any, i: number) => (
                 <div className={'issue ' + (p.blocking ? 'blocking' : 'warning')} key={i}>
                   <AlertCircle size={17} />
                   <span>
@@ -1918,7 +1922,7 @@ function ReportDetail({
             {own && (
               <button
                 className="primary wide"
-                disabled={busy || !!editing || !headerReady || detail.issues.some((p: Any) => p.blocking)}
+                disabled={busy || !!editing || !headerReady || visibleIssues.some((p: Any) => p.blocking)}
                 onClick={() => change('/reports/' + r.id + '/submit', version)}
               >
                 {t('Trimite la aprobare', 'Submit for approval')}

@@ -25,6 +25,9 @@ WORKDIR /app
 COPY --from=build /out/ ./
 RUN mkdir -p /app/.data && chown -R app:app /app
 USER app
+ARG BUILD_REVISION=unknown
+LABEL org.opencontainers.image.revision=$BUILD_REVISION
+ENV EXPENSE_BUILD_REVISION=$BUILD_REVISION
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 ENTRYPOINT ["dotnet","Decont.Api.dll"]

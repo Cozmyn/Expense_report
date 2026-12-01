@@ -64,6 +64,8 @@ Deschide **http://localhost:5080** după finalizarea build-ului. Folosește cont
 
 **Actualizare locală / Local update:** din directorul repository-ului, rulează `git pull --ff-only origin main` (pe branch-ul main), apoi scriptul de pornire corespunzător. Scripturile reconstruiesc imaginile din sursele actuale, reutilizând cache-ul Docker și păstrând volumele bazei de date, documentelor și modelelor OCR. Un build eșuat oprește scriptul înainte de pornirea versiunii noi; nu presupune că aplicația a fost actualizată dacă browserul continuă să afișeze versiunea anterioară. Nu folosi `docker compose down -v` pentru actualizare. / From the main branch, pull with `git pull --ff-only origin main`, then run the appropriate startup script. A failed build stops the update; the previous application may still be running. Do not remove volumes.
 
+Scripturile de pornire includ commit-ul Git în imaginea web și verifică versiunea servită la `http://localhost:5080/health/version` (doar Development). Compară rezultatul cu `git rev-parse HEAD`. Sufixul `-dirty` indică modificări locale. O eroare de build sau o versiune HTTP diferită nu reprezintă o actualizare reușită. / Startup scripts embed the checkout revision and check the running local HTTP version. A failed build or mismatched HTTP revision is not a successful update.
+
 The container build runs backend tests before publishing. GitHub Actions builds and starts the container, verifies health/static assets and requires HTTP 401 for anonymous report access. Scanner definition download may delay attachment scanning on first launch. Failed jobs are visible to Admin; files stay quarantined until a definitive clean verdict.
 
 ## Configurare financiară / Finance setup
