@@ -956,6 +956,8 @@ public static class OcrReviews
                             "Așteaptă scanarea.",
                             "Wait for scanning."
                         );
+                        Guard.Require(source.ReceiptMode != "Manual", "ocr_disabled",
+                            "Documentul a fost încărcat fără OCR.", "This document was uploaded without OCR.", 409);
                         if (await db.DocumentReviews.AnyAsync(r => r.Id == document))
                             return Api.View(report);
                         OcrResult? result = null;

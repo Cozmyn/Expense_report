@@ -793,6 +793,8 @@ public static class DocumentCapture
                             "Documentul trebuie să fie verificat.",
                             "Document must be scanned."
                         );
+                        Guard.Require(file is not ReportAttachment { ReceiptMode: "Manual" }, "ocr_disabled",
+                            "Documentul a fost încărcat fără OCR.", "This document was uploaded without OCR.", 409);
                         Guard.Require(
                             !await db.Jobs.AnyAsync(j =>
                                 j.Json == document.ToString()
@@ -823,8 +825,8 @@ public static class DocumentCapture
         Guard.Require(
             file != null && file.Scan == "Clean",
             "source",
-            "Originalul OCR nu este disponibil sau verificat.",
-            "OCR original is unavailable or unscanned."
+            "Originalul nu este disponibil sau verificat.",
+            "Original is unavailable or unscanned."
         );
         var ids = Serialization.Read<List<Guid>>(file!.CoveredLines);
         if (!ids.Contains(line.Id))
@@ -834,7 +836,7 @@ public static class DocumentCapture
             c.User,
             r.Id,
             line.Id.ToString(),
-            "OcrSuggestionsReviewed",
+            file.ReceiptMode == "Manual" ? "ManualReceiptSourceLinked" : "OcrSuggestionsReviewed",
             after: new { document, line.Json },
             reason: reason
         );

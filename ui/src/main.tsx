@@ -1148,7 +1148,7 @@ function ReportDetail({
               t={t}
               busy={busy}
               onClose={() => Editing(null)}
-              onDiscard={!editing.id && editing.sourceGroupId && editing.sourceAttachmentId ? async () => {
+              onDiscard={editing.manualEntry && !editing.id ? async () => {} : !editing.id && editing.sourceGroupId && editing.sourceAttachmentId ? async () => {
                 await api('/reports/' + r.id + '/documents/' + editing.sourceAttachmentId + '/groups', 'POST', {
                   version: r.version, action: 'discard', groups: [editing.sourceGroupId],
                   reason: own ? 'Receipt explicitly discarded by employee' : reason,
@@ -1532,6 +1532,7 @@ function ReportDetail({
           activeGroupId={editing ? receiptWithSource(editing, r, detail).sourceGroupId : null}
           editor={receiptEditor}
           autoFill={own}
+          busy={busy}
           masters={masters}
           pendingIntake={detail.pendingIntake || []}
           manualDisabled={r.lines.length >= 50 || !r.payment}

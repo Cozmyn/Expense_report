@@ -82,7 +82,7 @@ export default function ReceiptModal({
           : null),
   });
   const [draftError, DraftError] = useState('');
-  const [original, Original] = useState<any | null>(null);
+  const [original, Original] = useState<any | null>(expense.sourceOriginal || null);
   const [focusedSource, FS] = useState<any | null>(null),
     [focusedPage, FP] = useState(expense.ocrCandidate?.pages?.[0] || 1),
     [focusedToken, FT] = useState(0);
@@ -1077,10 +1077,10 @@ export default function ReceiptModal({
             'OCR a folosit poziții și etichete învățate din documente confirmate, inclusiv de la alți furnizori pentru bonurile fiscale. Verifică valorile din documentul actual.',
             'OCR used learned positions and labels from verified documents, including other suppliers for fiscal receipts. Check the values in the current document.')}</p>
         )}
-        <div className={'receipt-editor-layout' + (original ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor' : '')}
+        <div className={'receipt-editor-layout' + (original && !expense.manualEntry ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor' : '')}
           role={canMapText ? 'region' : undefined}
           aria-label={canMapText ? t('Completare din text OCR', 'Fill from OCR text') : undefined}>
-          {!canMapText && original && (
+          {!canMapText && original && !expense.manualEntry && (
             <aside className="receipt-original">
               <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
                 regions={expense.ocrCandidate?.regions || []} isolateReceipt focus={focusedSource}
@@ -1994,7 +1994,7 @@ export default function ReceiptModal({
                 </>
               ) : !finalBlocked && <p>{t('Datele obligatorii sunt complete. Salvează bonul; acesta va apărea în lista de cheltuieli. Trimiterea la aprobare se face din decont.',
                 'Required details are complete. Save the receipt; it will appear in the expenses list. Submit for approval from the report.')}</p>}
-              {!expense.id && draftStorageKey && <p className="small muted">{onDiscard ? t('Anulează elimină bonul nesalvat. Salvează ciorna sau închide cu X dacă vrei să continui mai târziu.', 'Cancel discards the unsaved receipt. Save the draft or close with X to resume later.') : t('Anulează închide editorul fără a adăuga cheltuiala.', 'Cancel closes the editor without adding the expense.')}</p>}
+              {!expense.id && draftStorageKey && <p className="small muted">{expense.manualEntry ? t('Anulează elimină cheltuiala nesalvată, dar păstrează documentele justificative.', 'Cancel discards the unsaved expense but keeps supporting documents.') : onDiscard ? t('Anulează elimină bonul nesalvat. Salvează ciorna sau închide cu X dacă vrei să continui mai târziu.', 'Cancel discards the unsaved receipt. Save the draft or close with X to resume later.') : t('Anulează închide editorul fără a adăuga cheltuiala.', 'Cancel closes the editor without adding the expense.')}</p>}
               {waiting.map((message, i) => <p role="status" key={i}>{message}</p>)}
               {finalBlocked && !missingFields.length && !waiting.length && <p role="alert">{t('Validarea nu este încă finalizată. Verifică valorile documentului și mesajele de mai sus.', 'Validation is not complete. Check document values and the messages above.')}</p>}
             </section>

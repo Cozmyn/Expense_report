@@ -104,10 +104,10 @@ public static class DocumentIntake
                                 "Name and fingerprint are required."
                             );
                             Guard.Require(
-                                input.ReceiptMode is "Single" or "Multiple",
+                                input.ReceiptMode is "Single" or "Multiple" or "Manual",
                                 "receipt_mode",
-                                "Selectează un singur bon sau mai multe bonuri.",
-                                "Choose one receipt or multiple receipts."
+                                "Alege un bon, mai multe bonuri sau completare manuală.",
+                                "Choose one receipt, multiple receipts or manual entry."
                             );
                             var name = Path.GetFileName(input.Name);
                             Guard.Require(

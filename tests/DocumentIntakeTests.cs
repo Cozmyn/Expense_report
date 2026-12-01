@@ -126,6 +126,36 @@ public class DocumentIntakeTests
     }
 
     [Fact]
+    public async Task ManualBundleCanBeUploadedBeforeAnyExpenseAndQueuesOnlySecurityScan()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var id = await Report(f);
+        var alice = await Login(f, "alice");
+        Key(alice);
+        var intent = await alice.PostAsJsonAsync($"/api/reports/{id}/document-bundles", Request() with { ReceiptMode = "Manual" });
+        Assert.True(intent.IsSuccessStatusCode, await intent.Content.ReadAsStringAsync());
+        var grant = await intent.Content.ReadFromJsonAsync<JsonElement>();
+        var document = grant.GetProperty("documentId").GetGuid();
+        Key(alice);
+        var uploaded = await Content(alice, id, grant);
+        Assert.True(uploaded.IsSuccessStatusCode, await uploaded.Content.ReadAsStringAsync());
+        Key(alice);
+        var complete = await alice.PostAsJsonAsync($"/api/reports/{id}/document-bundles/{document}/complete",
+            new BundleComplete(2, grant.GetProperty("token").GetString()!));
+        Assert.Equal(HttpStatusCode.Accepted, complete.StatusCode);
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var source = await db.ReportAttachments.SingleAsync(a => a.Id == document);
+        Assert.Equal("Manual", source.ReceiptMode);
+        Assert.False(source.Capture);
+        Assert.Equal("[]", source.CoveredLines);
+        Assert.Equal("Pending", source.Scan);
+        Assert.Single(await db.Jobs.Where(j => j.Json == document.ToString() && j.Kind == "ScanReport").ToListAsync());
+        Assert.False(await db.Jobs.AnyAsync(j => j.Json == document.ToString() && j.Kind == "OcrReport"));
+    }
+
+    [Fact]
     public async Task AuthorisationIsBoundToUserReportAndContent()
     {
         await using var f = new Factory();
