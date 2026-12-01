@@ -72,6 +72,12 @@ public static class OcrTextSelection
         if (field == "currency")
             return Currency.Matches(text).Cast<System.Text.RegularExpressions.Match>().Select(m => OcrFieldSelection.Extract(field, m.Value))
                 .OfType<string>().ToArray();
+        if (field is "supplier" or "description" or "invoice")
+        {
+            var labeled = Regex.Match(text, @"^\s*[\p{L}][\p{L} ._()/-]{1,39}\s*[:=]\s*(?<value>\S.*)$");
+            if (labeled.Success && labeled.Groups["value"].Value.Trim().Length <= 240)
+                return [labeled.Groups["value"].Value.Trim()];
+        }
         var value = OcrFieldSelection.Extract(field, text);
         return string.IsNullOrWhiteSpace(value) ? [] : [value];
     }

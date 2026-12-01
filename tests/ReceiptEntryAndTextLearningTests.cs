@@ -367,6 +367,36 @@ public class ReceiptEntryAndTextLearningTests
         Assert.DoesNotContain("cui", OcrTextLearning.Suggest(fresh, examples, companyIds: new HashSet<string> { "9000000020" }).Candidates[0].Fields.Keys);
     }
 
+    [Fact]
+    public void NewLabelsLearnFromTwoDistinctHumanConfirmedDocumentsNotRepeatedUploads()
+    {
+        var masters = DemoData.Masters();
+        OcrResult Source(string amount)
+        {
+            var text = "BON FISCAL\nSUMA ACHITATA: " + amount;
+            return TextReceipt("", amount, "0", parsedCui: false) with { Text = text, Pages = [new OcrPage(1, text)] };
+        }
+        var bundle = Guid.NewGuid();
+        List<OcrTextLearning.Example> Teach(string amount, decimal verified, Guid id)
+        {
+            var evidence = new Dictionary<string, OcrField> {
+                ["amount"] = new(verified.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), 1,
+                    "SUMA ACHITATA: " + amount, Source: "HumanTextSelected")
+            };
+            return OcrTextLearning.ConfirmedExamples(Source(amount), [new SourceRegion(1)],
+                Expense(verified, []) with { Cui = null }, masters, evidence, id);
+        }
+        var first = Teach("121,00", 121m, bundle);
+        Assert.Contains(first, e => e.Anchor == "learned:amount:SUMA ACHITATA");
+        Assert.Equal("99.00", OcrTextLearning.Suggest(Source("363,00"), first.Concat(first).ToList()).Candidates[0].Fields["amount"].Value);
+        var both = first.Concat(Teach("242,00", 242m, Guid.NewGuid())).ToList();
+        Assert.Equal("363.00", OcrTextLearning.Suggest(Source("363,00"), both).Candidates[0].Fields["amount"].Value);
+        var conflict = Source("363,00");
+        var text = conflict.Text + "\nSUMA ACHITATA: 999,00";
+        Assert.Equal("99.00", OcrTextLearning.Suggest(conflict with { Text = text, Pages = [new OcrPage(1, text)] }, both).Candidates[0].Fields["amount"].Value);
+        Assert.DoesNotContain(first, e => e.Anchor.Contains("121"));
+    }
+
     [Theory]
     [InlineData("01/02/2026", "2026-02-01")]
     [InlineData("3-4-2026", "2026-04-03")]

@@ -237,6 +237,26 @@ public class SupplierValidationTests
         Assert.Contains(expected, result.MessageRo);
     }
 
+    public sealed class AnafLiveFactAttribute : FactAttribute
+    {
+        public AnafLiveFactAttribute()
+        {
+            if (Environment.GetEnvironmentVariable("ANAF_LIVE_SMOKE") != "1")
+                Skip = "External registry smoke test is explicit opt-in; deterministic CI uses recorded contracts.";
+        }
+    }
+
+    [AnafLiveFact]
+    public async Task LiveAnafPublicRegistrySmoke()
+    {
+        using var validator = new SupplierValidator(Config());
+        var result = await validator.Check("1590120", new DateOnly(2017, 1, 14), default);
+        Assert.True(result.State == "Verified", result.MessageEn);
+        Assert.True(result.Valid);
+        Assert.True(result.VatRegistered);
+        Assert.Equal(new DateOnly(2017, 1, 14), result.QueryDate);
+    }
+
     [Fact]
     public async Task DisabledProviderDoesNotContactRegistry()
     {

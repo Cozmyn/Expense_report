@@ -60,11 +60,13 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
         const match = /^tax(Base|Vat):(\d{1,2}(?:\.\d+)?)$/.exec(key);
         if (!match || field?.value == null) continue;
         const rate = match[2];
-        totals[rate] ??= { base: 0, vat: 0 };
         if (match[1] === 'Base') {
           // Do not invent a paid VAT value or a rate from a base-only proposal.
-          if ((candidate.taxes || []).some((tax: Any) => Number(tax.rate) === Number(rate))) totals[rate].base = String(field.value);
-        } else totals[rate].vat = String(field.value);
+          if (totals[rate]) totals[rate].base = String(field.value);
+        } else {
+          totals[rate] ??= { base: 0, vat: 0 };
+          totals[rate].vat = String(field.value);
+        }
       }
       data.taxes = Object.entries(totals).flatMap(([rate, value]: [string, any]) => {
         const percentage = Number(rate);

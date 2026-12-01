@@ -6,7 +6,7 @@ namespace Decont;
 /// Re-extract the value from each NEW document. Never copy a past amount or mark it verified.</summary>
 public static class OcrTextLearning
 {
-    public record Example(string Cui, string Field, string Anchor, int ValueIndex, int ValueCount, bool SharedReceipt = false);
+    public record Example(string Cui, string Field, string Anchor, int ValueIndex, int ValueCount, bool SharedReceipt = false, Guid? Bundle = null);
 
     static bool Matches(ExpenseData expense, string key, OcrField field, IReadOnlyList<Master> masters)
     {
@@ -101,6 +101,28 @@ public static class OcrTextLearning
         return [];
     }
 
+    // New labels are discovered from explicit human selections rather than a
+    // fixed vocabulary. Store only an alphabetic label, never the selected value.
+    // Unknown labels need two distinct verified originals before reuse.
+    static readonly System.Text.RegularExpressions.Regex DiscoveredLabel = new(
+        @"^\s*(?<label>[\p{L}][\p{L} ._()/-]{1,39})\s*[:=]\s*(?<value>\S.*)$");
+    static string[] DiscoveredValues(string field, string text, out string? anchor)
+    {
+        anchor = null;
+        if (field.StartsWith("tax", StringComparison.Ordinal)) return []; // preserve explicit printed rate
+        var match = DiscoveredLabel.Match(text);
+        if (!match.Success) return [];
+        var label = LabelKey(match.Groups["label"].Value);
+        if (field == "date" && System.Text.RegularExpressions.Regex.IsMatch(label, @"(?i)SCADEN|DUE|PAY\s+BY|EXPIR"))
+            return [];
+        var value = match.Groups["value"].Value.Trim();
+        var values = field == "hasCompanyCui" ? OcrTextSelection.Values(field, value)
+            : field == "amount" ? OcrTextSelection.Values(field, value) : FollowingValues(field, value);
+        if (values.Length != 1) return [];
+        anchor = "learned:" + field + ":" + label;
+        return values;
+    }
+
     static IEnumerable<(OcrTextLine Line, string? Anchor, string[] Values)> AnchoredRows(
         string field, IReadOnlyList<OcrTextLine> lines)
     {
@@ -109,6 +131,11 @@ public static class OcrTextLearning
             var line = lines[i];
             var values = RelativeValues(field, line.Text, out var anchor);
             if (anchor != null) yield return (line, anchor, values);
+            else
+            {
+                var learned = DiscoveredValues(field, line.Text, out var discovered);
+                if (discovered != null) yield return (line, discovered, learned);
+            }
             if (i == 0 || lines[i-1].Page != line.Page || line.Number - lines[i-1].Number != 1) continue;
             var label = NextLineLabel(field, lines[i-1].Text);
             if (label != null) yield return (line, "next:" + field + ":" + label, FollowingValues(field, line.Text));
@@ -189,7 +216,7 @@ public static class OcrTextLearning
 
     static string? Extract(Example example, IReadOnlyList<OcrTextLine> lines, out OcrTextLine? source)
     {
-        var relative = example.SharedReceipt || new[] { "money:", "date:", "invoice:", "currency:", "supplier:", "cui:", "description:", "hasCompanyCui:", "next:" }.Any(prefix => example.Anchor.StartsWith(prefix, StringComparison.Ordinal));
+        var relative = example.SharedReceipt || new[] { "money:", "date:", "invoice:", "currency:", "supplier:", "cui:", "description:", "hasCompanyCui:", "next:", "learned:" }.Any(prefix => example.Anchor.StartsWith(prefix, StringComparison.Ordinal));
         if (relative)
         {
             var anchored = AnchoredRows(example.Field, lines).Where(x => x.Anchor == example.Anchor).ToList();
@@ -225,7 +252,8 @@ public static class OcrTextLearning
     /// value must occur at exactly one position under an unambiguous label.
     /// No historical amount is stored in the learned rule.</summary>
     public static List<Example> ConfirmedExamples(OcrResult original, IReadOnlyList<SourceRegion> regions,
-        ExpenseData expense, IReadOnlyList<Master> masters)
+        ExpenseData expense, IReadOnlyList<Master> masters,
+        IReadOnlyDictionary<string, OcrField>? selected = null, Guid? bundle = null)
     {
         var cui = Rules.Cui(expense.Cui);
         var lines = OcrTextSelection.Lines(original, regions);
@@ -243,7 +271,13 @@ public static class OcrTextLearning
         var result = new List<Example>();
         foreach (var field in fields)
         {
-            var rows = AnchoredRows(field, lines).Where(x => x.Anchor != null && x.Values.Length > 0).ToList();
+            var rows = AnchoredRows(field, lines).Where(x => x.Anchor != null && x.Values.Length > 0)
+                .Where(x => !x.Anchor!.StartsWith("learned:", StringComparison.Ordinal)
+                    || (bundle != null && selected != null && selected.TryGetValue(field, out var evidence)
+                        && evidence.Source is "HumanTextSelected" or "HumanSelected"
+                        && evidence.Page == x.Line.Page && !string.IsNullOrWhiteSpace(evidence.Evidence)
+                        && x.Line.Text.Contains(evidence.Evidence.Trim(), StringComparison.OrdinalIgnoreCase)
+                        && (field == "hasCompanyCui" || Matches(expense, field, evidence, masters)))).ToList();
             var matches = rows.SelectMany(row => row.Values.Select((v, i) =>
                     (row.Line, row.Anchor, row.Values.Length, Index: i, Value: v)))
                 .Where(x => Matches(expense, field, new OcrField(x.Value, x.Line.Page, x.Line.Text), masters)).ToList();
@@ -252,7 +286,8 @@ public static class OcrTextLearning
             if (rows.Count(x => x.Anchor == match.Anchor) != 1) continue;
             // Do not infer a column on a row with multiple dates.
             if (field == "date" && match.Length != 1) continue;
-            result.Add(new(shared ? "" : cui, field, match.Anchor!, match.Index, match.Length, shared));
+            result.Add(new(shared ? "" : cui, field, match.Anchor!, match.Index, match.Length, shared,
+                match.Anchor!.StartsWith("learned:", StringComparison.Ordinal) ? bundle : null));
         }
         return result;
     }
@@ -262,7 +297,11 @@ public static class OcrTextLearning
     {
         examples = examples.Where(e => OcrTextSelection.Learnable(e.Field) || e.Field == "hasCompanyCui")
             .Select(e => e with { Cui = e.SharedReceipt ? "" : Rules.Cui(e.Cui) })
-            .Where(e => e.SharedReceipt ? SharedField(e.Field) : e.Cui.Length > 0).Distinct().ToList();
+            .Where(e => e.SharedReceipt ? SharedField(e.Field) : e.Cui.Length > 0)
+            .GroupBy(e => (e.Cui, e.Field, e.Anchor, e.ValueIndex, e.ValueCount, e.SharedReceipt))
+            .Where(g => !g.Key.Anchor.StartsWith("learned:", StringComparison.Ordinal)
+                || g.Where(e => e.Bundle.HasValue).Select(e => e.Bundle).Distinct().Count() >= 2)
+            .Select(g => g.First()).ToList();
         if (examples.Count == 0) return result;
         return result with { Candidates = result.Candidates.Select(candidate =>
         {
@@ -286,7 +325,8 @@ public static class OcrTextLearning
             foreach (var group in applicable.GroupBy(e => e.Field))
             {
                 // A shared date rule must not resolve competing issue dates by guessing.
-                if (group.Key == "date" && receipt && warnings.Any(w => w.StartsWith("DATE_MULTIPLE", StringComparison.Ordinal)))
+                if (group.Key == "date" && warnings.Any(w => w.StartsWith("DATE_MULTIPLE", StringComparison.Ordinal)
+                    || (!receipt && w.StartsWith("DATE_AMBIGUOUS", StringComparison.Ordinal))))
                     continue;
                 var proposals = group.Distinct().Select(e =>
                 {
@@ -346,7 +386,7 @@ public static class OcrTextLearning
         var examples = new List<Example>();
         // Shared fiscal layouts are sampled across verified documents, not per
         // supplier. Keep legacy supplier examples for invoices and identity fields.
-        var historical = new List<(Guid Bundle, string Regions, ExpenseData Expense)>();
+        var historical = new List<(Guid Bundle, string Regions, ExpenseData Expense, string Fields)>();
         var sharedCount = 0;
         var verified = db.DocumentGroups.AsNoTracking().Where(g => g.State == "Verified" && g.CorrectedExpense != null)
             .OrderByDescending(g => g.VerifiedAt).Select(g => new { g.BundleId, g.Regions, g.Fields, g.CorrectedExpense }).AsAsyncEnumerable();
@@ -360,14 +400,14 @@ public static class OcrTextLearning
                 var sharedSample = hasReceipt && sharedCount < 120 && expense.Country == "RO" && expense.DocumentType == "Receipt";
                 if (sharedSample)
                 {
-                    historical.Add((row.BundleId, row.Regions, expense));
+                    historical.Add((row.BundleId, row.Regions, expense, row.Fields));
                     sharedCount++;
                 }
                 if (counts.TryGetValue(cui, out var count) && count < 300)
                 {
                     counts[cui]++;
                     if (!sharedSample && count < 12 && historical.Count < 180)
-                        historical.Add((row.BundleId, row.Regions, expense));
+                        historical.Add((row.BundleId, row.Regions, expense, row.Fields));
                     foreach (var (key, field) in Serialization.Read<Dictionary<string, OcrField>>(row.Fields))
                         if (field.Source == "HumanTextSelected" && field.TextAnchor != null
                             && field.TextValueIndex is int index && field.TextValueCount is int length
@@ -379,17 +419,19 @@ public static class OcrTextLearning
             if ((!hasReceipt || sharedCount >= 120) && counts.Values.All(n => n >= 300)) break;
         }
         // Read immutable originals only after closing the streaming query.
+        var bundleIds = historical.Select(s => s.Bundle).Distinct().ToList();
+        var originals = await db.DocumentReviews.AsNoTracking().Where(r => bundleIds.Contains(r.Id))
+            .Select(r => new { r.Id, r.OriginalExtraction }).ToDictionaryAsync(r => r.Id, r => r.OriginalExtraction);
         foreach (var sample in historical.GroupBy(s => s.Bundle))
         {
-            var original = await db.DocumentReviews.AsNoTracking()
-                .Where(r => r.Id == sample.Key).Select(r => r.OriginalExtraction).FirstOrDefaultAsync();
-            if (original == null) continue;
+            if (!originals.TryGetValue(sample.Key, out var original)) continue;
             try
             {
                 var extraction = Serialization.Read<OcrResult>(original);
                 foreach (var receipt in sample)
                     examples.AddRange(ConfirmedExamples(extraction,
-                        Serialization.Read<List<SourceRegion>>(receipt.Regions), receipt.Expense, masters));
+                        Serialization.Read<List<SourceRegion>>(receipt.Regions), receipt.Expense, masters,
+                        Serialization.Read<Dictionary<string, OcrField>>(receipt.Fields), receipt.Bundle));
             }
             catch (Exception) { /* Unreadable legacy evidence cannot teach. */ }
         }
