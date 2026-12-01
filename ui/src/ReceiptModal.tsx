@@ -133,7 +133,7 @@ export default function ReceiptModal({
         ]),
       ).map((pct) => {
         const old = d.taxes.find(
-          (x: Any) => draftVatRate(x, masters) === pct,
+          (x: Any) => draftVatRate({ rateId: x.rateId, printedRate: x.printedRate }, masters) === pct,
         );
         return [
           pct,
