@@ -203,7 +203,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     invoice('TEN'),
     ['COVER SHEET', 'Non-expense supporting paper'],
   ];
-  await page.getByRole('radio', { name: /Mai multe bonuri/ }).check();
+  await page.getByLabel('Ce conține documentul?', {exact:true}).selectOption('Multiple');
   await page
     .getByLabel('Adaugă PDF sau fotografie', { exact: true })
     .setInputFiles({
@@ -215,11 +215,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   const dialog = page.locator('.receipt-modal-inline');
   // This PDF contains an unassigned cover page and requires explicit
   // exception handling; clean uploads take the direct editor path.
-  const technical = board.getByRole('button', {name:'Verificare avansată: pagini și grupare', exact:true});
-  await expect(technical).toBeVisible({timeout:180000});
+  await expect(board.locator('.ocr-group-tools')).toBeVisible({timeout:180000});
   await expect(dialog).not.toBeVisible();
-  await expect(board.locator('.ocr-review-layout')).toHaveCount(0);
-  await technical.click();
+  await expect(board.getByRole('button',{name:'Verificare avansată: pagini și grupare',exact:true})).toHaveCount(0);
+  await expect(board.locator('.ocr-review-layout')).toBeVisible();
   const picker = board.getByRole('group', { name: 'Selectează bonul pentru verificare' });
   await expect(picker.getByRole('button')).toHaveCount(9, {timeout:180000});
   const detail = async () =>
@@ -616,7 +615,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   expect(pageCoverage.missingCoveragePages).toEqual([]);
 
   const ids = verified.lines.map((l: any) => l.id).sort();
-  await board.getByRole('button', { name: 'Istoric valori corectate', exact: true }).click();
+  await expect(board).toHaveCount(0);
+  await expect(page.getByRole('button', {name:'Istoric valori corectate',exact:true})).toHaveCount(0);
+  await expect(page.locator('.saved-expense-row')).toHaveCount(9);
+  // Correction evidence remains available to the authorized audit API.
   const corrections = await (
     await employee.get(`/api/reports/${report.id}/documents/${source.id}/feedback`)
   ).json();
@@ -628,11 +630,15 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     ),
   ).toBeTruthy();
   await screenshot('05-verified-values-and-history');
-  await page.locator('.capture-document-tools summary').first().click();
-  await page.getByRole('button', { name: 'Extrage / reîncearcă OCR', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Extrage / reîncearcă OCR', exact: true }),
-  ).toBeEnabled({ timeout: 180000 });
+  const beforeRetry = (await review()).attempts;
+  await mutate(employee, '/reports/' + report.id + '/documents/' + source.id + '/extract', {
+    version: (await detail()).version, reason: 'CI verifies OCR retries preserve saved evidence',
+  });
+  await expect.poll(async () => {
+    const current = (await detail()).attachments.find((a: any) => a.id === source.id);
+    return JSON.parse(current.ocr).state;
+  }, {timeout:180000}).not.toMatch(/^(Pending|Processing)$/);
+  expect((await review()).attempts).toBeGreaterThanOrEqual(beforeRetry);
   expect((await detail()).lines.map((l: any) => l.id).sort()).toEqual(ids);
   expect((await review()).candidates).toHaveLength(9);
   await screenshot('06-retry-stable-expense-ids');

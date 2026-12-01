@@ -1473,10 +1473,8 @@ export default function ReceiptModal({
                   </div>
                 )}
                 {supplierCode && !supplierIsCompany && (
-                  <details className="receipt-optional">
-                    <summary>
-                      {t('Verificare suplimentară a furnizorului', 'Additional supplier checks')}
-                    </summary>
+                  <section className="receipt-optional">
+                    <h4>{t('Verificare suplimentară a furnizorului', 'Additional supplier checks')}</h4>
                     <div className="actions">
                       <p className="small muted">{t(
                         'Interogare opțională a registrului extern, la data bonului. Se trimit numai CUI-ul și data. Rezultatul nu modifică automat datele de pe document și nu blochează salvarea.',
@@ -1522,7 +1520,7 @@ export default function ReceiptModal({
                           </button>
                         </>}
                     </div>
-                  </details>
+                  </section>
                 )}
                 {lookup?.found &&
                   expense.ocrCandidate?.fields?.supplier?.value &&

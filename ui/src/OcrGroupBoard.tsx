@@ -198,7 +198,7 @@ export default function OcrGroupBoard({
       aria-label={t('Verificarea documentelor', 'Document review')}
     >
       <div className="ocr-review-summary-heading">
-        <h3>{pendingGroups.length ? t('Bonuri extrase', 'Extracted receipts') : t('Bonuri salvate', 'Saved receipts')}</h3>
+        <h3>{pendingGroups.length ? t('Documente în curs de completare', 'Documents being completed') : t('Pagini de confirmat', 'Pages to confirm')}</h3>
         <span className="small muted">{pendingGroups.length ? pendingGroups.length + ' ' + t('de completat', 'to enter') : t('Verificare pagini', 'Page verification')}</span>
       </div>
       {file.receiptMode === 'Single' && groups.some((g: Any) =>
@@ -267,7 +267,9 @@ export default function OcrGroupBoard({
             ))}
           </div>
         )}
-        {!technicalOpen && !automaticEntry && !splitRequired && file.receiptMode !== 'Single' && pendingGroups.length > 0 && (
+        {!technicalOpen && !splitRequired && (file.receiptMode !== 'Single' || review.coverageRequired) &&
+          (!automaticEntry || pendingGroups.length === 0) &&
+          (pendingGroups.length > 0 || review.missingCoveragePages?.length > 0) && (
           <button type="button" className="text-button" onClick={openTechnical}>{t('Corectează delimitarea bonurilor', 'Correct receipt boundaries')}</button>
         )}
         {review.duplicateUpload && (

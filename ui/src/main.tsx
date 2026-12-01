@@ -1051,7 +1051,7 @@ function ReportDetail({
   const showFinancials = auditFinance;
   // A role is not a workflow context. Finance staff entering their own
   // expenses act as employees, not as reviewers of those expenses.
-  const financeReview = !own && finance &&
+  const financeReview = auditFinance && finance &&
     ['FINANCE_REVIEW', 'READY_FOR_ERP', 'PENDING_VENDOR', 'PENDING_CARD_MATCH'].includes(r.state);
   const editable = own || financeReview;
   const decision =
@@ -1466,6 +1466,9 @@ function ReportDetail({
               {needsHeader ? t('Confirmă și treci la cheltuieli', 'Confirm and continue to expenses') : t('Salvează modificările', 'Save changes')}
               {needsHeader && <ChevronRight size={18} aria-hidden="true" />}
             </button>
+            {headerEditing && !needsHeader && <button type="button" className="text-button" onClick={() => {
+              Purpose(r.purpose); HP(r.payment || 'Personal'); HC(r.cardId || ''); HCC(r.costCenter || ''); HeaderEditing(false);
+            }}>{t('Renunță', 'Cancel')}</button>}
             {needsHeader && <span className="header-confirmation-note">
               {headerPayment === 'CompanyCard' && !headerCard
                 ? t('Selectează cardul pentru a continua.', 'Select a card to continue.')
