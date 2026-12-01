@@ -96,7 +96,9 @@ export default function ReceiptModal({
   const [lookup, Lookup] = useState<Any | null>(null),
     [looking, Looking] = useState(false),
     [lookupError, LE] = useState(''),
-    [external, External] = useState<Any | null>(null),
+    [externalResult, External] = useState<Any | null>(null),
+    [externalBusy, ExternalBusy] = useState(false),
+    [externalFailure, ExternalFailure] = useState<Any | null>(null),
     [externalReason, ER] = useState('');
   useEffect(() => {
     if (expense.sourceOriginal) {
@@ -430,6 +432,35 @@ export default function ReceiptModal({
     m.active && (!d.date || m.from <= d.date && (!m.to || m.to >= d.date)));
   const companyCui = companyPolicy ? String(JSON.parse(companyPolicy.json).cui || '').replace(/\D/g, '') : '';
   const supplierIsCompany = !!companyCui && supplierCode?.replace(/^RO/, '') === companyCui;
+  const externalKey = String(supplierCode || '') + '|' + String(d.date || '');
+  const external = externalResult?.key === externalKey ? externalResult.result : null;
+  const externalError = externalFailure?.key === externalKey ? externalFailure.message : '';
+  const externalKeyRef = useRef(externalKey);
+  externalKeyRef.current = externalKey;
+  useEffect(() => {
+    External(null);
+    ExternalFailure(null);
+    ER('');
+  }, [externalKey]);
+  const checkExternal = async (manual = false) => {
+    if (!supplierCode || supplierIsCompany || !d.date || externalBusy) return;
+    const key = externalKey;
+    ExternalBusy(true);
+    ExternalFailure(null);
+    if (!manual) External(null);
+    try {
+      const result = manual
+        ? { ...(await api('/suppliers/validation-override', 'POST', {
+            cui: supplierCode, date: d.date, reason: externalReason,
+          })), messageRo: 'Verificat manual de Finance.', messageEn: 'Manually verified by Finance.' }
+        : await api('/suppliers/validate', 'POST', { cui: supplierCode, date: d.date });
+      if (externalKeyRef.current === key) External({ key, result });
+    } catch (e) {
+      if (externalKeyRef.current === key) ExternalFailure({ key, message: (e as Error).message });
+    } finally { ExternalBusy(false); }
+  };
+  const registryFlag = (value: unknown) => value === true ? t('Da', 'Yes') :
+    value === false ? t('Nu', 'No') : t('Necomunicat', 'Not reported');
   const supplierLookupComplete = !!supplierCode && (
     (lookup?.date === d.date && supplierCode?.replace(/^RO/, '') === String(lookup?.cui)) ||
     !!lookupError);
@@ -674,11 +705,17 @@ export default function ReceiptModal({
   missing(vatDateReady && d.date > new Date().toISOString().slice(0, 10), 'date', 'Data bonului nu poate fi în viitor', 'The receipt date cannot be in the future');
   missing(!d.currency || !/^[A-Z]{3}$/.test(d.currency), 'currency', 'Moneda bonului: alege codul de 3 litere (ex. RON)', 'Receipt currency: choose a 3-letter code (e.g. RON)');
   missing(!grossReady, 'amount', 'Totalul bonului (diferit de zero)', 'Receipt total (nonzero)');
-  missing(!d.category, 'category', 'Tip cheltuială', 'Expense category');
-  missing(!!d.category && vatDateReady && !options('expenseTypes').some((m: Any) => m.code === d.category), 'category', 'Tipul cheltuielii nu este disponibil la data documentului; alege unul din listă.', 'The category is not available on the document date; choose one from the list.');
+  missing(!d.category && !(vatDateReady && !options('expenseTypes').length), 'category', 'Selectează tipul cheltuielii.', 'Select the expense category.');
+  missing(vatDateReady && !options('expenseTypes').length, 'category',
+    'Nu există tipuri de cheltuieli active la data ' + d.date + '. Administratorul trebuie să configureze nomenclatorul. În instalarea locală de test, inițializează datele demo.',
+    'No expense categories are active on ' + d.date + '. Ask the administrator to configure the master data. In a local test installation, initialize the demo data.');
+  missing(!!d.category && vatDateReady && options('expenseTypes').length > 0 && !options('expenseTypes').some((m: Any) => m.code === d.category), 'category', 'Tipul cheltuielii nu este disponibil la data documentului; alege unul din listă.', 'The category is not available on the document date; choose one from the list.');
   missing(!String(d.description || '').trim() || String(d.description || '').length > 1000, 'description', 'Descriere / justificare', 'Description / business justification');
-  missing(!d.costCenter, 'costCenter', 'Centru de cost al bonului', 'Receipt cost centre');
-  missing(!!d.costCenter && vatDateReady && !options('costCenters').some((m: Any) => m.code === d.costCenter), 'costCenter', 'Centrul de cost nu este disponibil la data documentului; alege unul din listă.', 'The cost centre is not available on the document date; choose one from the list.');
+  missing(!d.costCenter && !(vatDateReady && !options('costCenters').length), 'costCenter', 'Selectează centrul de cost al bonului.', 'Select the receipt cost centre.');
+  missing(vatDateReady && !options('costCenters').length, 'costCenter',
+    'Nu există centre de cost active la data ' + d.date + '. Administratorul trebuie să configureze nomenclatorul. În instalarea locală de test, inițializează datele demo.',
+    'No cost centres are active on ' + d.date + '. Ask the administrator to configure the master data. In a local test installation, initialize the demo data.');
+  missing(!!d.costCenter && vatDateReady && options('costCenters').length > 0 && !options('costCenters').some((m: Any) => m.code === d.costCenter), 'costCenter', 'Centrul de cost nu este disponibil la data documentului; alege unul din listă.', 'The cost centre is not available on the document date; choose one from the list.');
   missing(states.project === 'REQUIRED' && !d.project, 'project', 'Proiect obligatoriu', 'Required project');
   missing(!reportPayment && d.payment === 'CompanyCard' && !d.cardId, 'cardId', 'Cardul companiei', 'Company card');
   if (identifiesSupplier) {
@@ -1352,6 +1389,9 @@ export default function ReceiptModal({
                     ))}
                   </select>
                 </Field>
+                {vatDateReady && !options('expenseTypes').length && <p className="error">{t(
+                  'Lista este goală: nu există tipuri de cheltuieli active la data bonului. Verifică data sau nomenclatorul.',
+                  'The list is empty: no active expense categories on the receipt date. Check the date or master data.')}</p>}
 
               </div>
             </section>
@@ -1422,63 +1462,49 @@ export default function ReceiptModal({
                       {t('Verificare suplimentară a furnizorului', 'Additional supplier checks')}
                     </summary>
                     <div className="actions">
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={async () => {
-                        try {
-                          External(
-                            await api('/suppliers/validate', 'POST', { cui: d.cui, date: d.date }),
-                          );
-                        } catch (e) {
-                          LE((e as Error).message);
-                        }
-                      }}
-                    >
-                      {t(
-                        'Verifică prin serviciul extern (opțional)',
-                        'Check external service (optional)',
+                      <p className="small muted">{t(
+                        'Interogare opțională a registrului extern, la data bonului. Se trimit numai CUI-ul și data. Rezultatul nu modifică automat datele de pe document și nu blochează salvarea.',
+                        'Optional external registry check on the receipt date. Only the tax ID and date are sent. The result does not change receipt data automatically or block saving.')}</p>
+                      <button type="button" className="secondary" disabled={!d.date || externalBusy}
+                        onClick={() => void checkExternal()}>
+                        {externalBusy ? t('Se verifică furnizorul…', 'Checking supplier…') :
+                          t('Verifică prin serviciul extern (opțional)', 'Check external service (optional)')}
+                      </button>
+                      {externalError && <p role="alert" className="error">{t('Verificarea externă nu a reușit: ', 'External check failed: ')}{externalError}
+                        {' '}{t('Poți continua completarea bonului.', 'You can continue entering the receipt.')}</p>}
+                      {external && (
+                        <section className="receipt-section external-supplier-result" aria-label={t('Rezultat verificare externă', 'External supplier result')}>
+                          <p role="status">{t(external.messageRo, external.messageEn)}</p>
+                          {external.provider && <p className="small">{external.provider}{external.queryDate ? ' · ' + external.queryDate : ''}</p>}
+                          {external.name && <p><strong>{external.name}</strong></p>}
+                          {external.provider === 'ANAF v9' && external.valid === true && <>
+                            <dl className="external-supplier-status">
+                              <dt>{t('Înregistrat în scopuri de TVA', 'VAT registered')}</dt><dd>{registryFlag(external.vatRegistered)}</dd>
+                              <dt>{t('TVA la încasare', 'Cash accounting VAT')}</dt><dd>{registryFlag(external.vatOnCash)}</dd>
+                              <dt>{t('Contribuabil inactiv', 'Inactive taxpayer')}</dt><dd>{registryFlag(external.inactive)}</dd>
+                              <dt>{t('Plată defalcată TVA', 'Split VAT')}</dt><dd>{registryFlag(external.splitVat)}</dd>
+                              <dt>RO e-Factura</dt><dd>{registryFlag(external.eInvoice)}</dd>
+                            </dl>
+                            {external.registrationState && <p className="small">{t('Stare înregistrare: ', 'Registration status: ')}{external.registrationState}</p>}
+                            {external.inactive === true && <p className="issue warning" role="status">{t('ANAF indică un contribuabil inactiv la data solicitată. Finance trebuie să verifice situația.',
+                              'ANAF reports an inactive taxpayer on the requested date. Finance should review.')}</p>}
+                            {typeof external.vatRegistered === 'boolean' && supplierRegistration !== external.vatRegistered &&
+                              <p className="issue warning" role="status">{t('Statutul TVA din ANAF diferă de prefixul tipărit al CUI-ului. Verifică documentul și informează Finance; câmpurile nu sunt modificate automat.',
+                                'ANAF VAT status differs from the printed ID prefix. Check the original and inform Finance; fields are not changed automatically.')}</p>}
+                          </>}
+                        </section>
                       )}
-                    </button>
-                    {external && (
-                      <span role="status">{t(external.messageRo, external.messageEn)}</span>
-                    )}
-                    {finance &&
-                      external &&
-                      (external.state !== 'Verified' || external.valid === false) && (
-                        <>
-                          <Field
-                            name={t(
-                              'Motiv verificare manuală CUI',
-                              'Manual VAT ID verification reason',
-                            )}
-                          >
+                      {finance && external && external.state !== 'ManuallyVerified' &&
+                        (external.state !== 'Verified' || external.valid === false) && <>
+                          <Field name={t('Motiv verificare manuală CUI', 'Manual VAT ID verification reason')}>
                             <input value={externalReason} onChange={(e) => ER(e.target.value)} />
                           </Field>
-                          <button
-                            type="button"
-                            className="secondary"
-                            disabled={externalReason.trim().length < 3}
-                            onClick={async () => {
-                              try {
-                                External({
-                                  ...(await api('/suppliers/validation-override', 'POST', {
-                                    cui: d.cui,
-                                    date: d.date,
-                                    reason: externalReason,
-                                  })),
-                                  messageRo: 'Verificat manual de Finance.',
-                                  messageEn: 'Manually verified by Finance.',
-                                });
-                              } catch (e) {
-                                LE((e as Error).message);
-                              }
-                            }}
-                          >
+                          <button type="button" className="secondary"
+                            disabled={externalBusy || externalReason.trim().length < 3}
+                            onClick={() => void checkExternal(true)}>
                             {t('Confirmă verificarea manuală', 'Confirm manual verification')}
                           </button>
-                        </>
-                      )}
+                        </>}
                     </div>
                   </details>
                 )}
@@ -1795,6 +1821,9 @@ export default function ReceiptModal({
                       ))}
                     </select>
                   </Field>
+                {vatDateReady && !options('costCenters').length && <p className="error">{t(
+                  'Lista este goală: nu există centre de cost active la data bonului. Verifică data sau nomenclatorul.',
+                  'The list is empty: no active cost centres on the receipt date. Check the date or master data.')}</p>}
                 {states.project !== 'NOT_APPLICABLE' && (
                   <Field
                     action={statusAction('project')}

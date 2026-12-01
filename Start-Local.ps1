@@ -1,3 +1,4 @@
+param([switch]$Demo)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Instalează Docker Desktop / Install Docker Desktop first.' }
@@ -27,8 +28,16 @@ if (-not $env:DEMO_PASSWORD -and -not (Select-String -Path '.env' -Pattern '^\s*
 }
 docker compose up -d db scanner
 if ($LASTEXITCODE -ne 0) { throw 'Pornirea serviciilor a eșuat / Service startup failed.' }
-docker compose --profile setup run --rm init
-if ($LASTEXITCODE -ne 0) { throw 'Inițializarea a eșuat / Initialisation failed. Preserve the build error.' }
+# Override demo mode only for the initialization command. Keep .env and
+# the calling PowerShell environment unchanged.
+$previousDemoData = $env:DEMO_DATA
+try {
+  if ($Demo) { $env:DEMO_DATA = 'true' }
+  docker compose --profile setup run --rm init
+  if ($LASTEXITCODE -ne 0) { throw 'Inițializarea a eșuat / Initialisation failed. Preserve the build error.' }
+} finally {
+  $env:DEMO_DATA = $previousDemoData
+}
 docker compose up -d web
 if ($LASTEXITCODE -ne 0) { throw 'Pornirea aplicației a eșuat / Application startup failed.' }
 Write-Host 'Deschide / Open http://localhost:5080. Datele contului sunt în / Credentials are in .env.'

@@ -10,6 +10,11 @@ public static class DemoData
     static readonly DateOnly From = new(2025, 8, 1);
     public const string Center = "DEMO-OPS";
     public const string SupplierCui = "9000000011";
+    public const string NonVatSupplierCui = "9000000054";
+    // Fictional allocations and supplier identities, not statutory VAT rates.
+    public static readonly DateOnly ReceiptMasterFrom = new(2000, 1, 1);
+    static bool ReceiptMaster(string kind) =>
+        kind is "expenseTypes" or "costCenters" or "projects" or "accounting" or "suppliers";
 
     public static List<Master> Masters()
     {
@@ -17,7 +22,8 @@ public static class DemoData
         void Add(string kind, string code, string ro, string en, object data) => rows.Add(new()
         {
             Kind = kind, Code = code, NameRo = ro, NameEn = en,
-            From = From, Json = Serialization.Write(data), Active = true,
+            From = ReceiptMaster(kind) ? ReceiptMasterFrom : From,
+            Json = Serialization.Write(data), Active = true,
         });
 
         Add("organizationUnits", "DEMO-HQ", "DEMO — Sediu", "DEMO — Headquarters", new { parentCode = "" });
@@ -58,6 +64,7 @@ public static class DemoData
         Add("suppliers", SupplierCui, "DEMO Market SRL (fictiv)", "DEMO Market SRL (fictional)", new { vendorAccount = "DEMO-V001" });
         Add("suppliers", "9000000020", "DEMO Fuel SRL (fictiv)", "DEMO Fuel SRL (fictional)", new { vendorAccount = "DEMO-V002" });
         Add("suppliers", "9000000038", "DEMO Hotel SRL (fictiv)", "DEMO Hotel SRL (fictional)", new { vendorAccount = "DEMO-V003" });
+        Add("suppliers", NonVatSupplierCui, "DEMO Atelier fără TVA (fictiv)", "DEMO Workshop non-VAT (fictional)", new { vendorAccount = "DEMO-V004" });
         Add("cards", "DEMO-CARD-001", "DEMO card • 0001", "DEMO card • 0001", new { lastFour = "0001", issuer = "DEMO BANK", currency = "RON" });
 
         foreach (var (code, ro, en) in new[] { ("RO", "România", "Romania"), ("DE", "Germania", "Germany"), ("FR", "Franța", "France"), ("IT", "Italia", "Italy"), ("HU", "Ungaria", "Hungary"), ("GB", "Regatul Unit", "United Kingdom"), ("US", "SUA", "United States"), ("ZZ", "Altă țară", "Other country") })
@@ -136,15 +143,38 @@ public static class DemoData
         return missing;
     }
 
+    // Upgrade old demo installations without overwriting existing records.
+    // Only prepend historical coverage to unchanged, active demo templates.
+    // Customized/disabled records remain under the administrator's control.
+    public static List<Master> MissingReceiptMasters(IReadOnlyList<Master> existing)
+    {
+        List<Master> missing = [];
+        foreach (var template in Masters().Where(m => m.Kind != "vat"))
+        {
+            var versions = existing.Where(m => m.Kind == template.Kind && m.Code == template.Code).ToList();
+            if (versions.Count == 0)
+            {
+                missing.Add(template);
+                continue;
+            }
+            if (!ReceiptMaster(template.Kind) || versions.Any(m =>
+                !m.Active || m.NameRo != template.NameRo || m.NameEn != template.NameEn || m.Json != template.Json))
+                continue;
+            var first = versions.Min(m => m.From);
+            if (first <= template.From) continue;
+            template.To = first.AddDays(-1);
+            missing.Add(template);
+        }
+        return missing;
+    }
+
     public static async Task Seed(Db db, UserManager<User> users, string? password)
     {
         if (string.IsNullOrWhiteSpace(password))
             throw new InvalidOperationException("Set a generated DEMO_PASSWORD before enabling local demo data.");
         await using var tx = await db.Database.BeginTransactionAsync();
         var existing = await db.Masters.ToListAsync();
-        var rows = Masters().Where(row => row.Kind != "vat"
-            && !existing.Any(m => m.Kind == row.Kind && m.Code == row.Code))
-            .Concat(MissingVatMappings(existing));
+        var rows = MissingReceiptMasters(existing).Concat(MissingVatMappings(existing)).ToList();
         foreach (var row in rows)
         {
             // Preserve all existing configurations and their references.
@@ -201,6 +231,12 @@ public static class DemoData
             });
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var all = existing.Concat(rows).ToList();
+        var counts = new[] { "expenseTypes", "costCenters", "suppliers" }
+            .Select(kind => kind + "=" + all.Count(m => m.Kind == kind && m.NameRo.StartsWith("DEMO", StringComparison.Ordinal) && Rules.Effective(m, today)));
         Console.WriteLine("Local fictional demo data initialized; existing accounts and master data preserved.");
+        Console.WriteLine("Active demo receipt masters today: " + string.Join(", ", counts));
+        Console.WriteLine("Sample: DEMO-GENERAL / DEMO-OPS / RO" + SupplierCui + "; non-VAT: " + NonVatSupplierCui);
     }
 }

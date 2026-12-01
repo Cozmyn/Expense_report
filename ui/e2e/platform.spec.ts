@@ -371,7 +371,45 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await dialog.getByLabel('TVA 21%', { exact: true }).fill('21');
   const receiptDate = dialog.getByLabel('Data bonului / documentului', { exact: true });
   const originalDate = await receiptDate.inputValue();
+  // The actual ANAF HTTP contract is tested with a synthetic handler in
+  // backend tests. Here exercise the receipt interaction without network.
+  const registryRoute = '**/api/suppliers/validate';
+  const registryRequests: any[] = [];
+  await page.route(registryRoute, async route => {
+    registryRequests.push(route.request().postDataJSON());
+    if (registryRequests.length === 1)
+      await route.fulfill({ json: {
+        state:'Verified', valid:true, name:'Synthetic registry name',
+        provider:'ANAF v9', queryDate:originalDate, vatRegistered:false,
+        vatOnCash:false, inactive:true, splitVat:null, eInvoice:true,
+        messageRo:'Furnizor găsit în registrul ANAF la data bonului.',
+        messageEn:'Supplier found on receipt date.',
+      } });
+    else
+      await route.fulfill({ status:503, json:{
+        code:'test_registry_unavailable', ro:'Serviciul de test ANAF nu răspunde.', en:'Test registry unavailable.',
+      } });
+  });
+  const supplierDetails = dialog.getByText('Verificare suplimentară a furnizorului', {exact:true});
+  await supplierDetails.click();
+  const registryButton = dialog.getByRole('button', {name:'Verifică prin serviciul extern (opțional)', exact:true});
+  const registryResult = dialog.getByRole('region', {name:'Rezultat verificare externă'});
+  const printedName = await dialog.getByLabel('Denumire furnizor', {exact:true}).inputValue();
+  expect(registryRequests).toHaveLength(0);
+  await registryButton.click();
+  await expect(registryResult).toContainText('Synthetic registry name');
+  await expect(registryResult).toContainText('ANAF v9 · ' + originalDate);
+  await expect(registryResult).toContainText('Necomunicat');
+  await expect(registryResult).toContainText('ANAF indică un contribuabil inactiv');
+  await expect(registryResult).toContainText('Statutul TVA din ANAF diferă');
+  expect(registryRequests).toEqual([{cui:'RO18546294', date:originalDate}]);
+  await expect(dialog.getByLabel('Denumire furnizor', {exact:true})).toHaveValue(printedName);
+  await expect(dialog.getByLabel('CUI furnizor', {exact:true})).toHaveValue('RO18546294');
+  await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveValue('21');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 2);
   await receiptDate.fill('');
+  await expect(registryResult).toHaveCount(0);
+  await expect(registryButton).toBeDisabled();
   await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toBeVisible();
   await expect(dialog.getByText(/lipsește configurarea contabilă valabilă/)).toHaveCount(0);
   await expect(dialog.getByLabel('Bază 11%', {exact:true})).toHaveValue('100.00');
@@ -412,6 +450,15 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   // close the editor or silently lose the entered data.
   const saveButton = dialog.getByRole('button', {name:'Salvează bonul', exact:true});
   await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
+  // External failure is independent from the internal supplier lookup and
+  // must not change the ready-to-save state or reset the selected tax ID.
+  await expect(registryResult).toHaveCount(0);
+  await registryButton.click();
+  await expect(dialog.getByText(/Verificarea externă nu a reușit:/)).toContainText('Serviciul de test ANAF nu răspunde.');
+  await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
+  await expect(dialog.getByLabel('CUI furnizor', {exact:true})).toHaveValue('RO18546294');
+  expect(registryRequests).toHaveLength(2);
+  await page.unroute(registryRoute);
   await expect(saveButton).toBeEnabled();
   const receiptRoute = '**/api/reports/*/lines';
   await page.route(receiptRoute, async route => {

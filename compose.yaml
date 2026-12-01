@@ -50,6 +50,7 @@ services:
       Ocr__ServiceUrl: http://ocr:8750
       Application__BaseUrl: ${APPLICATION_BASE_URL:-http://localhost:5080}
       Session__Minutes: ${SESSION_MINUTES:-30}
+      SupplierValidation__Provider: ${SUPPLIER_VALIDATION_PROVIDER:-ANAF}
       Smtp__Port: ${SMTP_PORT:-587}
       Smtp__Host: ${SMTP_HOST:-}
       Smtp__From: ${SMTP_FROM:-}

@@ -9,7 +9,9 @@ Din PowerShell, în repository, execută:
     git pull --ff-only origin main
     docker compose --profile setup build web init
     Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-    .\Start-Local.ps1
+    .\Start-Local.ps1 -Demo
+
+Parametrul `-Demo` activează explicit inițializarea fictivă pentru această pornire, inclusiv într-o instalare existentă cu `DEMO_DATA=false` în .env. Nu șterge datele și nu suprascrie setarea din .env. La final, inițializarea afișează numărul de tipuri, centre și furnizori demo activi.
 
 Scriptul creează datele demo la bootstrap, inclusiv dacă administratorul există deja, fără să reseteze parole și fără să suprascrie configurația existentă. Nu șterge volumele (altfel se pierd și asocierile OCR învățate).
 
@@ -23,7 +25,7 @@ Conturi: demo_employee (Employee), demo_manager (Manager), demo_finance (Finance
 
 1. Autentifică-te ca demo_employee. Creează un decont cu scop „Test decont local”, plată personală, centru DEMO-OPS.
 2. Alege DEMO-GENERAL, proiect DEMO-PROJECT, țară RO, monedă RON.
-3. Pentru bonul fictiv cu CUI companie 9000000046, furnizorul DEMO Market are CUI sintetic 9000000011; număr DEMO-001; total 121,00; TVA 21% = 21,00, TVA 11% = 0. Baza 21% devine 100,00.
+3. Pentru bonul fictiv cu CUI companie 9000000046, furnizorul DEMO Market are CUI sintetic RO9000000011; număr DEMO-001; total 121,00; TVA 21% = 21,00, TVA 11% = 0. Baza 21% devine 100,00.
 4. Încarcă un document de test (nu o dovadă fiscală reală). Așteaptă ClamAV și verifică grupul OCR. Selectează câmpul, rândul și valoarea din text; verifică manual toate propunerile.
 5. Salvează și trimite către demo_manager. Centrele DEMO au proprietar demo_manager. Apoi autentifică-te ca demo_finance pentru verificarea calculului, acceptare Finance și test export ERP. Acțiunile de aprobare/postare rămân explicite.
 6. Pentru plăți cu cardul companiei există DEMO-CARD-001 și tranzacția fictivă DEMO-TXN-121; verifică sensul tranzacției, valoarea și data înainte de reconciliere.
@@ -51,3 +53,13 @@ Antetul, totalurile, documentele și bonurile salvate rămân vizibile. După ex
 CUI-ul tipărit poate conține prefixul RO cu sau fără spațiu, urmat de oricâte cifre, sau poate conține numai cifre. Verificarea de format nu impune o lungime sau o cifră de control. Lipsa din baza internă nu blochează dacă utilizatorul confirmă codul. Codul fără RO necesită confirmarea explicită că furnizorul nu este înregistrat în scopuri de TVA și originalul nu conține TVA; atunci nu se introduc sau salvează cote/baze/valori TVA. Statutul TVA istoric al bonurilor deja salvate se păstrează la redeschidere, deoarece versiunile anterioare eliminau prefixul.
 
 Butoanele «Salvează bonul» și «Salvează și următorul» sunt apăsabile și când lipsesc informații. Apăsarea verifică formularul, aduce în vedere lista erorilor și nu trimite cheltuiala la server cât timp datele nu sunt valide. În timpul unei salvări efective, butoanele sunt dezactivate pentru a împiedica dublarea. După corectarea câmpurilor, apasă din nou pentru salvare. Nu este necesară maparea contabilă TVA la introducerea bonului de către angajat.
+
+## Nomenclatoare și furnizori pentru test
+
+Tipuri: DEMO-GENERAL (cheltuieli generale), DEMO-FUEL (combustibil), DEMO-PARKING, DEMO-REPAIR, DEMO-MEALS, DEMO-HOTEL, DEMO-TRANSPORT, DEMO-OFFICE. Centre: DEMO-OPS, DEMO-SALES, DEMO-ADMIN. Furnizori fictivi: RO9000000011 (Market), RO9000000020 (Fuel), RO9000000038 (Hotel), 9000000054 (Atelier fără TVA, necesită confirmarea explicită că bonul nu conține TVA). Folosește aceste CUI-uri numai pe documente sintetice; pentru un bon real păstrează CUI-ul tipărit, chiar dacă furnizorul lipsește din baza internă, și confirmă conform formularului.
+
+Tipurile de cheltuieli, centrele, proiectele, mapările de categorie și furnizorii demo sunt disponibile începând cu 01.01.2000. Pentru fixture-uri vechi identice și active, bootstrap-ul adaugă numai versiunea istorică lipsă, fără să schimbe ID-uri, perioade existente sau înregistrări dezactivate/personalizate. Perioadele TVA rămân neschimbate; nu se inventează cote istorice. Dacă o listă este goală, formularul explică explicit lipsa nomenclatorului activ la data documentului.
+
+### Verificare externă ANAF (opțională)
+
+Serviciul ANAF v9 este configurat implicit pentru compose local. În detaliile furnizorului, apasă «Verifică prin serviciul extern (opțional)» după completarea CUI-ului și datei bonului. Interogarea trimite doar codul numeric și data. Nu interoga CUI-urile fictive DEMO în registrul real. Setează `SUPPLIER_VALIDATION_PROVIDER=Disabled` în .env pentru a dezactiva serviciul. Un răspuns lipsă sau negativ nu blochează salvarea; prefixul și datele de pe bon nu se modifică automat.
