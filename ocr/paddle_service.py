@@ -9,6 +9,7 @@ import json
 import os
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
 
@@ -62,15 +63,17 @@ def prepare_image(image):
     return ImageOps.expand(resized, border=padding, fill="white"), target, padding
 
 
-def paper_seams(image):
+def paper_seams(image, axis="x"):
     """Propose persistent nearly-vertical paper edges, including tilted sheets.
     Proposals are NOT document classifications: all crops must pass OCR validation.
     """
     from PIL import Image, ImageFilter
     import numpy as np
 
+    if axis == "y":
+        image = image.transpose(Image.Transpose.TRANSPOSE)
     width, height = image.size
-    if width < 240 or width / height < .8:
+    if width < 120 or height < 80:
         return []
     scale = min(1.0, 640 / max(width, height))
     small = image.resize((round(width * scale), round(height * scale)), Image.Resampling.BILINEAR)
@@ -80,13 +83,22 @@ def paper_seams(image):
         return []
     dx = g[:, 6:] - g[:, :-6]
     ys = np.arange(round(h * .04), round(h * .96))
-    xs = np.arange(round(w * .16), round(w * .84))
+    xs = np.arange(round(w * .07), round(w * .93))
     scores = np.zeros(len(xs), dtype=float)
     for slope in np.linspace(-.15, .15, 31):
         px = np.clip(np.rint(xs[None, :] + slope * (ys[:, None] - h / 2)).astype(int) - 3, 0, w - 7)
         values = dx[ys[:, None], px]
-        score = np.maximum(np.mean(np.clip(values, 0, 40), axis=0),
-                           np.mean(np.clip(-values, 0, 40), axis=0))
+        # Require a persistent edge, but tolerate a missing end caused by a
+        # shorter or slightly overlapping/tilted receipt.
+        positive = np.clip(values, 0, 40)
+        negative = np.clip(-values, 0, 40)
+        score = np.maximum(np.mean(positive, axis=0), np.mean(negative, axis=0))
+        # A local edge supported over at least two thirds of the span.
+        n = max(1, len(ys) // 3)
+        for start in (0, n):
+            section = slice(start, min(len(ys), start + 2*n))
+            score = np.maximum(score, .82 * np.maximum(np.mean(positive[section], axis=0),
+                                                       np.mean(negative[section], axis=0)))
         scores = np.maximum(scores, score)
     threshold = max(12., float(np.median(scores)) * 1.7)
     selected = []
@@ -94,36 +106,39 @@ def paper_seams(image):
         x = float(xs[index]) / w
         if scores[index] < threshold:
             break
-        if all(abs(x - other) >= .16 for other in [0., 1.] + selected):
+        if all(abs(x - other) >= .075 for other in [0., 1.] + selected):
             selected.append(x)
-            if len(selected) == 4:
+            if len(selected) == 7:
                 break
     return sorted(selected)
 
 
-def text_gutters(words):
-    """Find narrow empty columns without relying on fixed document widths."""
-    if len(words) < 8:
+def text_gutters(words, axis="x"):
+    """Gaps in OCR line geometry, not preset columns or equal-width strips."""
+    if len(words) < 4:
         return []
+    size = "width" if axis == "x" else "height"
     right = 0.
     proposals = []
-    for word in sorted(words, key=lambda row: row["x"]):
-        gap = word["x"] - right
-        if gap >= .012 and right >= .14 and word["x"] <= .86:
-            proposals.append((gap, (right + word["x"]) / 2))
-        right = max(right, word["x"] + word["width"])
+    for word in sorted(words, key=lambda row: row[axis]):
+        gap = word[axis] - right
+        if gap >= (.008 if axis == "x" else .018) and right >= .06 and word[axis] <= .94:
+            cut = (right + word[axis]) / 2
+            left = [w for w in words if w[axis] + w[size] <= cut]
+            other = [w for w in words if w[axis] >= cut]
+            if fiscal_evidence(left) and fiscal_evidence(other):
+                proposals.append((gap, cut))
+        right = max(right, word[axis] + word[size])
     chosen = []
     for _, cut in sorted(proposals, reverse=True):
-        if all(abs(cut - other) >= .14 for other in [0., 1.] + chosen):
+        if all(abs(cut - other) >= .07 for other in [0., 1.] + chosen):
             chosen.append(cut)
-            if len(chosen) == 4:
+            if len(chosen) == 7:
                 break
     return sorted(chosen)
 
 
-def fiscal_evidence(words):
-    # Recognizers may emit TOTAL and its amount as separate text boxes.
-    # Combine only horizontally aligned boxes within this one paper region.
+def word_rows(words):
     rows = []
     for word in sorted(words, key=lambda w: (w["y"] + w["height"]/2, w["x"])):
         center = word["y"] + word["height"]/2
@@ -131,12 +146,30 @@ def fiscal_evidence(words):
             rows[-1][2].append(word)
         else:
             rows.append((center, word["height"], [word]))
-    text = "\n".join(" ".join(w["text"] for w in sorted(row[2], key=lambda w: w["x"])) for row in rows)
-    total = re.search(r"(?im)^\s*(?:TOTAL(?:\s+(?:DE\s+PLAT[ĂA]|GENERAL))?|GRAND\s+TOTAL|AMOUNT\s+DUE|SUMA\s+ACHITAT[ĂA])\s*[:=]?\s*(?:RON\s+|LEI\s+|EUR\s+)?[-+]?\d", text)
-    heading_or_footer = re.search(r"(?i)\b(?:BON\s+FISCAL|FACTUR[ĂA]|INVOICE)\b", text)
-    identity = re.search(r"(?i)\b(?:C\s*\.?\s*[UI]\s*\.?\s*[IF]\s*\.?|COD\s+FISCAL|VAT\s+ID|RO\s*\d{2,})", text)
-    date = re.search(r"\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b", text)
-    return bool(total and (heading_or_footer or identity and date))
+    return [" ".join(w["text"] for w in sorted(row[2], key=lambda w: w["x"])) for row in rows]
+
+
+_TOTAL = re.compile(r"(?im)^\s*(?:TOTAL(?:\s+(?:DE\s+PLAT[ĂA]|GENERAL))?|GRAND\s+TOTAL|AMOUNT\s+DUE|SUMA\s+(?:ACHITAT[ĂA]|DE\s+PLAT[ĂA]))\s*[:=]?\s*(?:RON\s+|LEI\s+|EUR\s+)?[-+]?\d")
+_FISCAL = re.compile(r"(?i)\b(?:BON\s+FISCAL|FACTUR[ĂA]|INVOICE)\b")
+_IDENTITY = re.compile(r"(?i)\b(?:C\s*\.?\s*[UI]\s*\.?\s*[IF]\s*\.?|COD\s+FISCAL|VAT\s+ID|RO\s*\d{2,})")
+_DATE = re.compile(r"\b(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{1,2}-\d{1,2})\b")
+
+
+def fiscal_evidence(words):
+    rows = word_rows(words)
+    text = "\n".join(rows)
+    total = bool(_TOTAL.search(text))
+    if not total:
+        total = any(re.fullmatch(r"(?i)\s*(?:TOTAL|TOTAL DE PLAT[ĂA]|GRAND TOTAL)\s*:?\s*", row)
+                    and re.fullmatch(r"\s*[-+]?\d[\d .,]*(?:\s*(?:RON|LEI|EUR|[A-Z]))?\s*", rows[i+1])
+                    for i, row in enumerate(rows[:-1]))
+    return bool(total and (_FISCAL.search(text) or _IDENTITY.search(text) and _DATE.search(text)))
+
+
+def multiple_fiscal_signals(words):
+    text = "\n".join(word_rows(words))
+    return len(_TOTAL.findall(text)) > 1 and (len(_FISCAL.findall(text)) > 1
+        or len(_IDENTITY.findall(text)) > 1 or len(_DATE.findall(text)) > 1)
 
 
 def overlap_fraction(a, b):
@@ -146,49 +179,124 @@ def overlap_fraction(a, b):
     return x*y/area if area else 0.
 
 
-def recognize_image(image, predict):
-    """Whole-image pass plus independently recognized, validated paper regions.
-    Return coordinates in the original image, never the resized/padded raster.
+def recognize_image(image, predict, *, single_region=False, include_review=False):
+    """Bounded recursive XY partition using both paper edges and OCR geometry.
+
+    Unequal, horizontal, vertical and mixed arrangements are considered. Every
+    proposed leaf is independently recognized. Paper overlap is safe only when
+    visible text can be assigned to non-overlapping regions; otherwise flag review.
     """
     import numpy as np
 
-    def read(region):
-        padded, (width, height), pad = prepare_image(region)
-        items = list(predict(np.array(padded)))
-        if len(items) != 1:
-            raise ValueError("Expected one image prediction")
-        return normalize_result(items[0].json, width, height, padding=pad)
-
-    whole = read(image)
-    # A paper seam is useful for photos with no OCR gutter (touching/slanted
-    # receipts). Fall back to OCR geometry for white-background PDF scans.
-    cuts = paper_seams(image) or text_gutters(whole)
-    if not cuts:
-        return whole, []
     width, height = image.size
-    boundaries = [0] + [round(cut * width) for cut in cuts] + [width]
-    panels, merged = [], []
-    for left, right in zip(boundaries, boundaries[1:]):
-        if right <= left:
-            return whole, []
-        try:
-            local = read(image.crop((left, 0, right, height)))
-        except Exception:
-            return whole, []
-        if not fiscal_evidence(local):
-            # Never replace the complete OCR with an unvalidated split.
-            return whole, []
-        x, span = left / width, (right - left) / width
-        projected = [dict(word, x=x + word["x"] * span, width=word["width"] * span) for word in local]
-        # Retain edge/header lines recognized by the full-image pass but
-        # absent from this independently recognized crop.
+    start = time.monotonic()
+    cache = {}
+    max_reads = 20
+
+    def read(box):
+        if box not in cache:
+            if len(cache) >= max_reads or time.monotonic() - start > 100:
+                raise TimeoutError("Segmentation budget exhausted")
+            padded, (w, h), pad = prepare_image(image.crop(box))
+            items = list(predict(np.array(padded)))
+            if len(items) != 1:
+                raise ValueError("Expected one image prediction")
+            cache[box] = normalize_result(items[0].json, w, h, padding=pad)
+        return cache[box]
+
+    def project(words, box):
+        x1,y1,x2,y2 = box
+        x,y,span_x,span_y = x1/width,y1/height,(x2-x1)/width,(y2-y1)/height
+        return [dict(w, x=x+w["x"]*span_x, y=y+w["y"]*span_y,
+                     width=w["width"]*span_x, height=w["height"]*span_y) for w in words]
+
+    def partition(box, local, depth):
+        left, top, right, bottom = box
+        if depth >= 5 or len(cache) >= max_reads or min(right-left,bottom-top) < 80:
+            return [(box, local)], multiple_fiscal_signals(local)
+        crop = image.crop(box)
+        proposals = []
+        for axis in ("x", "y"):
+            size = "width" if axis == "x" else "height"
+            extent = (right-left) if axis == "x" else (bottom-top)
+            if extent < 160:
+                continue
+            seams = paper_seams(crop, axis)
+            gutters = text_gutters(local, axis)
+            # Shift a tilted physical seam to a nearby visible-text gutter.
+            # Do not silently discard a line that crosses the final cut.
+            cuts = []
+            for seam in seams + gutters:
+                candidates = [max(.06,min(.94,seam + k*.004)) for k in range(-9,10)]
+                def crossing(c):
+                    return sum(1 for w in local if w[axis] + .002 < c < w[axis]+w[size] - .002)
+                cut = min(candidates, key=lambda c: (crossing(c), abs(c-seam)))
+                if all(abs(cut-other) >= .065 for other in [0.,1.]+cuts):
+                    cuts.append(cut)
+            cuts.sort()
+            if cuts:
+                # Try all plausible cuts on one axis, then individual alternatives.
+                # This also handles a short receipt beside a long one: recurse in
+                # each successful child to discover cuts on the other axis.
+                proposals.append((axis,cuts,len(seams),len(gutters)))
+                if len(cuts)>1:
+                    proposals.extend((axis,[c],int(any(abs(c-s)<.045 for s in seams)),len(gutters)) for c in cuts)
+        proposals.sort(key=lambda p: (len(p[1]),p[2]+2*p[3]), reverse=True)
+        uncertain = multiple_fiscal_signals(local)
+        for axis,cuts,paper_count,gutter_count in proposals:
+            start_px,end_px = (left,right) if axis=="x" else (top,bottom)
+            span=end_px-start_px
+            points=[start_px]+[start_px+round(c*span) for c in cuts]+[end_px]
+            boxes=[(a,top,b,bottom) if axis=="x" else (left,a,right,b)
+                   for a,b in zip(points,points[1:]) if b-a>=32]
+            if len(boxes)!=len(points)-1:
+                continue
+            try:
+                recognised=[read(b) for b in boxes]
+            except Exception:
+                uncertain = True
+                continue
+            valid=[fiscal_evidence(w) for w in recognised]
+            if not all(valid):
+                # If paper evidence shows separate sheets but OCR could not
+                # confirm each one, never present the surviving total as certain.
+                if paper_count and (any(valid) and len(boxes)>1) and (
+                    len(cuts)>1 or multiple_fiscal_signals(local)
+                    or sum(1 for w in local if w[axis]<cuts[0])>=2
+                    and sum(1 for w in local if w[axis]>cuts[-1])>=2):
+                    uncertain=True
+                continue
+            size="width" if axis=="x" else "height"
+            crossed=any(w[axis]+.002<c<w[axis]+w[size]-.002 for w in local for c in cuts)
+            leaves=[]
+            child_review=False
+            for b,w in zip(boxes,recognised):
+                sub,needs=partition(b,w,depth+1)
+                leaves.extend(sub)
+                child_review=child_review or needs
+            return leaves, crossed or child_review
+        return [(box,local)], uncertain
+
+    original=(0,0,width,height)
+    whole=read(original)
+    if single_region:
+        return (whole,[],False) if include_review else (whole,[])
+    leaves,review=partition(original,whole,0)
+    if len(leaves)==1:
+        return (whole,[],review) if include_review else (whole,[])
+    merged,panels=[],[]
+    for box,words in sorted(leaves,key=lambda item:(item[0][1],item[0][0])):
+        x1,y1,x2,y2=box
+        x,y,span_x,span_y=x1/width,y1/height,(x2-x1)/width,(y2-y1)/height
+        projected=project(words,box)
         for word in whole:
-            if word["x"] >= x - 1e-8 and word["x"] + word["width"] <= x + span + 1e-8:
-                if not any(overlap_fraction(word, existing) >= .35 for existing in projected):
+            if (word["x"] >= x-1e-8 and word["x"]+word["width"] <= x+span_x+1e-8
+                and word["y"] >= y-1e-8 and word["y"]+word["height"] <= y+span_y+1e-8):
+                if not any(overlap_fraction(word, existing)>=.35 for existing in projected):
                     projected.append(word)
-        merged.extend(sorted(projected, key=lambda word: (round(word["y"], 4), word["x"])))
-        panels.append({"x": x, "y": 0., "width": span, "height": 1.})
-    return merged, panels
+        merged.extend(sorted(projected,key=lambda w:(round(w["y"],4),w["x"])))
+        panels.append({"x":x,"y":y,"width":span_x,"height":span_y})
+    return (merged,panels,review) if include_review else (merged,panels)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -236,10 +344,11 @@ class Handler(BaseHTTPRequestHandler):
                 image = ImageOps.exif_transpose(raw).convert("RGB")
                 size = image.size
             with _LOCK:
-                words, panels = recognize_image(image, _PIPELINE.predict)
+                words, panels, boundary_review = recognize_image(image, _PIPELINE.predict,
+                    single_region=self.headers.get("X-OCR-Single-Region") == "1", include_review=True)
             self.respond(200, {
                 "engine": MODEL_NAME, "width": size[0], "height": size[1],
-                "words": words, "panels": panels,
+                "words": words, "panels": panels, "boundaryReview": boundary_review,
             })
         except Exception:
             # Fail closed without returning source image, raw text or stack traces.

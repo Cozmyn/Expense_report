@@ -45,7 +45,8 @@ public record OcrPage(
     SourceRegion? Region = null,
     int RecognitionRotation = 0,
     List<OrientationEvidence>? OrientationEvidence = null,
-    List<SourceRegion>? DetectedRegions = null
+    List<SourceRegion>? DetectedRegions = null,
+    bool BoundaryReview = false
 );
 
 public record OcrCandidate(
@@ -157,6 +158,8 @@ public static class ReceiptParser
                 Dictionary<string, OcrField> fields = [];
                 List<OcrTax> taxes = [];
                 List<string> warnings = [];
+                if (page.BoundaryReview)
+                    warnings.Add("BOUNDARY_REVIEW: OCR nu poate delimita sigur toate bonurile. Verifică sau corectează regiunile pe original. / OCR cannot safely delimit every receipt. Verify or correct the regions on the original.");
                 if (page.RecognitionRotation != 0)
                     warnings.Add(
                         "ORIENTATION_REVIEW: Imaginea a necesitat o rotație de recunoaștere. Confirmă valorile pe original. / Recognition required image rotation. Confirm values against the original."

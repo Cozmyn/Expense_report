@@ -147,6 +147,8 @@ public static class OcrReviews
                     fields.Clear();
                     warnings.Add("MULTIPLE_SECTIONS_SINGLE: Au fost găsite mai multe bonuri într-un fișier ales ca bon unic. Alege «Separă bonurile» înainte de salvare. / Several receipts were found in a single-receipt upload. Choose «Separate receipts» before saving.");
                 }
+                if (result.Pages.Any(p => p.BoundaryReview) && !warnings.Any(w => w.StartsWith("BOUNDARY_REVIEW:")))
+                    warnings.Add("BOUNDARY_REVIEW: Verifică delimitarea pe original. / Check the boundaries on the original.");
                 if (parsed.Count == 0)
                     warnings.Add("Nu au fost identificate câmpuri. Selectează valorile din document sau completează manual. / No fields identified. Select values from the document or enter them manually.");
                 db.DocumentGroups.Add(new()
@@ -263,6 +265,8 @@ public static class OcrReviews
     public static bool RequiresReceiptCoverage(ReportAttachment attachment, IEnumerable<DocumentGroup> groups) =>
         attachment.Capture &&
         (attachment.ReceiptMode != "Single" || groups.Any(g => g.State == "Split") || groups.Count(Active) > 1
+            || groups.Any(g => Serialization.Read<List<string>>(g.Warnings).Any(w => w.StartsWith("BOUNDARY_REVIEW:") || w.StartsWith("BOUNDARY_CONFIRMED:")))
+            || groups.Any(g => Active(g) && Regions(g).Any(r => r.Width < 1 || r.Height < 1))
             || groups.Any(g => g.State == "Deleted" && Regions(g).Any(r => r.Width < 1 || r.Height < 1)));
 
     public static int VisibleGroupsOnPage(IEnumerable<DocumentGroup> groups, int page) =>
@@ -337,7 +341,7 @@ public static class OcrReviews
             missingCoveragePages = missingCoverage,
             pageVisibleGroupCounts = Enumerable.Range(1, review.PageCount)
                 .ToDictionary(p => p, p => VisibleGroupsOnPage(groups, p)),
-            pageStates = source.Pages.Select(p => new { p.Number, p.Error }),
+            pageStates = source.Pages.Select(p => new { p.Number, p.Error, p.BoundaryReview }),
             tombstones = groups.Where(g => !Active(g)).Select(g => new { g.Id, g.State }),
             unassignedPages = Unassigned(review, groups),
             dispositions = Serialization.Read<List<PageDisposition>>(review.Dispositions),
@@ -523,6 +527,8 @@ public static class OcrReviews
             "Several receipts were detected. Separate them before verifying.",
             409
         );
+        Guard.Require(!Serialization.Read<List<string>>(group.Warnings).Any(w => w.StartsWith("BOUNDARY_REVIEW:")),
+            "ocr_boundary_review", "Confirmă sau corectează delimitarea înainte de salvare.", "Confirm or correct the boundaries before saving.", 409);
         var regions = Regions(group);
         ValidateRegions(regions, review.PageCount);
         var others = await db
@@ -1169,12 +1175,26 @@ public static class OcrReviews
                             );
                             New((i.Regions ?? []).ToList());
                         }
+                        else if (i.Action == "confirm-boundaries")
+                        {
+                            Guard.Require(selected.Count == 1, "group", "Selectează un bon.", "Select one receipt.");
+                            var item = selected[0];
+                            Guard.Require(!all.Where(g => Active(g) && g.Id != item.Id).Any(g => Regions(g).Any(a => Regions(item).Any(b => Overlap(a,b)))),
+                                "region_overlap", "Corectează regiunile suprapuse înainte de confirmare.", "Correct overlapping regions before confirmation.", 409);
+                            var warnings = Serialization.Read<List<string>>(item.Warnings).Where(w => !w.StartsWith("BOUNDARY_REVIEW:")).ToList();
+                            warnings.Add("BOUNDARY_CONFIRMED: Delimitare confirmată manual. / Boundaries confirmed manually.");
+                            item.Warnings = Serialization.Write(warnings.Distinct().ToList());
+                        }
                         else if (i.Action == "regions")
                         {
                             Guard.Require(selected.Count == 1, "group", "Selectează un grup.", "Select one group.");
                             ValidateRegions(i.Regions ?? [], review.PageCount);
                             selected[0].Regions = Serialization.Write(i.Regions);
                             Populate(selected[0], (i.Regions ?? []).ToList());
+                            var warnings = Serialization.Read<List<string>>(selected[0].Warnings)
+                                .Where(w => !w.StartsWith("BOUNDARY_REVIEW:") && !w.StartsWith("MULTIPLE_SECTIONS_SINGLE:")).ToList();
+                            warnings.Add("BOUNDARY_CONFIRMED: Delimitare modificată manual; verifică toate valorile. / Boundaries edited manually; verify all values.");
+                            selected[0].Warnings = Serialization.Write(warnings.Distinct().ToList());
                         }
                         else if (i.Action == "merge")
                         {

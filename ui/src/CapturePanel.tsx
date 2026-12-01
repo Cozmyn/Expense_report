@@ -136,7 +136,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   const manualFiles = files.filter((f: Any) => f.receiptMode === 'Manual');
   const cleanManualFiles = manualFiles.filter((f: Any) => f.scan === 'Clean');
   const mode = entryMode ?? (manualFiles.length && !files.some((f: Any) => f.capture) ? 'Manual' : 'OCR');
-  const manualSource = cleanManualFiles.find((f: Any) => f.id === manualSourceId) || cleanManualFiles[0];
+  const manualSource = cleanManualFiles.find((f: Any) => f.id === (editing?.manualEntry ? editing.sourceAttachmentId : manualSourceId)) || cleanManualFiles[0];
   const manualWorkspace = mode === 'Manual' && (!editing || editing.manualEntry);
   const chooseManualSource = (id: string) => {
     const file = cleanManualFiles.find((f: Any) => f.id === id);
@@ -147,6 +147,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   };
   const startManual = () => {
     if (!manualSource || manualDisabled || busy || editing || working) return;
+    ManualSourceId(manualSource.id);
     const receipt = newReceipt();
     edit({...receipt, manualEntry: true, sourceAttachmentId: manualSource.id,
       sourceOriginal: manualOriginal(manualSource, report.id), data: {...receipt.data, date: '', country: '', amount: ''}});

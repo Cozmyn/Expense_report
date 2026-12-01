@@ -5,6 +5,7 @@ import { Field } from './Fields';
 import { ocrFieldLabel } from './OcrLabels';
 type Any = Record<string, any>;
 type Region = { page: number; x: number; y: number; width: number; height: number };
+const uncertainBoundary = (g: Any) => g.warnings?.some((w: string) => w.startsWith('BOUNDARY_REVIEW:'));
 export default function OcrGroupBoard({
   file,
   report,
@@ -37,6 +38,7 @@ export default function OcrGroupBoard({
     [splitPages, SP] = useState(''),
     [regionGroup, RG] = useState<Any | null>(null),
     [regions, Regions] = useState<Region[]>([]),
+    [drawIndex, DrawIndex] = useState<number | null>(null),
      [existing, X] = useState<Any>({}),
     [visibleCounts, VisibleCounts] = useState<Record<number, number>>({});
   const base = '/reports/' + report.id + '/documents/' + file.id;
@@ -83,6 +85,7 @@ export default function OcrGroupBoard({
   // Normal OCR intake directly fills the report's inline form. Grouping
   // exceptions remain explicit and never start an editor during regrouping.
   const openCandidate = (candidate: Any, automatic = false) => {
+    if (uncertainBoundary(candidate)) { TechnicalOpen(true); return false; }
     const accepted = propose({...candidate, sourceGroupId: candidate.id}, automatic);
     if (accepted) {
       TechnicalOpen(false);
@@ -91,7 +94,7 @@ export default function OcrGroupBoard({
   };
   useEffect(() => {
     const review = data?.review;
-    if (review && !disabled && (review.unassignedPages?.length || review.pageStates?.some((p: Any) => p.error)))
+    if (review && !disabled && (review.unassignedPages?.length || review.pageStates?.some((p: Any) => p.error) || review.candidates?.some(uncertainBoundary)))
       TechnicalOpen(true);
   }, [data, disabled]);
   useEffect(() => {
@@ -99,7 +102,7 @@ export default function OcrGroupBoard({
     if (!autoOpen || technicalOpen || disabled || changing || error ||
         !data?.available || !review || review.version !== report.version) return;
     const groups = review.candidates || [];
-    const conflict = groups.some((g: Any) => g.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')));
+    const conflict = groups.some((g: Any) => uncertainBoundary(g) || g.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')));
     const first = groups.find((g: Any) => g.state === 'ReviewRequired');
     if (!first || review.duplicateUpload || review.unassignedPages?.length ||
         review.pageStates?.some((p: Any) => p.error) || conflict) return;
@@ -155,7 +158,7 @@ export default function OcrGroupBoard({
   const pendingGroups = groups.filter((g: Any) => g.state === 'ReviewRequired');
   const controlsDisabled = changing || stale || !!disabled;
   const openTechnical = () => { TechnicalOpen(true); };
-  const automaticEntry = autoOpen && !technicalOpen && !splitRequired && !review.duplicateUpload &&
+  const automaticEntry = autoOpen && !technicalOpen && !splitRequired && !groups.some(uncertainBoundary) && !review.duplicateUpload &&
     !review.unassignedPages?.length && !review.pageStates?.some((p: Any) => p.error);
   const select = (id: string, checked: boolean) =>
     S((old) => (checked ? [...old, id] : old.filter((x) => x !== id)));
@@ -190,6 +193,7 @@ export default function OcrGroupBoard({
   };
   const openRegions = (g: Any) => {
     RG(g);
+    DrawIndex(0);
     Regions(g.regions.map((r: Region) => ({ ...r })));
   };
   return (
@@ -227,11 +231,10 @@ export default function OcrGroupBoard({
           </button>
         </div>
       )}
-      {technicalOpen && (file.receiptMode !== 'Single' || review.tombstones?.some(
-        (g: Any) => g.state === 'Split'
-      )) && (
+      {groups.some(uncertainBoundary) && <p className="issue warning" role="alert">{t('Delimitarea nu este sigură. Compară fiecare bon cu pagina, ajustează zonele sau adaugă bonurile lipsă înainte de salvare.', 'Boundaries are uncertain. Compare each receipt with the page, adjust regions or add missing receipts before saving.')}</p>}
+      {technicalOpen && (
         <button type="button" className="secondary"
-          onClick={() => { RG({ id: 'new-region', pages: [1] }); Regions([]); }}>
+          onClick={() => { RG({ id: 'new-region', pages: [1] }); Regions([]); DrawIndex(null); }}>
           {t('Nu este detectat un bon? Adaugă un grup', 'Missing a receipt? Add a group')}
         </button>
       )}
@@ -278,7 +281,7 @@ export default function OcrGroupBoard({
             ))}
           </div>
         )}
-        {!technicalOpen && !splitRequired && (file.receiptMode !== 'Single' || review.coverageRequired) &&
+        {!technicalOpen && !splitRequired &&
           (!automaticEntry || pendingGroups.length === 0) &&
           (pendingGroups.length > 0 || review.missingCoveragePages?.length > 0) && (
           <button type="button" className="text-button" onClick={openTechnical}>{t('Corectează delimitarea bonurilor', 'Correct receipt boundaries')}</button>
@@ -532,6 +535,8 @@ export default function OcrGroupBoard({
                 previewUrl: file.mime === 'image/heic' ? base + '/preview' : null,
               }}
               t={t}
+              regions={groups.flatMap((g: Any) => g.regions || [])}
+              focus={focusGroup === activeGroup?.id ? focus : activeGroup?.regions?.[0] || null}
               focusPage={focusGroup === activeGroup?.id ? focusPage : activeGroup?.pages?.[0] || 1}
               focusToken={focusToken}
             />
@@ -644,7 +649,7 @@ export default function OcrGroupBoard({
                 <div className="actions">
                   <button
                     className="primary"
-                    disabled={g.state === 'Verified' || splitRequired || createDisabled}
+                    disabled={g.state === 'Verified' || splitRequired || createDisabled || uncertainBoundary(g)}
                     onClick={() => openCandidate(g)}
                   >
                     {t('Completează bonul', 'Enter receipt details')}
@@ -659,6 +664,10 @@ export default function OcrGroupBoard({
                   </a>
                   {g.state !== 'Verified' && (
                     <>
+                      {uncertainBoundary(g) && <button type="button" className="secondary" onClick={() => {
+                        if (!window.confirm(t('Ai verificat toate bonurile și această delimitare este corectă?', 'Have you checked every receipt and confirmed these boundaries?'))) return;
+                        command('confirm-boundaries', {groups:[g.id], reason:reason || 'Receipt boundaries visually confirmed'});
+                      }}>{t('Confirmă delimitarea', 'Confirm boundaries')}</button>}
                       <button className="secondary" onClick={() => openRegions(g)}>
                         {t('Ajustează paginile / regiunea', 'Adjust pages / region')}
                       </button>
@@ -738,15 +747,23 @@ export default function OcrGroupBoard({
                 previewUrl: file.mime === 'image/heic' ? base + '/preview' : null,
               }}
               t={t}
+              regions={regions}
+              highlights={groups.filter((g: Any) => g.id !== regionGroup.id).flatMap((g: Any) => g.regions || [])}
+              onRegionSelect={r => {
+                Regions(old => drawIndex != null && drawIndex < old.length ? old.map((v,i) => i === drawIndex ? r : v) : [...old,r]);
+                DrawIndex(null);
+              }}
             />
             <p>
               {t(
-                'Procente din pagina originală: stânga, sus, lățime, înălțime. Pentru două bonuri pe aceeași pagină, regiunile nu trebuie să se suprapună.',
-                'Percentages of the original page: left, top, width, height. Two receipts on the same page must have non-overlapping regions.',
+                'Apasă Delimitează regiunea și trage pe imagine. Pentru bonuri suprapuse, selectează doar zonele vizibile, fără a dubla textul. Poți folosi mai multe dreptunghiuri pentru un bon.',
+                'Select source region and drag on the image. For overlapping receipts select only visible areas without duplicating text. You can use several rectangles for one receipt.',
               )}
             </p>
             {regions.map((r: Region, index: number) => (
               <div className="form-grid" key={index}>
+                <button type="button" className={drawIndex === index ? 'primary' : 'secondary'} aria-pressed={drawIndex === index}
+                  onClick={() => DrawIndex(index)}>{t('Redesenează zona', 'Redraw area')} {index+1}</button>
                 {(['page', 'x', 'y', 'width', 'height'] as const).map((key) => (
                   <Field
                     key={key}
@@ -794,6 +811,7 @@ export default function OcrGroupBoard({
               </div>
             ))}
             <div className="actions">
+              <button type="button" className="secondary" onClick={() => DrawIndex(null)}>{t('Desenează zonă suplimentară', 'Draw another area')}</button>
               <button
                 className="secondary"
                 onClick={() =>
@@ -813,7 +831,7 @@ export default function OcrGroupBoard({
               )}
               <button
                 className="secondary"
-                disabled={reason.trim().length < 3 || regions.length !== 1}
+                disabled={reason.trim().length < 3 || regions.length === 0}
                 onClick={() => command('add', { groups: [], regions })}
               >
                 {t('Creează un bon separat din regiune', 'Create separate receipt group from region')}

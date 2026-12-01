@@ -57,6 +57,51 @@ class AdapterTests(unittest.TestCase):
                             for total in ["6.50","4.58","16.52"]))
         self.assertAlmostEqual(sum(p["width"] for p in panels), 1)
 
+    def test_unequal_stacked_receipts_use_horizontal_edges_and_separate_ocr(self):
+        from PIL import Image, ImageDraw
+        from types import SimpleNamespace
+        image = Image.new("RGB", (380, 640), (245, 245, 245))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, 142, 379, 399), fill=(185, 185, 185))
+        draw.rectangle((0, 400, 379, 639), fill=(237, 237, 237))
+        seams = paper_seams(image, "y")
+        self.assertEqual(len(seams), 2)
+        self.assertAlmostEqual(seams[0],142/640,delta=.035)
+        self.assertAlmostEqual(seams[1],400/640,delta=.035)
+        def predict(pixels):
+            import numpy as np
+            center = pixels[24:-24,24:-24,0]
+            levels = [245,185,237]
+            counts = [np.count_nonzero(center == color) for color in levels]
+            i = int(np.argmax(counts))
+            texts = ["FURNIZOR " + str(i+1),"TOTAL " + ["6.50","4.58","16.52"][i],"BON FISCAL"]
+            return [SimpleNamespace(json={"rec_texts":texts,"rec_scores":[.99]*3,
+                "rec_boxes":[[25,25,100,40],[25,70,100,85],[25,110,100,125]]})]
+        words, panels, review = recognize_image(image,predict,include_review=True)
+        self.assertEqual(len(panels),3)
+        self.assertAlmostEqual(sum(p["height"] for p in panels),1)
+        self.assertEqual([round(p["x"],4) for p in panels],[0.,0.,0.])
+        self.assertEqual({w["text"] for w in words if w["text"].startswith("TOTAL ")},
+                         {"TOTAL 6.50","TOTAL 4.58","TOTAL 16.52"})
+
+    def test_uncertain_paper_boundaries_keep_original_for_manual_review(self):
+        from PIL import Image, ImageDraw
+        from types import SimpleNamespace
+        image=Image.new("RGB",(600,400),(245,245,245))
+        draw=ImageDraw.Draw(image)
+        draw.rectangle((160,0,410,399),fill=(180,180,180))
+        draw.rectangle((411,0,599,399),fill=(240,240,240))
+        calls=[]
+        def predict(pixels):
+            calls.append(pixels.shape)
+            texts=["BON FISCAL","TOTAL 6.50","BON FISCAL","TOTAL 16.52"] if len(calls)==1 else ["UNREADABLE"]
+            return [SimpleNamespace(json={"rec_texts":texts,"rec_scores":[.9]*len(texts),
+                "rec_boxes":[[25,25+i*36,120,40+i*36] for i in range(len(texts))]})]
+        words,panels,review=recognize_image(image,predict,include_review=True)
+        self.assertTrue(review)
+        self.assertEqual(panels,[])
+        self.assertEqual(len(words),4)
+
     def test_separate_total_and_amount_boxes_on_same_receipt(self):
         def word(text, x, y):
             return {"text": text, "x": x, "y": y, "width": .20, "height": .035}

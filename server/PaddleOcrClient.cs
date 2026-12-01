@@ -117,7 +117,7 @@ public static class PaddleOcrClient
         List<SourceRegion>? panels = null;
         if (root.TryGetProperty("panels", out var detected) && detected.ValueKind == JsonValueKind.Array)
         {
-            var proposals = detected.EnumerateArray().Take(8).Select(p => new SourceRegion(number,
+            var proposals = detected.EnumerateArray().Take(24).Select(p => new SourceRegion(number,
                 p.GetProperty("x").GetDecimal(), p.GetProperty("y").GetDecimal(),
                 p.GetProperty("width").GetDecimal(), p.GetProperty("height").GetDecimal())).ToList();
             // The adapter uses normalized floating point. Snap contiguous
@@ -133,14 +133,17 @@ public static class PaddleOcrClient
                 && normalized.SelectMany((p,i) => normalized.Skip(i+1).Select(q => OcrReviews.Overlap(p,q))).All(x => !x))
                 panels = normalized;
         }
-        return new OcrPage(number, text, Words: words, Method: "ImageOcr", Width: width, Height: height, DetectedRegions: panels);
+        bool boundaryReview = root.TryGetProperty("boundaryReview", out var uncertain) && uncertain.ValueKind == JsonValueKind.True;
+        return new OcrPage(number, text, Words: words, Method: "ImageOcr", Width: width, Height: height, DetectedRegions: panels,
+            BoundaryReview: boundaryReview || (root.TryGetProperty("panels", out var proposed) && proposed.ValueKind == JsonValueKind.Array && proposed.GetArrayLength() > 1 && panels == null));
     }
 
     public static async Task<OcrPage> Recognize(
         IConfiguration config,
         string imagePath,
         int page,
-        CancellationToken ct
+        CancellationToken ct,
+        bool singleRegion = false
     )
     {
         var bytes = await File.ReadAllBytesAsync(imagePath, ct);
@@ -149,6 +152,7 @@ public static class PaddleOcrClient
             Content = new ByteArrayContent(bytes)
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        if (singleRegion) request.Headers.Add("X-OCR-Single-Region", "1");
         using var response = await Client.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
         var result = await response.Content.ReadAsStringAsync(ct);

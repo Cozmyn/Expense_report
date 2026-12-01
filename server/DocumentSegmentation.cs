@@ -48,7 +48,7 @@ public static class DocumentSegmentation
 
         List<(SourceRegion Region, List<OcrWord> Words)> Split(List<OcrWord> words, SourceRegion region, int depth)
         {
-            if (depth >= 5 || budget-- <= 0 || words.Count < 8)
+            if (depth >= 6 || budget-- <= 0 || words.Count < 8)
                 return [(region, words)];
             var options = new List<(bool Vertical, decimal Cut, decimal Score)>();
             foreach (var vertical in new[] { true, false })
@@ -63,8 +63,8 @@ public static class DocumentSegmentation
                 {
                     var gap = Start(word) - right;
                     var cut = (Start(word) + right) / 2;
-                    if (gap >= extent * (vertical ? .012m : .035m)
-                        && cut - origin >= extent * .14m && origin + extent - cut >= extent * .14m)
+                    if (gap >= extent * (vertical ? .008m : .018m)
+                        && cut - origin >= extent * .065m && origin + extent - cut >= extent * .065m)
                         options.Add((vertical, cut, gap / extent + (vertical ? .015m : 0)));
                     right = Math.Max(right, End(word));
                 }
