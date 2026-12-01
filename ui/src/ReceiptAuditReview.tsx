@@ -37,7 +37,7 @@ export default function ReceiptAuditReview({
   const sourceRegions: Region[] = readJson(group?.regions, []);
   const savedTaxRows = (current.data?.taxes || []).map((tax: Any) => {
     const master = masters.find((m) => m.id === tax.rateId);
-    const rate = Number(readJson(master?.json, {})?.rate ?? 0);
+    const rate = Number(tax.printedRate ?? readJson(master?.json, {})?.rate ?? 0);
     return { rate, base: Number(tax.base), vat: Number(tax.vat) };
   });
   const savedTax = (rate: number) => savedTaxRows.find((row: Any) => row.rate === rate);

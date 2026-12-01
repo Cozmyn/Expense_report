@@ -310,6 +310,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(companyVat).toHaveValue('');
   await expect(textMapper.locator('[data-ocr-target="hasCompanyCui"]')).toBeVisible();
   await expect(dialog.getByLabel('Descriere / justificare', { exact: true })).toHaveValue('');
+  const missingDescription = dialog.getByRole('region', {name:'Următorul pas'}).getByRole('button', {name:'Descriere / justificare', exact:true});
+  await expect(missingDescription).toBeVisible();
+  await missingDescription.click();
+  await expect(dialog.getByLabel('Descriere / justificare', {exact:true})).toBeFocused();
   await expect(dialog.getByRole('button', { name: 'Salvează bonul', exact: true })).toBeDisabled();
   // A supplier CUI is not the company's CUI. Without company CUI, only
   // the four basic OCR targets remain; no supplier identity or VAT inputs.
@@ -461,7 +465,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue(/^10(\.0+)?$/);
   const [savedDraft] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/fields') && response.request().method() === 'PATCH'),
-    dialog.getByRole('button', { name: 'Salvează ciorna pentru verificare', exact: true }).click(),
+    dialog.getByRole('button', { name: 'Salvează ciorna', exact: true }).click(),
   ]);
   expect(savedDraft.ok(), await savedDraft.text()).toBeTruthy();
   await expect(dialog).not.toBeVisible();
@@ -477,7 +481,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   // supplier confirmation. Restore it after the lookup.
   await expect.poll(async () => (await confirmation.isVisible()) || (await dialog.locator('.supplier-result').count()) > 0).toBeTruthy();
   if (await confirmation.isVisible()) await confirmation.check();
-  await dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ }).check();
+  await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   // Reopen the ordinary employee's existing saved receipt.
@@ -492,7 +496,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect.poll(async () => (await review()).candidates.find((g: any) => g.pages.includes(1)).fields.date.source).toBe('HumanTextSelected');
   const recheck = dialog.getByRole('checkbox', {name:/Am verificat CUI-ul/});
   if (await recheck.isVisible()) await recheck.check();
-  await dialog.getByRole('checkbox', {name:/Am verificat gruparea paginilor/}).check();
+  await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
   await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
   await expect(dialog).not.toBeVisible();
   for (let step = 1; step < 9; step++) {
@@ -513,7 +517,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       await dialog
       .getByLabel('Descriere / justificare', { exact: true })
       .fill('Verified synthetic source group ' + step);
-    await dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ }).check();
+    await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
     await expect(dialog).not.toBeVisible();
   }

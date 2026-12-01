@@ -62,17 +62,13 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
         totals[rate].vat = String(field.value);
       }
       data.taxes = Object.entries(totals).flatMap(([rate, value]: [string, any]) => {
-        const master = masters.find(
-          (m: Any) =>
-            m.kind === 'vat' &&
-            m.active &&
-            m.from <= data.date &&
-            (!m.to || m.to >= data.date) &&
-            Number(JSON.parse(m.json).rate) === Number(rate),
-        );
-        return master ? [{ rateId: master.id, ...value }] :
-          [0, 11, 21].includes(Number(rate))
-            ? [{ ...value, rateId: UNMAPPED_VAT_ID, printedRate: Number(rate) }] : [];
+        const percentage = Number(rate);
+        const matches = masters.filter((m: Any) => m.kind === 'vat' && m.active &&
+          m.from <= data.date && (!m.to || m.to >= data.date) &&
+          Number(JSON.parse(m.json).rate) === percentage);
+        if (matches.length === 1) return [{ rateId: matches[0].id, ...value }];
+        return [0, 11, 21].includes(percentage) ? [{ ...value,
+          rateId: UNMAPPED_VAT_ID, printedRate: percentage }] : [];
       });
       if (candidate.defaults) {
         data.costCenter = candidate.defaults.costCenter || data.costCenter;
