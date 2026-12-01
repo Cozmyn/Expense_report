@@ -317,6 +317,13 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
   await receiptDate.fill(originalDate);
   await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toHaveCount(0);
+  // Changing the document date invalidates the supplier confirmation. Restore
+  // the required manual confirmation after the date-specific lookup completes.
+  if (suffix === 'chromium') {
+    const confirmSupplier = dialog.getByRole('checkbox', { name: /Am verificat CUI-ul/ });
+    await expect(confirmSupplier).toBeVisible();
+    await confirmSupplier.check();
+  }
   await expect(dialog.getByLabel('Bază 11%', { exact: true })).toHaveAttribute('readonly', '');
   await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('332');
