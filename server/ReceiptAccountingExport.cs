@@ -71,6 +71,9 @@ public static class ReceiptAccountingExport
         {
             var d = line.Data();
             var taxable = Rules.DomesticVat(d);
+            var date = DateOnly.ParseExact(d.Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var settings = masters.FirstOrDefault(m => m.Kind == "erpSettings" && m.Code == "default" && Rules.Effective(m, date));
+            var exportDate = Posting.FormatDocumentDate(d.Date, settings == null ? "" : Rules.Text(settings, "exportDateFormat"));
             var files = line
                 .Evidence.Where(e => !e.Archived)
                 .Select(e => e.Name)
@@ -82,7 +85,7 @@ public static class ReceiptAccountingExport
                 report.Version,
                 line.Position,
                 line.Id.ToString(),
-                d.Date,
+                exportDate,
                 d.Category,
                 d.Description,
                 d.Country == "RO" ? "Da / Yes" : "Nu / No",

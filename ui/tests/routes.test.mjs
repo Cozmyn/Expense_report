@@ -17,6 +17,8 @@ test('Restricted workspace and report ERP tabs require the appropriate roles', (
   assert.equal(canVisit(readRoute('/users'),['Finance']),false);
   assert.equal(canVisit(readRoute('/users'),['Admin']),true);
   assert.equal(canVisit(readRoute('/reports/'+id),['Employee']),true);
+  assert.equal(canVisit(readRoute('/reports/'+id+'/financials'),['Employee']),false);
+  assert.equal(canVisit(readRoute('/reports/'+id+'/financials'),['Finance']),true);
   assert.equal(canVisit(readRoute('/reports/'+id+'/erp'),['Employee']),false);
   assert.equal(canVisit(readRoute('/reports/'+id+'/erp'),['Auditor']),true);
 });

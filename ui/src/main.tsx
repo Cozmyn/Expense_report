@@ -2,7 +2,7 @@ import { VehicleSettings, PostingPreview, PostingDashboard } from './PostingPane
 import { TaxPolicyPanel, FinanceAcceptancePanel } from './FinanceControls';
 import { CurrencySettings } from './FinancialWorkspace';
 import { ResetPanel } from './FinanceControls';
-import { add, sum, formatMoney, minimum, compare, masterJson, formatOriginal } from './decimal.mjs';
+import { sum, formatMoney, minimum, compare, masterJson, formatOriginal } from './decimal.mjs';
 import FinancialWorkspace from './FinancialWorkspace';
 import ProfilePage from './ProfilePage';
 import EmployeeImport from './EmployeeImport';
@@ -21,7 +21,7 @@ import {
 } from './PlatformPages';
 import CapturePanel, { prepareReceipt } from './CapturePanel';
 import ReceiptAuditReview from './ReceiptAuditReview';
-import ExpenseModal, { newReceipt } from './ReceiptModal';
+import ExpenseModal from './ReceiptModal';
 import { Field } from './Fields';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -1030,7 +1030,7 @@ function ReportDetail({
   const [purpose, Purpose] = useState(r.purpose),
     [editing, Editing] = useState<Any | null>(null),
     [reason, Reason] = useState(''),
-    [selectedDoc, SD] = useState<Any | null>(null);
+    [headerEditing, HeaderEditing] = useState(false);
   const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || 'Personal'),
     [headerCard, HC] = useState(r.cardId || r.lines[0]?.data.cardId || ''),
     [headerCostCenter, HCC] = useState(r.costCenter || '');
@@ -1047,9 +1047,11 @@ function ReportDetail({
     r.employeeId === me.id &&
     ['DRAFT', 'REJECTED', 'EMPLOYEE_CORRECTION'].includes(r.state);
   const finance = me.roles.includes('Finance');
+  const auditFinance = r.employeeId !== me.id && (finance || me.roles.includes('Auditor'));
+  const showFinancials = auditFinance;
   // A role is not a workflow context. Finance staff entering their own
   // expenses act as employees, not as reviewers of those expenses.
-  const financeReview = !own && finance &&
+  const financeReview = auditFinance && finance &&
     ['FINANCE_REVIEW', 'READY_FOR_ERP', 'PENDING_VENDOR', 'PENDING_CARD_MATCH'].includes(r.state);
   const editable = own || financeReview;
   const decision =
@@ -1078,6 +1080,7 @@ function ReportDetail({
       costCenter: headerCostCenter,
     }, 'PATCH');
     if (!result) continueAfterHeader.current = false;
+    else HeaderEditing(false);
   };
   useEffect(() => {
     // Unlock and navigate only when the refreshed server report has a saved payment.
@@ -1092,8 +1095,8 @@ function ReportDetail({
       ? t('Confirmă datele generale pentru a adăuga bonuri.', 'Confirm report details to add receipts.')
       : !r.lines.length
         ? t(
-            'Adaugă primul bon: fotografie, PDF sau manual.',
-            'Add your first receipt: photo, PDF or manual entry.',
+            'Adaugă primul bon: selectează o fotografie sau un PDF.',
+            'Add your first receipt: choose a photo or PDF.',
           )
         : blockingCount
           ? t(
@@ -1145,6 +1148,13 @@ function ReportDetail({
               t={t}
               busy={busy}
               onClose={() => Editing(null)}
+              onDiscard={editing.manualEntry && !editing.id ? async () => {} : !editing.id && editing.sourceGroupId && editing.sourceAttachmentId ? async () => {
+                await api('/reports/' + r.id + '/documents/' + editing.sourceAttachmentId + '/groups', 'POST', {
+                  version: r.version, action: 'discard', groups: [editing.sourceGroupId],
+                  reason: own ? 'Receipt explicitly discarded by employee' : reason,
+                });
+                await refresh();
+              } : undefined}
               onSourceSelected={refresh}
               saveDraft={
                 editing.sourceGroupId && !editing.id
@@ -1173,6 +1183,7 @@ function ReportDetail({
                     data,
                     sourceAttachmentId: editing.sourceAttachmentId || null,
                     sourceGroupId: editing.sourceGroupId || null,
+                    requireOriginal: !editing.id,
                   },
                   editing.id ? 'PATCH' : 'POST',
                   true,
@@ -1196,13 +1207,12 @@ function ReportDetail({
                     if (file && result.lines.length < 50) await run(async () => {
                       const review = (await api('/reports/' + r.id + '/documents/' + file.id + '/review')).review;
                       const next = review?.candidates?.find((g: Any) => g.state === 'ReviewRequired');
-                      if (next && !next.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')))
-                        Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh));
-                      else if (!next && own && result.lines.length < 50)
-                        Editing(newReceipt());
+                      if (next && !next.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:') || w.startsWith('BOUNDARY_REVIEW:')))
+                        Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh, true));
+                      // A new expense always begins with a file selection.
                     });
                   } else {
-                    Editing(openNext ? (nextReceipt || (own && result.lines.length < 50 ? newReceipt() : null)) : null);
+                    Editing(openNext ? (nextReceipt || null) : null);
                   }
                   return;
                 }
@@ -1222,7 +1232,7 @@ function ReportDetail({
                       );
                       currentVersion = uploaded.version;
                     }
-                    Editing(openNext ? (nextReceipt || (own && result.lines.length < 50 ? newReceipt() : null)) : null);
+                    Editing(openNext ? (nextReceipt || null) : null);
                   } finally {
                     await refresh();
                   }
@@ -1300,7 +1310,7 @@ function ReportDetail({
           </strong>
         </div>
       </div>
-      <div className="expense-tags">
+      {auditFinance && <div className="expense-tags">
         {Array.from(new Set<string>(r.lines.map((l: Any) => l.data.currency))).map((currency) => (
           <span key={currency}>
             {t('Total documente', 'Document total')} {currency}:{' '}
@@ -1321,7 +1331,7 @@ function ReportDetail({
           {t('Decontat la bancă (bonuri reconciliate)', 'Bank-settled (reconciled receipts)')}:{' '}
           {money(sum(r.lines.filter((l: Any) => l.reconciled).map((l: Any) => l.settledRon)))} RON
         </span>
-      </div>
+      </div>}
       <section className="panel compact report-metadata">
         <h2>{t('Datele decontului', 'Report details')}</h2>
         <div className="form-grid report-facts-grid">
@@ -1385,7 +1395,7 @@ function ReportDetail({
           </div>
         )}
       </section>
-      {editable && (
+      {editable && (needsHeader || !r.lines.length || (headerEditing && !editing)) && (
         <section className={'panel compact report-header-step' + (needsHeader ? ' awaiting-confirmation' : '')} aria-label={t('Date generale', 'General details')}>
           <h2>{needsHeader ? t('1. Date generale', '1. General details') : t('Date generale', 'General details')}</h2>
           <div className="form-grid">
@@ -1463,6 +1473,9 @@ function ReportDetail({
               {needsHeader ? t('Confirmă și treci la cheltuieli', 'Confirm and continue to expenses') : t('Salvează modificările', 'Save changes')}
               {needsHeader && <ChevronRight size={18} aria-hidden="true" />}
             </button>
+            {headerEditing && !needsHeader && <button type="button" className="text-button" onClick={() => {
+              Purpose(r.purpose); HP(r.payment || 'Personal'); HC(r.cardId || ''); HCC(r.costCenter || ''); HeaderEditing(false);
+            }}>{t('Renunță', 'Cancel')}</button>}
             {needsHeader && <span className="header-confirmation-note">
               {headerPayment === 'CompanyCard' && !headerCard
                 ? t('Selectează cardul pentru a continua.', 'Select a card to continue.')
@@ -1470,6 +1483,12 @@ function ReportDetail({
             </span>}
           </div>
         </section>
+      )}
+      {!needsHeader && r.lines.length > 0 && !headerEditing && editable && !editing && (
+        <div className="report-header-brief">
+          <span>{t('Date generale', 'General details')} · {r.payment === 'CompanyCard' ? t('Card companie', 'Company card') : t('Plată personală', 'Personal payment')} · {r.costCenter || '—'}</span>
+          <button type="button" className="text-button" disabled={busy} onClick={() => HeaderEditing(true)}>{t('Editează datele decontului', 'Edit report details')}</button>
+        </div>
       )}
       {headerSetup && (
         <section className="panel receipt-step-locked" aria-label={t('Cheltuieli blocate', 'Expenses locked')}>
@@ -1487,7 +1506,7 @@ function ReportDetail({
       <div className="tabs">
         {[
           ['expenses', t('Cheltuieli', 'Expenses')],
-          ['financials', t('Calcul și FX', 'Calculations & FX')],
+          ...(showFinancials ? [['financials', t('Calcul și FX', 'Calculations & FX')]] : []),
           ['history', t('Istoric și aprobări', 'History & approvals')],
           ...(finance || me.roles.includes('Auditor') ? [['erp', 'ERP']] : []),
         ].map(([id, name]) => (
@@ -1513,17 +1532,14 @@ function ReportDetail({
           activeGroupId={editing ? receiptWithSource(editing, r, detail).sourceGroupId : null}
           editor={receiptEditor}
           autoFill={own}
+          busy={busy}
           masters={masters}
-          onManual={() => Editing(newReceipt())}
+          pendingIntake={detail.pendingIntake || []}
           manualDisabled={r.lines.length >= 50 || !r.payment}
         />
       )}
       {tab === 'expenses' && editing && editable && !r.payment && receiptEditor}
-      {tab === 'expenses' && !own && !editing && (
-        <ReceiptAuditReview report={r} detail={detail} masters={masters} t={t}
-          editable={editable} finance={financeReview} onEdit={Editing} />
-      )}
-      {tab === 'expenses' && (
+       {tab === 'expenses' && (
         <div className="detail-grid">
           <section className="panel">
             <div className="section-heading">
@@ -1546,109 +1562,62 @@ function ReportDetail({
                 {editable && !r.payment && <p>{t('Confirmă mai întâi datele generale.', 'Confirm general details first.')}</p>}
               </div>
             )}
-            {r.lines.map((l: Any) => (
-              <article className="expense" key={l.id}>
-                <div className="expense-head">
-                  <span className="expense-icon">
-                    <Receipt size={21} />
-                  </span>
-                  <div>
-                    <h3>
-                      {l.position}. {l.data.supplier || l.data.description}
-                    </h3>
-                    <p>
-                      {l.data.invoice ? l.data.invoice + ' · ' : ''}
-                      {l.data.date} ·{' '}
-                      {l.data.payment === 'Personal'
-                        ? t('Plată personală', 'Personal payment')
-                        : t('Card companie', 'Company card')}
-                    </p>
-                  </div>
-                  <strong>
-                    {money(l.financeRon ?? (l.reconciled ? l.settledRon : l.estimatedRon))}{' '}
-                    <small>RON</small>
-                  </strong>
+            <div className="saved-expense-list" aria-label={t('Cheltuieli salvate', 'Saved expenses')}>
+            {r.lines.map((l: Any) => {
+              const d = l.data;
+              const category = masters.find((m: Any) => m.kind === 'expenseTypes' && m.code === d.category && m.from <= d.date && (!m.to || m.to >= d.date));
+              const card = masters.find((m: Any) => m.kind === 'cards' && m.id === d.cardId);
+              const approver = (!own && detail.managerName) || (detail.approvalRouting?.ready && detail.approvalRouting.managerName) || t('Neconfigurat', 'Not configured');
+              const printedCompany = d.country === 'RO' ? (d.hasCompanyCui ?? d.documentType === 'InvoiceWithCui') : false;
+              const originals = [...(r.attachments || []).filter((a: Any) => !a.archived && JSON.parse(a.coveredLines || '[]').includes(l.id)).map((a: Any) => {
+                const group = detail.sourceGroups?.find((g: Any) => g.expenseId === l.id && g.bundleId === a.id);
+                const page = group ? JSON.parse(group.regions || '[]')[0]?.page : null;
+                return {...a, url: '/api/report-attachments/' + a.id + (page && a.mime === 'application/pdf' ? '#page=' + page : '')};
+              }), ...l.evidence.map((e: Any) => ({...e, url:'/api/evidence/' + e.id}))];
+              const finalRon = l.financeRon ?? (l.reconciled ? l.settledRon : null);
+              return <article className="saved-expense-row" key={l.id} data-expense-id={l.id}>
+                <div className="saved-expense-identity">
+                  <strong>{l.position}. {d.supplier || (category ? label(category) : d.category) || t('Bon', 'Receipt')}</strong>
+                  <span>{d.date}{d.invoice ? ' · ' + d.invoice : ''}</span>
+                  <span>{d.country === 'RO' ? t('România', 'Romania') : t('Străinătate', 'Abroad') + (d.country && d.country !== 'ZZ' ? ' (' + d.country + ')' : '')} · {printedCompany ? t('Cu CUI companie', 'Company ID printed') : t('Fără CUI companie', 'No company ID')}</span>
+                  {d.cui && <span>CUI: {d.cui}{d.supplierVatRegistered === false ? ' · ' + t('Fără TVA', 'Non-VAT') : ''}</span>}
                 </div>
-                <p>{l.data.description}</p>
-                <ReceiptAccounting line={l} masters={masters} t={t} />
-                <div className="expense-tags">
-                  <span>
-                    {masters.find(
-                      (m: Any) => m.kind === 'expenseTypes' && m.code === l.data.category,
-                    )
-                      ? label(
-                          masters.find(
-                            (m: Any) => m.kind === 'expenseTypes' && m.code === l.data.category,
-                          ),
-                        )
-                      : l.data.category}
-                  </span>
-                  <span>{l.data.costCenter}</span>
-                  {l.reconciled && (
-                    <span className="matched">{t('Reconciliat', 'Reconciled')}</span>
-                  )}
+                <div className="saved-expense-description">
+                  <strong>{category ? label(category) : d.category || '—'}</strong>
+                  <span>{d.description}</span>
+                  <span>{t('Centru de cost', 'Cost centre')}: {d.costCenter || '—'}{d.project ? ' · ' + t('Proiect', 'Project') + ': ' + d.project : ''}</span>
                 </div>
-                <div className="evidence">
-                  {l.evidence.map((e: Any) => (
-                    <div key={e.id}>
-                      <FileText size={16} />
-                      {e.scan === 'Clean' ? (
-                        <button className="text-button" onClick={() => SD(e)}>
-                          {e.name}
-                        </button>
-                      ) : (
-                        <span>{e.name}</span>
-                      )}
-                      <span className="small muted">
-                        {e.scan === 'Clean'
-                          ? t('Verificat', 'Scanned')
-                          : e.scan === 'Rejected'
-                            ? t('Respins la scanare', 'Scan rejected')
-                            : t('În verificare', 'Scan pending')}
-                      </span>
-                      {e.ocr && (
-                        <section>
-                          <h4>OCR · {t('Verificare manuală', 'Manual verification')}</h4>
-                          <pre className="ocr-text">{JSON.parse(e.ocr).text}</pre>
-                        </section>
-                      )}
-                      {editable && (
-                        <button
-                          className="icon"
-                          aria-label={t('Arhivează', 'Archive')}
-                          disabled={busy || !!editing}
-                          onClick={() =>
-                            change(`/reports/${r.id}/evidence/${e.id}/archive`, version)
-                          }
-                        >
-                          <X size={14} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                <div className="saved-expense-payment">
+                  <strong>{d.payment === 'CompanyCard' ? t('Card companie', 'Company card') : t('Plată personală', 'Personal payment')}</strong>
+                  {d.payment === 'CompanyCard' && <span>{card ? label(card) : t('Card neconfigurat', 'Card not configured')}</span>}
+                  <span>{t('Aprobator decont', 'Report approver')}: {approver}</span>
+                  {l.reconciled && <span>{t('Reconciliat', 'Reconciled')}</span>}
                 </div>
-                <div className="expense-actions">
-                  {editable && (
-                    <>
-                      <button className="text-button" disabled={busy || !!editing} onClick={() => Editing(l)}>
-                        {t('Editează', 'Edit')}
-                      </button>
-                      <button
-                        className="text-button"
-                        disabled={busy || !!editing}
-                        onClick={() => change(`/reports/${r.id}/lines/${l.id}/duplicate`, version)}
-                      >
-                        {t('Duplică', 'Duplicate')}
-                      </button>
-                      <button
-                        className="text-button danger"
-                        disabled={busy || !!editing}
-                        onClick={() => change(`/reports/${r.id}/lines/${l.id}/archive`, version)}
-                      >
-                        {t('Arhivează', 'Archive')}
-                      </button>
-                    </>
-                  )}
+                <div className="saved-expense-amount">
+                  <strong>{formatOriginal(d.amount)} {d.currency}</strong>
+                  {d.currency !== 'RON' && <span>{finalRon != null
+                    ? t('Final', 'Final') + ': ' + money(finalRon) + ' RON'
+                    : t('Estimat', 'Estimated') + ': ' + money(l.estimatedRon) + ' RON'}</span>}
+                  {d.currency === 'RON' && finalRon != null && compare(String(finalRon), String(d.amount)) !== 0 &&
+                    <span>{t('Final', 'Final')}: {money(finalRon)} RON</span>}
+                </div>
+                <div className="saved-expense-actions">
+                  {originals.filter((o: Any) => o.scan === 'Clean').map((o: Any, index: number) =>
+                    <a key={o.id} href={o.url} target="_blank" rel="noreferrer" className="text-button"
+                      title={o.name}>{t('Original', 'Original')}{originals.length > 1 ? ' ' + (index + 1) : ''}</a>)}
+                  {!originals.some((o: Any) => o.scan === 'Clean') && <span className="small error">{t('Lipsește originalul verificat', 'Verified original missing')}</span>}
+                  {editable && <>
+                    <button className="secondary" disabled={busy || !!editing} onClick={() => { HeaderEditing(false); Editing(l); }}>
+                      {t('Editează', 'Edit')}
+                    </button>
+                    <button className="text-button danger" disabled={busy || !!editing}
+                      onClick={() => { if (window.confirm(t('Arhivezi această cheltuială?', 'Archive this expense?')))
+                        change(`/reports/${r.id}/lines/${l.id}/archive`, version); }}>
+                      {t('Arhivează', 'Archive')}
+                    </button>
+                  </>}
+                </div>
+                <div className="saved-expense-finance-actions">
                   {financeReview && !editing && (
                     <>
                       <button
@@ -1702,31 +1671,12 @@ function ReportDetail({
                     </>
                   )}
                 </div>
-              </article>
-            ))}
+              </article>;
+            })}
+            </div>
           </section>
           <aside className="review-panel panel">
-            {selectedDoc && (
-              <div className="inline-document">
-                <div className="section-heading">
-                  <strong>{selectedDoc.name}</strong>
-                  <button className="icon" onClick={() => SD(null)}>
-                    <X size={16} />
-                  </button>
-                </div>
-                {selectedDoc.mime === 'application/pdf' ? (
-                  <iframe title={selectedDoc.name} src={'/api/evidence/' + selectedDoc.id} />
-                ) : selectedDoc.mime === 'image/heic' ? (
-                  <img
-                    alt={selectedDoc.name}
-                    src={`/api/reports/${r.id}/documents/${selectedDoc.id}/preview`}
-                  />
-                ) : (
-                  <img src={'/api/evidence/' + selectedDoc.id} alt={selectedDoc.name} />
-                )}
-              </div>
-            )}
-            <h2>{t('Verificare înainte de trimitere', 'Submission checklist')}</h2>
+             <h2>{t('Verificare înainte de trimitere', 'Submission checklist')}</h2>
             {detail.issues.length ? (
               detail.issues.map((p: Any, i: number) => (
                 <div className={'issue ' + (p.blocking ? 'blocking' : 'warning')} key={i}>
@@ -1781,6 +1731,10 @@ function ReportDetail({
           </aside>
         </div>
       )}
+      {tab === 'expenses' && !editing && (decision || auditFinance) && (
+        <ReceiptAuditReview report={r} detail={detail} masters={masters} t={t}
+          editable={financeReview} finance={auditFinance} onEdit={Editing} />
+      )}
       {((detail.comments || []).length > 0 || decision || finance) && <Comments detail={detail} t={t} run={run} refresh={refresh} allowed={decision || finance} />}
       {tab === 'history' && <RevisionComparison detail={detail} t={t} run={run} />}{' '}
       {tab === 'history' && <ReportJobs report={r} t={t} run={run} />}{' '}
@@ -1814,14 +1768,15 @@ function ReportDetail({
           ))}
         </section>
       )}
-      {tab === 'financials' && (
+      {tab === 'financials' && !showFinancials && <section className="panel"><p>{t('Calculul final și cursul valutar sunt verificate de Finance. Vezi sumele bonurilor în lista de cheltuieli.', 'Finance verifies final calculations and exchange rates. See receipt amounts in the expenses list.')}</p><button className="secondary" onClick={() => T('expenses')}>{t('Înapoi la cheltuieli', 'Back to expenses')}</button></section>}
+      {tab === 'financials' && showFinancials && (
         <FinancialWorkspace
           report={r}
           t={t}
           run={run}
           refresh={refresh}
-          finance={finance && !own}
-          editable={editable}
+          finance={finance && auditFinance}
+          editable={financeReview}
           me={me}
           masters={masters}
         />
@@ -1911,83 +1866,6 @@ function ReportDetail({
         </section>
       )}
       </>}
-    </div>
-  );
-}
-function ReceiptAccounting({ line, masters, t }: Any) {
-  const d = line.data;
-  const identifiesSupplier = d.country === 'RO' && (d.hasCompanyCui ?? d.documentType === 'InvoiceWithCui');
-  const vat = identifiesSupplier && d.supplierVatRegistered !== false;
-  return (
-    <div className="receipt-accounting">
-      <div>
-        <span>
-          {d.country === 'RO'
-            ? t('Furnizor din România', 'Romanian supplier')
-            : t('Furnizor din străinătate', 'Foreign supplier')}
-        </span>
-        {d.country === 'RO' && (
-          <span>
-            {identifiesSupplier
-              ? t('Cu CUI-ul companiei', 'Company VAT ID printed')
-              : t('Fără CUI-ul companiei', 'Company VAT ID not printed')}
-          </span>
-        )}
-        {identifiesSupplier && (
-          <span>
-            {t('CUI furnizor', 'Supplier VAT ID')}: {d.cui}
-          </span>
-        )}
-        {identifiesSupplier && d.supplierVatRegistered === false && <span>{t('Furnizor fără TVA – confirmat', 'Non-VAT supplier – confirmed')}</span>}
-        <span>
-          {t('Total bon', 'Receipt total')}: {formatOriginal(d.amount)} {d.currency}
-        </span>
-      </div>
-      {vat && (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{t('Cotă TVA', 'VAT rate')}</th>
-                <th>{t('Bază', 'Base')}</th>
-                <th>{t('TVA plătit', 'VAT paid')}</th>
-                <th>{t('Total', 'Total')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from(
-                new Set<number>([
-                  0,
-                  11,
-                  21,
-                  ...d.taxes.map((tax: Any) =>
-                    Number(
-                      tax.printedRate ?? JSON.parse(masters.find((m: Any) => m.id === tax.rateId)?.json || '{}')
-                        .rate ?? 0,
-                    ),
-                  ),
-                ]),
-              ).map((pct) => {
-                const row = d.taxes.find((tax: Any) => {
-                  const master = masters.find((m: Any) => m.id === tax.rateId);
-                  return Number(tax.printedRate ?? (master ? JSON.parse(master.json).rate : -1)) === pct;
-                });
-                return (
-                  <tr key={pct}>
-                    <td>{pct}%</td>
-                    <td>{formatOriginal(row?.base || 0)}</td>
-                    <td>{formatOriginal(row?.vat || 0)}</td>
-                    <td>
-                      {formatOriginal(add(row?.base || '0', row?.vat || '0'))}{' '}
-                      {d.taxCurrency || 'RON'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
     </div>
   );
 }

@@ -77,7 +77,9 @@ jobs:
         with: {name: application, path: release/}
   browser-workflows:
     needs: build-and-test
-    runs-on: ubuntu-latest
+    # Pin the OS used to install Chromium's native dependencies; ubuntu-latest
+    # can change suites independently of our Playwright lockfile.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
       scanner:
@@ -109,19 +111,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: application, path: release}
       - name: Configure bounded dependency downloads
-        run: |
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            printf 'https://archive.ubuntu.com/ubuntu\n' | sudo tee /etc/apt/apt-mirrors.txt
-          fi
-          if [ -f /etc/apt/apt-mirrors-security.txt ]; then
-            printf 'https://security.ubuntu.com/ubuntu\n' | sudo tee /etc/apt/apt-mirrors-security.txt
-          fi
-          printf 'Acquire::Retries "2";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99-expense-ci
+        timeout-minutes: 3
+        run: bash .github/scripts/configure-browser-apt.sh
       - name: Install browser test packages
         timeout-minutes: 3
         run: npm ci --prefix ui --fetch-retries=2 --fetch-timeout=60000
       - name: Install browser system and OCR dependencies
-        timeout-minutes: 5
+        timeout-minutes: 8
         working-directory: ui
         run: |
           npx playwright install-deps chromium
@@ -181,7 +177,7 @@ jobs:
             application.log
   container-launch:
     needs: build-and-test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

@@ -1,12 +1,18 @@
 import { add } from './decimal.mjs';
 import { UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
 import OcrGroupBoard from './OcrGroupBoard';
+import DocumentViewer from './DocumentViewer';
 import React, { useEffect, useState } from 'react';
 import { api, upload as transfer } from './api';
 import { newReceipt } from './ReceiptModal';
 import { ocrReceiptCui } from './ocrCorrection.mjs';
 type Any = Record<string, any>;
-export async function prepareReceipt(report: Any, file: Any, candidate: Any, masters: Any[], t: (ro: string, en: string) => string, refresh: () => Promise<any>) {
+type IntakeMode = 'Single' | 'Multiple' | 'Manual';
+function manualOriginal(file: Any, reportId: string) {
+  return {...file, reportId, url: '/api/report-attachments/' + file.id,
+    previewUrl: file.mime === 'image/heic' ? `/api/reports/${reportId}/documents/${file.id}/preview` : null};
+}
+export async function prepareReceipt(report: Any, file: Any, candidate: Any, masters: Any[], t: (ro: string, en: string) => string, refresh: () => Promise<any>, automatic = false) {
       const latest = await api(`/reports/${report.id}/documents/${file.id}/review`);
       const group = latest.review?.candidates?.find((g: Any) => g.id === candidate.sourceGroupId);
       if (!group || group.state === 'Verified')
@@ -56,11 +62,16 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
       // Human-selected VAT source regions override OCR suggestions; never
       // infer unknown paid tax from a zero default.
       for (const [key, field] of Object.entries(candidate.fields || {}) as [string, Any][]) {
-        const match = /^tax(Vat):(\d{1,2}(?:\.\d+)?)$/.exec(key);
+        const match = /^tax(Base|Vat):(\d{1,2}(?:\.\d+)?)$/.exec(key);
         if (!match || field?.value == null) continue;
         const rate = match[2];
-        totals[rate] ??= { base: 0, vat: 0 };
-        totals[rate].vat = String(field.value);
+        if (match[1] === 'Base') {
+          // Do not invent a paid VAT value or a rate from a base-only proposal.
+          if (totals[rate]) totals[rate].base = String(field.value);
+        } else {
+          totals[rate] ??= { base: 0, vat: 0 };
+          totals[rate].vat = String(field.value);
+        }
       }
       data.taxes = Object.entries(totals).flatMap(([rate, value]: [string, any]) => {
         const percentage = Number(rate);
@@ -98,14 +109,21 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
               : null,
         },
         ocrCandidate: candidate,
+        hasNextReceipt: latest.review.candidates.some((g: Any) => g.id !== group.id && g.state === 'ReviewRequired'),
+        autoNextReceipt: automatic,
+        receiptPosition: latest.review.candidates.findIndex((g: Any) => g.id === group.id) + 1,
+        receiptCount: latest.review.candidates.length,
       };
 }
 
-export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, onManual, manualDisabled, sectionRef, editor, activeGroupId, autoFill }: Any) {
+export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, manualDisabled, sectionRef, editor, activeGroupId, autoFill, pendingIntake, busy }: Any) {
+  const fileInput = React.useRef<HTMLInputElement>(null);
   const [working, W] = useState(false),
     [progress, Progress] = useState(0),
     [receiptMode, ReceiptMode] = useState<'Single' | 'Multiple'>('Single'),
-    [queued, Queued] = useState<Array<{ file: File; mode: 'Single' | 'Multiple' }>>([]),
+    [queued, Queued] = useState<Array<{ file: File; mode: IntakeMode }>>([]),
+    [entryMode, EntryMode] = useState<'OCR' | 'Manual' | null>(null),
+    [manualSourceId, ManualSourceId] = useState<string>(''),
     [activeFile, ActiveFile] = useState(''),
     [completedFiles, CompletedFiles] = useState(0),
     [uploadWarning, UploadWarning] = useState(''),
@@ -115,6 +133,29 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   // []: paused after opening/canceling/saving; never reopen on polling.
   useEffect(() => { if (editing) AutoFillIds([]); }, [!!editing]);
   const files = (report.attachments || []).filter((f: Any) => !f.archived);
+  const manualFiles = files.filter((f: Any) => f.receiptMode === 'Manual');
+  const cleanManualFiles = manualFiles.filter((f: Any) => f.scan === 'Clean');
+  const mode = entryMode ?? (manualFiles.length && !files.some((f: Any) => f.capture) ? 'Manual' : 'OCR');
+  const manualSource = cleanManualFiles.find((f: Any) => f.id === (editing?.manualEntry ? editing.sourceAttachmentId : manualSourceId)) || cleanManualFiles[0];
+  const manualWorkspace = mode === 'Manual' && (!editing || editing.manualEntry);
+  const chooseManualSource = (id: string) => {
+    const file = cleanManualFiles.find((f: Any) => f.id === id);
+    if (!file) return;
+    ManualSourceId(file.id);
+    if (editing?.manualEntry) edit((previous: Any) => ({...previous, sourceAttachmentId: file.id,
+      sourceOriginal: manualOriginal(file, report.id)}));
+  };
+  const startManual = () => {
+    if (!manualSource || manualDisabled || busy || editing || working) return;
+    ManualSourceId(manualSource.id);
+    const receipt = newReceipt();
+    edit({...receipt, manualEntry: true, sourceAttachmentId: manualSource.id,
+      sourceOriginal: manualOriginal(manualSource, report.id), data: {...receipt.data, date: '', country: '', amount: ''}});
+  };
+  useEffect(() => { EntryMode(null); ManualSourceId(''); Queued([]); }, [report.id]);
+  const pendingFiles = files.filter((f: Any) => f.capture && (
+    f.scan !== 'Clean' || pendingIntake.includes(f.id) ||
+    !f.ocr || ['Pending','Processing'].includes(JSON.parse(f.ocr).state)));
   const pollInFlight = React.useRef(false);
   useEffect(() => {
     if (
@@ -149,9 +190,10 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         reason,
       });
       await refresh();
-      AutoFillIds([file.id]);
+      if (file.receiptMode !== 'Manual') AutoFillIds([file.id]);
+      else ManualSourceId(file.id);
     });
-  const upload = (selected: Array<{ file: File; mode: 'Single' | 'Multiple' }>) =>
+  const upload = (selected: Array<{ file: File; mode: IntakeMode }>) =>
     run(async () => {
       W(true);
       let version = report.version;
@@ -214,7 +256,8 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
           version = done.version;
           pendingRegistration = false;
           succeeded = index + 1;
-          completedIds.push(grant.documentId);
+          if (mode !== 'Manual') completedIds.push(grant.documentId);
+          else ManualSourceId(grant.documentId);
           CompletedFiles(succeeded);
         }
         Queued([]);
@@ -239,14 +282,14 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       }
     });
   const opening = React.useRef(false);
-  const propose = (file: Any, candidate: Any): boolean => {
+  const propose = (file: Any, candidate: Any, automatic = false): boolean => {
     if (opening.current || editing || working || manualDisabled) return false;
     opening.current = true;
     OpeningCandidate(true);
     AutoFillIds([]);
     void run(async () => {
       try {
-        edit(await prepareReceipt(report, file, candidate, masters, t, refresh));
+        edit(await prepareReceipt(report, file, candidate, masters, t, refresh, automatic));
       } finally {
         opening.current = false;
         OpeningCandidate(false);
@@ -254,61 +297,57 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
     });
     return true;
   };
-  const intakeDisabled = !!editing || working || openingCandidate;
+  const intakeDisabled = !!editing || working || openingCandidate || busy;
+  const uploadMode: IntakeMode = mode === 'Manual' ? 'Manual' : receiptMode;
   return (
     <section className="panel capture-panel" ref={sectionRef} tabIndex={-1}
       aria-label={t('Documente și bonuri', 'Documents & receipts')}>
       <div className="section-heading capture-heading">
         <h2>{t('Documente și bonuri', 'Documents & receipts')}</h2>
-        <button type="button" className="primary" disabled={manualDisabled || intakeDisabled} onClick={() => { AutoFillIds([]); onManual(); }}>
-          {t('Adaugă bon / document', 'Add receipt / document')}
+        <button type="button" className="primary" disabled={intakeDisabled || (manualDisabled && mode === 'OCR')} onClick={() => fileInput.current?.click()}>
+          {mode === 'Manual' ? t('Adaugă documente justificative', 'Add supporting documents') : t('Adaugă bon / document', 'Add receipt / document')}
         </button>
       </div>
-      <div className="receipt-intake-grid">
-      <fieldset className="receipt-mode-picker">
-        <legend>{t('Ce conține documentul?', 'What does the document contain?')}</legend>
-        <label className={receiptMode === 'Single' ? 'receipt-mode active' : 'receipt-mode'}>
-          <input type="radio" name="receipt-mode" value="Single"
-            checked={receiptMode === 'Single'} disabled={intakeDisabled}
-            onChange={() => ReceiptMode('Single')} />
-          <strong>{t('Un singur bon / o factură', 'One receipt / one invoice')}</strong>
-          <span>{t('Chiar dacă documentul are mai multe pagini.', 'Even if it has multiple pages.')}</span>
-        </label>
-        <label className={receiptMode === 'Multiple' ? 'receipt-mode active' : 'receipt-mode'}>
-          <input type="radio" name="receipt-mode" value="Multiple"
-            checked={receiptMode === 'Multiple'} disabled={intakeDisabled}
-            onChange={() => ReceiptMode('Multiple')} />
-          <strong>{t('Mai multe bonuri', 'Multiple receipts')}</strong>
-          <span>{t('Câte un bon în fiecare grup.', 'One receipt in each group.')}</span>
-        </label>
+      <fieldset className="entry-mode-choice" disabled={intakeDisabled || queued.length > 0}>
+        <legend>{t('Cum completezi cheltuielile?', 'How will you enter expenses?')}</legend>
+        <label><input type="radio" name="entry-mode" checked={mode === 'OCR'} onChange={() => { EntryMode('OCR'); }} /> {t('Cu OCR (citire automată)', 'With OCR (automatic reading)')}</label>
+        <label><input type="radio" name="entry-mode" checked={mode === 'Manual'} onChange={() => { EntryMode('Manual'); AutoFillIds([]); }} /> {t('Fără OCR (completare manuală)', 'Without OCR (manual entry)')}</label>
       </fieldset>
-      <label className="field receipt-upload">
-        <span>{t('Adaugă PDF sau fotografie', 'Add a PDF or photo')}</span>
-        <input type="file" multiple
-          disabled={intakeDisabled} accept=".pdf,.jpg,.jpeg,.png,.heic,.heif"
-          onChange={(e) => {
-            const selected = Array.from(e.target.files || []);
-            if (selected.length === 1) {
-              Queued([]);
-              void upload([{ file: selected[0], mode: receiptMode }]);
-            } else if (selected.length > 1) {
-              Queued(selected.map((file) => ({ file, mode: receiptMode })));
-            }
-            e.target.value = '';
-          }} />
-      </label>
-      </div>
+      {!editing && <div className="receipt-intake-grid receipt-intake-compact">
+        {mode === 'OCR' && <label className="field">
+          <span>{t('Ce conține documentul?', 'What does the document contain?')}</span>
+          <select aria-label={t('Ce conține documentul?', 'What does the document contain?')} value={receiptMode} disabled={intakeDisabled || manualDisabled} onChange={(e) => ReceiptMode(e.target.value as 'Single' | 'Multiple')}>
+            <option value="Single">{t('Un singur bon / o factură', 'One receipt / one invoice')}</option>
+            <option value="Multiple">{t('Mai multe bonuri', 'Multiple receipts')}</option>
+          </select>
+        </label>}
+        <label className="field receipt-upload">
+          <span>{t('Adaugă PDF sau fotografie', 'Add a PDF or photo')}</span>
+          <input aria-label={t('Adaugă PDF sau fotografie', 'Add a PDF or photo')} ref={fileInput} type="file" multiple
+            disabled={intakeDisabled || (manualDisabled && mode === 'OCR')} accept=".pdf,.jpg,.jpeg,.png,.heic,.heif"
+            onChange={(e) => {
+              const selected = Array.from(e.target.files || []);
+              if (selected.length === 1) {
+                Queued([]);
+                void upload([{file:selected[0], mode:uploadMode}]);
+              } else if (selected.length > 1) {
+                Queued(selected.map(file => ({file, mode:uploadMode})));
+              }
+              e.target.value = '';
+            }}/>
+        </label>
+      </div>}
       {uploadWarning && <div className="issue warning" role="alert">{uploadWarning}</div>}
       {queued.length > 0 && !working && (
         <section className="capture-file-queue" aria-label={t('Fișiere pregătite pentru încărcare', 'Files ready to upload')}>
           <h3>{t('Verifică fișierele selectate', 'Review selected files')} ({queued.length})</h3>
           <p className="small muted">
-            {t('Alege ce conține fiecare fișier, nu câte fișiere încarci.', 'Choose what each file contains, independently of the file count.')}
+            {mode === 'Manual' ? t('Documentele sunt încărcate fără OCR și pot fi reutilizate pentru mai multe cheltuieli.', 'Documents are uploaded without OCR and may be reused for several expenses.') : t('Alege ce conține fiecare fișier, nu câte fișiere încarci.', 'Choose what each file contains, independently of the file count.')}
           </p>
           {queued.map((item, index) => (
             <div className="capture-queued-file" key={index}>
               <span className="capture-file-name">{item.file.name}</span>
-              <label>
+              {item.mode !== 'Manual' && <label>
                 <span className="small">{t('Conținut fișier', 'File content')}</span>
                 <select value={item.mode} onChange={(event) =>
                   Queued((old) => old.map((entry, i) => i === index
@@ -316,7 +355,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                   <option value="Single">{t('Un bon sau o factură', 'One receipt or invoice')}</option>
                   <option value="Multiple">{t('Mai multe bonuri', 'Multiple receipts')}</option>
                 </select>
-              </label>
+              </label>}
               <button className="text-button" type="button" onClick={() =>
                 Queued((old) => old.filter((_, i) => i !== index))}>
                 {t('Elimină din selecție', 'Remove from selection')}
@@ -342,12 +381,60 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         </div>
       )}
       {openingCandidate && <p role="status">{t('Se completează câmpurile din document…', 'Filling receipt fields from the document…')}</p>}
-      {editor}
-      {files.map((file: Any) => {
+      {manualWorkspace ? <div className="manual-entry-workspace">
+        <div className="manual-entry-fields">
+          {!editing && <>
+            <h3>{t('Cheltuieli introduse manual', 'Manual expenses')}</h3>
+            <p>{t('Încarcă unul sau mai multe documente. Alege documentul justificativ și adaugă cheltuieli fără să-l reîncarci. Minimum un atașament verificat este obligatoriu.', 'Upload one or more documents. Select the supporting document and add expenses without uploading it again. At least one scanned attachment is required.')}</p>
+            <button type="button" className="primary" disabled={!manualSource || manualDisabled || intakeDisabled}
+              onClick={startManual}>{t('Adaugă cheltuială manuală', 'Add manual expense')}</button>
+          </>}
+          {editor}
+          {!editing && manualFiles.map((file: Any) => <div className="simple-row" key={file.id}>
+            <span><strong>{file.name}</strong><small>{file.scan === 'Clean' ? t('Verificat · fără OCR', 'Scanned · no OCR') :
+              file.scan === 'Rejected' ? t('Respins', 'Rejected') : t('Scanare în curs / încărcare incompletă', 'Scanning / upload incomplete')}</small></span>
+            {file.scan === 'AwaitingCompletion' && <button type="button" className="secondary" disabled={intakeDisabled}
+              onClick={() => complete(file)}>{t('Finalizează încărcarea', 'Complete upload')}</button>}
+            {!JSON.parse(file.coveredLines || '[]').some((id: string) => report.lines.some((l: Any) => l.id === id)) &&
+              <button type="button" className="text-button" disabled={intakeDisabled} onClick={() => {
+                if (!window.confirm(t('Elimini documentul neutilizat?', 'Remove this unused document?'))) return;
+                void run(async () => {
+                  await api('/reports/' + report.id + '/attachments/' + file.id + '/archive','POST',
+                    {version: report.version, reason: reason || 'Unused manual document removed'});
+                  await refresh();
+                });
+              }}>{t('Elimină documentul', 'Remove document')}</button>}
+          </div>)}
+        </div>
+        <aside className="manual-original-pane" aria-label={t('Documente justificative în previzualizare', 'Supporting document previews')}>
+          <label className="field"><span>{t('Document justificativ al cheltuielii', 'Expense supporting document')}</span>
+            <select aria-label={t('Document justificativ al cheltuielii', 'Expense supporting document')}
+              disabled={!cleanManualFiles.length || busy || working} value={manualSource?.id || ''}
+              onChange={e => chooseManualSource(e.target.value)}>
+              {!cleanManualFiles.length && <option value="">{t('Încarcă și așteaptă scanarea', 'Upload and wait for scanning')}</option>}
+              {cleanManualFiles.map((f: Any) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+          </label>
+          {manualSource && <DocumentViewer key={manualSource.id} document={manualOriginal(manualSource, report.id) as any} t={t} />}
+        </aside>
+      </div> : editor}
+      {!editing && pendingFiles.map((file: Any) => {
         const ocr = file.ocr ? JSON.parse(file.ocr) : null;
         return (
           <div className="capture-document" key={file.id}>
-            <h3>{file.name}</h3>
+            <div className="section-heading">
+              <h3>{file.name}</h3>
+              {!JSON.parse(file.coveredLines || '[]').length && <button type="button" className="secondary"
+                disabled={intakeDisabled} onClick={() => {
+                  if (!window.confirm(t('Renunți la acest document și toate bonurile nesalvate din el?', 'Discard this document and all its unsaved receipts?'))) return;
+                  void run(async () => {
+                    AutoFillIds([]);
+                    await api('/reports/' + report.id + '/attachments/' + file.id + '/archive', 'POST',
+                      {version: report.version, reason: reason || 'Document intake explicitly discarded'});
+                    await refresh();
+                  });
+                }}>{t('Renunță la document', 'Discard document')}</button>}
+            </div>
             <p>
               {file.scan === 'Clean'
                 ? t('Scanare completă', 'Security scan complete')
@@ -397,61 +484,15 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 </button>
               </div>
             )}
-            {file.scan === 'Clean' && (
-              <details className="capture-document-tools">
-                <summary>{t('Opțiuni document', 'Document options')}</summary>
-              <div className="actions">
-                <a
-                  className="secondary"
-                  href={'/api/report-attachments/' + file.id}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('Vezi originalul', 'View original')}
-                </a>
-                <button
-                  className="secondary"
-                  disabled={intakeDisabled || ['Pending', 'Processing'].includes(ocr?.state)}
-                  onClick={() =>
-                    run(async () => {
-                      await api(`/reports/${report.id}/documents/${file.id}/extract`, 'POST', {
-                        version: report.version,
-                        reason,
-                      });
-                      AutoFillIds([file.id]);
-                      await refresh();
-                    })
-                  }
-                >
-                  {['Pending', 'Processing'].includes(ocr?.state)
-                    ? t('Extragere în curs…', 'Extracting…')
-                    : t('Extrage / reîncearcă OCR', 'Extract / retry OCR')}
-                </button>
-              </div>
-              {ocr?.text && <details className="ocr-transcript"><summary>{t('Text OCR complet', 'Full OCR text')}</summary><pre className="ocr-text">{ocr.text}</pre></details>}
-              </details>
-            )}
-            {ocr?.state === 'Failed' && (
+            {file.scan === 'Clean' && ocr?.state === 'Failed' && (
               <div className="issue warning">
-                <p>
-                  {t(
-                    'Extragerea a eșuat. Poți completa manual bonul și păstra acest original.',
-                    'Extraction failed. You can enter the receipt manually and retain this original.',
-                  )}
-                </p>
-                <button
-                  className="secondary"
-                  disabled={intakeDisabled || manualDisabled}
-                  onClick={() =>
-                    edit({
-                      ...newReceipt(),
-                      sourceAttachmentId: file.id,
-                      sourceOriginal: { ...file, url: '/api/report-attachments/' + file.id },
-                    })
-                  }
-                >
-                  {t('Completează manual din acest original', 'Enter manually from this original')}
-                </button>
+                <p>{t('Extragerea a eșuat. Reîncearcă sau completează manual din acest original.', 'Extraction failed. Retry or enter details manually from this original.')}</p>
+                <button className="secondary" disabled={intakeDisabled || manualDisabled} onClick={() =>
+                  run(async () => {
+                    await api(`/reports/${report.id}/documents/${file.id}/extract`, 'POST', {version:report.version, reason});
+                    AutoFillIds([file.id]);
+                    await refresh();
+                  })}>{t('Reîncearcă OCR', 'Retry OCR')}</button>
               </div>
             )}
             {file.scan === 'Clean' && (
@@ -461,11 +502,11 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 t={t}
                 run={run}
                 refresh={refresh}
-                autoOpen={!!autoFill && (autoFillIds === null || autoFillIds.includes(file.id)) && !intakeDisabled && !manualDisabled && !!ocr && !['Pending','Processing','Failed'].includes(ocr.state)}
+                autoOpen={mode === 'OCR' && !!autoFill && (autoFillIds === null || autoFillIds.includes(file.id)) && !intakeDisabled && !manualDisabled && !!ocr && !['Pending','Processing','Failed'].includes(ocr.state)}
                 activeEditingGroupId={activeGroupId}
                 disabled={intakeDisabled}
                 createDisabled={manualDisabled}
-                propose={(candidate: Any) => propose(file, candidate)}
+                propose={(candidate: Any, automatic = false) => { if (mode === 'Manual') EntryMode('OCR'); return propose(file, candidate, automatic); }}
                 linkExisting={(candidate: Any, line: Any) =>
                   edit({
                     ...line,

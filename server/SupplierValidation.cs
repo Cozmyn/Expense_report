@@ -35,7 +35,7 @@ public class SupplierValidator : ISupplierValidator, IDisposable
     public SupplierValidator(IConfiguration config) : this(config, new HttpClient(
         new HttpClientHandler { AllowAutoRedirect = false })
     {
-        Timeout = TimeSpan.FromSeconds(8),
+        Timeout = TimeSpan.FromSeconds(20),
         MaxResponseContentBufferSize = 1024 * 1024,
     }, true) { }
 
@@ -218,12 +218,27 @@ public class SupplierValidator : ISupplierValidator, IDisposable
                 Flag(Property(record, "inregistrare_SplitTVA"), "statusSplitTVA"),
                 Flag(general, "statusRO_e_Factura"), Scalar(Property(general, "stare_inregistrare")));
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException
-            || ex is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (HttpRequestException ex)
         {
-            return Failure("Unavailable",
-                "Serviciul ANAF nu a răspuns sau a returnat date neinterpretabile. CUI-ul nu este declarat invalid; verificarea rămâne opțională.",
-                "ANAF did not respond or returned unreadable data. The ID is not marked invalid; the check remains optional.", date, provider);
+            var detail = ex.HttpRequestError switch
+            {
+                HttpRequestError.NameResolutionError => ("DNS: serverul aplicației nu poate rezolva webservicesp.anaf.ro.", "DNS: the application server cannot resolve webservicesp.anaf.ro."),
+                HttpRequestError.ConnectionError => ("Conexiunea HTTPS către ANAF nu a putut fi stabilită. Verifică rețeaua și proxy-ul serverului.", "HTTPS connection to ANAF could not be established. Check the server network and proxy."),
+                HttpRequestError.SecureConnectionError => ("Conexiunea TLS cu ANAF nu a putut fi verificată. Verifică certificatele și ora serverului.", "The TLS connection to ANAF could not be verified. Check server certificates and clock."),
+                _ => ("Solicitarea HTTPS către ANAF a eșuat.", "The HTTPS request to ANAF failed.")
+            };
+            return Failure("Unavailable", detail.Item1 + " CUI-ul nu este declarat invalid.",
+                detail.Item2 + " The ID is not marked invalid.", date, provider);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return Failure("Unavailable", "ANAF nu a răspuns în timpul permis. Reîncearcă; CUI-ul nu este declarat invalid.",
+                "ANAF did not respond before the timeout. Try again; the ID is not marked invalid.", date, provider);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return Failure("Unavailable", "ANAF a returnat date neinterpretabile. CUI-ul nu este declarat invalid.",
+                "ANAF returned unreadable data. The ID is not marked invalid.", date, provider);
         }
         finally { anafGate.Release(); }
     }

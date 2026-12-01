@@ -24,8 +24,8 @@ export default function FinancialWorkspace({
       <h2>{t('Calcul și curs valutar', 'Calculations & exchange rates')}</h2>
       <p className="muted">
         {t(
-          'Managerul aprobă estimarea. Finance confirmă valoarea finală fără o nouă aprobare managerială. Diferențele de rotunjire nu se transformă în bază 0%.',
-          'The manager approves the estimate. Finance confirms the final amount without another manager approval. Rounding differences never become zero-rated base.',
+          'Finance verifică sumele finale. Pentru RON nu este necesar un curs valutar. Pentru valută, estimarea în RON este folosită la aprobare; înainte de închiderea decontului Finance confirmă estimarea, suma din bancă (dacă există reconciliere) sau un curs / o sumă justificată. Diferențele de rotunjire nu devin bază TVA 0%.',
+          'Finance checks final amounts. RON needs no exchange rate. For foreign currency, approval uses the RON estimate; before completing the report Finance confirms that estimate, the bank amount (if matched), or a documented rate / amount. Rounding differences never become zero-rated VAT base.',
         )}
       </p>
       {rows.map((row) => (
@@ -99,8 +99,13 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
   return (
     <article className="expense">
       <h3>
-        {t('Bon', 'Receipt')} {row.position}
+        {t('Bon', 'Receipt')} {row.position} · {money(p.postingData.amount)} {p.postingData.currency}
       </h3>
+      <p className="small muted">{p.postingData.currency === 'RON'
+        ? t('Bon în RON: verifică suma și confirmă baza și totalul; nu introduce curs.', 'RON receipt: review amount and confirm base and total; no exchange rate needed.')
+        : row.fxDecisionId
+          ? t('Cursul / suma finală a fost confirmată. Verifică și confirmă calculul.', 'Final rate / amount is confirmed. Review and confirm the calculation.')
+          : t('1. Completează motivul. 2. Alege estimarea, suma din bancă sau propune și aplică valoarea manuală. 3. Confirmă baza și totalul.', '1. Enter a reason. 2. Choose the estimate, bank amount, or propose and apply a manual value. 3. Confirm base and total.')}</p>
       <div className="form-grid">
         <p>
           {t('Estimare aprobată', 'Approval estimate')}

@@ -211,6 +211,10 @@ public static class Rules
             issues.Add(new("purpose", "Scopul este obligatoriu.", "Business purpose is required."));
         if (active.Count is < 1 or > MaxLines)
             issues.Add(new("line_count", "Adaugă între 1 și 50 de cheltuieli.", "Add between 1 and 50 expenses."));
+        if (!r.Attachments.Any(a => !a.Archived && a.Scan == "Clean") &&
+            !active.SelectMany(l => l.Evidence).Any(e => !e.Archived && e.Scan == "Clean"))
+            issues.Add(new("report_original_required", "Decontul trebuie să conțină cel puțin un atașament justificativ verificat.",
+                "The report must contain at least one scanned supporting attachment."));
         if (string.IsNullOrWhiteSpace(r.ManagerId))
             issues.Add(new("manager", "Configurează managerul pentru aprobare.", "Configure the approval manager."));
         var workflow = masters.FirstOrDefault(m =>

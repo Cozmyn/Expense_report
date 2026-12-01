@@ -276,6 +276,163 @@ public class ReceiptEntryAndTextLearningTests
     }
 
     [Fact]
+    public void ConfirmedReceiptLearnsLabelAndColumnNotPreviousAmountOrRate()
+    {
+        var masters = DemoData.Masters();
+        var vendor = "RO" + DemoData.SupplierCui;
+        var original = TextReceipt(vendor, "121,00", "21,00");
+        var text = "DEMO MARKET\nCUI " + vendor + "\nTOTAL: 121,00 RON\nTVA A 21.00 21,00\nTVA B 11.00 11,00";
+        original = original with { Text = text, Pages = [new OcrPage(1, text)] };
+        var expense = Expense(121m, [new(Vat(masters, 21).Id, 100m, 21m)]) with { Cui = vendor };
+        var examples = OcrTextLearning.ConfirmedExamples(original, [new SourceRegion(1)], expense, masters);
+        Assert.Contains(examples, e => e.Field == "amount");
+        Assert.Contains(examples, e => e.Field == "taxVat:21" && e.ValueIndex == 0 && e.ValueCount == 1);
+        var freshText = "DEMO MARKET\nCUI R0" + DemoData.SupplierCui + "\nTVA B 11.00 99,00\nOTHER LINE\nTVA A 21.00 210,00\nTOTAL   1 210.00 RON";
+        var fresh = TextReceipt(vendor, "1210,00", "210,00") with { Text = freshText, Pages = [new OcrPage(1, freshText)] };
+        var fields = OcrTextLearning.Suggest(fresh, examples).Candidates[0].Fields;
+        Assert.Equal("1210.00", fields["amount"].Value);
+        Assert.Equal("210.00", fields["taxVat:21"].Value);
+        Assert.Equal("SupplierTextTemplate", fields["amount"].Source);
+        var ambiguousText = freshText + "\nTOTAL 900,00 RON";
+        var ambiguous = fresh with { Text = ambiguousText, Pages = [new OcrPage(1, ambiguousText)] };
+        Assert.Equal("99.00", OcrTextLearning.Suggest(ambiguous, examples).Candidates[0].Fields["amount"].Value);
+        var wrong = freshText.Replace("TVA A 21.00", "TVA A 11.00");
+        Assert.DoesNotContain("taxVat:21", OcrTextLearning.Suggest(fresh with { Text = wrong, Pages = [new OcrPage(1, wrong)] }, examples).Candidates[0].Fields.Keys);
+        Assert.Empty(OcrTextLearning.ConfirmedExamples(original, [new SourceRegion(1, 0, 0, .5m, 1)], expense, masters));
+        Assert.DoesNotContain(OcrTextLearning.ConfirmedExamples(original, [new SourceRegion(1)], expense with { Amount = 999m }, masters), e => e.Field == "amount");
+    }
+
+    [Fact]
+    public void FiscalReceiptAnchorsTransferAcrossSuppliersAndDoNotRememberValues()
+    {
+        var masters = DemoData.Masters();
+        var sourceText = "BON FISCAL NR 00125\nCUI RO" + DemoData.SupplierCui
+            + "\nDATA: 01/02/2026\nTOTAL 121,00\nTVA A 21.00 21,00\nMONEDA RON";
+        var original = TextReceipt(DemoData.SupplierCui, "121,00", "21,00") with
+            { Text = sourceText, Pages = [new OcrPage(1, sourceText)] };
+        var expense = Expense(121m, [new(Vat(masters, 21).Id, 100m, 21m)])
+            with { Invoice = "00125", Date = "2026-02-01" };
+        var rules = OcrTextLearning.ConfirmedExamples(original, [new SourceRegion(1)], expense, masters);
+        Assert.Contains(rules, e => e.Field == "amount");
+        Assert.Contains(rules, e => e.Field == "cui");
+        Assert.All(rules, e => { Assert.True(e.SharedReceipt); Assert.Equal("", e.Cui); });
+        Assert.DoesNotContain(rules, e => e.Anchor.Contains("00125") || e.Anchor.Contains("121,00"));
+        var newText = "BON FISCAL NR 00999\nCUI 9000000020\nDATA: 03/04/2026\nOTHER LINE\nTOTAL 242,00\nTVA A 21.00 42,00\nMONEDA EUR";
+        var fresh = TextReceipt("9000000020", "242,00", "42,00", parsedCui: false) with
+            { Text = newText, Pages = [new OcrPage(1, newText)] };
+        var fields = OcrTextLearning.Suggest(fresh, rules).Candidates[0].Fields;
+        Assert.Equal("242.00", fields["amount"].Value);
+        Assert.Equal("42.00", fields["taxVat:21"].Value);
+        Assert.Equal("00999", fields["invoice"].Value);
+        Assert.Equal("2026-04-03", fields["date"].Value);
+        Assert.Equal("EUR", fields["currency"].Value);
+        Assert.Equal("ReceiptTextTemplate", fields["amount"].Source);
+        Assert.All(fields.Values, f => Assert.Equal("ReviewRequired", f.State));
+        var invoiceText = newText.Replace("BON FISCAL", "FACTURA");
+        var invoice = fresh with { Text = invoiceText, Pages = [new OcrPage(1, invoiceText)] };
+        Assert.Equal("99.00", OcrTextLearning.Suggest(invoice, rules).Candidates[0].Fields["amount"].Value);
+        var conflicting = newText + "\nDATA: 04/03/2026\nTOTAL 999,00";
+        var ambiguous = fresh with { Text = conflicting, Pages = [new OcrPage(1, conflicting)] };
+        var ambiguousFields = OcrTextLearning.Suggest(ambiguous, rules).Candidates[0].Fields;
+        Assert.Equal("99.00", ambiguousFields["amount"].Value);
+        Assert.DoesNotContain("date", ambiguousFields.Keys);
+    }
+
+    [Fact]
+    public void SharedFiscalAnchorsUseFreshIdentityDescriptionAndNextLine()
+    {
+        var masters = DemoData.Masters();
+        var originalText = "BON FISCAL NR 001\nFURNIZOR: Alpha SRL\nCUI FURNIZOR: RO" + DemoData.SupplierCui
+            + "\nDESCRIERE: Papetarie\nTOTAL\n121,00\nTVA A 21.00 100,00 21,00";
+        var old = TextReceipt(DemoData.SupplierCui, "121,00", "21,00") with
+            { Text = originalText, Pages = [new OcrPage(1, originalText)] };
+        var expense = Expense(121m, [new(Vat(masters, 21).Id, 100m, 21m)])
+            with { Invoice = "001", Supplier = "Alpha SRL", Description = "Papetarie" };
+        var examples = OcrTextLearning.ConfirmedExamples(old, [new SourceRegion(1)], expense, masters);
+        Assert.Contains(examples, e => e.Field == "taxBase:21");
+        Assert.Contains(examples, e => e.Field == "supplier");
+        Assert.Contains(examples, e => e.Field == "description");
+        Assert.Contains(examples, e => e.Field == "amount" && e.Anchor.StartsWith("next:"));
+        var next = "BON FISCAL NR 002\nFURNIZOR: Beta SRL\nCUI FURNIZOR: RO9000000020"
+            + "\nDESCRIERE: Combustibil\nTOTAL\n242,00\nTVA A 21.00 200,00 42,00";
+        var fresh = TextReceipt("9000000020", "242,00", "42,00", parsedCui: false) with
+            { Text = next, Pages = [new OcrPage(1, next)] };
+        var fields = OcrTextLearning.Suggest(fresh, examples).Candidates[0].Fields;
+        Assert.Equal("Beta SRL", fields["supplier"].Value);
+        Assert.Equal("Combustibil", fields["description"].Value);
+        Assert.Equal("RO9000000020", fields["cui"].Value);
+        Assert.Equal("242.00", fields["amount"].Value);
+        Assert.Equal("200.00", fields["taxBase:21"].Value);
+        Assert.Equal("42.00", fields["taxVat:21"].Value);
+        Assert.DoesNotContain("cui", OcrTextLearning.Suggest(fresh, examples, companyIds: new HashSet<string> { "9000000020" }).Candidates[0].Fields.Keys);
+    }
+
+    [Fact]
+    public void NewLabelsLearnFromTwoDistinctHumanConfirmedDocumentsNotRepeatedUploads()
+    {
+        var masters = DemoData.Masters();
+        OcrResult Source(string amount)
+        {
+            var text = "BON FISCAL\nSUMA ACHITATA: " + amount;
+            return TextReceipt("", amount, "0", parsedCui: false) with { Text = text, Pages = [new OcrPage(1, text)] };
+        }
+        var bundle = Guid.NewGuid();
+        List<OcrTextLearning.Example> Teach(string amount, decimal verified, Guid id)
+        {
+            var evidence = new Dictionary<string, OcrField> {
+                ["amount"] = new(verified.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), 1,
+                    "SUMA ACHITATA: " + amount, Source: "HumanTextSelected")
+            };
+            return OcrTextLearning.ConfirmedExamples(Source(amount), [new SourceRegion(1)],
+                Expense(verified, []) with { Cui = null }, masters, evidence, id);
+        }
+        var first = Teach("121,00", 121m, bundle);
+        Assert.Contains(first, e => e.Anchor == "learned:amount:SUMA ACHITATA");
+        Assert.Equal("99.00", OcrTextLearning.Suggest(Source("363,00"), first.Concat(first).ToList()).Candidates[0].Fields["amount"].Value);
+        var both = first.Concat(Teach("242,00", 242m, Guid.NewGuid())).ToList();
+        Assert.Equal("363.00", OcrTextLearning.Suggest(Source("363,00"), both).Candidates[0].Fields["amount"].Value);
+        var conflict = Source("363,00");
+        var text = conflict.Text + "\nSUMA ACHITATA: 999,00";
+        Assert.Equal("99.00", OcrTextLearning.Suggest(conflict with { Text = text, Pages = [new OcrPage(1, text)] }, both).Candidates[0].Fields["amount"].Value);
+        Assert.DoesNotContain(first, e => e.Anchor.Contains("121"));
+    }
+
+    [Theory]
+    [InlineData("01/02/2026", "2026-02-01")]
+    [InlineData("3-4-2026", "2026-04-03")]
+    [InlineData("01 . 02 . 26", "2026-02-01")]
+    [InlineData("2026-02-01", "2026-02-01")]
+    public void RomanianFiscalReceiptDateUsesDayMonthYear(string printed, string expected)
+    {
+        var text = "BON FISCAL NR 123\nDATA: " + printed + "\nTOTAL 121,00 RON";
+        var candidate = Assert.Single(ReceiptParser.Parse([new OcrPage(1, text)], "9000000046").Candidates);
+        Assert.Equal(expected, candidate.Fields["date"].Value);
+        Assert.Equal(expected, OcrFieldSelection.Extract("date", "DATA " + printed));
+        Assert.DoesNotContain(candidate.Warnings, w => w.StartsWith("DATE_AMBIGUOUS"));
+    }
+
+    [Fact]
+    public void FinanceDateFormattingNeverReinterpretsDayAndMonth()
+    {
+        Assert.Equal("2026-02-01", Posting.FormatDocumentDate("2026-02-01", ""));
+        Assert.Equal("01/02/2026", Posting.FormatDocumentDate("2026-02-01", "dd/MM/yyyy"));
+        Assert.Equal("02/01/2026", Posting.FormatDocumentDate("2026-02-01", "MM/dd/yyyy"));
+        Assert.Throws<DomainException>(() => Posting.FormatDocumentDate("2026-02-01", "mm/DD/YYYY"));
+    }
+
+    [Fact]
+    public void TillVatLabelWithClassAndDecimalRateDoesNotReadRateAsTaxAmount()
+    {
+        var text = "DEMO MARKET\nBON FISCAL NR 100\nCUI RO" + DemoData.SupplierCui + "\n15.10.2026\nTOTAL 121,00 RON\nTVA A 21.00 21,00";
+        var candidate = Assert.Single(ReceiptParser.Parse([new OcrPage(1, text)], "9000000046").Candidates);
+        var tax = Assert.Single(candidate.Taxes);
+        Assert.Equal(21m, tax.Rate);
+        Assert.Equal(21m, tax.Vat);
+        Assert.Equal(100m, tax.Base);
+        Assert.False(OcrTextSelection.VatLabel("TVA 21,00").Success);
+    }
+
+    [Fact]
     public void DemoVatMappingsFillOnlyUncoveredPeriods()
     {
         var existing = DemoData.Masters().Where(m => m.Kind == "vat").ToList();

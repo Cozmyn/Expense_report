@@ -457,6 +457,7 @@ public class Worker(
             evidence.Scan = await scanner.Clean(bytes, ct) ? "Clean" : "Rejected";
             if (
                 evidence.Scan == "Clean"
+                && !(evidence is ReportAttachment manual && manual.ReceiptMode == "Manual")
                 && (
                     config.GetValue<bool>("Ocr:Enabled")
                     || evidence is ReportAttachment attachment && attachment.CoveredLines == "[]"
@@ -472,6 +473,7 @@ public class Worker(
         }
         if (job.Kind is "Ocr" or "OcrReport")
         {
+            if (evidence is ReportAttachment manual && manual.ReceiptMode == "Manual") return;
             Guard.Require(evidence.Scan == "Clean", "scan", "Document neverificat.", "Document is not scanned.");
             var policies = await db.Masters.Where(m => m.Kind == "policies" && m.Code == "company").ToListAsync(ct);
             var policy = policies.FirstOrDefault(m => Rules.Effective(m, DateOnly.FromDateTime(DateTime.UtcNow)));

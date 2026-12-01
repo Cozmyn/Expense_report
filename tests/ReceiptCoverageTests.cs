@@ -81,6 +81,11 @@ public class ReceiptCoverageTests
         var attachment = new ReportAttachment { Capture = true, ReceiptMode = "Single" };
         var group = Group(1, 0);
         Assert.False(OcrReviews.RequiresReceiptCoverage(attachment, [group]));
+        group.Warnings = Serialization.Write(new[] { "BOUNDARY_REVIEW: unclear" });
+        Assert.True(OcrReviews.RequiresReceiptCoverage(attachment, [group]));
+        group.Warnings = Serialization.Write(new[] { "BOUNDARY_CONFIRMED: reviewed" });
+        Assert.True(OcrReviews.RequiresReceiptCoverage(attachment, [group]));
+        group.Warnings = "[]";
         var tombstone = Group(1, .5m, "Split");
         Assert.True(OcrReviews.RequiresReceiptCoverage(attachment, [group, tombstone]));
     }

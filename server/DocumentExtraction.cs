@@ -44,7 +44,9 @@ public record OcrPage(
     int Rotation = 0,
     SourceRegion? Region = null,
     int RecognitionRotation = 0,
-    List<OrientationEvidence>? OrientationEvidence = null
+    List<OrientationEvidence>? OrientationEvidence = null,
+    List<SourceRegion>? DetectedRegions = null,
+    bool BoundaryReview = false
 );
 
 public record OcrCandidate(
@@ -142,18 +144,7 @@ public static class ReceiptParser
         List<OcrCandidate> candidates = [];
         foreach (var page in pages.SelectMany(DocumentSegmentation.Panels))
         {
-            var segments = Regex
-                .Split(
-                    page.Text,
-                    @"(?im)(?=^\s*(?:BON\s+FISCAL|FACTUR[ĂA]\s+(?:FISCAL[ĂA]|NR)|INVOICE\s+(?:NO|NUMBER))\b)"
-                )
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .ToList();
-            if (segments.Count > 1 && !Regex.IsMatch(segments[0], @"(?i)TOTAL|FACTUR|INVOICE|BON\s+FISCAL"))
-            {
-                segments[1] = segments[0] + "\n" + segments[1];
-                segments.RemoveAt(0);
-            }
+            var segments = DocumentSegmentation.TextSections(page.Text);
             var ordinal = 0;
             var wordOffset = 0;
             foreach (var text in segments)
@@ -167,6 +158,8 @@ public static class ReceiptParser
                 Dictionary<string, OcrField> fields = [];
                 List<OcrTax> taxes = [];
                 List<string> warnings = [];
+                if (page.BoundaryReview)
+                    warnings.Add("BOUNDARY_REVIEW: OCR nu poate delimita sigur toate bonurile. Verifică sau corectează regiunile pe original. / OCR cannot safely delimit every receipt. Verify or correct the regions on the original.");
                 if (page.RecognitionRotation != 0)
                     warnings.Add(
                         "ORIENTATION_REVIEW: Imaginea a necesitat o rotație de recunoaștere. Confirmă valorile pe original. / Recognition required image rotation. Confirm values against the original."
@@ -222,8 +215,7 @@ public static class ReceiptParser
                 // Distinguish issue date from due date before proposing a date.
                 // A bare date is safe only when no competing printed dates exist.
                 var dateCandidates = lines
-                    .SelectMany((line, lineIndex) => Regex.Matches(line,
-                        @"\b(\d{2}[./-]\d{2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\b")
+                    .SelectMany((line, lineIndex) => OcrTextSelection.DateTokens(line)
                         .Select(m => new { Match = m, Line = line, LineIndex = lineIndex }))
                     .ToList();
                 var issueDates = dateCandidates.Where(x => Regex.IsMatch(x.Line,
@@ -240,48 +232,31 @@ public static class ReceiptParser
                         "Ambiguous", geometry.Confidence, geometry.Box, date.Value, page.Method);
                     warnings.Add("DATE_MULTIPLE: Există mai multe date posibile. Selectează data emiterii. / Multiple candidate dates; select the issue date.");
                 }
-                DateOnly day = default;
-                if (
-                    distinctDates.Count == 1 && date.Success
-                    && DateOnly.TryParseExact(
-                        date.Value,
-                        new[] { "dd.MM.yyyy", "dd/MM/yyyy", "dd-MM-yyyy", "yyyy-MM-dd" },
-                        CultureInfo.InvariantCulture,
-                        DateTimeStyles.None,
-                        out day
-                    )
-                )
+                var normalizedDate = date.Success ? OcrTextSelection.NormalizeDate(date.Value) : null;
+                if (distinctDates.Count == 1 && normalizedDate != null)
                 {
-                    var parts = date.Value.Split('/');
-                    if (
-                        parts.Length == 3
+                    var parts = Regex.Replace(date.Value, @"\s+", "").Split('/');
+                    // Romanian fiscal receipts and Romanian invoice headings use
+                    // day/month/year. Unknown foreign slash dates still need review.
+                    var romanian = OcrTextLearning.IsFiscalReceipt(lines)
+                        || lines.Any(l => Regex.IsMatch(l, @"(?i)^\s*FACTUR[ĂA]\b"))
+                            && lines.Any(l => Regex.IsMatch(l, @"(?i)\b(?:CUI|CIF|COD\s+FISCAL)\b"));
+                    if (!romanian && parts.Length == 3 && parts[0].Length <= 2
                         && int.TryParse(parts[0], out var first)
                         && int.TryParse(parts[1], out var second)
-                        && first <= 12
-                        && second <= 12
-                        && first != second
-                    )
+                        && first <= 12 && second <= 12 && first != second)
                     {
                         var geometry = DocumentGeometry.Find(page, date.Value, currentOffset, wordCount);
-                        fields["date"] = new(
-                            null,
-                            page.Number,
-                            date.Value,
-                            "Ambiguous",
-                            geometry.Confidence,
-                            geometry.Box,
-                            date.Value,
-                            page.Method
-                        );
+                        fields["date"] = new(null, page.Number, date.Value, "Ambiguous",
+                            geometry.Confidence, geometry.Box, date.Value, page.Method);
                         warnings.Add(
-                            "DATE_AMBIGUOUS: Confirmă manual ziua și luna de pe original. / Confirm the printed day and month manually."
-                        );
+                            "DATE_AMBIGUOUS: Confirmă manual ziua și luna de pe original. / Confirm the printed day and month manually.");
                     }
                     else
-                        Put("date", day.ToString("yyyy-MM-dd"), date.Value);
+                        Put("date", normalizedDate, date.Value);
                 }
                 var cuiMatches = Regex
-                    .Matches(text, @"(?i)\b(?:CUI|CIF|COD\s+FISCAL|VAT\s*(?:ID|NO))\s*[:#-]?\s*(R[O0][ \u00a0\u202f]*)?([0-9]+)(?![\p{L}\d.,/-])")
+                    .Matches(text, @"(?i)\b(?:C\s*\.?\s*U\s*\.?\s*I\s*\.?|C\s*\.?\s*I\s*\.?\s*F\s*\.?|COD\s+FISCAL|VAT\s*(?:ID|NO))\s*[:#-]?\s*(R[O0][ \u00a0\u202f]*)?([0-9]+)(?![\p{L}\d.,/-])")
                     .Select(m => m)
                     .ToList();
                 var cui = cuiMatches.Select(m => Rules.Cui(m.Groups[2].Value)).Distinct().ToList();
@@ -428,8 +403,10 @@ public static class ReceiptParser
                 foreach (var line in lines)
                 {
                     var rate = Regex.Match(line, @"(?<!\d)(\d{1,2}(?:[.,]\d+)?)\s*%");
-                    if (!rate.Success)
+                    var tillRate = OcrTextSelection.VatLabel(line);
+                    if (!rate.Success && !tillRate.Success)
                         continue;
+                    if (tillRate.Success) rate = tillRate;
                     if (!Regex.IsMatch(line, @"(?i)\b(?:TVA|VAT|TAX)\b"))
                     {
                         warnings.Add(
@@ -437,7 +414,7 @@ public static class ReceiptParser
                         );
                         continue;
                     }
-                    var pct = Number(rate.Groups[1].Value);
+                    var pct = Number(tillRate.Success ? tillRate.Groups["rate"].Value : rate.Groups[1].Value);
                     if (pct == null)
                         continue;
                     if (pct is 5 or 19)
@@ -590,6 +567,38 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
     public Task<OcrResult> Extract(byte[] bytes, string name, string mime, string? companyCui, CancellationToken ct) =>
         ExtractProgress(bytes, name, mime, companyCui, _ => Task.CompletedTask, ct);
 
+    // A PDF may contain native text (for example a title or a partial
+    // hidden text layer) AND photographs of receipts. Do not treat any text
+    // layer as proof that all visible documents have been read.
+    public static HashSet<int> RasterReceiptPages(string inventory)
+    {
+        var pages = new HashSet<int>();
+        foreach (System.Text.RegularExpressions.Match image in Regex.Matches(inventory, @"(?m)^\s*(\d+)\s+\d+\s+image\s+(\d+)\s+(\d+)\b"))
+            if (int.TryParse(image.Groups[1].Value, out var page)
+                && int.TryParse(image.Groups[2].Value, out var width)
+                && int.TryParse(image.Groups[3].Value, out var height)
+                && page > 0 && Math.Min(width,height) >= 100 && (long)width * height >= 50000)
+                pages.Add(page);
+        return pages;
+    }
+
+    public static OcrPage PreferCompletePage(OcrPage native, OcrPage raster, string? companyCui)
+    {
+        var textCandidates = ReceiptParser.Parse([native], companyCui).Candidates;
+        var imageCandidates = ReceiptParser.Parse([raster], companyCui).Candidates;
+        int Strength(List<OcrCandidate> items) => items.Sum(c => c.Fields.Count);
+        bool separated = raster.DetectedRegions is { Count: > 1 } && imageCandidates.Count > 1;
+        bool useRaster = imageCandidates.Count > textCandidates.Count
+            || (separated && imageCandidates.Count == textCandidates.Count)
+            || (imageCandidates.Count == textCandidates.Count && Strength(imageCandidates) > Strength(textCandidates));
+        // A disagreement not explained by independently checked regions
+        // is exposed for visual review instead of merging unrelated totals.
+        bool uncertain = raster.BoundaryReview || native.BoundaryReview
+            || (textCandidates.Count != imageCandidates.Count && !separated && textCandidates.Count > 0)
+            || (textCandidates.Count > imageCandidates.Count);
+        return (useRaster ? raster : native) with { BoundaryReview = uncertain };
+    }
+
     public async Task<OcrResult> ExtractProgress(
         byte[] bytes,
         string name,
@@ -607,6 +616,7 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
             await File.WriteAllBytesAsync(input, bytes, ct);
             await progress(new("Normalizing", 0, 0, 0));
             Dictionary<int, int> rotations = [];
+            HashSet<int> rasterPages = [];
             List<string> images = [];
             if (mime == "application/pdf")
             {
@@ -630,6 +640,14 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                     )
                 )
                     rotations[int.Parse(rotation.Groups[1].Value)] = int.Parse(rotation.Groups[2].Value);
+                try
+                {
+                    rasterPages = RasterReceiptPages(await Run(config["Ocr:PdfImages"] ?? "pdfimages", ["-list", input], ct));
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    // Text-only extraction still works if this optional Poppler tool is unavailable.
+                }
                 await progress(new("Rendering", 0, int.Parse(count.Groups[1].Value), 0));
                 images = Enumerable
                     .Range(1, int.Parse(count.Groups[1].Value))
@@ -675,8 +693,11 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                             page = null;
                         }
                     }
-                    if (page == null)
+                    if (page == null || rasterPages.Contains(i + 1))
                     {
+                        var native = page;
+                        try
+                        {
                         if (mime == "application/pdf")
                         {
                             await progress(new("Rendering", i, images.Count, pages.Count(p => p.Error != null)));
@@ -698,12 +719,20 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                             );
                             await progress(new("Extracting", i, images.Count, pages.Count(p => p.Error != null)));
                         }
-                        page = await DocumentOrientation.Recover(
+                        var raster = await DocumentOrientation.Recover(
                             await PaddleOcrClient.Recognize(config, images[i], i + 1, ct),
                             images[i],
                             config,
                             ct
                         );
+                        page = native == null ? raster : PreferCompletePage(native, raster, companyCui);
+                        }
+                        catch (Exception) when (native != null && !ct.IsCancellationRequested)
+                        {
+                            // Some visible raster evidence could not be verified.
+                            // Preserve the text layer and require manual review.
+                            page = native with { BoundaryReview = true };
+                        }
                     }
                     Guard.Require(
                         page.Text.Length <= 200000,
@@ -819,6 +848,8 @@ public static class DocumentCapture
                             "Documentul trebuie să fie verificat.",
                             "Document must be scanned."
                         );
+                        Guard.Require(file is not ReportAttachment { ReceiptMode: "Manual" }, "ocr_disabled",
+                            "Documentul a fost încărcat fără OCR.", "This document was uploaded without OCR.", 409);
                         Guard.Require(
                             !await db.Jobs.AnyAsync(j =>
                                 j.Json == document.ToString()
@@ -849,8 +880,8 @@ public static class DocumentCapture
         Guard.Require(
             file != null && file.Scan == "Clean",
             "source",
-            "Originalul OCR nu este disponibil sau verificat.",
-            "OCR original is unavailable or unscanned."
+            "Originalul nu este disponibil sau verificat.",
+            "Original is unavailable or unscanned."
         );
         var ids = Serialization.Read<List<Guid>>(file!.CoveredLines);
         if (!ids.Contains(line.Id))
@@ -860,7 +891,7 @@ public static class DocumentCapture
             c.User,
             r.Id,
             line.Id.ToString(),
-            "OcrSuggestionsReviewed",
+            file.ReceiptMode == "Manual" ? "ManualReceiptSourceLinked" : "OcrSuggestionsReviewed",
             after: new { document, line.Json },
             reason: reason
         );

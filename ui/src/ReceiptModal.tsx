@@ -52,6 +52,7 @@ export default function ReceiptModal({
   t,
   busy,
   onClose,
+  onDiscard,
   save,
   saveDraft,
   onSourceSelected,
@@ -81,7 +82,7 @@ export default function ReceiptModal({
           : null),
   });
   const [draftError, DraftError] = useState('');
-  const [original, Original] = useState<any | null>(null);
+  const [original, Original] = useState<any | null>(expense.sourceOriginal || null);
   const [focusedSource, FS] = useState<any | null>(null),
     [focusedPage, FP] = useState(expense.ocrCandidate?.pages?.[0] || 1),
     [focusedToken, FT] = useState(0);
@@ -410,6 +411,40 @@ export default function ReceiptModal({
       saving.current = false;
     }
   };
+  // Cancel is different from closing/saving a recoverable draft. Discard
+  // explicitly updates the server's review state and clears only this
+  // editor's draft revision (never a newer revision in another tab).
+  const discardReceipt = async () => {
+    if (!onDiscard || expense.id) { await requestClose(); return; }
+    if (saving.current || busy || ocrSelecting || !draftReady) return;
+    if (!window.confirm(t('Renunți la acest bon și la datele nesalvate? Celelalte bonuri rămân intacte.', 'Discard this receipt and its unsaved data? Other receipts will remain unchanged.'))) return;
+    if (draftConflicted.current) {
+      DraftError(t('Ciorna a fost modificată în altă filă. Actualizează înainte de a renunța.', 'The draft changed in another tab. Refresh before discarding.'));
+      return;
+    }
+    saving.current = true;
+    Submitting(true);
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    const snapshot = latestDraft.current;
+    try {
+      await draftQueue.current.catch(() => {});
+      await onDiscard();
+      modified.current = false;
+      if (draftStorageKey) {
+        try {
+          const cleared = await api('/preferences/' + draftStorageKey, 'PUT', { draftRevision: draftRevision.current });
+          draftRevision.current = Number(cleared.draftRevision || 0);
+        } catch { /* Do not erase a newer concurrent draft; server group is discarded. */ }
+      }
+      if (localDraftScope) await clearOwnEncryptedDraftIfMatch(localDraftScope, snapshot).catch(() => {});
+      onClose();
+    } catch (error) {
+      DraftError((error as Error).message || t('Nu s-a putut elimina bonul. Reîncearcă.', 'Could not discard receipt. Try again.'));
+    } finally {
+      saving.current = false;
+      Submitting(false);
+    }
+  };
   requestCloseRef.current = requestClose;
   const set = (key: string, value: any) => D((old) => ({ ...old, [key]: value }));
   const domestic = d.country === 'RO',
@@ -703,6 +738,9 @@ export default function ReceiptModal({
   const missing = (condition: boolean, key: string, ro: string, en: string) => {
     if (condition) missingFields.push({key, label: t(ro, en)});
   };
+  missing(!expense.id && (!expense.sourceOriginal || expense.sourceOriginal.scan !== 'Clean'), 'evidence',
+    'Încarcă fotografia sau PDF-ul bonului și așteaptă scanarea înainte de salvare.',
+    'Upload the receipt photo or PDF and wait for scanning before saving.');
   missing(!d.country, 'country', 'Țara furnizorului', 'Supplier country');
   missing(domestic && !classificationReady, 'hasCompanyCui', 'Precizează dacă bonul are CUI-ul companiei', 'Specify whether the company VAT ID is printed');
   missing(!vatDateReady, 'date', 'Completează data bonului / documentului', 'Enter receipt / document date');
@@ -788,7 +826,8 @@ export default function ReceiptModal({
         )
       : [];
   const focusOcrField = (key: string) => {
-    const field = key === 'financeReason' ? document.querySelector<HTMLElement>('[data-finance-reason]') :
+    const field = key === 'evidence' ? document.querySelector<HTMLElement>('.capture-panel .capture-heading button') :
+      key === 'financeReason' ? document.querySelector<HTMLElement>('[data-finance-reason]') :
       dialogRef.current?.querySelector<HTMLElement>(`[data-ocr-field="${key}"]`);
     field?.scrollIntoView({ block: 'center' });
     field?.focus();
@@ -1024,18 +1063,27 @@ export default function ReceiptModal({
                 ? t('Editează bonul / documentul', 'Edit receipt / document')
                 : t('Adaugă un bon / document', 'Add receipt / document')}
             </h2>
-            
+            {!expense.id && expense.receiptCount > 1 && <p className="receipt-position" role="status">
+              {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
+            </p>}
           </div>
           <button className="icon" aria-label={t('Închide', 'Close')} disabled={ocrSelecting || busy} onClick={requestClose}>
             <X />
           </button>
         </div>
-        <div className={'receipt-editor-layout' + (original ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor' : '')}
+        {!expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
+          f.source === 'ReceiptTextTemplate' || f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (
+          <p className="receipt-hint" role="status">{t(
+            'OCR a folosit poziții și etichete învățate din documente confirmate, inclusiv de la alți furnizori pentru bonurile fiscale. Verifică valorile din documentul actual.',
+            'OCR used learned positions and labels from verified documents, including other suppliers for fiscal receipts. Check the values in the current document.')}</p>
+        )}
+        <div className={'receipt-editor-layout' + (original && !expense.manualEntry ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor' : '')}
           role={canMapText ? 'region' : undefined}
           aria-label={canMapText ? t('Completare din text OCR', 'Fill from OCR text') : undefined}>
-          {!canMapText && original && (
+          {!canMapText && original && !expense.manualEntry && (
             <aside className="receipt-original">
               <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
+                regions={expense.ocrCandidate?.regions || []} isolateReceipt focus={focusedSource}
                 focusPage={focusedPage} focusToken={focusedToken} />
             </aside>
           )}
@@ -1086,7 +1134,7 @@ export default function ReceiptModal({
             }}
             onSubmit={async (e) => {
               e.preventDefault();
-              const openNext = saveNextRequested.current;
+              const openNext = saveNextRequested.current || (!!expense.autoNextReceipt && !!expense.hasNextReceipt);
               saveNextRequested.current = false;
               SaveAttempted(true);
               NativeError('');
@@ -1463,10 +1511,8 @@ export default function ReceiptModal({
                   </div>
                 )}
                 {supplierCode && !supplierIsCompany && (
-                  <details className="receipt-optional">
-                    <summary>
-                      {t('Verificare suplimentară a furnizorului', 'Additional supplier checks')}
-                    </summary>
+                  <section className="receipt-optional">
+                    <h4>{t('Verificare suplimentară a furnizorului', 'Additional supplier checks')}</h4>
                     <div className="actions">
                       <p className="small muted">{t(
                         'Interogare opțională a registrului extern, la data bonului. Se trimit numai CUI-ul și data. Rezultatul nu modifică automat datele de pe document și nu blochează salvarea.',
@@ -1512,7 +1558,7 @@ export default function ReceiptModal({
                           </button>
                         </>}
                     </div>
-                  </details>
+                  </section>
                 )}
                 {lookup?.found &&
                   expense.ocrCandidate?.fields?.supplier?.value &&
@@ -1593,6 +1639,15 @@ export default function ReceiptModal({
                   onChange={(e) => set('description', e.target.value)}
                 />
               </Field>
+              {expense.ocrCandidate?.fields?.description?.value && !d.description && (
+                <div className="receipt-hint">
+                  <p>{t('Text identificat pe document (verifică dacă justifică cheltuiala):', 'Text detected on the document (check whether it justifies the expense):')} {expense.ocrCandidate.fields.description.value}</p>
+                  <button type="button" className="secondary" disabled={busy || ocrSelecting}
+                    onClick={() => set('description', String(expense.ocrCandidate.fields.description.value))}>
+                    {t('Folosește ca descriere', 'Use as description')}
+                  </button>
+                </div>
+              )}
 
               {vat && (
                 <section className="receipt-section">
@@ -1937,9 +1992,9 @@ export default function ReceiptModal({
                   <ul>{missingFields.map((item, index) => <li key={item.key + ':' + index}><button type="button" className="text-button"
                     onClick={() => focusOcrField(item.key)}>{item.label}</button></li>)}</ul>
                 </>
-              ) : !finalBlocked && <p>{t('Datele obligatorii sunt complete. Salvează bonul sau salvează și continuă cu următorul. Trimiterea la aprobare se face din decont.',
-                'Required details are complete. Save the receipt or save and continue with the next one. Submit for approval from the report.')}</p>}
-              {!expense.id && draftStorageKey && <p className="small muted">{t('Anulează închide editorul fără a adăuga cheltuiala; ciorna recuperabilă rămâne disponibilă.', 'Cancel closes the editor without adding the expense; the recoverable draft remains available.')}</p>}
+              ) : !finalBlocked && <p>{t('Datele obligatorii sunt complete. Salvează bonul; acesta va apărea în lista de cheltuieli. Trimiterea la aprobare se face din decont.',
+                'Required details are complete. Save the receipt; it will appear in the expenses list. Submit for approval from the report.')}</p>}
+              {!expense.id && draftStorageKey && <p className="small muted">{expense.manualEntry ? t('Anulează elimină cheltuiala nesalvată, dar păstrează documentele justificative.', 'Cancel discards the unsaved expense but keeps supporting documents.') : onDiscard ? t('Anulează elimină bonul nesalvat. Salvează ciorna sau închide cu X dacă vrei să continui mai târziu.', 'Cancel discards the unsaved receipt. Save the draft or close with X to resume later.') : t('Anulează închide editorul fără a adăuga cheltuiala.', 'Cancel closes the editor without adding the expense.')}</p>}
               {waiting.map((message, i) => <p role="status" key={i}>{message}</p>)}
               {finalBlocked && !missingFields.length && !waiting.length && <p role="alert">{t('Validarea nu este încă finalizată. Verifică valorile documentului și mesajele de mai sus.', 'Validation is not complete. Check document values and the messages above.')}</p>}
             </section>
@@ -2002,7 +2057,7 @@ export default function ReceiptModal({
                   {t('Salvează ciorna', 'Save draft')}
                 </button>
               )}
-              <button type="button" className="secondary" disabled={ocrSelecting || busy} onClick={requestClose}>
+              <button type="button" className="secondary" disabled={ocrSelecting || busy || submitting || (!!onDiscard && !draftReady)} onClick={discardReceipt}>
                 {t('Anulează', 'Cancel')}
               </button>
               <button
@@ -2014,14 +2069,12 @@ export default function ReceiptModal({
               >
                 {submitting ? t('Se salvează…', 'Saving…') : t('Salvează bonul', 'Save receipt')}
               </button>
-              <button
+              {!expense.id && expense.hasNextReceipt && <button
                 type="submit" className="secondary"
                 onClick={() => { saveNextRequested.current = true; }}
                 disabled={submitting}
                 aria-describedby={footerStatusId}
-              >
-                {expense.sourceGroupId || expense.id || finance ? t('Salvează și următorul', 'Save and next') : t('Salvează și adaugă altă cheltuială', 'Save and add another expense')}
-              </button>
+              >{t('Salvează și următorul', 'Save and next')}</button>}
             </div>
           </form>
           {canMapText && <aside className={'receipt-source-workspace' + (original ? ' has-original' : '')}
@@ -2043,6 +2096,7 @@ export default function ReceiptModal({
             </div>
             {original && <div className="receipt-original">
               <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
+                regions={expense.ocrCandidate?.regions || []} isolateReceipt focus={focusedSource}
                 focusPage={focusedPage} focusToken={focusedToken} />
               <button type="button" className="text-button ocr-view-original" onClick={() => openTextField(activeScanField)}>
                 {t('Înapoi la textul OCR', 'Back to OCR text')}

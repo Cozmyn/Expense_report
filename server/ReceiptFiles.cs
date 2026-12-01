@@ -220,7 +220,8 @@ public static class ReceiptFiles
                 file.FileName,
                 reason = form["reason"].ToString(),
                 coversAll = form["coversAll"].ToString(),
-                capture = grant != null || c.Request.Path.Value?.EndsWith("/capture") == true,
+                capture = (grant != null && grant.ReceiptMode != "Manual") || c.Request.Path.Value?.EndsWith("/capture") == true,
+                receiptMode = grant?.ReceiptMode,
                 documentId = grant?.Document,
             },
             async () =>
@@ -236,8 +237,9 @@ public static class ReceiptFiles
                     $"Limita documentelor este de {maxReport / 1024 / 1024} MB per decont.",
                     $"Report file limit is {maxReport / 1024 / 1024} MB."
                 );
-                var capture = grant != null || c.Request.Path.Value?.EndsWith("/capture") == true;
-                if (lineId == null && !capture)
+                var manual = grant?.ReceiptMode == "Manual";
+                var capture = (grant != null && !manual) || c.Request.Path.Value?.EndsWith("/capture") == true;
+                if (lineId == null && !capture && !manual)
                     Guard.Require(
                         form["coversAll"] == "true" && r.Lines.Any(l => !l.Archived),
                         "coverage",
@@ -269,13 +271,13 @@ public static class ReceiptFiles
                         Scan = grant == null ? "Pending" : "AwaitingCompletion",
                         UploadedBy = Reports.Actor(c.User),
                         Capture = capture,
-                        ReceiptMode = capture ? grant?.ReceiptMode ?? "Auto" : "Auto",
+                        ReceiptMode = manual ? "Manual" : capture ? grant?.ReceiptMode ?? "Auto" : "Auto",
                         ReportId = id,
                         Name = Path.GetFileName(file.FileName),
                         Mime = mime,
                         Hash = hash,
                         Size = bytes.Length,
-                        CoveredLines = capture
+                        CoveredLines = capture || manual
                             ? "[]"
                             : Serialization.Write(r.Lines.Where(l => !l.Archived).Select(l => l.Id).ToList()),
                     };

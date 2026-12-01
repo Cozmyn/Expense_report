@@ -12,14 +12,29 @@ public record OcrTextChoice(long Version, string Field, int Page, int Line, int 
 public static class OcrTextSelection
 {
     public static readonly string[] Fields = ["supplier", "cui", "invoice", "date", "currency", "amount", "hasCompanyCui", "taxVat:11", "taxVat:21"];
-    public static bool Learnable(string field) => Fields.Contains(field) && field != "hasCompanyCui";
+    public static bool Learnable(string field) => field != "hasCompanyCui" && (Fields.Contains(field) || (field.StartsWith("tax", StringComparison.Ordinal) && OcrFieldSelection.Supported(field)));
     static readonly Regex Money = new(@"(?<!\d)[-+]?\d+(?:[ .,]\d{3})*[.,]\d{2}(?!\d)");
+    // Explicit percentages or a till VAT class followed by a printed
+    // rate such as TVA A 21.00. A plain "TVA 21,00" is an amount, not a rate.
+    static readonly Regex VatPrefix = new(
+        @"^\s*(?:TVA|VAT|TAX)\s+(?:(?<letter>[A-Z])\s+)?(?<rate>\d{1,2}(?:[.,]\d+)?)(?:\s*(?<percent>%))?(?=\s|[:=]|$)",
+        RegexOptions.IgnoreCase);
+    public static System.Text.RegularExpressions.Match VatLabel(string text)
+    {
+        var match = VatPrefix.Match(text);
+        if (!match.Success) return match;
+        if (match.Groups["percent"].Success ||
+            (match.Groups["letter"].Success && Regex.IsMatch(match.Groups["rate"].Value, @"^\d{1,2}[.,]00$")))
+            return match;
+        return System.Text.RegularExpressions.Match.Empty;
+    }
     static readonly Regex Currency = new(@"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK)\b", RegexOptions.IgnoreCase);
     // Receipt dates are commonly printed without leading zeroes, with a
     // short year or with spaces inserted by OCR. Never interpret a timestamp
     // as a date, or silently repair an impossible calendar day.
     static readonly Regex Date = new(@"(?<![\d./-])(?:\d{4}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{1,2}|\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*(?:\d{4}|\d{2}))(?![\d./-])");
-    static string? NormalizeDate(string input)
+    internal static MatchCollection DateTokens(string text) => Date.Matches(text);
+    internal static string? NormalizeDate(string input)
     {
         var dateText = Regex.Replace(input.Trim(), @"\s*([./-])\s*", "$1");
         // Fiscal receipt short years refer to 2000–2099. Explicitly choose
@@ -36,9 +51,9 @@ public static class OcrTextSelection
 
     public static string[] Values(string field, string text)
     {
-        if (!Fields.Contains(field) || text.Length is 0 or > 1000)
+        if ((!Fields.Contains(field) && !Learnable(field)) || text.Length is 0 or > 1000)
             return [];
-        if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal))
+        if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal) || field.StartsWith("taxBase:", StringComparison.Ordinal))
         {
             var matches = Money.Matches(text).Cast<System.Text.RegularExpressions.Match>().ToArray();
             if (matches.Length == 0)
@@ -57,6 +72,12 @@ public static class OcrTextSelection
         if (field == "currency")
             return Currency.Matches(text).Cast<System.Text.RegularExpressions.Match>().Select(m => OcrFieldSelection.Extract(field, m.Value))
                 .OfType<string>().ToArray();
+        if (field is "supplier" or "description" or "invoice")
+        {
+            var labeled = Regex.Match(text, @"^\s*[\p{L}][\p{L} ._()/-]{1,39}\s*[:=]\s*(?<value>\S.*)$");
+            if (labeled.Success && labeled.Groups["value"].Value.Trim().Length <= 240)
+                return [labeled.Groups["value"].Value.Trim()];
+        }
         var value = OcrFieldSelection.Extract(field, text);
         return string.IsNullOrWhiteSpace(value) ? [] : [value];
     }
@@ -68,7 +89,7 @@ public static class OcrTextSelection
         if (!Learnable(field) || input.Length is 0 or > 1000) return null;
         var text = input.Trim();
         if (text.Length == 0 || text.Any(char.IsControl)) return null;
-        if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal))
+        if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal) || field.StartsWith("taxBase:", StringComparison.Ordinal))
         {
             // Accept whole numbers and either decimal separator; spaces can group
             // thousands. Reject ambiguous punctuation and excess decimal digits.
@@ -93,11 +114,23 @@ public static class OcrTextSelection
     public static List<OcrTextLine> Lines(OcrResult result, IReadOnlyList<SourceRegion> regions)
     {
         List<OcrTextLine> lines = [];
-        foreach (var page in result.Pages.OrderBy(p => p.Number))
+        foreach (var original in result.Pages.OrderBy(p => p.Number))
         {
+            var requested = regions.Where(r => r.Page == original.Number).ToList();
+            if (requested.Count == 0) continue;
+            var allPage = requested.Any(r => r.X == 0 && r.Y == 0 && r.Width == 1 && r.Height == 1);
+            var panels = allPage ? new List<OcrPage> { original } : DocumentSegmentation.Panels(original);
+            int lineBase = 0;
+            foreach (var page in panels)
+            {
+            var firstLine = lineBase;
+            lineBase += page.Text.Split('\n').Length;
+            if (page.Region != null && !requested.Any(r => OcrReviews.Overlap(r, page.Region))) continue;
             var pageRegions = regions.Where(r => r.Page == page.Number).ToList();
             if (pageRegions.Count == 0) continue;
-            var whole = pageRegions.Any(r => r.X == 0 && r.Y == 0 && r.Width == 1 && r.Height == 1);
+            var whole = pageRegions.Any(r => (r.X == 0 && r.Y == 0 && r.Width == 1 && r.Height == 1)
+                || (page.Region != null && r.X <= page.Region.X && r.Y <= page.Region.Y
+                    && r.X + r.Width >= page.Region.X + page.Region.Width && r.Y + r.Height >= page.Region.Y + page.Region.Height));
             var raw = page.Text.Split('\n');
             var offset = 0;
             string? previous = null;
@@ -117,9 +150,10 @@ public static class OcrTextSelection
                 if (text.Length > 1000) { previous = null; continue; }
                 var shape = Shape(text);
                 var anchor = Label(shape) ? shape : previous != null ? previous + "\n" + shape : null;
-                lines.Add(new(page.Number, i + 1, text, anchor));
+                lines.Add(new(page.Number, firstLine + i + 1, text, anchor));
                 previous = Label(shape) ? shape : null;
                 if (lines.Count >= 2000) return lines;
+            }
             }
         }
         return lines;
@@ -133,6 +167,8 @@ public static class OcrTextSelection
         var item = await db.DocumentGroups.SingleOrDefaultAsync(g => g.Id == group && g.BundleId == document);
         Guard.Require(review != null && item != null && OcrReviews.Active(item),
             "ocr_group", "Grup OCR indisponibil.", "OCR group unavailable.", 404);
+        var scoped = await ScopedReceiptRecognition.Load(db, report.Id, document, item!);
+        if (scoped is { } recognised) return (item!, recognised.Result, recognised.Id);
         var attempt = await db.ExtractionAttempts.Where(a => a.BundleId == document)
             .OrderByDescending(a => a.Created).ThenByDescending(a => a.Id).FirstOrDefaultAsync();
         return (item!, Serialization.Read<OcrResult>(attempt?.Json ?? review!.OriginalExtraction), attempt?.Id);

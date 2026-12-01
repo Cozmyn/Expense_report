@@ -240,6 +240,8 @@ public static class Api
             {
                 var r = await svc.Get(id, c.User);
                 var lineIds = r.Lines.Select(l => l.Id).ToList();
+                var pendingIntake = new HashSet<Guid>();
+                var issues = await svc.Validate(r, pendingIntake: pendingIntake);
                 return Results.Ok(
                     new
                     {
@@ -264,7 +266,8 @@ public static class Api
                                 g.Warnings,
                             })
                             .ToListAsync(),
-                        issues = await svc.Validate(r),
+                        issues,
+                        pendingIntake,
                         timeline = await db.Audits.Where(a => a.ReportId == id).OrderBy(a => a.At).ToListAsync(),
                         decisions = await db.Decisions.Where(d => d.ReportId == id).ToListAsync(),
                         comments = await db.Comments.Where(x => x.ReportId == id).OrderBy(x => x.At).ToListAsync(),
@@ -345,6 +348,12 @@ public static class Api
                             "Source document unavailable.",
                             404
                         );
+                        if (i.RequireOriginal)
+                            Guard.Require(i.SourceAttachmentId != null && r.Attachments.Any(a =>
+                                a.Id == i.SourceAttachmentId && !a.Archived && a.Scan == "Clean"),
+                                "receipt_original_required",
+                                "Încarcă fotografia sau PDF-ul și așteaptă verificarea documentului înainte să salvezi bonul.",
+                                "Upload a photo or PDF and wait for document scanning before saving the receipt.");
                         if (i.SourceGroupId != null)
                         {
                             var existing = await db.DocumentGroups.SingleOrDefaultAsync(g =>
@@ -746,7 +755,8 @@ public record LineEdit(
     ExpenseData Data,
     string? Reason,
     Guid? SourceAttachmentId = null,
-    Guid? SourceGroupId = null
+    Guid? SourceGroupId = null,
+    bool RequireOriginal = false
 );
 
 public record VersionRequest(long Version, string? Reason);

@@ -67,7 +67,7 @@ p {
 }
 small,
 .small {
-  font-size: 12px;
+  font-size:14px;
 }
 .muted {
   color: var(--muted);
@@ -120,7 +120,7 @@ small,
   padding-right: 4px;
 }
 .nav-caption {
-  font-size: 10px;
+  font-size:14px;
   letter-spacing: 1.4px;
   color: #8b9791;
   font-weight: 650;
@@ -141,7 +141,7 @@ nav button {
   color: #687a71;
   border-radius: 8px;
   padding: 13px 14px;
-  font-size: 13px;
+  font-size:14px;
   font-weight: 550;
 }
 nav button:hover {
@@ -157,7 +157,7 @@ nav button.active {
   background: #f6f8f5;
   border-radius: 10px;
   padding: 17px 15px;
-  font-size: 12px;
+  font-size:14px;
   color: #708075;
   line-height: 1.6;
 }
@@ -182,13 +182,13 @@ nav button.active {
 }
 .user strong {
   display: block;
-  font-size: 12px;
+  font-size:14px;
 }
 .user small {
   display: block;
   margin-top: 4px;
   color: var(--muted);
-  font-size: 10px;
+  font-size:14px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -203,7 +203,7 @@ nav button.active {
   width: 37px;
   height: 37px;
   border-radius: 50%;
-  font-size: 12px;
+  font-size:14px;
   color: #725a26;
   font-weight: 600;
 }
@@ -224,7 +224,7 @@ header {
 .breadcrumb {
   display: flex;
   gap: 15px;
-  font-size: 12px;
+  font-size:14px;
   color: #96a199;
   align-items: center;
 }
@@ -259,7 +259,7 @@ header {
   background: transparent;
   border: 0;
   color: #60786a;
-  font-size: 12px;
+  font-size:14px;
   padding: 8px;
 }
 .bell {
@@ -278,7 +278,7 @@ header {
 .small-avatar {
   width: 30px;
   height: 30px;
-  font-size: 10px;
+  font-size:14px;
   margin-left: 8px;
 }
 main {
@@ -294,14 +294,14 @@ main {
   margin-bottom: 30px;
 }
 .page-heading p {
-  font-size: 13px;
+  font-size:14px;
   color: #849086;
   margin-bottom: 0;
 }
 .eyebrow {
   display: block;
   color: #859588;
-  font-size: 10px;
+  font-size:14px;
   letter-spacing: 1.6px;
   font-weight: 650;
   margin-bottom: 12px;
@@ -318,7 +318,7 @@ main {
   gap: 8px;
   border-radius: 7px;
   padding: 12px 17px;
-  font-size: 12px;
+  font-size:14px;
   font-weight: 600;
   text-decoration: none;
   line-height: 1.2;
@@ -349,7 +349,7 @@ main {
   gap: 5px;
   align-items: center;
   color: var(--green);
-  font-size: 12px;
+  font-size:14px;
   background: none;
   border: 0;
   padding: 5px 0;
@@ -379,7 +379,7 @@ main {
   align-items: center;
   justify-content: space-between;
   color: #748276;
-  font-size: 12px;
+  font-size:14px;
 }
 .stat-icon {
   display: flex;
@@ -401,7 +401,7 @@ main {
 .stat small {
   display: block;
   color: #9aab9d;
-  font-size: 11px;
+  font-size:14px;
 }
 .dashboard-grid {
   display: grid;
@@ -439,13 +439,13 @@ main {
 .search input {
   background: none;
   border: 0;
-  font-size: 12px;
+  font-size:14px;
   width: 100%;
   outline: 0;
 }
 .list-toolbar select {
   width: auto;
-  font-size: 11px;
+  font-size:14px;
   padding: 7px 10px;
   background: white;
 }
@@ -456,12 +456,12 @@ table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 12px;
+  font-size:14px;
 }
 th {
   color: #91a094;
   font-weight: 500;
-  font-size: 10px;
+  font-size:14px;
   padding: 12px 10px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -480,12 +480,12 @@ tr:last-child td {
   text-align: left;
   padding: 0;
   color: #365746;
-  font-size: 12px;
+  font-size:14px;
   font-weight: 550;
 }
 .report-link small {
   display: block;
-  font-size: 10px;
+  font-size:14px;
   color: #9aad9c;
   margin-top: 6px;
   letter-spacing: 0.2px;
@@ -494,7 +494,7 @@ tr:last-child td {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 10px;
+  font-size:14px;
   padding: 6px 8px;
   border-radius: 5px;
   background: #f0f3ef;
@@ -548,7 +548,7 @@ tr:last-child td {
   color: #315636;
 }
 .next-card p {
-  font-size: 12px;
+  font-size:14px;
   color: #7d9176;
   max-width: 250px;
 }
@@ -562,7 +562,7 @@ tr:last-child td {
 }
 .next-card li {
   counter-increment: steps;
-  font-size: 11px;
+  font-size:14px;
   color: #657e57;
   margin-top: 17px;
   display: flex;
@@ -578,7 +578,7 @@ tr:last-child td {
   width: 23px;
   height: 23px;
   border-radius: 50%;
-  font-size: 10px;
+  font-size:14px;
   color: #5f7e4d;
 }
 .card-mark {
@@ -604,7 +604,7 @@ tr:last-child td {
   font-weight: 550;
 }
 .empty p {
-  font-size: 12px;
+  font-size:14px;
   color: #94a48e;
 }
 .field {
@@ -615,7 +615,7 @@ tr:last-child td {
   min-width: 0;
 }
 .field > label {
-  font-size: 12px;
+  font-size:14px;
   font-weight: 550;
   color: #52705d;
 }
@@ -632,7 +632,7 @@ textarea {
   border: 1px solid #dce5da;
   border-radius: 6px;
   padding: 11px 12px;
-  font-size: 13px;
+  font-size:14px;
   min-width: 0;
 }
 input::placeholder,
@@ -662,7 +662,7 @@ textarea {
   gap: 10px;
   padding: 15px 18px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size:14px;
   margin-bottom: 22px;
   white-space: pre-line;
 }
@@ -702,7 +702,7 @@ textarea {
 }
 .report-summary small {
   color: #79936d;
-  font-size: 11px;
+  font-size:14px;
   display: block;
   margin-bottom: 10px;
 }
@@ -712,7 +712,7 @@ textarea {
   font-weight: 600;
 }
 .report-summary strong span {
-  font-size: 12px;
+  font-size:14px;
   color: #7e936f;
   font-weight: 500;
 }
@@ -738,7 +738,7 @@ textarea {
   background: none;
   border: 0;
   border-bottom: 2px solid transparent;
-  font-size: 13px;
+  font-size:14px;
   color: #8c9d83;
   padding: 0 0 15px;
 }
@@ -753,7 +753,7 @@ textarea {
   gap: 22px;
 }
 .count {
-  font-size: 11px;
+  font-size:14px;
   color: #9aad93;
   margin-left: 9px;
 }
@@ -781,7 +781,7 @@ textarea {
   margin: 0 0 4px;
 }
 .expense-head p {
-  font-size: 11px;
+  font-size:14px;
   color: #94a586;
   margin: 0;
 }
@@ -790,11 +790,11 @@ textarea {
   white-space: nowrap;
 }
 .expense-head strong small {
-  font-size: 10px;
+  font-size:14px;
   color: #9baa90;
 }
 .expense > p {
-  font-size: 12px;
+  font-size:14px;
   color: #849574;
   margin: 16px 0 12px;
 }
@@ -804,7 +804,7 @@ textarea {
   flex-wrap: wrap;
 }
 .expense-tags span {
-  font-size: 10px;
+  font-size:14px;
   background: #f6f8f0;
   color: #839772;
   padding: 5px 8px;
@@ -822,7 +822,7 @@ textarea {
   gap: 8px;
   align-items: center;
   color: #8ea07f;
-  font-size: 11px;
+  font-size:14px;
   padding: 7px 0;
   flex-wrap: wrap;
 }
@@ -840,7 +840,7 @@ textarea {
   display: inline-flex;
   gap: 7px;
   align-items: center;
-  font-size: 12px;
+  font-size:14px;
   color: var(--green);
   cursor: pointer;
   padding: 5px 0;
@@ -854,13 +854,13 @@ textarea {
   top: 22px;
 }
 .review-panel > p {
-  font-size: 12px;
+  font-size:14px;
 }
 .issue {
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  font-size: 11px;
+  font-size:14px;
   line-height: 1.5;
   padding: 11px 0;
   border-bottom: 1px solid #edf1e8;
@@ -885,7 +885,7 @@ textarea {
   gap: 8px;
   align-items: flex-start;
   color: #94a68b;
-  font-size: 10px;
+  font-size:14px;
   line-height: 1.6;
   margin-top: 21px;
 }
@@ -912,16 +912,16 @@ textarea {
 }
 .timeline strong {
   display: block;
-  font-size: 12px;
+  font-size:14px;
 }
 .timeline small {
   display: block;
   color: #9bae91;
-  font-size: 10px;
+  font-size:14px;
   margin-top: 6px;
 }
 .timeline p {
-  font-size: 12px;
+  font-size:14px;
   color: #7e9371;
   margin-top: 9px;
 }
@@ -991,7 +991,7 @@ textarea {
   align-items: center;
   padding: 18px 0;
   border-bottom: 1px solid #eef2e8;
-  font-size: 12px;
+  font-size:14px;
 }
 .simple-row span:first-child {
   flex: 1;
@@ -1003,7 +1003,7 @@ textarea {
   display: block;
   margin-top: 6px;
   color: #95a788;
-  font-size: 11px;
+  font-size:14px;
 }
 .row-button {
   width: 100%;
@@ -1022,7 +1022,7 @@ textarea {
 .role-picker label {
   display: flex;
   gap: 7px;
-  font-size: 12px;
+  font-size:14px;
   align-items: center;
 }
 .role-picker input {
@@ -1033,7 +1033,7 @@ textarea {
 .csv-preview {
   min-height: 100px;
   font-family: monospace;
-  font-size: 12px;
+  font-size:14px;
   margin-bottom: 15px;
 }
 .transaction {
@@ -1050,7 +1050,7 @@ textarea {
   gap: 17px;
   padding: 8px 15px;
   background: #f5f8f0;
-  font-size: 11px;
+  font-size:14px;
   color: #879d73;
   margin: 5px 0;
   border-radius: 6px;
@@ -1066,7 +1066,7 @@ textarea {
   display: block;
   margin: 9px 0;
   color: #a2b292;
-  font-size: 10px;
+  font-size:14px;
 }
 .notifications {
   position: absolute;
@@ -1098,7 +1098,7 @@ footer {
   justify-content: center;
   gap: 10px;
   color: #acbaa0;
-  font-size: 10px;
+  font-size:14px;
   margin: 40px 0 0;
 }
 .mobile-only {
@@ -1116,7 +1116,7 @@ footer {
   max-width: 450px;
 }
 .password p {
-  font-size: 12px;
+  font-size:14px;
 }
 .login {
   min-height: 100vh;
@@ -1140,7 +1140,7 @@ footer {
 }
 .login-story .eyebrow {
   color: #879d71;
-  font-size: 9px;
+  font-size:14px;
   position: relative;
   z-index: 1;
 }
@@ -1166,7 +1166,7 @@ footer {
   display: flex;
   gap: 12px;
   align-items: center;
-  font-size: 12px;
+  font-size:14px;
   color: #799667;
   margin-top: 19px;
   position: relative;
@@ -1205,7 +1205,7 @@ footer {
   width: 100%;
 }
 .login-form p {
-  font-size: 12px;
+  font-size:14px;
 }
 .login-form form {
   margin-top: 28px;
@@ -1216,14 +1216,14 @@ footer {
   justify-content: space-between;
 }
 .login-form .small {
-  font-size: 10px;
+  font-size:14px;
   margin-top: 25px;
 }
 .login-foot {
   position: absolute;
   bottom: 28px;
   left: 17%;
-  font-size: 10px;
+  font-size:14px;
   color: #b1bda5;
 }
 @media (min-width: 1600px) {
@@ -1295,7 +1295,7 @@ footer {
   }
   .breadcrumb {
     gap: 9px;
-    font-size: 11px;
+    font-size:14px;
   }
   .breadcrumb > span:first-of-type {
     display: none;
@@ -1357,7 +1357,7 @@ footer {
     font-size: 19px;
   }
   .report-summary small {
-    font-size: 9px;
+    font-size:14px;
   }
   .header-edit {
     flex-direction: column;
@@ -1391,19 +1391,19 @@ footer {
     padding: 9px 6px;
   }
   .tax-row .field > label {
-    font-size: 10px;
+    font-size:14px;
   }
   .tabs {
     gap: 18px;
   }
   .tabs button {
-    font-size: 11px;
+    font-size:14px;
   }
   .expense-head strong {
-    font-size: 13px;
+    font-size:14px;
   }
   .expense-head h3 {
-    font-size: 13px;
+    font-size:14px;
   }
   .expense-icon {
     padding: 8px;
@@ -1431,7 +1431,7 @@ footer {
     flex-wrap: wrap;
   }
   .privacy {
-    font-size: 11px;
+    font-size:14px;
   }
 }
 
@@ -1477,7 +1477,7 @@ main > .error {
   white-space: pre-wrap;
   max-height: 230px;
   overflow: auto;
-  font: 12px system-ui;
+  font: 14px system-ui;
   padding: 15px;
   background: #f5f7f2;
   max-width: 100%;
@@ -1499,7 +1499,7 @@ main > .error {
   margin-bottom: 25px;
 }
 .inline-document strong {
-  font-size: 11px;
+  font-size:14px;
   word-break: break-all;
 }
 .inline-document iframe {
@@ -1540,7 +1540,7 @@ main > .error {
   font-size: 19px;
 }
 .report-instructions p {
-  font-size: 13px;
+  font-size:14px;
   color: #61736a;
 }
 .receipt-modal {
@@ -1560,7 +1560,7 @@ main > .error {
   font-size: 16px;
 }
 .receipt-hint {
-  font-size: 12px;
+  font-size:14px;
   line-height: 1.7;
   padding: 12px 15px;
   background: #f2f5f2;
@@ -1572,7 +1572,7 @@ main > .error {
   padding: 15px;
   border-radius: 7px;
   margin-bottom: 16px;
-  font-size: 13px;
+  font-size:14px;
   line-height: 1.6;
 }
 .supplier-result.found {
@@ -1592,7 +1592,7 @@ main > .error {
   align-items: flex-start;
   gap: 10px;
   line-height: 1.6;
-  font-size: 13px;
+  font-size:14px;
   margin: 15px 0;
 }
 .confirmation input,
@@ -1610,7 +1610,7 @@ main > .error {
   padding: 20px;
 }
 .vat-breakdown p {
-  font-size: 12px;
+  font-size:14px;
 }
 .vat-grid {
   display: grid;
@@ -1619,7 +1619,7 @@ main > .error {
   align-items: center;
 }
 .vat-head {
-  font-size: 11px;
+  font-size:14px;
   color: #738376;
   margin-bottom: 15px;
 }
@@ -1627,10 +1627,10 @@ main > .error {
   margin-bottom: 12px;
 }
 .vat-grid .field label {
-  font-size: 11px;
+  font-size:14px;
 }
 .vat-grid > span {
-  font-size: 12px;
+  font-size:14px;
 }
 .vat-mapping {
   grid-column: 2/5;
@@ -1641,7 +1641,7 @@ main > .error {
   flex-wrap: wrap;
   padding: 15px;
   border-radius: 7px;
-  font-size: 13px;
+  font-size:14px;
 }
 .vat-reconstruction.invalid {
   background: #fff0e9;
@@ -1662,7 +1662,7 @@ main > .error {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  font-size: 11px;
+  font-size:14px;
   color: #54705c;
 }
 .receipt-upload {
@@ -1689,7 +1689,7 @@ main > .error {
   margin-top: 24px;
 }
 .combined-documents > p {
-  font-size: 13px;
+  font-size:14px;
 }
 .combined-file {
   padding: 14px 0;
@@ -1801,7 +1801,7 @@ main > .error {
   margin: 6px 0;
   padding-left: 12px;
   border-left: 3px solid #cad6dd;
-  font-size: 13px;
+  font-size:14px;
 }
 .capture-document details {
   margin: 16px 0;
@@ -2055,7 +2055,7 @@ textarea {
 /* Phase 1: readable report lists, short optional help and the next step. */
 .report-link small {
   color: var(--muted);
-  font-size: 12px;
+  font-size:14px;
   font-weight: 400;
   line-height: 1.5;
 }
@@ -2172,7 +2172,7 @@ textarea {
     line-height: 1.3;
   }
   .report-card-meta {
-    font-size: 12px;
+    font-size:14px;
     color: var(--muted);
     overflow-wrap: anywhere;
     margin: 4px 0 12px;
@@ -2191,7 +2191,7 @@ textarea {
   }
   .report-card-facts span {
     color: var(--muted);
-    font-size: 12px;
+    font-size:14px;
     margin-bottom: 4px;
   }
   .report-card-facts strong {
@@ -2251,7 +2251,7 @@ textarea {
   background: #edf7f0;
 }
 .ocr-shortcut span {
-  font-size: 12px;
+  font-size:14px;
   color: var(--muted);
   line-height: 1.4;
 }
@@ -2305,7 +2305,7 @@ textarea {
 }
 .ocr-field-more {
   margin: 5px 0;
-  font-size: 12px;
+  font-size:14px;
 }
 .ocr-field-more summary {
   min-height: 35px;
@@ -2358,7 +2358,7 @@ textarea {
 }
 .finance-queue-summary > div strong,
 .finance-queue-summary > button strong { font-size: 24px; color: var(--text); }
-.finance-queue-summary span { font-size: 13px; color: var(--muted); text-align: left; }
+.finance-queue-summary span { font-size:14px; color: var(--muted); text-align: left; }
 .finance-advanced-filters {
   margin: 12px 0; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px;
 }
@@ -2414,7 +2414,7 @@ textarea {
   gap: 6px 12px;
 }
 .field .field-label-row > label {
-  font-size: 13px;
+  font-size:14px;
   font-weight: 650;
   color: var(--text);
 }
@@ -2461,7 +2461,7 @@ textarea {
   accent-color: #075e50;
 }
 .receipt-mode strong { font-size: 14px; color: var(--text); }
-.receipt-mode span { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.receipt-mode span { font-size:14px; line-height: 1.5; color: var(--muted); }
 .receipt-upload > span { font-weight: 650; }
 .receipt-upload input[type="file"] {
   border: 2px dashed #08725e;
@@ -2495,7 +2495,7 @@ textarea {
 }
 .ocr-field-more h4 {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size:14px;
 }
 .ocr-field-more blockquote { margin: 6px 0; }
 .ocr-transcript .ocr-text { max-height: 240px; overflow: auto; }
@@ -2507,7 +2507,7 @@ textarea {
   background: #edf7f2;
   color: #075e50;
   font-weight: 650;
-  font-size: 12px;
+  font-size:14px;
   cursor: pointer;
 }
 .ocr-scan-panel {
@@ -2578,7 +2578,7 @@ textarea:focus-visible,
   border-radius: 8px;
   background: var(--surface-soft, var(--surface));
   border: 1px solid var(--border);
-  font-size: 13px;
+  font-size:14px;
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 760px) {
@@ -2660,7 +2660,7 @@ textarea:focus-visible,
 .receipt-review-field:focus-visible { border-color: #075e50; }
 .receipt-review-field:disabled { opacity: 1; cursor: default; }
 .receipt-review-field > strong { font-size: 14px; }
-.receipt-review-field > span { font-size: 12px; overflow-wrap: anywhere; }
+.receipt-review-field > span { font-size:14px; overflow-wrap: anywhere; }
 .receipt-review-field .match { color: #065f46; font-weight: 700; }
 .receipt-review-field .needs-review { color: #a54505; font-weight: 700; }
 .receipt-review-fields > .primary { margin-top: 16px; }
@@ -2842,10 +2842,10 @@ textarea:focus-visible,
 }
 th {
   color: #3f5849;
-  font-size: 12px;
+  font-size:14px;
 }
 .badge {
-  font-size: 12px;
+  font-size:14px;
   color: #3f5849;
 }
 .badge.manager_review,
@@ -2911,10 +2911,10 @@ nav button { font-size: 14px; }
   .finance-inline-editor { padding: 12px; }
   .finance-inline-editor .actions > button { width: 100%; white-space: normal; }
   .tax-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tax-row .field > label { font-size: 12px; }
+  .tax-row .field > label { font-size:14px; }
   .tax-row :where(input, select) { min-width: 0; width: 100%; min-height: 44px; }
-  .report-summary small { font-size: 12px; }
-  .tabs button { font-size: 13px; min-height: 44px; }
+  .report-summary small { font-size:14px; }
+  .tabs button { font-size:14px; min-height: 44px; }
   .primary, .secondary { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2932,7 +2932,7 @@ nav button { font-size: 14px; }
 .finance-queue-money {
   display: block;
   margin-top: 6px;
-  font-size: 13px;
+  font-size:14px;
   color: #344d40;
   font-weight: 650;
 }
@@ -2974,7 +2974,7 @@ nav button { font-size: 14px; }
   .reconciliation-undo,
   .reconciliation-undo button,
   .manager-show-more { width: 100%; }
-  .finance-queue-money { font-size: 13px; }
+  .finance-queue-money { font-size:14px; }
 }
 
 /* Wave 3: preserve every role-specific destination with clearer groups. */
@@ -3017,7 +3017,7 @@ nav button { font-size: 14px; }
 .admin-user-search .actions p { margin: 0; }
 .admin-password-reset { background: #f5f8f6; }
 .admin-password-reset h3 { margin-top: 0; }
-.audit-raw-code { display: block; margin-top: 5px; color: #52665b; font-size: 11px; }
+.audit-raw-code { display: block; margin-top: 5px; color: #52665b; font-size:14px; }
 .audit-change-details summary, .posting-technical-details summary {
   padding: 10px 12px; cursor: pointer;
   color: #204e3b; font-weight: 650;
@@ -3030,13 +3030,13 @@ nav button { font-size: 14px; }
 .posting-preview-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 16px 0; }
 .posting-preview-summary > div { padding: 14px; border-radius: 10px; border: 1px solid #bccdc0; background: #f6faf7; }
 .posting-preview-summary strong { display: block; font-size: 23px; font-variant-numeric: tabular-nums; }
-.posting-preview-summary span { display: block; font-size: 13px; color: #40594b; }
+.posting-preview-summary span { display: block; font-size:14px; color: #40594b; }
 .posting-technical-details { margin: 18px 0; }
 .bank-import-steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); list-style:none; margin: 16px 0; padding: 0; gap: 10px; }
-.bank-import-steps li { padding: 12px; background: #f8faf8; border: 1px solid #bdcec2; border-radius: 8px; font-size: 13px; }
+.bank-import-steps li { padding: 12px; background: #f8faf8; border: 1px solid #bdcec2; border-radius: 8px; font-size:14px; }
 .bank-import-steps li.active { border-color:#366e57; background:#edf7f0; }
 .bank-import-steps li.complete { border-color:#82ac91; }
-.finance-queue-compact > .row-button { padding: 8px 0; gap: 12px; font-size: 13px; }
+.finance-queue-compact > .row-button { padding: 8px 0; gap: 12px; font-size:14px; }
 .finance-queue-compact .row-button small { margin-top: 2px; }
 @media (max-width: 760px) {
   .admin-user-search, .admin-password-reset { padding: 12px; }
@@ -3048,7 +3048,7 @@ nav button { font-size: 14px; }
 .dashboard-drafts { margin-bottom: 18px; }
 .dashboard-drafts-list .simple-row { padding: 10px 0; }
 .dashboard-drafts-list .simple-row strong { font-size: 14px; }
-.dashboard-drafts-list .simple-row small { font-size: 12px; color: #52665b; }
+.dashboard-drafts-list .simple-row small { font-size:14px; color: #52665b; }
 @media (max-width:760px) {
   .dashboard-drafts .section-heading { align-items: start; flex-wrap: wrap; }
   .dashboard-drafts-list .simple-row { flex-wrap: wrap; }

@@ -26,7 +26,7 @@ export function routePath(route) {
 }
 export function canVisit(route, roles) {
   if (route.page === 'detail')
-    return route.tab !== 'erp' || roles.includes('Finance') || roles.includes('Auditor');
+    return !['erp', 'financials'].includes(route.tab) || roles.includes('Finance') || roles.includes('Auditor');
   if (route.page === 'not-found') return true;
   const required = Object.hasOwn(rules, route.page) ? rules[route.page] : null;
   return !!required && (!required.length || required.some(role => roles.includes(role)));
