@@ -42,7 +42,6 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
         )
           data[key] = f.value;
         if (key === 'amount' && f.value != null) data.amount = String(f.value);
-        if (key === 'description' && f.value != null && ['ReceiptTextTemplate', 'SupplierTextTemplate', 'HumanTextSelected', 'HumanSelected'].includes(f.source)) data.description = f.value;
         // Company CUI detection is a suggestion, not a confirmed tax treatment.
         // The user explicitly classifies a new Romanian receipt before mapping.
       }

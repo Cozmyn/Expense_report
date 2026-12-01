@@ -1601,6 +1601,15 @@ export default function ReceiptModal({
                   onChange={(e) => set('description', e.target.value)}
                 />
               </Field>
+              {expense.ocrCandidate?.fields?.description?.value && !d.description && (
+                <div className="receipt-hint">
+                  <p>{t('Text identificat pe document (verifică dacă justifică cheltuiala):', 'Text detected on the document (check whether it justifies the expense):')} {expense.ocrCandidate.fields.description.value}</p>
+                  <button type="button" className="secondary" disabled={busy || ocrSelecting}
+                    onClick={() => set('description', String(expense.ocrCandidate.fields.description.value))}>
+                    {t('Folosește ca descriere', 'Use as description')}
+                  </button>
+                </div>
+              )}
 
               {vat && (
                 <section className="receipt-section">

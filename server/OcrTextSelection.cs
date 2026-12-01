@@ -12,7 +12,7 @@ public record OcrTextChoice(long Version, string Field, int Page, int Line, int 
 public static class OcrTextSelection
 {
     public static readonly string[] Fields = ["supplier", "cui", "invoice", "date", "currency", "amount", "hasCompanyCui", "taxVat:11", "taxVat:21"];
-    public static bool Learnable(string field) => field != "hasCompanyCui" && (Fields.Contains(field) || OcrFieldSelection.Supported(field));
+    public static bool Learnable(string field) => field != "hasCompanyCui" && (Fields.Contains(field) || (field.StartsWith("tax", StringComparison.Ordinal) && OcrFieldSelection.Supported(field)));
     static readonly Regex Money = new(@"(?<!\d)[-+]?\d+(?:[ .,]\d{3})*[.,]\d{2}(?!\d)");
     // Explicit percentages or a till VAT class followed by a printed
     // rate such as TVA A 21.00. A plain "TVA 21,00" is an amount, not a rate.

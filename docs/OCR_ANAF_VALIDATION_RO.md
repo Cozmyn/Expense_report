@@ -3,6 +3,7 @@
 ## Învățare și verificare
 - Bon fiscal românesc: regulile tipizate după etichete și poziții relative se transferă între furnizori; facturile păstrează regulile pe furnizor. Configurarea explicită a șabloanelor furnizorului are prioritate.
 - Folosește numai valori verificate și originale OCR; nu reutilizează sume, numere de document sau date istorice. Etichetele noi cu separator necesită două documente distincte selectate explicit și confirmate. Un rezultat ambiguu nu devine verificat automat.
+- Descrierea tipărită este o sugestie; justificarea profesională este completată sau acceptată explicit de angajat.
 - CUI-ul companiei este propus numai dacă valoarea din documentul nou corespunde configurației actuale. Absența se confirmă manual.
 - Limita de istoric pentru recuperarea regulilor este 120 bonuri fiscale recente, plus exemplele furnizorilor. Nu este o limită de număr de furnizori sau tipuri de bon. Nu este un model neuronal reantrenat.
 - Pentru pilot, păstrează un set de documente distinct de cele folosite la învățare; măsoară exactitatea pe câmp, procentul de câmpuri precompletate și numărul corecțiilor, separat pe bonuri/facturi. Nu considera exemplele sintetice o măsurătoare a acurateței pe producție.

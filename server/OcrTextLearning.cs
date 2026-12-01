@@ -295,7 +295,7 @@ public static class OcrTextLearning
     public static OcrResult Suggest(OcrResult result, IReadOnlyList<Example> examples,
         IReadOnlySet<string>? managedVendors = null, IReadOnlySet<string>? companyIds = null)
     {
-        examples = examples.Where(e => OcrTextSelection.Learnable(e.Field) || e.Field == "hasCompanyCui")
+        examples = examples.Where(e => OcrTextSelection.Learnable(e.Field) || e.Field is "hasCompanyCui" or "description")
             .Select(e => e with { Cui = e.SharedReceipt ? "" : Rules.Cui(e.Cui) })
             .Where(e => e.SharedReceipt ? SharedField(e.Field) : e.Cui.Length > 0)
             .GroupBy(e => (e.Cui, e.Field, e.Anchor, e.ValueIndex, e.ValueCount, e.SharedReceipt))
