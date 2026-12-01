@@ -106,8 +106,12 @@ export default function DocumentViewer({
   const navigablePages = scopedPages ? groupPages : Array.from({length: pages}, (_, n) => n + 1);
   const pageIndex = navigablePages.indexOf(page);
   const pageRegions = regions.filter(r => r.page === page);
-  const targetRegion = isolateReceipt && pageRegions.length === 1 &&
-    (pageRegions[0].width < 1 || pageRegions[0].height < 1) ? pageRegions[0] : null;
+  const maskId = React.useId().replace(/:/g,'');
+  const targetRegion = isolateReceipt && pageRegions.length > 0 ? (() => {
+    const x = Math.min(...pageRegions.map(r=>r.x)), y = Math.min(...pageRegions.map(r=>r.y));
+    const width = Math.max(...pageRegions.map(r=>r.x+r.width))-x, height = Math.max(...pageRegions.map(r=>r.y+r.height))-y;
+    return width < 1 || height < 1 || pageRegions.length > 1 ? {page,x,y,width,height} : null;
+  })() : null;
   const isolated = !fullPage && rotation === 0 && !crop ? targetRegion : null;
   const odd = rotation % 180 !== 0;
   const displayRatio = isolated ? ratio * isolated.width / isolated.height : odd ? 1 / ratio : ratio;
@@ -437,6 +441,12 @@ export default function DocumentViewer({
                   }}
                   onError={() => F(true)}
                 />
+                {isolated && pageRegions.length > 1 && <svg aria-hidden="true" style={{...layer,pointerEvents:'none'}} viewBox="0 0 1 1" preserveAspectRatio="none">
+                  <defs><mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="1" height="1">
+                    <rect x="0" y="0" width="1" height="1" fill="white"/>
+                    {pageRegions.map((r,i)=><rect key={i} x={r.x} y={r.y} width={r.width} height={r.height} fill="black"/>)}
+                  </mask></defs><rect x="0" y="0" width="1" height="1" fill="white" mask={'url(#'+maskId+')'}/>
+                </svg>}
                 <div style={{ ...layer, pointerEvents: 'none' }}>
                   {regions
                     .filter((r) => r.page === page && !isolated)

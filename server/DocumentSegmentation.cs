@@ -87,7 +87,7 @@ public static class DocumentSegmentation
     }
 
     // Keep word order identical to reconstructed text, including edge tokens.
-    static (string Text, List<OcrWord> Words) Layout(List<OcrWord> words)
+    internal static (string Text, List<OcrWord> Words) Layout(List<OcrWord> words)
     {
         List<List<OcrWord>> lines = [];
         foreach (var word in words.OrderBy(w => w.Box.Y).ThenBy(w => w.Box.X))

@@ -563,7 +563,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await dialog
     .getByLabel('Descriere / justificare', { exact: true })
     .fill('Foreign receipt in EUR');
-  await dialog.getByLabel('Moneda bonului', { exact: true }).fill('EUR');
+  await dialog.getByLabel('Moneda bonului', { exact: true }).selectOption('EUR');
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('10');
   await shot(page, '03c-foreign-receipt');
   await save();
@@ -1177,6 +1177,47 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     return r.attachments.filter((a:any) => !a.archived).length;
   }).toBe(1);
   expect((await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report.lines.length).toBe(3);
+  // Manual mode uploads a reusable original before any expense, never queues
+  // recognition, and leaves the same viewer mounted after each saved expense.
+  const manualReport = await mutation(employee, '/api/reports', {purpose:'Manual originals ' + suffix});
+  await page.goto('/reports/' + manualReport.id);
+  await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+  await page.getByRole('button',{name:'Confirmă și treci la cheltuieli'}).click();
+  await page.getByRole('radio',{name:'Fără OCR (completare manuală)',exact:true}).check();
+  const manualAdd=page.getByRole('button',{name:'Adaugă cheltuială manuală',exact:true});
+  await expect(manualAdd).toBeDisabled();
+  await page.getByLabel('Adaugă PDF sau fotografie',{exact:true}).setInputFiles([
+    {name:'manual-source-a-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL A','TOTAL 12.00 RON'],['MANUAL B','TOTAL 23.00 RON']])},
+    {name:'manual-source-b-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL C','TOTAL 34.00 RON']])},
+  ]);
+  await page.getByRole('button',{name:/Încarcă fișierele selectate/}).click();
+  await expect(manualAdd).toBeEnabled({timeout:90000});
+  const sourceSelect=page.getByLabel('Document justificativ al cheltuielii',{exact:true});
+  await expect(sourceSelect.locator('option')).toHaveCount(2,{timeout:90000});
+  await sourceSelect.selectOption({label:'manual-source-a-'+suffix+'.pdf'});
+  const pane=page.getByRole('complementary',{name:'Documente justificative în previzualizare',exact:true});
+  await expect(pane).toContainText('manual-source-a-'+suffix+'.pdf');
+  await pane.getByRole('button',{name:'Mărește',exact:true}).click();
+  await expect(pane.locator('output')).toHaveText('125%');
+  for(const [index,amount] of ['12','23'].entries()){
+    await manualAdd.click();
+    await expect(dialog).toBeVisible();
+    await expect(pane.locator('output')).toHaveText('125%');
+    await dialog.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
+    await dialog.getByLabel('Data bonului / documentului',{exact:true}).fill('2026-10-15');
+    await dialog.getByLabel('Total bon în moneda documentului',{exact:true}).fill(amount);
+    await dialog.getByLabel('Tip cheltuială',{exact:true}).selectOption(cat);
+    await dialog.getByLabel('Descriere / justificare',{exact:true}).fill('Manually verified '+index);
+    await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
+    await dialog.getByRole('button',{name:'Salvează bonul',exact:true}).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(pane.locator('output')).toHaveText('125%');
+  }
+  const manualSaved=(await (await employee.get('/api/reports/'+manualReport.id)).json()).report;
+  expect(manualSaved.lines).toHaveLength(2);
+  expect(manualSaved.attachments).toHaveLength(2);
+  expect(manualSaved.attachments.every((a:any)=>a.receiptMode==='Manual' && !a.capture && !a.ocr)).toBeTruthy();
+  expect(JSON.parse(manualSaved.attachments.find((a:any)=>a.name.startsWith('manual-source-a')).coveredLines)).toHaveLength(2);
   // Self-service profile and password change must work on desktop and mobile.
   await page.getByRole('button', { name: 'Profilul meu', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: 'Profilul meu', exact: true })).toBeVisible();

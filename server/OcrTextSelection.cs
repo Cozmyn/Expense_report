@@ -167,6 +167,8 @@ public static class OcrTextSelection
         var item = await db.DocumentGroups.SingleOrDefaultAsync(g => g.Id == group && g.BundleId == document);
         Guard.Require(review != null && item != null && OcrReviews.Active(item),
             "ocr_group", "Grup OCR indisponibil.", "OCR group unavailable.", 404);
+        var scoped = await ScopedReceiptRecognition.Load(db, report.Id, document, item!);
+        if (scoped is { } recognised) return (item!, recognised.Result, recognised.Id);
         var attempt = await db.ExtractionAttempts.Where(a => a.BundleId == document)
             .OrderByDescending(a => a.Created).ThenByDescending(a => a.Id).FirstOrDefaultAsync();
         return (item!, Serialization.Read<OcrResult>(attempt?.Json ?? review!.OriginalExtraction), attempt?.Id);

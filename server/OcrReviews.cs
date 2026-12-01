@@ -1007,7 +1007,7 @@ public static class OcrReviews
         );
         api.MapPost(
             "/reports/{id:guid}/documents/{document:guid}/groups",
-            async (Guid id, Guid document, GroupCommand i, Db db, Reports svc, HttpContext c) =>
+            async (Guid id, Guid document, GroupCommand i, Db db, Reports svc, IStore store, IConfiguration config, HttpContext c) =>
                 await Api.Atomic(
                     db,
                     c,
@@ -1174,6 +1174,44 @@ public static class OcrReviews
                                 "Do not select groups for a new document."
                             );
                             New((i.Regions ?? []).ToList());
+                        }
+                        else if (i.Action == "reread" || i.Action == "add-reread")
+                        {
+                            DocumentGroup item;
+                            if (i.Action == "add-reread")
+                            {
+                                Guard.Require(ids.Length == 0, "group", "Nu selecta un grup existent.", "Do not select an existing group.");
+                                item = New((i.Regions ?? []).ToList());
+                            }
+                            else
+                            {
+                                Guard.Require(selected.Count == 1, "group", "Selectează un bon.", "Select one receipt.");
+                                item = selected[0];
+                                if (i.Regions != null)
+                                {
+                                    ValidateRegions(i.Regions, review.PageCount);
+                                    item.Regions = Serialization.Write(i.Regions);
+                                }
+                            }
+                            var scopedRegions = Regions(item);
+                            ValidateRegions(scopedRegions, review.PageCount);
+                            Guard.Require(!all.Where(g => Active(g) && g.Id != item.Id).Any(g => Regions(g).Any(a => scopedRegions.Any(b => Overlap(a,b)))),
+                                "region_overlap", "Ajustează zonele suprapuse înainte de recitire.", "Adjust overlapping regions before re-reading.", 409);
+                            var original = report.Attachments.Single(a => a.Id == document && !a.Archived);
+                            var scoped = await ScopedReceiptRecognition.Reread(db, report, original, item, store, config, c);
+                            var candidates = scoped.Candidates;
+                            // Do not mix values from multiple recognized receipts in a user-selected crop.
+                            item.Fields = Serialization.Write(candidates.Count == 1 ? candidates[0].Fields : new Dictionary<string,OcrField>());
+                            item.Taxes = Serialization.Write(candidates.Count == 1 ? candidates[0].Taxes : new List<OcrTax>());
+                            item.CorrectedExpense = null;
+                            var warnings = candidates.Count == 1 ? candidates[0].Warnings.ToList() : new List<string>();
+                            if (candidates.Count > 1)
+                                warnings.Add("BOUNDARY_REVIEW: Zona selectată pare să conțină mai multe bonuri. Separă-le. / The selected area appears to contain multiple receipts. Separate them.");
+                            else
+                                warnings.Add("BOUNDARY_CONFIRMED: Zona selectată a fost recitită separat. Verifică toate valorile. / Selected area was independently re-read. Check all values.");
+                            if (candidates.Count == 0)
+                                warnings.Add("OCR nu a identificat valori sigure. Completează manual din regiunea selectată. / OCR found no reliable values. Enter them manually from the selected region.");
+                            item.Warnings = Serialization.Write(warnings.Distinct().ToList());
                         }
                         else if (i.Action == "confirm-boundaries")
                         {

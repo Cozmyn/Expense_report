@@ -668,6 +668,8 @@ export default function OcrGroupBoard({
                         if (!window.confirm(t('Ai verificat toate bonurile și această delimitare este corectă?', 'Have you checked every receipt and confirmed these boundaries?'))) return;
                         command('confirm-boundaries', {groups:[g.id], reason:reason || 'Receipt boundaries visually confirmed'});
                       }}>{t('Confirmă delimitarea', 'Confirm boundaries')}</button>}
+                      <button type="button" className="secondary" disabled={reason.trim().length < 3 || g.regions.length > 6}
+                        onClick={() => command('reread', {groups:[g.id]})}>{t('Recitește OCR bonul selectat', 'Re-read selected receipt')}</button>
                       <button className="secondary" onClick={() => openRegions(g)}>
                         {t('Ajustează paginile / regiunea', 'Adjust pages / region')}
                       </button>
@@ -820,15 +822,27 @@ export default function OcrGroupBoard({
               >
                 {t('Adaugă pagină / regiune', 'Add page / region')}
               </button>
-              {regionGroup.id !== 'new-region' && (
+              {regionGroup.id !== 'new-region' && <>
+                <button
+                  className="primary"
+                  disabled={reason.trim().length < 3 || !regions.length || regions.length > 6}
+                  onClick={() => command('reread', { groups: [regionGroup.id], regions })}
+                >
+                  {t('Salvează delimitarea și recitește OCR', 'Save boundaries and re-read OCR')}
+                </button>
                 <button
                   className="secondary"
-                  disabled={reason.trim().length < 3}
+                  disabled={reason.trim().length < 3 || !regions.length}
                   onClick={() => command('regions', { groups: [regionGroup.id], regions })}
                 >
                   {t('Salvează delimitarea', 'Save boundaries')}
                 </button>
-              )}
+              </>}
+              {regionGroup.id === 'new-region' && <button className="primary"
+                disabled={reason.trim().length < 3 || !regions.length || regions.length > 6}
+                onClick={() => command('add-reread', {groups:[],regions})}>
+                {t('Creează bonul și recitește OCR', 'Create receipt and re-read OCR')}
+              </button>}
               <button
                 className="secondary"
                 disabled={reason.trim().length < 3 || regions.length === 0}
