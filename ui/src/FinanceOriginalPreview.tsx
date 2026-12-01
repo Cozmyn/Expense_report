@@ -22,6 +22,6 @@ export default function FinanceOriginalPreview({line,report,detail,t}:Any){
     <DocumentViewer key={source.id} document={{...source,url,id:source.id,reportId:isAttachment?report.id:undefined,
       initialPage:regions[0]?.page || 1,
       previewUrl:isAttachment && source.mime==='image/heic'?'/api/reports/'+report.id+'/documents/'+source.id+'/preview':null}}
-      t={t} regions={regions} isolateReceipt={regions.length>0}/>
+      t={t} regions={regions} isolateReceipt={regions.length>0} compact/>
   </div>;
 }

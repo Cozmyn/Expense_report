@@ -700,6 +700,25 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await financePage.locator('.saved-expense-row').first().getByRole('button',{name:'Previzualizează',exact:true}).click();
   const inlinePreview = financePage.getByRole('region',{name:'Previzualizare bon',exact:true});
   await expect(inlinePreview).toBeVisible();
+  const compactViewer = inlinePreview.locator('.document-viewer-compact');
+  await expect(compactViewer).toBeVisible();
+  const image = compactViewer.locator('.document-image-stage img');
+  await expect.poll(() => image.evaluate((img:HTMLImageElement)=>img.complete && img.naturalWidth>0)).toBe(true);
+  const fitted = await compactViewer.evaluate(view => {
+    const scroll=view.querySelector<HTMLElement>('.document-image-scroll')!;
+    const stage=view.querySelector<HTMLElement>('.document-image-stage')!;
+    return {height:stage.getBoundingClientRect().height, width:stage.getBoundingClientRect().width,
+      viewportHeight:scroll.clientHeight, viewportWidth:scroll.clientWidth, windowHeight:window.innerHeight};
+  });
+  expect(fitted.height).toBeLessThanOrEqual(Math.min(360,fitted.windowHeight*.42)+2);
+  expect(fitted.height).toBeLessThanOrEqual(fitted.viewportHeight+2);
+  expect(fitted.width).toBeLessThanOrEqual(fitted.viewportWidth+2);
+  expect((await inlinePreview.boundingBox())!.width).toBeLessThanOrEqual(682);
+  await compactViewer.getByRole('button',{name:'Mărește',exact:true}).click();
+  await expect(compactViewer.locator('output')).toHaveText('125%');
+  await expect.poll(async()=> (await compactViewer.locator('.document-image-stage').boundingBox())!.width).toBeGreaterThan(fitted.width);
+  await compactViewer.getByRole('button',{name:'Încadrează',exact:true}).click();
+  await expect(compactViewer.locator('output')).toHaveText('100%');
   await inlinePreview.getByRole('button',{name:'Închide previzualizarea',exact:true}).click();
   await expect(inlinePreview).toHaveCount(0);
   await expect(financePage.getByRole('region', { name: 'Verificare bonuri și OCR' })).toHaveCount(0);

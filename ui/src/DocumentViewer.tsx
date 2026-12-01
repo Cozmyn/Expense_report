@@ -23,6 +23,7 @@ type Props = {
   onRegionSelect?: (r: Region) => void;
   isolateReceipt?: boolean;
   directSelection?: boolean;
+  compact?: boolean;
 };
 /** View/crop coordinates refer to the original rendered page; originals are never modified. */
 export default function DocumentViewer({
@@ -36,6 +37,7 @@ export default function DocumentViewer({
   onRegionSelect,
   isolateReceipt = false,
   directSelection = false,
+  compact = false,
 }: Props) {
   const regions = normalizeRegions(rawRegions);
   const highlights = normalizeRegions(rawHighlights);
@@ -156,10 +158,10 @@ export default function DocumentViewer({
   );
   return (
     <section
-      className="document-viewer"
+      className={"document-viewer" + (compact ? " document-viewer-compact" : "")}
       aria-label={t('Previzualizare document', 'Document preview')}
     >
-      <div className="document-title"><h3>{t('Document original', 'Original document')}</h3>
+      <div className="document-title">{!compact && <h3>{t('Document original', 'Original document')}</h3>}
         <span className="small muted" title={doc.name}>{doc.name}</span>
         {!directSelection && <a href={doc.url} target="_blank" rel="noopener noreferrer">{t('Deschide originalul', 'Open original')}</a>}
       </div>
@@ -257,7 +259,7 @@ export default function DocumentViewer({
               Draft(null);
             }}
           >
-            {t('Resetează', 'Reset')}
+            {compact ? t('Încadrează','Fit') : t('Resetează', 'Reset')}
           </button>
           {onRegionSelect && !directSelection && (
             <button
@@ -353,16 +355,16 @@ export default function DocumentViewer({
               <iframe
                 key={attempt}
                 title={doc.name}
-                src={doc.url}
+                src={compact ? doc.url.split('#')[0] + '#view=Fit' : doc.url}
                 onLoad={() => L(true)}
                 onError={() => F(true)}
               />
-              <p className="small muted">
+              {!compact && <p className="small muted">
                 {t(
                   'PDF-ul local folosește controalele browserului până la încărcare și scanare.',
                   'Local PDF uses browser controls until uploaded and scanned.',
                 )}
-              </p>
+              </p>}
             </>
           ) : (
             <div
@@ -388,7 +390,12 @@ export default function DocumentViewer({
               <div
                 className="document-image-stage"
                 style={{
-                  width: zoom + '%',
+                  // In the compact read-only preview, 100% means fit the entire
+                  // receipt within both viewport dimensions, not fit the width.
+                  // The same crop/rotation aspect ratio is used for subsequent zooms.
+                  width: compact
+                    ? 'min(' + zoom + '%, calc(var(--compact-preview-height) * ' + (displayRatio * zoom / 100) + '))'
+                    : zoom + '%',
                   aspectRatio: String(displayRatio),
                   overflow: 'hidden',
                   touchAction: crop ? 'none' : 'pan-x pan-y',

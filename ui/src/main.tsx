@@ -1046,7 +1046,7 @@ function ReportDetail({
   const [routingDirty, RoutingDirty] = useState(false);
   const [financeIntake, FinanceIntake] = useState(false);
   useEffect(()=>{if(editing)FinancePreview(null);},[editing?.id, !!editing]);
-  useEffect(()=>{if(financePreview)document.getElementById('finance-inline-preview')?.scrollIntoView({block:'start'});},[financePreview?.id]);
+  useEffect(()=>{if(financePreview)document.getElementById('finance-inline-preview')?.scrollIntoView({block:'nearest',inline:'nearest'});},[financePreview?.id]);
   useEffect(() => {SplitRequest(null); FinancePreview(null);}, [r.id]);
   const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || ''),
     [headerCard, HC] = useState(r.cardId || r.lines[0]?.data.cardId || ''),
@@ -1798,7 +1798,9 @@ function ReportDetail({
                 </td>
                 <td><div className="expense-row-actions">
                   {auditFinance && !editing && originals.some((o:Any)=>o.scan==='Clean') && <button type="button" className="secondary"
-                    onClick={()=>FinancePreview({...l,originals:originals.filter((o:Any)=>o.scan==='Clean')})}>
+                    aria-expanded={financePreview?.id===l.id}
+                    aria-controls={financePreview?.id===l.id?'finance-inline-preview':undefined}
+                    onClick={()=>FinancePreview(financePreview?.id===l.id?null:{...l,originals:originals.filter((o:Any)=>o.scan==='Clean')})}>
                     {t('Previzualizează','Preview')}</button>}
                   {!financeWorkspace && originals.filter((o: Any) => o.scan === 'Clean').map((o: Any, index: number) =>
                     <a key={o.id} href={o.url} target="_blank" rel="noreferrer" className="secondary"
@@ -1890,10 +1892,14 @@ function ReportDetail({
             </table>
             </div>}
             {financePreview && auditFinance && !editing && <section id="finance-inline-preview" className="finance-inline-preview" aria-label={t('Previzualizare bon','Receipt preview')}>
-              <div className="section-heading"><h3>{t('Bon','Receipt')} {financePreview.position} · {financePreview.data.supplier || financePreview.data.description}</h3>
-                <button className="secondary" onClick={()=>FinancePreview(null)}>{t('Închide previzualizarea','Close preview')}</button></div>
+              <div className="section-heading finance-preview-heading">
+                <h3 title={financePreview.data.supplier || financePreview.data.description}>{t('Bon','Receipt')} {financePreview.position} · {financePreview.data.supplier || financePreview.data.description}</h3>
+                <div className="actions">
+                  {financeReview && headerReady && !editing && <button type="button" className="secondary" onClick={()=>{Editing(financePreview);FinancePreview(null);}}>{t('Editează','Edit')}</button>}
+                  <button type="button" className="icon" title={t('Închide previzualizarea','Close preview')} aria-label={t('Închide previzualizarea','Close preview')} onClick={()=>FinancePreview(null)}><X size={18}/></button>
+                </div>
+              </div>
               <FinanceOriginalPreview key={financePreview.id} line={financePreview} report={r} detail={detail} t={t}/>
-              {financeReview && headerReady && !editing && <button className="primary" onClick={()=>{Editing(financePreview);FinancePreview(null);}}>{t('Editează bonul previzualizat','Edit previewed receipt')}</button>}
             </section>}
             {r.lines.length > 0 && Object.keys(expenseCurrencyTotals(r.lines)).some(c=>c !== 'RON') && <div className="expense-currency-totals" aria-label={t('Totaluri în moneda documentelor', 'Totals by document currency')}>
               <span>{t('Sume originale:', 'Original amounts:')}</span>

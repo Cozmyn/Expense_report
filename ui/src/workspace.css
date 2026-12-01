@@ -574,8 +574,24 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 .finance-routing-editor{border-top:1px solid var(--border);padding:12px 0;margin-top:12px}
 .finance-approval-plan-table{min-width:650px}
 .finance-approval-plan-table td select{min-width:180px}
-.finance-inline-preview{border:1px solid var(--border);border-radius:8px;padding:12px;margin-top:14px;scroll-margin-top:12px;min-width:0}
-.finance-inline-preview .document-image-scroll{max-height:70vh}
+/* Compact Finance preview: fit the receipt, never stretch it to the report width.
+   Scoped to this viewer so OCR source selection and manual crop geometry are unchanged. */
+.finance-inline-preview{--compact-preview-height:min(42vh,360px);border:1px solid var(--border);border-radius:8px;padding:10px;margin:12px 0 0;scroll-margin-top:12px;min-width:0;max-width:680px;width:100%;box-sizing:border-box}
+.finance-preview-heading{margin:0 0 8px;align-items:center;gap:6px;flex-wrap:nowrap}
+.finance-preview-heading h3{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}
+.finance-preview-heading .actions{flex:0 0 auto;gap:4px;margin:0}
+.finance-preview-heading .actions button{min-height:32px}
+.document-viewer-compact{min-width:0}
+.document-viewer-compact .document-title{gap:4px 8px;margin-bottom:4px}
+.document-viewer-compact .document-title span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.document-viewer-compact .document-title a{flex:0 0 auto}
+.document-viewer-compact .document-toolbar{gap:4px 6px;margin:4px 0}
+.document-viewer-compact .document-toolbar button{min-height:32px;padding:3px 7px}
+.document-viewer-compact .document-toolbar output{min-width:38px}
+.document-viewer-compact .document-image-scroll{max-height:var(--compact-preview-height);min-height:0;overflow:auto}
+.document-viewer-compact .document-image-stage{min-width:0;margin-inline:auto}
+.document-viewer-compact iframe{display:block;width:100%;height:var(--compact-preview-height);border:0}
+@media(max-width:760px){.finance-inline-preview{--compact-preview-height:min(38vh,300px);padding:8px}.document-viewer-compact .document-toolbar button,.finance-preview-heading .actions button{min-height:36px}}
 .finance-receipt-fx{background:#f2f7f5;border:1px solid var(--border);border-radius:8px;padding:10px}
 
 /* Finance report view and editing remain in the Finance workspace. */
