@@ -515,9 +515,12 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 .direct-selection-accessibility label{max-width:110px}
 .direct-selection-accessibility input{width:92px;min-height:40px;font-size:var(--font-ui)}
 .receipt-detected-summary>strong,.receipt-position{font-size:var(--font-ui)}
-.login-form h2{font-size:1.875rem;line-height:1.25}
+.login-form h2,.internal-login .internal-login-panel > h2{font-size:var(--font-auth-heading);line-height:1.25}
+.internal-login .internal-login-panel h1{font-size:var(--font-h1);line-height:1.2;overflow-wrap:anywhere;min-width:0}
 .login-form p{font-size:var(--font-body)}
-.login-form>div,.login-form form{min-width:0}
+.login-form>div,.login-form form,.internal-login-panel,.internal-login-panel form{min-width:0}
+.internal-login-panel p,.internal-login-panel h2{overflow-wrap:anywhere}
+.internal-login-panel .section-heading .language{flex-shrink:0}
 @media(max-width:980px){
   .receipt-source-workspace .ocr-source-controls input[type="search"]{min-width:0;max-width:100%}
 }
@@ -542,4 +545,12 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
   .ocr-text-row .ocr-line-edit{white-space:normal}
   .login-form{padding-inline:7%}
   .login-form .primary{white-space:normal}
+  /* Actual sign-in markup uses internal-login-panel, not login-form.
+     Keep authentication headings larger than generic mobile panel headings. */
+  .internal-login{padding:12px}
+  .internal-login .internal-login-panel{padding:16px;width:100%;max-width:540px}
+  .internal-login .internal-login-panel h1,
+  .internal-login .internal-login-panel > h2{font-size:var(--font-auth-heading-narrow)}
+  .internal-login .section-heading{align-items:flex-start;gap:8px;margin-bottom:16px}
+  .internal-login-panel .language{max-width:100%;white-space:normal}
 }

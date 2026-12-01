@@ -9,7 +9,8 @@ test.describe('Wave 1 accessibility and narrow viewport smoke checks', () => {
     const password = page.getByLabel('Parolă', { exact: true });
     expect(await username.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
     expect(await password.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
-    expect(await page.getByRole('heading', { name: 'Autentificare' }).evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(28);
+    expect(await page.getByRole('heading', { name: 'Autentificare', exact:true }).evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(28);
+    expect(await page.getByRole('heading', { name: 'Deconturi de cheltuieli', exact:true }).evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(28);
     await username.focus();
     await expect(username).toBeFocused();
     await page.keyboard.press('Tab');
@@ -25,7 +26,9 @@ test.describe('Wave 1 accessibility and narrow viewport smoke checks', () => {
     const language = page.getByRole('button', { name: /English|Română|RO|EN/ }).first();
     await expect(language).toBeVisible();
     await language.click();
-    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    const heading = page.getByRole('heading', { name: 'Sign in', exact:true });
+    await expect(heading).toBeVisible();
+    expect(await heading.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(28);
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(390);
   });

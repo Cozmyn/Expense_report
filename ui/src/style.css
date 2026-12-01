@@ -8,6 +8,8 @@
   --font-h3: 1.25rem;
   --font-h2: 1.5rem;
   --font-h1: 2rem;
+  --font-auth-heading: 1.875rem;
+  --font-auth-heading-narrow: 1.75rem;
   font-family:
     Inter,
     ui-sans-serif,
@@ -1539,14 +1541,14 @@ main > .error {
   padding: 34px;
 }
 .internal-login h1 {
-  font-size: 24px;
+  font-size: var(--font-h1);
   margin: 0;
 }
 .internal-login .section-heading {
   margin-bottom: 26px;
 }
 .internal-login h2 {
-  font-size: 19px;
+  font-size: var(--font-auth-heading);
 }
 .report-instructions p {
   font-size:var(--font-secondary);
@@ -1735,7 +1737,7 @@ main > .error {
     flex-wrap: wrap;
   }
   .internal-login h1 {
-    font-size: 21px;
+    font-size: var(--font-auth-heading-narrow);
   }
   .receipt-accounting {
     padding: 10px;
