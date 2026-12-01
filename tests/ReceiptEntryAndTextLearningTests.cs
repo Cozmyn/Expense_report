@@ -43,6 +43,35 @@ public class ReceiptEntryAndTextLearningTests
     }
 
     [Fact]
+    public void UnprefixedSupplierNeedsConfirmationWithoutVatAndPreservesCompanyCui()
+    {
+        var masters = DemoData.Masters();
+        var original = Expense(121m, [new(Vat(masters, 21).Id, 100m, 21m)]);
+        var d = original with { Cui = "123456789012345", SupplierVatRegistered = false, SupplierConfirmed = false, Taxes = [] };
+        Assert.True(Rules.ValidReceiptCui(d.Cui));
+        Assert.False(Rules.ValidCui(d.Cui)); // registry checksum remains separate
+        Assert.True(Rules.DomesticCompanyCui(d));
+        Assert.False(Rules.DomesticVat(d));
+        var fields = Rules.FieldStates(d, masters);
+        Assert.Equal("REQUIRED", fields["cui"]);
+        Assert.Equal("REQUIRED", fields["supplier"]);
+        Assert.Equal("NOT_APPLICABLE", fields["taxes"]);
+        var line = new Line { Json = Serialization.Write(d), EstimatedRon = 121m };
+        var report = new Report { Lines = [line], State = States.Draft };
+        Assert.Contains(Rules.Validate(report, masters), x => x.Code == "supplier_vat_confirmation" && x.Blocking);
+        line.Json = Serialization.Write(d with { SupplierConfirmed = true });
+        Assert.DoesNotContain(Rules.Validate(report, masters), x => x.Code is "supplier_vat_confirmation" or "supplier_confirmation" or "vat_missing" or "cui");
+        Assert.Empty(ReceiptVatEntry.Calculate(d with { CalculateVatBases = true }, masters, new()).Taxes);
+        Assert.True(Rules.DomesticVat(original)); // backward-compatible legacy receipt
+        Assert.Equal(new[] { "RO123456789012345" }, OcrTextSelection.Values("cui", "CUI RO 123456789012345"));
+        Assert.Equal(new[] { "1" }, OcrTextSelection.Values("cui", "CIF 1"));
+        Assert.Equal(new[] { "RO123456789012345" }, OcrTextSelection.Values("cui", "CUI:RO 123456789012345"));
+        Assert.Equal(new[] { "1" }, OcrTextSelection.Values("cui", "CUI:1"));
+        Assert.Empty(OcrTextSelection.Values("cui", "ORA 12:30"));
+        Assert.Empty(OcrTextSelection.Values("cui", "TOTAL 12.50 RON"));
+    }
+
+    [Fact]
     public void CompanyCuiDeterminesWhichFieldsAreRequired()
     {
         var masters = DemoData.Masters();
@@ -151,8 +180,14 @@ public class ReceiptEntryAndTextLearningTests
     [InlineData("date", "31.02.2026", null)]
     [InlineData("currency", "lei", "RON")]
     [InlineData("currency", "X1Y", null)]
-    [InlineData("cui", "RO18546294", "18546294")]
-    [InlineData("cui", "RO18546295", null)]
+    [InlineData("cui", "RO18546294", "RO18546294")]
+    [InlineData("cui", "RO18546295", "RO18546295")]
+    [InlineData("cui", "RO 1", "RO1")]
+    [InlineData("cui", "ro 123456789012345", "RO123456789012345")]
+    [InlineData("cui", "123456789012345", "123456789012345")]
+    [InlineData("cui", "RO 12A", null)]
+    [InlineData("cui", "12 34", null)]
+    [InlineData("cui", "RO", null)]
     [InlineData("invoice", "AB 012/26", "AB 012/26")]
     [InlineData("supplier", "  DEMO Market SRL ", "DEMO Market SRL")]
     public void ManualOcrCorrectionValidatesWholeValue(string field, string input, string? expected)

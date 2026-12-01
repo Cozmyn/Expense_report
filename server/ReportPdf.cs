@@ -96,7 +96,7 @@ public static class ReportPdf
                 );
             }
             Text(
-                $"Furnizor RO / Romanian supplier: {d.Country == "RO"} · CUI companie / Company VAT ID: {Rules.DomesticVat(d)} · CUI furnizor / Supplier VAT ID: {d.Cui}"
+                $"Furnizor RO / Romanian supplier: {d.Country == "RO"} · CUI companie / Company VAT ID: {Rules.DomesticCompanyCui(d)} · CUI furnizor / Supplier VAT ID: {d.Cui}"
             );
             Text(
                 "Documente / Documents: " + string.Join(", ", line.Evidence.Where(e => !e.Archived).Select(e => e.Name))

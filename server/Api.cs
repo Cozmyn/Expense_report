@@ -593,7 +593,7 @@ public static class Api
         // Read-only financial preview: reuse the exact submit/preflight arithmetic, including RON tolerance.
         api.MapPost(
             "/vat-validation",
-            async (ExpenseData d, Db db) =>
+            async (ExpenseData d, Db db, bool? entry) =>
             {
                 Guard.Require(d.Amount != 0, "amount", "Suma nu poate fi zero.", "Amount cannot be zero.");
                 Guard.Require(DateOnly.TryParse(d.Date, out var day), "date", "Data nu este validă.", "Invalid date.");
@@ -608,6 +608,8 @@ public static class Api
                 }
                 var line = new Line { Json = Serialization.Write(d), EstimatedRon = estimated };
                 var result = await FinancialCalculations.Preview(db, line);
+                if (entry == true)
+                    result.Issues.RemoveAll(i => i.Code == "vat_mapping");
                 return new
                 {
                     issues = result.Issues,
@@ -639,7 +641,8 @@ public static class Api
                     0,
                     q["currency"].ToString(),
                     [],
-                    bool.TryParse(q["hasCompanyCui"], out var has) ? has : null
+                    bool.TryParse(q["hasCompanyCui"], out var has) ? has : null,
+                    SupplierVatRegistered: bool.TryParse(q["supplierVatRegistered"], out var registered) ? registered : null
                 );
                 return Rules.FieldStates(d, await db.Masters.ToListAsync());
             }

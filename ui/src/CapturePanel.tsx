@@ -96,7 +96,7 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
       };
 }
 
-export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, onManual, manualDisabled, sectionRef }: Any) {
+export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, onManual, manualDisabled, sectionRef, editor, activeGroupId, autoFill }: Any) {
   const [working, W] = useState(false),
     [progress, Progress] = useState(0),
     [receiptMode, ReceiptMode] = useState<'Single' | 'Multiple'>('Single'),
@@ -104,7 +104,11 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
     [activeFile, ActiveFile] = useState(''),
     [completedFiles, CompletedFiles] = useState(0),
     [uploadWarning, UploadWarning] = useState(''),
-    [autoReviewId, AutoReviewId] = useState<string | null>(null);
+    [autoFillIds, AutoFillIds] = useState<string[] | null>(null),
+    [openingCandidate, OpeningCandidate] = useState(false);
+  // null: choose the first eligible existing document on this report.
+  // []: paused after opening/canceling/saving; never reopen on polling.
+  useEffect(() => { if (editing) AutoFillIds([]); }, [!!editing]);
   const files = (report.attachments || []).filter((f: Any) => !f.archived);
   const pollInFlight = React.useRef(false);
   useEffect(() => {
@@ -140,6 +144,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         reason,
       });
       await refresh();
+      AutoFillIds([file.id]);
     });
   const upload = (selected: Array<{ file: File; mode: 'Single' | 'Multiple' }>) =>
     run(async () => {
@@ -147,9 +152,9 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       let version = report.version;
       CompletedFiles(0);
       UploadWarning('');
-      AutoReviewId(null);
+      AutoFillIds([]);
       let succeeded = 0;
-      let completedId: string | null = null;
+      const completedIds: string[] = [];
       let pendingRegistration = false;
       let uncertainName = '';
       try {
@@ -204,15 +209,16 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
           version = done.version;
           pendingRegistration = false;
           succeeded = index + 1;
-          completedId = grant.documentId;
+          completedIds.push(grant.documentId);
           CompletedFiles(succeeded);
         }
         Queued([]);
-        if (selected.length === 1 && completedId) AutoReviewId(completedId);
+        if (completedIds.length) AutoFillIds(completedIds);
       } catch (error) {
         // Do not automatically register the same attachment twice when the server
         // has already issued a document ID. The user can complete it from the
         // document list (or review its status before choosing to upload again).
+        if (completedIds.length) AutoFillIds(completedIds);
         Queued(selected.slice(succeeded + (pendingRegistration ? 1 : 0)));
         if (pendingRegistration) {
           UploadWarning(t(
@@ -228,27 +234,28 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       }
     });
   const opening = React.useRef(false);
-  const propose = (file: Any, candidate: Any) => {
-    if (opening.current || editing || working || manualDisabled) return;
+  const propose = (file: Any, candidate: Any): boolean => {
+    if (opening.current || editing || working || manualDisabled) return false;
     opening.current = true;
-    AutoReviewId(null);
-    return run(async () => {
+    OpeningCandidate(true);
+    AutoFillIds([]);
+    void run(async () => {
       try {
         edit(await prepareReceipt(report, file, candidate, masters, t, refresh));
       } finally {
         opening.current = false;
+        OpeningCandidate(false);
       }
     });
+    return true;
   };
-
-  // Auto-open is armed only by a successful new upload in this tab.
-  // Refreshes, retries, old attachments and closing the editor never reopen it.
+  const intakeDisabled = !!editing || working || openingCandidate;
   return (
     <section className="panel capture-panel" ref={sectionRef} tabIndex={-1}
       aria-label={t('Documente și bonuri', 'Documents & receipts')}>
       <div className="section-heading capture-heading">
         <h2>{t('Documente și bonuri', 'Documents & receipts')}</h2>
-        <button type="button" className="primary" disabled={manualDisabled || !!editing || working} onClick={() => { AutoReviewId(null); onManual(); }}>
+        <button type="button" className="primary" disabled={manualDisabled || intakeDisabled} onClick={() => { AutoFillIds([]); onManual(); }}>
           {t('Adaugă bon / document', 'Add receipt / document')}
         </button>
       </div>
@@ -257,14 +264,14 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         <legend>{t('Ce conține documentul?', 'What does the document contain?')}</legend>
         <label className={receiptMode === 'Single' ? 'receipt-mode active' : 'receipt-mode'}>
           <input type="radio" name="receipt-mode" value="Single"
-            checked={receiptMode === 'Single'} disabled={working}
+            checked={receiptMode === 'Single'} disabled={intakeDisabled}
             onChange={() => ReceiptMode('Single')} />
           <strong>{t('Un singur bon / o factură', 'One receipt / one invoice')}</strong>
           <span>{t('Chiar dacă documentul are mai multe pagini.', 'Even if it has multiple pages.')}</span>
         </label>
         <label className={receiptMode === 'Multiple' ? 'receipt-mode active' : 'receipt-mode'}>
           <input type="radio" name="receipt-mode" value="Multiple"
-            checked={receiptMode === 'Multiple'} disabled={working}
+            checked={receiptMode === 'Multiple'} disabled={intakeDisabled}
             onChange={() => ReceiptMode('Multiple')} />
           <strong>{t('Mai multe bonuri', 'Multiple receipts')}</strong>
           <span>{t('Câte un bon în fiecare grup.', 'One receipt in each group.')}</span>
@@ -273,7 +280,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       <label className="field receipt-upload">
         <span>{t('Adaugă PDF sau fotografie', 'Add a PDF or photo')}</span>
         <input type="file" multiple
-          disabled={working} accept=".pdf,.jpg,.jpeg,.png,.heic,.heif"
+          disabled={intakeDisabled} accept=".pdf,.jpg,.jpeg,.png,.heic,.heif"
           onChange={(e) => {
             const selected = Array.from(e.target.files || []);
             if (selected.length === 1) {
@@ -312,7 +319,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
             </div>
           ))}
           <div className="actions">
-            <button type="button" className="primary" onClick={() => void upload(queued)}>
+            <button type="button" className="primary" disabled={intakeDisabled} onClick={() => void upload(queued)}>
               {t('Încarcă fișierele selectate', 'Upload selected files')} ({queued.length})
             </button>
             <button type="button" className="secondary" onClick={() => Queued([])}>
@@ -329,6 +336,8 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
           </label>
         </div>
       )}
+      {openingCandidate && <p role="status">{t('Se completează câmpurile din document…', 'Filling receipt fields from the document…')}</p>}
+      {editor}
       {files.map((file: Any) => {
         const ocr = file.ocr ? JSON.parse(file.ocr) : null;
         return (
@@ -378,7 +387,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                     'File is retained, but upload must be completed before scanning.',
                   )}
                 </p>
-                <button className="secondary" onClick={() => complete(file)}>
+                <button className="secondary" disabled={intakeDisabled} onClick={() => complete(file)}>
                   {t('Finalizează încărcarea', 'Complete upload')}
                 </button>
               </div>
@@ -397,13 +406,14 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 </a>
                 <button
                   className="secondary"
-                  disabled={['Pending', 'Processing'].includes(ocr?.state)}
+                  disabled={intakeDisabled || ['Pending', 'Processing'].includes(ocr?.state)}
                   onClick={() =>
                     run(async () => {
                       await api(`/reports/${report.id}/documents/${file.id}/extract`, 'POST', {
                         version: report.version,
                         reason,
                       });
+                      AutoFillIds([file.id]);
                       await refresh();
                     })
                   }
@@ -426,6 +436,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 </p>
                 <button
                   className="secondary"
+                  disabled={intakeDisabled || manualDisabled}
                   onClick={() =>
                     edit({
                       ...newReceipt(),
@@ -445,9 +456,9 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 t={t}
                 run={run}
                 refresh={refresh}
-                autoOpen={autoReviewId === file.id && !editing && !working && !manualDisabled && !!ocr && !['Pending','Processing','Failed'].includes(ocr.state)}
-                onAutoOpenDeclined={() => AutoReviewId(old => old === file.id ? null : old)}
-                disabled={working || !!editing}
+                autoOpen={!!autoFill && (autoFillIds === null || autoFillIds.includes(file.id)) && !intakeDisabled && !manualDisabled && !!ocr && !['Pending','Processing','Failed'].includes(ocr.state)}
+                activeEditingGroupId={activeGroupId}
+                disabled={intakeDisabled}
                 createDisabled={manualDisabled}
                 propose={(candidate: Any) => propose(file, candidate)}
                 linkExisting={(candidate: Any, line: Any) =>

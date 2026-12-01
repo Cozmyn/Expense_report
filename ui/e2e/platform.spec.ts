@@ -294,17 +294,43 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a16kAAAAASUVORK5CYII=',
     'base64',
   );
+  const reportUrl = page.url();
   const begin = async () => {
     await page.getByRole('button', { name: 'Adaugă bon / document', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Adaugă un bon / document' })).toBeVisible();
-    await expect(page.locator('.report-detail')).toHaveClass(/is-editing/);
-    await expect(page.locator('.capture-panel')).not.toBeVisible();
+    await expect(page.locator('.report-detail')).toHaveClass(/has-receipt-editor/);
+    await expect(page.locator('.capture-panel')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Date generale', exact:true })).toBeVisible();
+    await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+    await expect(page.getByRole('button', {name:'Trimite la aprobare', exact:true})).toBeDisabled();
+    await expect(page.getByLabel('Adaugă PDF sau fotografie', {exact:true})).toBeDisabled();
+    await expect(page).toHaveURL(reportUrl);
     await expect(dialog.getByLabel('Metoda de plată', { exact: true })).toHaveCount(0);
     await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(cat);
+  };
+  const assertBlocked = async () => {
+    const footer = dialog.locator('.receipt-save-status');
+    await expect(footer).toHaveAttribute('data-save-ready', 'false');
+    // Use this browser's authenticated session: the independent employee
+    // API context is created later in the workflow.
+    const receiptCount = async () => {
+      const response = await page.request.get('/api' + new URL(reportUrl).pathname);
+      expect(response.ok(), await response.text()).toBeTruthy();
+      return (await response.json()).report.lines.length;
+    };
+    const before = await receiptCount();
+    const button = dialog.getByRole('button', {name:'Salvează bonul', exact:true});
+    await expect(button).toBeEnabled();
+    await button.click();
+    const summary = dialog.getByRole('region', {name:'Următorul pas'});
+    await expect(summary).toBeFocused();
+    await expect(summary.getByRole('alert').filter({hasText:'Bonul nu a fost salvat.'})).toBeVisible();
+    expect(await receiptCount()).toBe(before);
   };
   const save = async () => {
     const confirmed = dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ });
     await expect(confirmed).toHaveCount(0);
+    await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
     await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
     await expect(dialog).not.toBeVisible();
   };
@@ -324,7 +350,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const confirm = dialog.getByRole('checkbox', { name: /Am verificat CUI-ul/ });
     await expect(confirm).toBeVisible();
     await dialog.getByLabel('Denumire furnizor', { exact: true }).fill('Synthetic CI supplier');
-    await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
+    await assertBlocked();
     await confirm.check();
   } else {
     await expect(dialog.getByLabel('Denumire furnizor', { exact: true })).toHaveValue(
@@ -351,7 +377,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('Bază 11%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.locator('.vat-reconstruction')).toContainText('232,00 RON');
-  await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
+  await assertBlocked();
   // Date outside configured VAT periods: show the printed arithmetic,
   // but no Finance-only mapping issue to the employee.
   await receiptDate.fill('2019-01-01');
@@ -359,7 +385,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('Bază 11%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.locator('.vat-reconstruction')).toContainText('232,00 RON');
-  await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
+  await assertBlocked();
   await receiptDate.fill(originalDate);
   await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toHaveCount(0);
   // Changing the document date invalidates the supplier confirmation. Restore
@@ -370,7 +396,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await confirmSupplier.check();
   }
   await expect(dialog.getByLabel('Bază 11%', { exact: true })).toHaveAttribute('readonly', '');
-  await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
+  await assertBlocked();
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('332');
   const zeroRateCheck = dialog.getByLabel('Bonul conține poziții la 0% TVA');
   await zeroRateCheck.check();
@@ -382,6 +408,25 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('Bază 0%', { exact: true })).toHaveAttribute('readonly', '');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
   await shot(page, '03-receipt-vat-editor');
+  // A server-side validation failure must appear beside Save, and never
+  // close the editor or silently lose the entered data.
+  const saveButton = dialog.getByRole('button', {name:'Salvează bonul', exact:true});
+  await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
+  await expect(saveButton).toBeEnabled();
+  const receiptRoute = '**/api/reports/*/lines';
+  await page.route(receiptRoute, async route => {
+    if (route.request().method() === 'POST')
+      await route.fulfill({ status:400, json: {
+        code:'test_receipt_rejected',
+        ro:'Totalul bonului: verifică suma tipărită pe document.',
+        en:'Receipt gross: check the printed amount.',
+      } });
+    else await route.continue();
+  });
+  await saveButton.click();
+  await expect(dialog.locator('.receipt-save-footer')).toContainText('Totalul bonului: verifică suma tipărită pe document.');
+  await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('332');
+  await page.unroute(receiptRoute);
   await save();
   await begin();
   await dialog
@@ -527,7 +572,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const financeReason = financePage.getByLabel('Motiv corecție Finance', {exact:true});
   await expect(financeReason).toHaveCount(1);
   await expect(financeReason).toBeVisible();
-  await expect(financeEditor.getByRole('button', {name:'Salvează bonul', exact:true})).toBeDisabled();
+  await expect(financeEditor.getByRole('button', {name:'Salvează bonul', exact:true})).toBeEnabled();
+  await financeEditor.getByRole('button', {name:'Salvează bonul', exact:true}).click();
+  await expect(financeEditor.getByRole('region', {name:'Următorul pas'})).toContainText('Motivul corecției Finance');
   await financeEditor.getByRole('button', {name:'Închide', exact:true}).click();
   await expect(financeEditor).not.toBeVisible();
   await financePage.getByRole('button', { name: 'Calcul și FX', exact: true }).click();
@@ -765,9 +812,13 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     });
   const board = page.getByRole('region', { name: 'Verificarea documentelor', exact: true });
   await expect(dialog).toBeVisible({timeout:90000});
-  await expect(board).not.toBeVisible();
-  // Clean extraction opens the first receipt directly. The second follows
-  // via Save and next, without revisiting the technical preview.
+  await expect(board).toBeVisible();
+  await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+  await expect(page.getByRole('heading', {name:'Date generale', exact:true})).toBeVisible();
+  await expect(page).toHaveURL(new RegExp('/reports/' + ocrReport.id + '$'));
+  await expect(board.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
+  // Clean extraction fills the first receipt in the report. The second
+  // follows via Save and next without a separate review page.
   await page.screenshot({ path: 'test-results/' + suffix + '-ocr-review.png', fullPage: true });
   for (let n = 0; n < 2; n++) {
     const reviewJson = await employee.get('/api/reports/' + ocrReport.id + '/documents/'
@@ -789,6 +840,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const verifiedBefore = (await (await employee.get('/api/reports/' + ocrReport.id)).json()).report.lines.length;
     const confirmed = dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ });
     await expect(confirmed).toHaveCount(0);
+    await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
     await dialog.getByRole('button', { name: n === 0 ? 'Salvează și următorul' : 'Salvează bonul', exact: true }).click();
     // Verify each receipt was saved, including automatic next-group entry.
     await expect.poll(async () =>
@@ -858,7 +910,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog).toBeVisible({timeout:90000});
   await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('10.00');
   await expect(dialog.locator('.receipt-source-workspace .receipt-original')).toBeVisible();
-  await expect(page.getByRole('region', {name:'Verificarea documentelor', exact:true})).not.toBeVisible();
+  await expect(page.getByRole('region', {name:'Verificarea documentelor', exact:true})).toBeVisible();
+  await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp('/reports/' + scannedReport.id + '$'));
   const scanSaved = (await (await employee.get('/api/reports/' + scannedReport.id)).json()).report;
   const scanResult = JSON.parse(scanSaved.attachments[0].ocr);
   const scannedTotal = scanResult.candidates[0].fields.amount;
@@ -933,7 +987,12 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await dialog.getByRole('button', {name:'Închide', exact:true}).click();
   await expect(dialog).not.toBeVisible();
   const compact = page.getByRole('region', {name:'Verificarea documentelor', exact:true});
-  await expect(compact.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toBeVisible();
+  await expect(compact.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
+  await expect(compact.locator('[data-ocr-group-id]')).toBeVisible();
+  await compact.locator('[data-ocr-group-id]').click();
+  await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+  await dialog.getByRole('button', {name:'Închide', exact:true}).click();
+  await expect(dialog).not.toBeVisible();
   await expect(compact.locator('.ocr-review-layout')).toHaveCount(0);
   // Self-service profile and password change must work on desktop and mobile.
   await page.getByRole('button', { name: 'Profilul meu', exact: true }).last().click();

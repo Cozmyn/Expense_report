@@ -281,7 +281,7 @@ public static class ReceiptParser
                         Put("date", day.ToString("yyyy-MM-dd"), date.Value);
                 }
                 var cuiMatches = Regex
-                    .Matches(text, @"(?i)\b(?:CUI|CIF|COD\s+FISCAL|VAT\s*(?:ID|NO))\s*[:#-]?\s*(RO\s*)?(\d{2,10})\b")
+                    .Matches(text, @"(?i)\b(?:CUI|CIF|COD\s+FISCAL|VAT\s*(?:ID|NO))\s*[:#-]?\s*(RO[ \u00a0\u202f]*)?([0-9]+)(?![\p{L}\d.,/-])")
                     .Select(m => m)
                     .ToList();
                 var cui = cuiMatches.Select(m => Rules.Cui(m.Groups[2].Value)).Distinct().ToList();
@@ -298,14 +298,11 @@ public static class ReceiptParser
                         ? printedCompany.Value
                         : cuiMatches.First(m => Rules.Cui(m.Groups[2].Value) == company).Value);
                 var supplier =
-                    cui.FirstOrDefault(x => x != company && Rules.ValidCui(x)) ?? cui.FirstOrDefault(x => x != company);
-                if (supplier != null && !Rules.ValidCui(supplier))
-                    warnings.Add(
-                        "CUI_INVALID: CUI-ul citit nu trece verificarea. Verifică originalul. / Extracted VAT ID fails checksum. Check the original."
-                    );
+                    cui.FirstOrDefault(x => x != company);
                 if (supplier != null)
                 {
-                    Put("cui", supplier, cuiMatches.First(m => Rules.Cui(m.Groups[2].Value) == supplier).Value);
+                    var match = cuiMatches.First(m => Rules.Cui(m.Groups[2].Value) == supplier);
+                    Put("cui", Rules.ReceiptCui(match.Groups[1].Value + match.Groups[2].Value)!, match.Value);
                     Put("country", "RO", cuiMatches.First(m => Rules.Cui(m.Groups[2].Value) == supplier).Value);
                 }
                 // Country inference uses explicit supplier-address clues, not a

@@ -214,13 +214,14 @@ function App() {
   }, []);
   const role = (r: string) => me?.roles.includes(r);
   const label = (m: Any) => (lang === 'ro' ? m.nameRo : m.nameEn || m.nameRo);
-  async function run(work: () => Promise<any>) {
+  async function run(work: () => Promise<any>, rethrow = false) {
     B(true);
     E('');
     try {
       return await work();
     } catch (e) {
       E((e as Error).message);
+      if (rethrow) throw e;
     } finally {
       B(false);
     }
@@ -259,13 +260,13 @@ function App() {
           ? current : updated);
     }
   }
-  async function change(path: string, body: any, method = 'POST') {
+  async function change(path: string, body: any, method = 'POST', rethrow = false) {
     return run(async () => {
       const result = await api(path, method, body);
       await refresh(detail?.report.id);
       N(t('Modificările au fost salvate.', 'Changes saved.'));
       return result;
-    });
+    }, rethrow);
   }
   const [username, U] = useState(''),
     [password, Password] = useState(''),
@@ -1062,7 +1063,7 @@ function ReportDetail({
   const headerChanged = purpose !== r.purpose || headerPayment !== r.payment ||
     (headerPayment === 'CompanyCard' ? headerCard || null : null) !== (r.cardId || null) ||
     headerCostCenter !== (r.costCenter || '');
-  const headerSaveDisabled = busy || !headerChanged || (headerPayment === 'CompanyCard' && !headerCard);
+  const headerSaveDisabled = busy || !!editing || !headerChanged || (headerPayment === 'CompanyCard' && !headerCard);
   const version = { version: r.version, reason: own ? '' : reason };
   const action = (a: string) => change('/reports/' + r.id + '/actions/' + a, version);
   const saveHeader = async () => {
@@ -1111,9 +1112,130 @@ function ReportDetail({
             'Review documents, amounts and exceptions before finishing.',
           )
         : null;
+  const receiptEditor = editing ? (
+        <section className="receipt-workbench-shell" id="receipt-workbench"
+          aria-label={t('Completarea bonului în decont', 'Receipt entry in report')}>
+          {financeReview && <Field name={t('Motiv corecție Finance', 'Finance correction reason')}>
+            <input data-finance-reason value={reason} onChange={(e) => Reason(e.target.value)}
+              placeholder={t('Motivul modificărilor în review', 'Reason for changes during review')} required />
+          </Field>}
+          <div className="receipt-workbench-editor">
+          {tab === 'expenses' && editing && (
+            <ExpenseModal
+              inline
+              key={editing.id || editing.draftKey}
+              expense={receiptWithSource(editing, r, detail)}
+              reportPayment={r.payment || r.lines.find((l: Any) => l.id !== editing.id)?.data.payment}
+              reportCardId={
+                r.cardId || r.lines.find((l: Any) => l.id !== editing.id)?.data.cardId || null
+              }
+              reportCostCenter={r.costCenter || ''}
+              employeeCostCenter={detail.employeeCostCenter || ''}
+              finance={financeReview}
+              financeReason={financeReview ? reason : ''}
+              draftStorageKey={
+                editing.sourceGroupId ? 'ocr-draft:' + editing.sourceGroupId : 'receipt-draft:' + r.id
+              }
+              // Local recovery is scoped to the authenticated actor, not only
+              // the document: another user sharing a device sees no backup.
+              localDraftScope={me.id + ':' + (editing.sourceGroupId
+                ? 'ocr-draft:' + editing.sourceGroupId : 'receipt-draft:' + r.id)}
+              masters={masters}
+              label={label}
+              t={t}
+              busy={busy}
+              onClose={() => Editing(null)}
+              onSourceSelected={refresh}
+              saveDraft={
+                editing.sourceGroupId && !editing.id
+                  ? async (data: Any) => {
+                      await api(
+                        `/reports/${r.id}/documents/${editing.sourceAttachmentId}/groups/${editing.sourceGroupId}/fields`,
+                        'PATCH',
+                        { ...version, data },
+                      );
+                      // Preserve server draft revision until ReceiptModal can
+                      // explicitly clear its own version. Blind PUT {} here
+                      // would overwrite edits from a second browser tab.
+                      await refresh();
+                      Editing(null);
+                    }
+                  : undefined
+              }
+              save={async (data: Any, files: File[], openNext = false) => {
+                const currentIndex = r.lines.findIndex((l: Any) => l.id === editing.id);
+                const nextReceipt = currentIndex >= 0 ? r.lines[currentIndex + 1] : null;
+                const existingIds = new Set(r.lines.map((l: Any) => l.id));
+                const result = await change(
+                  '/reports/' + r.id + '/lines' + (editing.id ? '/' + editing.id : ''),
+                  {
+                    ...version,
+                    data,
+                    sourceAttachmentId: editing.sourceAttachmentId || null,
+                    sourceGroupId: editing.sourceGroupId || null,
+                  },
+                  editing.id ? 'PATCH' : 'POST',
+                  true,
+                );
+                if (!result) throw new Error(t(
+                  'Bonul nu a fost salvat. Păstrează formularul și reîncearcă.',
+                  'Receipt was not saved. Keep the form open and retry.'
+                ));
+                // ReceiptModal owns the current private draft revision and
+                // will clear only that version after a successful commit.
+                // Blind PUT {} here could overwrite another tab's newer draft.
+                const savedLine = editing.id
+                  ? result.lines.find((l: Any) => l.id === editing.id)
+                  : result.lines.find((l: Any) => !existingIds.has(l.id));
+                if (!files.length) {
+                  if (openNext && editing.sourceGroupId && !editing.id) {
+                    // Follow the remaining OCR groups in this same original,
+                    // not a blank manual form. The save above is already final.
+                    const file = result.attachments?.find((a: Any) => a.id === editing.sourceAttachmentId && !a.archived);
+                    Editing(null);
+                    if (file && result.lines.length < 50) await run(async () => {
+                      const review = (await api('/reports/' + r.id + '/documents/' + file.id + '/review')).review;
+                      const next = review?.candidates?.find((g: Any) => g.state === 'ReviewRequired');
+                      if (next && !next.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')))
+                        Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh));
+                      else if (!next && own && result.lines.length < 50)
+                        Editing(newReceipt());
+                    });
+                  } else {
+                    Editing(openNext ? (nextReceipt || (own && result.lines.length < 50 ? newReceipt() : null)) : null);
+                  }
+                  return;
+                }
+                Editing(savedLine);
+                await run(async () => {
+                  let currentVersion = result.version;
+                  try {
+                    for (const file of files) {
+                      const form = new FormData();
+                      form.append('file', file);
+                      form.append('version', String(currentVersion));
+                      form.append('reason', own ? '' : reason);
+                      const uploaded = await api(
+                        `/reports/${r.id}/lines/${savedLine.id}/evidence`,
+                        'POST',
+                        form,
+                      );
+                      currentVersion = uploaded.version;
+                    }
+                    Editing(openNext ? (nextReceipt || (own && result.lines.length < 50 ? newReceipt() : null)) : null);
+                  } finally {
+                    await refresh();
+                  }
+                });
+              }}
+            />
+          )}
+          </div>
+        </section>
+      ) : null;
   return (
-    <div className={'report-detail' + (editing ? ' is-editing' : '')}>
-      <button className="text-button back" onClick={back}>
+    <div className={'report-detail' + (editing ? ' has-receipt-editor' : '')}>
+      <button className="text-button back" disabled={!!editing} onClick={back}>
         <ChevronLeft size={17} />
         {t('Înapoi la deconturi', 'Back to reports')}
       </button>
@@ -1269,7 +1391,7 @@ function ReportDetail({
           <div className="form-grid">
             <Field name={t('Centru de cost al decontului', 'Report cost centre')}
               note={t('Schimbarea nu modifică alocarea bonurilor.', 'Changing this does not change receipt allocations.')}>
-              <select value={headerCostCenter} onChange={(e) => HCC(e.target.value)}>
+              <select disabled={!!editing} value={headerCostCenter} onChange={(e) => HCC(e.target.value)}>
                 <option value="">{t('Selectează centrul de cost', 'Select cost centre')}</option>
                 {masters.filter((m: Any) => m.kind === 'costCenters' && m.active
                     && m.from <= today() && (!m.to || m.to >= today())).map((m: Any) => (
@@ -1279,7 +1401,7 @@ function ReportDetail({
             </Field>
             <Field name={t('Metoda de plată a decontului', 'Report payment method')}>
               <select
-                disabled={r.lines.length > 0}
+                disabled={!!editing || r.lines.length > 0}
                 value={headerPayment}
                 onChange={(e) => {
                   HP(e.target.value);
@@ -1293,7 +1415,7 @@ function ReportDetail({
             {headerPayment === 'CompanyCard' && (
               <Field name={t('Cardul decontului', 'Report company card')}>
                 <select
-                  disabled={r.lines.length > 0}
+                  disabled={!!editing || r.lines.length > 0}
                   value={headerCard}
                   onChange={(e) => HC(e.target.value)}
                 >
@@ -1323,6 +1445,7 @@ function ReportDetail({
           <div className="header-edit">
             <Field name={t('Scopul decontului', 'Business purpose')}>
               <input
+                disabled={!!editing}
                 value={purpose}
                 onChange={(e) => Purpose(e.target.value)}
                 placeholder={t('De exemplu, deplasare la client', 'For example, client visit')}
@@ -1358,7 +1481,7 @@ function ReportDetail({
         </section>
       )}
       {!headerSetup && <>
-      {financeReview && (
+      {financeReview && !editing && (
         <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} />
       )}
       <div className="tabs">
@@ -1387,146 +1510,16 @@ function ReportDetail({
           reason={own ? '' : reason}
           edit={Editing}
           editing={editing}
+          activeGroupId={editing ? receiptWithSource(editing, r, detail).sourceGroupId : null}
+          editor={receiptEditor}
+          autoFill={own}
           masters={masters}
           onManual={() => Editing(newReceipt())}
           manualDisabled={r.lines.length >= 50 || !r.payment}
         />
       )}
-      {tab === 'expenses' && editing && (
-        <section className="receipt-workbench-shell" id="receipt-workbench"
-          aria-label={t('Spațiu de lucru pentru bonuri', 'Receipt review workspace')}>
-          <div className="receipt-workbench-index">
-            <div className="workbench-context">
-              <strong>{r.purpose || t('Decont nou', 'New report')}</strong>
-              <span className="muted">{r.number} · {r.lines.length} {t('bonuri salvate', 'saved receipts')}</span>
-            </div>
-            {financeReview && <Field name={t('Motiv corecție Finance', 'Finance correction reason')}>
-              <input data-finance-reason value={reason} onChange={(e) => Reason(e.target.value)}
-                placeholder={t('Motivul modificărilor în review', 'Reason for changes during review')} required />
-            </Field>}
-            {r.lines.length > 0 && <details className="workbench-receipts">
-              <summary>{t('Bonuri în decont', 'Receipts in report')} ({r.lines.length})</summary>
-              <ol>{r.lines.map((line: Any) => (
-                <li key={line.id} aria-current={editing.id === line.id ? 'step' : undefined}>
-                  {line.position}. {line.data.description || t('Bon', 'Receipt')} · {line.data.amount} {line.data.currency}
-                </li>
-              ))}</ol>
-            </details>}
-          </div>
-          <div className="receipt-workbench-editor">
-          {tab === 'expenses' && editing && (
-            <ExpenseModal
-              inline
-              key={editing.id || editing.draftKey}
-              expense={receiptWithSource(editing, r, detail)}
-              reportPayment={r.payment || r.lines.find((l: Any) => l.id !== editing.id)?.data.payment}
-              reportCardId={
-                r.cardId || r.lines.find((l: Any) => l.id !== editing.id)?.data.cardId || null
-              }
-              reportCostCenter={r.costCenter || ''}
-              employeeCostCenter={detail.employeeCostCenter || ''}
-              finance={financeReview}
-              financeReason={financeReview ? reason : ''}
-              draftStorageKey={
-                editing.sourceGroupId ? 'ocr-draft:' + editing.sourceGroupId : 'receipt-draft:' + r.id
-              }
-              // Local recovery is scoped to the authenticated actor, not only
-              // the document: another user sharing a device sees no backup.
-              localDraftScope={me.id + ':' + (editing.sourceGroupId
-                ? 'ocr-draft:' + editing.sourceGroupId : 'receipt-draft:' + r.id)}
-              masters={masters}
-              label={label}
-              t={t}
-              busy={busy}
-              onClose={() => Editing(null)}
-              onSourceSelected={refresh}
-              saveDraft={
-                editing.sourceGroupId && !editing.id
-                  ? async (data: Any) => {
-                      await api(
-                        `/reports/${r.id}/documents/${editing.sourceAttachmentId}/groups/${editing.sourceGroupId}/fields`,
-                        'PATCH',
-                        { ...version, data },
-                      );
-                      // Preserve server draft revision until ReceiptModal can
-                      // explicitly clear its own version. Blind PUT {} here
-                      // would overwrite edits from a second browser tab.
-                      await refresh();
-                      Editing(null);
-                    }
-                  : undefined
-              }
-              save={async (data: Any, files: File[], openNext = false) => {
-                const currentIndex = r.lines.findIndex((l: Any) => l.id === editing.id);
-                const nextReceipt = currentIndex >= 0 ? r.lines[currentIndex + 1] : null;
-                const existingIds = new Set(r.lines.map((l: Any) => l.id));
-                const result = await change(
-                  '/reports/' + r.id + '/lines' + (editing.id ? '/' + editing.id : ''),
-                  {
-                    ...version,
-                    data,
-                    sourceAttachmentId: editing.sourceAttachmentId || null,
-                    sourceGroupId: editing.sourceGroupId || null,
-                  },
-                  editing.id ? 'PATCH' : 'POST',
-                );
-                if (!result) throw new Error(t(
-                  'Bonul nu a fost salvat. Păstrează formularul și reîncearcă.',
-                  'Receipt was not saved. Keep the form open and retry.'
-                ));
-                // ReceiptModal owns the current private draft revision and
-                // will clear only that version after a successful commit.
-                // Blind PUT {} here could overwrite another tab's newer draft.
-                const savedLine = editing.id
-                  ? result.lines.find((l: Any) => l.id === editing.id)
-                  : result.lines.find((l: Any) => !existingIds.has(l.id));
-                if (!files.length) {
-                  if (openNext && editing.sourceGroupId && !editing.id) {
-                    // Follow the remaining OCR groups in this same original,
-                    // not a blank manual form. The save above is already final.
-                    const file = result.attachments?.find((a: Any) => a.id === editing.sourceAttachmentId && !a.archived);
-                    Editing(null);
-                    if (file && result.lines.length < 50) await run(async () => {
-                      const review = (await api('/reports/' + r.id + '/documents/' + file.id + '/review')).review;
-                      const next = review?.candidates?.find((g: Any) => g.state === 'ReviewRequired');
-                      if (next && !next.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')))
-                        Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh));
-                      else if (!next && own && result.lines.length < 50)
-                        Editing(newReceipt());
-                    });
-                  } else {
-                    Editing(openNext ? (nextReceipt || (own && result.lines.length < 50 ? newReceipt() : null)) : null);
-                  }
-                  return;
-                }
-                Editing(savedLine);
-                await run(async () => {
-                  let currentVersion = result.version;
-                  try {
-                    for (const file of files) {
-                      const form = new FormData();
-                      form.append('file', file);
-                      form.append('version', String(currentVersion));
-                      form.append('reason', own ? '' : reason);
-                      const uploaded = await api(
-                        `/reports/${r.id}/lines/${savedLine.id}/evidence`,
-                        'POST',
-                        form,
-                      );
-                      currentVersion = uploaded.version;
-                    }
-                    Editing(openNext ? (nextReceipt || (own && result.lines.length < 50 ? newReceipt() : null)) : null);
-                  } finally {
-                    await refresh();
-                  }
-                });
-              }}
-            />
-          )}
-          </div>
-        </section>
-      )}
-      {tab === 'expenses' && (
+      {tab === 'expenses' && editing && editable && !r.payment && receiptEditor}
+      {tab === 'expenses' && !own && !editing && (
         <ReceiptAuditReview report={r} detail={detail} masters={masters} t={t}
           editable={editable} finance={financeReview} onEdit={Editing} />
       )}
@@ -1623,6 +1616,7 @@ function ReportDetail({
                         <button
                           className="icon"
                           aria-label={t('Arhivează', 'Archive')}
+                          disabled={busy || !!editing}
                           onClick={() =>
                             change(`/reports/${r.id}/evidence/${e.id}/archive`, version)
                           }
@@ -1636,24 +1630,26 @@ function ReportDetail({
                 <div className="expense-actions">
                   {editable && (
                     <>
-                      <button className="text-button" onClick={() => Editing(l)}>
+                      <button className="text-button" disabled={busy || !!editing} onClick={() => Editing(l)}>
                         {t('Editează', 'Edit')}
                       </button>
                       <button
                         className="text-button"
+                        disabled={busy || !!editing}
                         onClick={() => change(`/reports/${r.id}/lines/${l.id}/duplicate`, version)}
                       >
                         {t('Duplică', 'Duplicate')}
                       </button>
                       <button
                         className="text-button danger"
+                        disabled={busy || !!editing}
                         onClick={() => change(`/reports/${r.id}/lines/${l.id}/archive`, version)}
                       >
                         {t('Arhivează', 'Archive')}
                       </button>
                     </>
                   )}
-                  {financeReview && (
+                  {financeReview && !editing && (
                     <>
                       <button
                         className="text-button"
@@ -1746,6 +1742,7 @@ function ReportDetail({
                     {p.lineId && editable && (
                       <button
                         className="text-button"
+                        disabled={busy || !!editing}
                         onClick={() => Editing(r.lines.find((l: Any) => l.id === p.lineId))}
                       >
                         {t('Corectează bonul', 'Correct receipt')}
@@ -1763,10 +1760,11 @@ function ReportDetail({
             <button className="secondary wide" onClick={() => run(refresh)}>
               {t('Actualizează verificările', 'Refresh checks')}
             </button>
+            {own && editing && <p className="small muted">{t('Salvează sau închide bonul aflat în completare înainte de trimitere.', 'Save or close the receipt being entered before submitting.')}</p>}
             {own && (
               <button
                 className="primary wide"
-                disabled={busy || detail.issues.some((p: Any) => p.blocking)}
+                disabled={busy || !!editing || detail.issues.some((p: Any) => p.blocking)}
                 onClick={() => change('/reports/' + r.id + '/submit', version)}
               >
                 {t('Trimite la aprobare', 'Submit for approval')}
@@ -1846,7 +1844,7 @@ function ReportDetail({
           {finance && <BatchPanel report={r} me={me} t={t} run={run} refresh={refresh} />}
         </section>
       )}
-      {(decision || (finance && !own)) && (
+      {!editing && (decision || (finance && !own)) && (
         <section className="panel decision-panel">
           <Field name={t('Motiv / observații', 'Reason / comments')}>
             <textarea
@@ -1918,7 +1916,8 @@ function ReportDetail({
 }
 function ReceiptAccounting({ line, masters, t }: Any) {
   const d = line.data;
-  const vat = d.country === 'RO' && (d.hasCompanyCui ?? d.documentType === 'InvoiceWithCui');
+  const identifiesSupplier = d.country === 'RO' && (d.hasCompanyCui ?? d.documentType === 'InvoiceWithCui');
+  const vat = identifiesSupplier && d.supplierVatRegistered !== false;
   return (
     <div className="receipt-accounting">
       <div>
@@ -1929,16 +1928,17 @@ function ReceiptAccounting({ line, masters, t }: Any) {
         </span>
         {d.country === 'RO' && (
           <span>
-            {vat
+            {identifiesSupplier
               ? t('Cu CUI-ul companiei', 'Company VAT ID printed')
               : t('Fără CUI-ul companiei', 'Company VAT ID not printed')}
           </span>
         )}
-        {vat && (
+        {identifiesSupplier && (
           <span>
             {t('CUI furnizor', 'Supplier VAT ID')}: {d.cui}
           </span>
         )}
+        {identifiesSupplier && d.supplierVatRegistered === false && <span>{t('Furnizor fără TVA – confirmat', 'Non-VAT supplier – confirmed')}</span>}
         <span>
           {t('Total bon', 'Receipt total')}: {formatOriginal(d.amount)} {d.currency}
         </span>

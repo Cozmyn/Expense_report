@@ -249,6 +249,7 @@ public static class FinancialCalculations
         var posting = d;
         var applicability =
             d.Country != "RO" ? "FOREIGN_NO_ROMANIAN_VAT_RECOVERY"
+            : Rules.DomesticCompanyCui(d) && d.SupplierVatRegistered == false ? "NON_VAT_REGISTERED_SUPPLIER"
             : !Rules.DomesticVat(d) ? "WITHOUT_COMPANY_CUI_NO_ROMANIAN_VAT_RECOVERY"
             : "DOMESTIC_DOCUMENTED_VAT";
         decimal difference = 0;
@@ -348,8 +349,8 @@ public static class FinancialCalculations
         else if (d.Taxes.Count > 0)
             Add(
                 "vat_na",
-                "Păstrează TVA-ul străin în dovezi; nu îl contabiliza drept TVA românesc.",
-                "Keep foreign VAT in source evidence; do not book Romanian input VAT."
+                "Documentul este clasificat fără TVA deductibil. Păstrează valorile tipărite în original și verifică statutul TVA.",
+                "This receipt is classified without recoverable VAT. Keep printed values in the original and verify the VAT status."
             );
         if (d.VatTreatment != "STANDARD")
         {
@@ -446,7 +447,7 @@ public static class FinancialCalculations
                         l.Id
                     )
                 );
-            if (rule.InputVatRequired && data.Taxes.Count == 0)
+            if (rule.InputVatRequired && data.SupplierVatRegistered != false && data.Taxes.Count == 0)
                 issues.Add(
                     new(
                         "vat_missing",

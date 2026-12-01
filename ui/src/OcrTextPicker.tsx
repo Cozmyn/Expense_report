@@ -115,7 +115,7 @@ export default function OcrTextPicker({
           amount: ['Introdu doar suma (de exemplu 121,50).', 'Enter only the amount (for example 121.50).'],
           date: ['Introdu o dată calendaristică validă (de exemplu 15.10.2026).', 'Enter a valid calendar date (for example 15.10.2026).'],
           currency: ['Introdu codul monedei din trei litere (de exemplu RON).', 'Enter a three-letter currency code (for example RON).'],
-          cui: ['Introdu un CUI valid.', 'Enter a valid VAT ID.'],
+          cui: ['Format CUI incorect: folosește RO urmat de cifre (de exemplu RO 12345) sau numai cifre. Nu folosi alte litere, semne sau spații între cifre.', 'Incorrect tax ID format: enter RO followed by digits (for example RO 12345) or digits only. No other letters, symbols or spaces between digits.'],
           company: ['CUI-ul companiei nu poate fi CUI-ul furnizorului.', 'The company\'s VAT ID cannot be the supplier\'s VAT ID.'],
           invalid: ['Introdu o valoare validă pentru câmpul ales.', 'Enter a valid value for the selected field.'],
         };

@@ -115,7 +115,7 @@ public static class TaxPolicies
         var day = DateOnly.Parse(d.Date);
         if (adopted.Count == 0 || day < adopted.Min(r => r.From))
             return new(null, null, null, [], FinancialCalculations.OwnerPolicy);
-        var cui = Rules.DomesticVat(d) ? "PRESENT" : "ABSENT";
+        var cui = Rules.DomesticCompanyCui(d) ? "PRESENT" : "ABSENT";
         var country = d.Country == "RO" ? "RO" : "FOREIGN";
         var matching = active
             .Where(p =>

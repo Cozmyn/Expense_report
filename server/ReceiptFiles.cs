@@ -12,7 +12,7 @@ public static class ReceiptFiles
             async (string cui, string date, Db db) =>
             {
                 var code = Rules.Cui(cui);
-                var valid = Rules.ValidCui(code);
+                var valid = Rules.ValidReceiptCui(cui);
                 Guard.Require(
                     DateOnly.TryParse(date, out var day),
                     "date",
@@ -26,7 +26,11 @@ public static class ReceiptFiles
                     {
                         cui = code,
                         valid,
-                        found = found != null,
+                        // A registry miss or checksum mismatch does not invalidate
+                        // the printed evidence captured by an employee.
+                        printedCui = Rules.ReceiptCui(cui),
+                        registeredPrefix = Rules.ReceiptCui(cui)?.StartsWith("RO", StringComparison.Ordinal),
+                        found = valid && found != null,
                         name = found?.NameRo,
                         nameEn = found?.NameEn,
                         hasErpAccount = found != null
@@ -36,10 +40,10 @@ public static class ReceiptFiles
                                     a.Cui == code && a.From <= day && (a.To == null || a.To >= day)
                                 )
                             ),
-                        messageRo = !valid ? "CUI invalid. Verifică cifrele de pe bon."
+                        messageRo = !valid ? Rules.ReceiptCuiFormatRo
                         : found != null ? "Furnizor găsit în baza internă."
                         : "Furnizorul nu există în baza internă. Verifică CUI-ul pe bon; dacă este corect, confirmă și păstrează-l. Finance va adăuga furnizorul.",
-                        messageEn = !valid ? "Invalid VAT ID. Check the receipt."
+                        messageEn = !valid ? Rules.ReceiptCuiFormatEn
                         : found != null ? "Supplier found in the internal database."
                         : "Supplier is absent from the internal database. Check the VAT ID; if correct, confirm and keep it. Finance will add the supplier.",
                     }

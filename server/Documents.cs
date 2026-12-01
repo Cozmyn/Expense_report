@@ -391,7 +391,7 @@ public static class Documents
                             + "</p><p>Furnizor România / Romanian supplier: "
                             + (d.Country == "RO" ? "Da / Yes" : "Nu / No")
                             + " · CUI companie / Company VAT ID: "
-                            + (Rules.DomesticVat(d) ? "Da / Yes" : "Nu / No")
+                            + (Rules.DomesticCompanyCui(d) ? "Da / Yes" : "Nu / No")
                             + " · CUI furnizor / Supplier VAT ID: "
                             + E(d.Cui)
                             + "</p>"

@@ -55,7 +55,14 @@ details>summary:focus-visible,button:focus-visible,a:focus-visible{outline:2px s
 .capture-panel{padding:16px}
 .receipt-mode{min-height:64px}
 .receipt-workbench-shell{display:block;margin:0;min-width:0}
-.report-detail.is-editing>:not(.receipt-workbench-shell){display:none}
+.capture-panel>.receipt-workbench-shell{margin:16px 0;scroll-margin-top:12px;min-width:0}
+.capture-panel .receipt-workbench-content>.receipt-modal-inline{border:1px solid var(--border);padding:14px;min-width:0}
+.capture-panel .receipt-workbench-shell .receipt-modal-inline .modal-footer{z-index:4}
+.ocr-group-choice{width:100%;text-align:start;color:var(--text);font:inherit}
+.ocr-group-choice>span:first-child{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere}
+.ocr-group-choice.active{border-color:var(--green);background:#eef7f3}
+.ocr-group-choice:not(:disabled):hover{border-color:var(--green);background:#f7fbf9}
+@media(max-width:760px){.capture-panel .receipt-workbench-content>.receipt-modal-inline{padding:9px}.ocr-group-choice{align-items:flex-start}}
 .receipt-workbench-index{position:static;max-height:none;overflow:visible;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 12px;margin:0 0 12px}
 .receipt-workbench-index>details{flex:1 1 200px;min-width:0}
 .receipt-workbench-index details[open]{flex-basis:100%}
@@ -274,7 +281,12 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 /* The next-step summary is a section, not a single-line .issue message.
    .issue uses flex and otherwise places every paragraph, heading and list
    side by side, expanding the mobile layout viewport and misaligning taps. */
-.receipt-single-form .receipt-next-step{display:block;min-width:0;overflow-wrap:anywhere}
+.receipt-modal-inline .receipt-next-step,.receipt-modal .receipt-next-step{display:block;min-width:0;overflow-wrap:anywhere}
+.receipt-save-footer .receipt-save-status{flex:1 0 100%;min-width:0;max-width:100%;display:grid;gap:3px;padding:5px 0;font-size:13px;overflow-wrap:anywhere}
+.receipt-save-status.needs-attention{color:#8e3820}
+.receipt-save-status .text-button{justify-self:start;max-width:100%;white-space:normal;text-align:start;padding:2px 0}
+.receipt-save-status p{white-space:pre-line;overflow-wrap:anywhere;margin:3px 0}
+.receipt-modal [aria-invalid="true"]:not(:disabled){border-color:#b44b40;outline-color:#b44b40}
 .receipt-next-step ul{padding-inline-start:24px}
 .receipt-next-step .text-button{white-space:normal;text-align:start;max-width:100%;overflow-wrap:anywhere}
 .ocr-view-original{display:none}

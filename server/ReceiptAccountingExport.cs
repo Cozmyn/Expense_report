@@ -86,7 +86,7 @@ public static class ReceiptAccountingExport
                 d.Category,
                 d.Description,
                 d.Country == "RO" ? "Da / Yes" : "Nu / No",
-                taxable ? "Da / Yes" : "Nu / No",
+                Rules.DomesticCompanyCui(d) ? "Da / Yes" : "Nu / No",
                 d.Cui,
                 d.Supplier,
                 d.Invoice,

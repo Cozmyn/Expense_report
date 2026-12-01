@@ -155,7 +155,7 @@ public sealed class Posting
                     used.Add(policy);
                 var strategy =
                     d.Country != "RO" ? (car ? "FOREIGN_CAR" : "FOREIGN_STANDARD")
-                    : !Rules.DomesticVat(d) ? "RO_NO_CUI"
+                    : !Rules.DomesticCompanyCui(d) ? "RO_NO_CUI"
                     : car ? "RO_CUI_CAR"
                     : "RO_CUI_STANDARD";
                 var firstRow = rows.Count;
@@ -168,7 +168,7 @@ public sealed class Posting
                     var generated = rows.Skip(firstRow).ToList();
                     decimal Parse(string value) =>
                         value == "" ? 0 : decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
-                    var gross = Rules.DomesticVat(d)
+                    var gross = Rules.DomesticCompanyCui(d)
                         ? generated
                             .Where(x => x[1] == "Ledger" && x[2] == clearing && x[18] == "Vendor")
                             .Sum(x => Parse(x[14]) - Parse(x[13]))
@@ -327,7 +327,7 @@ public sealed class Posting
                     );
                     return r;
                 }
-                if (!Rules.DomesticVat(d))
+                if (!Rules.DomesticCompanyCui(d))
                 {
                     if (car && d.Country != "RO")
                     {
@@ -366,7 +366,7 @@ public sealed class Posting
                         }
                     );
                 }
-                if (d.VatTreatment != "STANDARD")
+                if (!Rules.DomesticVat(d) || d.VatTreatment != "STANDARD")
                 {
                     if (car)
                     {
