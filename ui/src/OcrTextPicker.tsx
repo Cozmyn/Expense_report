@@ -174,6 +174,16 @@ export default function OcrTextPicker({
     if (available.length === 0 && !classificationField) openCorrection(line);
     else if (available.length === 1 && reasonReady) apply(line, available[0].index);
   };
+  // Editing is explicit and available even if OCR found a compatible value.
+  // Do not auto-apply the recognized value when the user chose to correct it.
+  const editLine = (line: Line) => {
+    if (locked || classificationField) return;
+    interaction.current++;
+    Chosen(line); ErrorText(''); Feedback('');
+    onLineChosen?.(line.page);
+    const available = choices(line);
+    openCorrection(line, available.length === 1 ? available[0].value : undefined);
+  };
   const chooseValue = (line: Line, index: number) => {
     if (locked || !reasonReady) return;
     Chosen(line); EditingValue(false); CorrectedValue('');
@@ -206,7 +216,7 @@ export default function OcrTextPicker({
           ? companyCui
             ? t('Selectează rândul cu CUI-ul companiei: ', 'Select the line containing the company VAT ID: ') + companyCui + '. ' + t('Dacă lipsește, alege Nu.', 'If absent, choose No.')
             : t('CUI-ul companiei nu este configurat. Confirmă manual pe bon.', 'Company VAT ID is not configured. Confirm manually on the receipt.')
-          : t('Alege rândul. Dacă lipsește valoarea, scrie-o în câmp.', 'Choose a line. If the value is missing, type it in the field.')}</p>
+          : t('Alege rândul pentru preluare rapidă sau Editează pentru a corecta valoarea chiar aici, înainte de aplicare.', 'Choose a row to map it quickly, or Edit to correct the value here before applying it.')}</p>
         {error && <div role="alert" className="ocr-mapping-error">{error}{' '}
           <button type="button" className="text-button" disabled={locked || busy} onClick={() => Revision(n => n + 1)}>{t('Reîncarcă textul', 'Reload text')}</button>
         </div>}
@@ -218,6 +228,7 @@ export default function OcrTextPicker({
             const values = choices(line);
             const active = chosen?.page === line.page && chosen?.number === line.number;
             return <div key={line.page + ':' + line.number}>
+              <div className="ocr-text-row">
               <button type="button" className={'ocr-text-line' + (!values.length ? ' ocr-line-needs-value' : '')} disabled={locked}
                 aria-pressed={active} onClick={() => chooseLine(line)}>
                 <span className="ocr-line-number">{line.page}:{line.number}</span>
@@ -228,6 +239,10 @@ export default function OcrTextPicker({
                   <span className="ocr-line-value-preview" aria-hidden="true">→ {values[0].value}</span>
                 )}
               </button>
+              {!classificationField && <button type="button" className="secondary ocr-line-edit" disabled={locked}
+                aria-label={t('Editează valoarea din rândul OCR', 'Edit value from OCR line') + ' ' + line.page + ':' + line.number}
+                onClick={() => editLine(line)}>{t('Editează', 'Edit')}</button>}
+              </div>
               {values.length > 1 && <div className="ocr-value-options ocr-inline-values" role="group" aria-label={t('Valori disponibile', 'Available values')}>
                 {values.map(({ value, index }) => <button key={index} type="button" disabled={locked || !reasonReady}
                   onClick={() => chooseValue(line, index)}>{value}</button>)}
@@ -237,6 +252,7 @@ export default function OcrTextPicker({
               </small>}
               {active && !classificationField && editingValue && <div className="ocr-value-options">
                 <div className="ocr-manual-value">
+                  <small>{t('Corectează valoarea câmpului selectat. Rândul OCR original rămâne nemodificat în istoric.', 'Correct the selected field value. The original OCR row remains unchanged in history.')}</small>
                   <Field name={t('Valoare corectată', 'Corrected value')}>
                     <input type="text" maxLength={1000} value={correctedValue} disabled={locked}
                       autoFocus onFocus={e => e.currentTarget.select()}

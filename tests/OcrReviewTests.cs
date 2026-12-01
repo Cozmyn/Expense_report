@@ -194,6 +194,45 @@ public class OcrReviewTests
     }
 
     [Fact]
+    public async Task ManualRegionSplitReplacesOneGroupAtomicallyWithoutMixingValues()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 1, "BON FISCAL NR A1\nTOTAL 10.00 RON", "Single");
+        var alice = await Login(f, "alice");
+        var review = (await View(alice, r, d)).GetProperty("review");
+        var parent = Assert.Single(review.GetProperty("candidates").EnumerateArray()).GetProperty("id").GetGuid();
+        var version = review.GetProperty("version").GetInt64();
+        var endpoint = $"/api/reports/{r}/documents/{d}/groups";
+        Key(alice);
+        var overlap = await alice.PostAsJsonAsync(endpoint, new GroupCommand(version, "split-regions", [parent],
+            [new(1, 0, 0, .6m, 1), new(1, .5m, 0, .5m, 1)], Reason:"Overlapping manual regions"));
+        Assert.Equal(HttpStatusCode.Conflict, overlap.StatusCode);
+        review = (await View(alice, r, d)).GetProperty("review");
+        Assert.Equal(version, review.GetProperty("version").GetInt64());
+        Assert.Equal(parent, Assert.Single(review.GetProperty("candidates").EnumerateArray()).GetProperty("id").GetGuid());
+        Key(alice);
+        var split = await alice.PostAsJsonAsync(endpoint, new GroupCommand(version, "split-regions", [parent],
+            [new(1, 0, 0, .5m, 1), new(1, .5m, 0, .5m, 1)], Reason:"Two separate receipts on same page"));
+        Assert.True(split.IsSuccessStatusCode, await split.Content.ReadAsStringAsync());
+        review = (await View(alice, r, d)).GetProperty("review");
+        var children = review.GetProperty("candidates").EnumerateArray().ToArray();
+        Assert.Equal(2, children.Length);
+        foreach (var child in children)
+        {
+            Assert.Equal(parent, Assert.Single(child.GetProperty("parents").EnumerateArray()).GetGuid());
+            Assert.Empty(child.GetProperty("fields").EnumerateObject());
+            Assert.Empty(child.GetProperty("taxes").EnumerateArray());
+            Assert.Equal(1, child.GetProperty("regions").GetArrayLength());
+        }
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        Assert.Equal("Split", (await db.DocumentGroups.SingleAsync(g => g.Id == parent)).State);
+        Assert.False((await db.ReportAttachments.SingleAsync(a => a.Id == d)).Archived);
+        Assert.Equal(3, await db.DocumentGroups.CountAsync(g => g.BundleId == d));
+    }
+
+    [Fact]
     public async Task GroupsAreScopedVersionedAndSupportSplitMergeAndDisposition()
     {
         await using var f = new Factory();

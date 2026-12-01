@@ -322,6 +322,22 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(firstAmount).toContainText('Asociat');
   await expect(textMapper.getByRole('region',{name:'Text extras OCR'})).toHaveAttribute('aria-busy','false');
   await page.unroute('**/select-text');
+  // A compatible, recognized value must still be editable directly in the
+  // OCR pane. The raw OCR row is not overwritten or used to teach a false rule.
+  await firstAmount.click();
+  await textMapper.getByRole('searchbox').fill('TOTAL');
+  const totalRow = textMapper.locator('.ocr-text-row').filter({hasText:/TOTAL\s+121[.,]00/i}).first();
+  await totalRow.getByRole('button', {name:/Editează valoarea din rândul OCR/}).click();
+  const editableOcrValue = textMapper.getByLabel('Valoare corectată', {exact:true});
+  await expect(editableOcrValue).toHaveValue('121.00');
+  await editableOcrValue.fill('121.01');
+  await textMapper.getByRole('button',{name:'Aplică valoarea corectată',exact:true}).click();
+  await expect(dialog.getByLabel('Total bon în moneda documentului',{exact:true})).toHaveValue('121.01');
+  await expect.poll(async()=> (await review()).candidates.find((g:any)=>g.pages.includes(1)).fields.amount.source).toBe('HumanTextCorrected');
+  await expect(totalRow).toContainText(/TOTAL\s+121[.,]00/i);
+  await totalRow.locator('.ocr-text-line').click();
+  await expect(dialog.getByLabel('Total bon în moneda documentului',{exact:true})).toHaveValue('121.00');
+  await expect(textMapper.getByRole('region',{name:'Text extras OCR'})).toHaveAttribute('aria-busy','false');
   await expect(companyVat).toHaveValue('');
   await expect(textMapper.locator('[data-ocr-target="hasCompanyCui"]')).toBeVisible();
   await expect(dialog.getByLabel('Descriere / justificare', { exact: true })).toHaveValue('');
@@ -658,6 +674,63 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     }),
     contentType: 'application/json',
   });
+  // Separate an incorrectly grouped PDF page via the real browser drawing
+  // controls. Use the existing authenticated employee, not a mock API.
+  const splitReport = await mutate(employee, '/reports', {purpose:'Manual same-page split '+tag});
+  await mutate(employee, '/reports/'+splitReport.id, {version:splitReport.version,purpose:splitReport.purpose,
+    payment:'Personal',cardId:null,costCenter:cc}, 'PATCH');
+  await page.goto('/reports/'+splitReport.id);
+  await page.getByLabel('Adaugă PDF sau fotografie',{exact:true}).setInputFiles({
+    name:'manual-split-'+tag+'.pdf',mimeType:'application/pdf',
+    buffer:pdf([['STORE ALFA '+tag,'BON FISCAL NR MANUAL-A','TOTAL 10.00 RON','','','','STORE BETA '+tag,'BON FISCAL NR MANUAL-B','TOTAL 20.00 RON']])
+  });
+  const splitReview = async () => {
+    const r = (await (await employee.get('/api/reports/'+splitReport.id)).json()).report;
+    if (!r.attachments.length) return null;
+    const response = await employee.get('/api/reports/'+splitReport.id+'/documents/'+r.attachments[0].id+'/review');
+    return response.ok() ? (await response.json()).review : null;
+  };
+  await expect.poll(async()=> (await splitReview())?.candidates?.length || 0,{timeout:90000}).toBeGreaterThan(0);
+  let splitState = await splitReview();
+  if (splitState.candidates.length > 1) {
+    // Reproduce a single mistakenly combined group, regardless of the initial
+    // automatic segmentation outcome for this synthetic page.
+    await mutate(employee, '/reports/'+splitReport.id+'/documents/'+splitState.id+'/groups', {
+      version:splitState.version,action:'merge',groups:splitState.candidates.map((g:any)=>g.id),reason:'Synthetic combined receipt for manual separation'
+    });
+    await page.reload();
+    splitState = await splitReview();
+  }
+  expect(splitState.candidates).toHaveLength(1);
+  const parentId = splitState.candidates[0].id;
+  await expect(page.getByRole('button',{name:'Separă manual bonurile',exact:true})).toBeVisible({timeout:30000});
+  await page.getByRole('button',{name:'Separă manual bonurile',exact:true}).click();
+  const splitPanel=page.getByRole('region',{name:'Separare manuală bonuri',exact:true});
+  await expect(splitPanel).toBeVisible();
+  await splitPanel.getByRole('button',{name:'Delimitează regiunea',exact:true}).click();
+  const keyboardRegion = splitPanel.getByRole('group',{name:'Regiune accesibilă prin tastatură',exact:true});
+  const draw = async (y:string,height:string) => {
+    await keyboardRegion.getByLabel('Stânga (%)',{exact:true}).fill('2');
+    await keyboardRegion.getByLabel('Sus (%)',{exact:true}).fill(y);
+    await keyboardRegion.getByLabel('Lățime (%)',{exact:true}).fill('94');
+    await keyboardRegion.getByLabel('Înălțime (%)',{exact:true}).fill(height);
+    await keyboardRegion.getByRole('button',{name:'Confirmă regiunea',exact:true}).click();
+  };
+  await draw('2','23');
+  await draw('27','35');
+  await expect(splitPanel.getByRole('status').filter({hasText:'Bonuri delimitate'})).toHaveText('Bonuri delimitate: 2');
+  await splitPanel.getByLabel('Motivul separării',{exact:true}).fill('Two independent receipts on one PDF page');
+  await splitPanel.getByRole('button',{name:'Salvează separarea și recitește OCR',exact:true}).click();
+  await expect.poll(async()=> (await splitReview())?.candidates?.length || 0,{timeout:90000}).toBe(2);
+  await expect(page.getByText('Bonurile au fost separate și recitite individual. Verifică fiecare bon înainte de salvare.',{exact:true})).toBeVisible({timeout:90000});
+  splitState=await splitReview();
+  expect(splitState.candidates.map((g:any)=>g.fields.amount?.value)).toEqual(['10.00','20.00']);
+  expect(splitState.candidates.every((g:any)=>g.parents.includes(parentId))).toBeTruthy();
+  for(const [index,g] of splitState.candidates.entries()) {
+    const lines=await (await employee.get('/api/reports/'+splitReport.id+'/documents/'+splitState.id+'/groups/'+g.id+'/text-lines')).json();
+    expect(lines.lines.some((l:any)=>l.text.includes(index===0?'10.00':'20.00'))).toBeTruthy();
+    expect(lines.lines.some((l:any)=>l.text.includes(index===0?'20.00':'10.00'))).toBeFalsy();
+  }
   await context.close();
   await employee.dispose();
   await admin.dispose();

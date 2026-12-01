@@ -52,6 +52,7 @@ export default function ReceiptModal({
   t,
   busy,
   onClose,
+  onSeparateReceipts,
   onDiscard,
   save,
   saveDraft,
@@ -378,12 +379,12 @@ export default function ReceiptModal({
         cardId: reportPayment === 'CompanyCard' ? reportCardId : null,
       }));
   }, [reportPayment, reportCardId, draftReady]);
-  const requestClose = async () => {
+  const requestClose = async (finish: () => void = onClose) => {
     if (saving.current || busy || ocrSelecting) return;
-    if (!modified.current) { onClose(); return; }
+    if (!modified.current) { finish(); return; }
     if (expense.id || !draftStorageKey) {
       if (window.confirm(t('Închizi fără salvarea modificărilor?', 'Discard unsaved changes?')))
-        onClose();
+        finish();
       return;
     }
     // Never silently discard text after network loss, expired session,
@@ -403,7 +404,7 @@ export default function ReceiptModal({
     try {
       await draftQueue.current.catch(() => {});
       await persistDraft();
-      onClose();
+      finish();
     } catch {
       DraftError(t('Ciorna nu a putut fi salvată. Formularul rămâne deschis; reîncearcă după autentificare/conectare.',
         'Draft could not be saved. The form stays open; retry after signing in/reconnecting.'));
@@ -1067,9 +1068,16 @@ export default function ReceiptModal({
               {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
             </p>}
           </div>
-          <button className="icon" aria-label={t('Închide', 'Close')} disabled={ocrSelecting || busy} onClick={requestClose}>
-            <X />
-          </button>
+          <div className="actions">
+            {onSeparateReceipts && !expense.id && canMapText && <button type="button" className="secondary"
+              disabled={ocrSelecting || busy || submitting || !draftReady}
+              onClick={() => void requestClose(onSeparateReceipts)}>
+              {t('Separă manual bonurile', 'Separate receipts manually')}
+            </button>}
+            <button type="button" className="icon" aria-label={t('Închide', 'Close')} disabled={ocrSelecting || busy} onClick={() => void requestClose()}>
+              <X />
+            </button>
+          </div>
         </div>
         {!expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
           f.source === 'ReceiptTextTemplate' || f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (

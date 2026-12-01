@@ -1031,6 +1031,8 @@ function ReportDetail({
     [editing, Editing] = useState<Any | null>(null),
     [reason, Reason] = useState(''),
     [headerEditing, HeaderEditing] = useState(false);
+  const [splitRequest, SplitRequest] = useState<{fileId:string;groupId:string}|null>(null);
+  useEffect(() => SplitRequest(null), [r.id]);
   const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || 'Personal'),
     [headerCard, HC] = useState(r.cardId || r.lines[0]?.data.cardId || ''),
     [headerCostCenter, HCC] = useState(r.costCenter || '');
@@ -1148,6 +1150,10 @@ function ReportDetail({
               t={t}
               busy={busy}
               onClose={() => Editing(null)}
+              onSeparateReceipts={!editing.id && editing.sourceGroupId && editing.sourceAttachmentId ? () => {
+                SplitRequest({fileId:editing.sourceAttachmentId, groupId:editing.sourceGroupId});
+                Editing(null);
+              } : undefined}
               onDiscard={editing.manualEntry && !editing.id ? async () => {} : !editing.id && editing.sourceGroupId && editing.sourceAttachmentId ? async () => {
                 await api('/reports/' + r.id + '/documents/' + editing.sourceAttachmentId + '/groups', 'POST', {
                   version: r.version, action: 'discard', groups: [editing.sourceGroupId],
@@ -1530,6 +1536,8 @@ function ReportDetail({
           edit={Editing}
           editing={editing}
           activeGroupId={editing ? receiptWithSource(editing, r, detail).sourceGroupId : null}
+          splitRequest={splitRequest}
+          onSplitRequestHandled={() => SplitRequest(null)}
           editor={receiptEditor}
           autoFill={own}
           busy={busy}

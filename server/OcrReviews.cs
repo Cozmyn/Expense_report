@@ -1174,6 +1174,41 @@ public static class OcrReviews
                             );
                             New((i.Regions ?? []).ToList());
                         }
+                        else if (i.Action == "split-regions")
+                        {
+                            Guard.Require(selected.Count == 1 && selected[0].ExpenseId == null, "group",
+                                "Selectează un singur bon neverificat pentru separare.",
+                                "Select one unverified receipt to split.");
+                            var regions = (i.Regions ?? []).ToList();
+                            ValidateRegions(regions, review.PageCount);
+                            Guard.Require(regions.Count >= 2 && all.Count(Active) - 1 + regions.Count <= 50, "region_count",
+                                "Delimitează cel puțin două bonuri (maximum 50 per document).",
+                                "Select at least two receipts (maximum 50 per document).");
+                            var parent = selected[0];
+                            Guard.Require(!regions.SelectMany((r, n) => regions.Skip(n + 1).Select(q => Overlap(r,q))).Any(x => x)
+                                && !all.Where(g => Active(g) && g.Id != parent.Id).Any(g => Regions(g).Any(a => regions.Any(b => Overlap(a,b)))),
+                                "region_overlap", "Regiunile se suprapun. Redesenază bonurile.", "Regions overlap. Redraw the receipts.", 409);
+                            // Atomic replacement: keep the original and parent evidence.
+                            // The children start with no inherited total or tax values;
+                            // each can then be independently re-read or completed manually.
+                            parent.State = "Split";
+                            foreach (var region in regions)
+                            {
+                                var child = new DocumentGroup
+                                {
+                                    BundleId = document,
+                                    SourceKey = Guid.NewGuid().ToString(),
+                                    Regions = Serialization.Write(new[] { region }),
+                                    Parents = Serialization.Write(ids),
+                                    Warnings = Serialization.Write(new[]
+                                    {
+                                        "BOUNDARY_CONFIRMED: Bon delimitat manual. Recitește OCR sau completează manual din regiunea selectată. / Receipt manually delimited. Re-read OCR or enter values manually from the selected region."
+                                    }),
+                                };
+                                db.DocumentGroups.Add(child);
+                                added.Add(child);
+                            }
+                        }
                         else if (i.Action == "reread" || i.Action == "add-reread")
                         {
                             DocumentGroup item;
