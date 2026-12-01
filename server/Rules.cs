@@ -30,6 +30,17 @@ public static class Rules
     }
     public static bool ValidReceiptCui(string? value) => ReceiptCui(value) != null;
 
+    // OCR commonly reads the letter O in the Romanian VAT prefix as zero.
+    // Repair only that prefix in a CUI-specific context, then validate the
+    // complete value. Never change any character of the numeric identity.
+    public static string? OcrReceiptCui(string? value)
+    {
+        var text = (value ?? "").Trim();
+        if (text.StartsWith("R0", StringComparison.OrdinalIgnoreCase))
+            text = "RO" + text[2..];
+        return ReceiptCui(text);
+    }
+
     public static bool ValidCui(string? value)
     {
         var s = Cui(value);

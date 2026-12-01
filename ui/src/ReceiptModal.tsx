@@ -8,7 +8,7 @@ import { Field } from './Fields';
 import { ocrFieldLabel } from './OcrLabels';
 import { attentionFields, fieldProvenance } from './receiptProvenance.mjs';
 import { draftVatRows, draftVatRate, UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
-import { receiptCui } from './ocrCorrection.mjs';
+import { receiptCui, ocrReceiptCui } from './ocrCorrection.mjs';
 import { stageEncryptedDraft, recoverEncryptedDrafts, clearOwnEncryptedDraftIfMatch,
   discardEncryptedDraft } from './encryptedDraft.mjs';
 type Any = Record<string, any>;
@@ -122,15 +122,17 @@ export default function ReceiptModal({
         : null,
     );
   }, [expense.id, expense.sourceOriginal?.id]);
-  const options = (kind: string) =>
-    masters.filter(
-      (m: Any) =>
-        m.kind === kind &&
-        m.active &&
-        (kind !== 'vat' || ![5, 19].includes(Number(JSON.parse(m.json).rate))) &&
-        m.from <= d.date &&
-        (!m.to || m.to >= d.date),
-    );
+  const options = (kind: string) => {
+    // Allocation choices are available even if OCR has not yet read the date.
+    // The chosen date still controls the actual validation; do not extend
+    // the same fallback to VAT mappings or fiscal policy.
+    const allocation = ['expenseTypes', 'costCenters', 'projects'].includes(kind);
+    const day = !d.date && allocation ? new Date().toISOString().slice(0, 10) : d.date;
+    return masters.filter((m: Any) =>
+      m.kind === kind && m.active &&
+      (kind !== 'vat' || ![5, 19].includes(Number(JSON.parse(m.json).rate))) &&
+      m.from <= day && (!m.to || m.to >= day));
+  };
   const [taxes, Taxes] = useState<Any>(() =>
     Object.fromEntries(
       Array.from(
@@ -302,6 +304,8 @@ export default function ReceiptModal({
                 merged[key] = source.value;
             }
             if (merged.country === 'RO' && typeof merged.hasCompanyCui !== 'boolean') merged.hasCompanyCui = null;
+            if (expense.sourceGroupId && typeof merged.cui === 'string' && /^R0/i.test(merged.cui.trim()))
+              merged.cui = ocrReceiptCui(merged.cui) ?? merged.cui;
             return merged;
           });
           Taxes(saved.taxes || taxes);
@@ -1373,7 +1377,8 @@ export default function ReceiptModal({
                 </div>
               )}
               <div className="form-grid">
-                <Field name={t('Tip cheltuială', 'Expense category')}>
+                <Field name={t('Tip cheltuială', 'Expense category')}
+                  note={!d.date ? t('Poți selecta acum; disponibilitatea se verifică la data bonului după completarea ei.', 'Select now; availability is checked against the receipt date once entered.') : undefined}>
                   <select
                     data-ocr-field="category"
                     aria-invalid={missingFields.some(item => item.key === 'category')}
@@ -1405,14 +1410,15 @@ export default function ReceiptModal({
                 </h3>
                 <div className="form-grid">
                   <Field name={t('CUI furnizor', 'Supplier VAT ID')} action={statusAction('cui')}
-                    note={t('Acceptă RO12345, RO 12345 sau numai cifre; nu se impune un număr de cifre.', 'Accepts RO12345, RO 12345 or digits only; no fixed digit count.')}>
+                    note={t('Acceptă RO12345, RO 12345 sau numai cifre; prefixul OCR R0 este corectat în RO. Nu se impune un număr de cifre.', 'Accepts RO12345, RO 12345 or digits only; OCR prefix R0 is repaired to RO. No fixed digit count.')}>
                     <input
                       data-ocr-field="cui" aria-invalid={missingFields.some(item => item.key === 'cui')}
                       required
                       value={d.cui || ''}
                       autoComplete="off"
                       onChange={(e) => {
-                        const value = e.target.value;
+                        const raw = e.target.value;
+                        const value = /^R0/i.test(raw.trim()) ? (ocrReceiptCui(raw) ?? raw) : raw;
                         D(old => ({ ...old, cui: value,
                           supplier: receiptCui(old.cui)?.replace(/^RO/, '') === receiptCui(value)?.replace(/^RO/, '') ? old.supplier : '',
                           supplierConfirmed: false }));
@@ -1805,7 +1811,9 @@ export default function ReceiptModal({
                 )}
                 <Field name={t('Centru de cost al bonului', 'Receipt cost centre')}
                   action={statusAction('costCenter')}
-                  note={t('Modificarea afectează doar acest bon.', 'Changes affect this receipt only.')}>
+                  note={!d.date
+                    ? t('Poți selecta acum; disponibilitatea se verifică la data bonului. Modificarea afectează doar acest bon.', 'Select now; availability is checked on the receipt date. Changes affect this receipt only.')
+                    : t('Modificarea afectează doar acest bon.', 'Changes affect this receipt only.')}>
                     <select
                       data-ocr-field="costCenter"
                       aria-invalid={missingFields.some(item => item.key === 'costCenter')}

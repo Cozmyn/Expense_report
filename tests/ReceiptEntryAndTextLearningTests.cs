@@ -28,6 +28,45 @@ public class ReceiptEntryAndTextLearningTests
         Assert.Equal(DemoData.SupplierCui, with.Fields["cui"].Value);
     }
 
+    [Theory]
+    [InlineData("R018546294", "RO18546294")]
+    [InlineData("r0 18546294", "RO18546294")]
+    [InlineData("R0 1", "RO1")]
+    [InlineData("R0 123456789012345", "RO123456789012345")]
+    [InlineData("R0 000123", "RO000123")]
+    [InlineData("000123", "000123")]
+    [InlineData("RO12O34", null)]
+    [InlineData("R0", null)]
+    [InlineData("R0 12A", null)]
+    [InlineData("R0 12 34", null)]
+    public void OcrPrefixRepairNeverChangesFiscalDigits(string raw, string? expected)
+    {
+        Assert.Equal(expected, Rules.OcrReceiptCui(raw));
+        Assert.Equal(expected, OcrTextSelection.NormalizeCorrection("cui", raw));
+        if (expected != null)
+        {
+            Assert.Equal(new[] { expected }, OcrTextSelection.Values("cui", "CUI: " + raw));
+            Assert.Equal(expected, OcrFieldSelection.Extract("cui", "CUI: " + raw));
+        }
+    }
+
+    [Fact]
+    public void ReceiptParserCorrectsR0AndPreservesRawEvidence()
+    {
+        const string company = "9000000046";
+        const string raw = "CUI R0 18546294";
+        var text = "DEMO MARKET\nBON FISCAL NR 100\n" + raw +
+            "\nCLIENT VAT ID R0" + company + "\n15.10.2026\nTOTAL 121,00 RON";
+        var result = ReceiptParser.Parse([new OcrPage(1, text)], company);
+        var candidate = Assert.Single(result.Candidates);
+        Assert.Equal("RO18546294", candidate.Fields["cui"].Value);
+        Assert.Equal(raw, candidate.Fields["cui"].RawValue);
+        Assert.Contains(raw, result.Pages[0].Text);
+        Assert.Equal("true", candidate.Fields["hasCompanyCui"].Value);
+        Assert.Equal(new[] { company }, OcrTextSelection.Values("hasCompanyCui", "CLIENT VAT ID R0" + company));
+        Assert.False(Rules.ValidReceiptCui("R0 18546294")); // strict non-OCR validation remains unchanged
+    }
+
     [Fact]
     public void CompanyCuiCanBeSelectedButMustNotTeachTaxClassification()
     {

@@ -4,6 +4,7 @@ import OcrGroupBoard from './OcrGroupBoard';
 import React, { useEffect, useState } from 'react';
 import { api, upload as transfer } from './api';
 import { newReceipt } from './ReceiptModal';
+import { ocrReceiptCui } from './ocrCorrection.mjs';
 type Any = Record<string, any>;
 export async function prepareReceipt(report: Any, file: Any, candidate: Any, masters: Any[], t: (ro: string, en: string) => string, refresh: () => Promise<any>) {
       const latest = await api(`/reports/${report.id}/documents/${file.id}/review`);
@@ -75,6 +76,10 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
         data.project = candidate.defaults.project || data.project;
       }
       Object.assign(data, candidate.correctedExpense || {});
+      // Also handle drafts/proposals created by an older extractor. Keep
+      // the original OCR evidence intact and correct only a complete CUI.
+      if (typeof data.cui === 'string' && /^R0/i.test(data.cui.trim()))
+        data.cui = ocrReceiptCui(data.cui) ?? data.cui;
       return {
         ...receipt,
         data,

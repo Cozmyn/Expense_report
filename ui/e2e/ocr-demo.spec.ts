@@ -175,7 +175,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     [
       'TEST VENDOR',
       'INVOICE NO FIRST-' + tag,
-      'CUI RO 18546294',
+      'CUI R0 18546294',
       'CLIENT VAT ID RO' + companyCui,
       '15.10.2026',
       'DESCRIPTION: motorina',
@@ -395,6 +395,19 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(blockedSummary.getByRole('alert').filter({hasText:'Bonul nu a fost salvat.'})).toBeVisible();
   expect(invalidSelectionRequests).toBe(0);
   page.off('request', countInvalidSelection);
+  // R0 in the OCR source is a prefix recognition error, not an invalid CUI.
+  // Select the real raw line with one click; persist canonical RO and retain
+  // the untouched original text in the server's field provenance.
+  await textMapper.getByRole('searchbox').fill('R0 18546294');
+  const supplierLine = textMapper.locator('.ocr-text-line').filter({hasText:/R0\s+18546294/i});
+  await expect(supplierLine).toBeVisible();
+  await supplierLine.click();
+  await expect(dialog.getByLabel('CUI furnizor', {exact:true})).toHaveValue('RO18546294');
+  await expect(textMapper.getByText(/Prefix OCR corectat: R0 → RO/)).toBeVisible();
+  await expect.poll(async () => {
+    const field = (await review()).candidates.find((g: any) => g.pages.includes(1)).fields.cui;
+    return {value:field.value, raw:field.rawValue, source:field.source};
+  }).toEqual({value:'RO18546294', raw:'CUI R0 18546294', source:'HumanTextSelected'});
   // Field first, then choose from the original OCR text. A unique match is
   // applied immediately; ambiguous amounts require an explicit value choice.
   const amountTarget = textMapper.locator('[data-ocr-target="amount"]');
