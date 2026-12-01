@@ -417,6 +417,21 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ }).check();
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
   await expect(dialog).not.toBeVisible();
+  // Reopen the ordinary employee's existing saved receipt.
+  await page.getByRole('button', {name:'Editează', exact:true}).first().click();
+  await expect(textMapper).toBeVisible();
+  await expect(textMapper.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('12.10');
+  const reopenedDate = textMapper.locator('[data-ocr-target="date"]');
+  await reopenedDate.click();
+  await textMapper.getByRole('searchbox').fill('15.10.2026');
+  await textMapper.locator('.ocr-text-line').first().click();
+  await expect(reopenedDate).toContainText('Asociat');
+  await expect.poll(async () => (await review()).candidates.find((g: any) => g.pages.includes(1)).fields.date.source).toBe('HumanTextSelected');
+  const recheck = dialog.getByRole('checkbox', {name:/Am verificat CUI-ul/});
+  if (await recheck.isVisible()) await recheck.check();
+  await dialog.getByRole('checkbox', {name:/Am verificat gruparea paginilor/}).check();
+  await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
+  await expect(dialog).not.toBeVisible();
   for (let step = 1; step < 9; step++) {
     const state = await review();
     const index = state.candidates.findIndex((g: any) => g.state !== 'Verified');

@@ -287,3 +287,6 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
   .receipt-source-workspace .ocr-line-choice-count{display:inline}
   .receipt-source-workspace .ocr-line-value-preview,.receipt-source-workspace .ocr-line-choice-count{margin-left:0}
 }
+
+.receipt-single-form .receipt-basic-fields{border-top:0;padding-top:4px}
+.receipt-single-form .receipt-basic-fields h3{margin:0 0 10px}

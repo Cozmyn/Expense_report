@@ -1136,10 +1136,47 @@ export default function ReceiptModal({
               </p>
             )}
             {!canMapText && fileSection}
+            <section className="receipt-section receipt-basic-fields">
+              <h3>{t('Data, moneda și totalul', 'Date, currency and total')}</h3>
+              {!canMapText && receiptIdentity}
+                <Field name={t('Data bonului / documentului', 'Receipt / document date')} action={statusAction('date')}>
+                  <input
+                    data-ocr-field="date"
+                    required
+                    type="date"
+                    max={new Date().toISOString().slice(0, 10)}
+                    value={d.date}
+                    onChange={(e) => {
+                      set('date', e.target.value);
+                      set('supplierConfirmed', false);
+                    }}
+                  />
+                </Field>
+              <div className="form-grid">
+                <Field name={t('Moneda bonului', 'Receipt currency')} action={statusAction('currency')}>
+                  {canMapText ? <select data-ocr-field="currency" required value={d.currency}
+                    onChange={e => setManualCurrency(e.target.value)}>
+                    <option value="">{t('Alege moneda', 'Choose currency')}</option>
+                    {manualCurrencies.map(code => <option key={code} value={code}>{code}</option>)}
+                  </select> : <input data-ocr-field="currency" required pattern="[A-Z]{3}" maxLength={3}
+                    value={d.currency} onChange={(e) => setManualCurrency(e.target.value.toUpperCase())} />}
+                </Field>
+                <Field
+                  name={t('Total bon în moneda documentului', 'Receipt total in document currency')} action={statusAction('amount')}
+                >
+                  <input
+                    data-ocr-field="amount"
+                    required
+                    type="number"
+                    step="any"
+                    value={d.amount || ''}
+                    onChange={(e) => set('amount', e.target.value)}
+                  />
+                </Field>
+              </div>
+            </section>
             <section className="receipt-section">
-              <h3>
-                {t('Tipul cheltuielii și data', 'Expense category and date')}
-              </h3>
+              <h3>{t('Tipul cheltuielii', 'Expense category')}</h3>
               {expense.ocrCandidate?.categorySuggestions?.length > 0 && (
                 <div className="receipt-hint">
                   <p>
@@ -1177,21 +1214,8 @@ export default function ReceiptModal({
                     ))}
                   </select>
                 </Field>
-                <Field name={t('Data bonului / documentului', 'Receipt / document date')} action={statusAction('date')}>
-                  <input
-                    data-ocr-field="date"
-                    required
-                    type="date"
-                    max={new Date().toISOString().slice(0, 10)}
-                    value={d.date}
-                    onChange={(e) => {
-                      set('date', e.target.value);
-                      set('supplierConfirmed', false);
-                    }}
-                  />
-                </Field>
+
               </div>
-              {!canMapText && receiptIdentity}
             </section>
             {vat && (
               <section className="receipt-section">
@@ -1369,7 +1393,7 @@ export default function ReceiptModal({
               </section>
             )}
             <section className="receipt-section">
-              <h3>{t('Descriere și sumă', 'Description and amount')}</h3>
+              <h3>{t('Descriere și TVA', 'Description and VAT')}</h3>
               <Field name={t('Descriere / justificare', 'Description / business justification')}>
                 <textarea
                   required
@@ -1377,28 +1401,7 @@ export default function ReceiptModal({
                   onChange={(e) => set('description', e.target.value)}
                 />
               </Field>
-              <div className="form-grid">
-                <Field name={t('Moneda bonului', 'Receipt currency')} action={statusAction('currency')}>
-                  {canMapText ? <select data-ocr-field="currency" required value={d.currency}
-                    onChange={e => setManualCurrency(e.target.value)}>
-                    <option value="">{t('Alege moneda', 'Choose currency')}</option>
-                    {manualCurrencies.map(code => <option key={code} value={code}>{code}</option>)}
-                  </select> : <input data-ocr-field="currency" required pattern="[A-Z]{3}" maxLength={3}
-                    value={d.currency} onChange={(e) => setManualCurrency(e.target.value.toUpperCase())} />}
-                </Field>
-                <Field
-                  name={t('Total bon în moneda documentului', 'Receipt total in document currency')} action={statusAction('amount')}
-                >
-                  <input
-                    data-ocr-field="amount"
-                    required
-                    type="number"
-                    step="any"
-                    value={d.amount || ''}
-                    onChange={(e) => set('amount', e.target.value)}
-                  />
-                </Field>
-              </div>
+
               {vat && (
                 <section className="receipt-section">
                   <Field
