@@ -203,7 +203,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     invoice('TEN'),
     ['COVER SHEET', 'Non-expense supporting paper'],
   ];
-  await page.getByLabel('Ce conține documentul?', {exact:true}).selectOption('Multiple');
+  await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Multiple');
   await page
     .getByLabel('Adaugă PDF sau fotografie', { exact: true })
     .setInputFiles({

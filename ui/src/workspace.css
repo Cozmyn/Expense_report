@@ -365,3 +365,12 @@ small,.small,.muted,.field-note,.field small,.hint{font-weight:500;line-height:1
 .ocr-target-state,.ocr-target-label,.ocr-line-number{font-weight:600}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 @media(max-width:760px){input,select,textarea{font-size:16px}.ocr-target-label,.ocr-target-state,.saved-expense-row span{font-size:14px}.saved-expense-row{min-width:0}.field>span,.field>label,.field .field-label-row>label,.vat-grid .field label{font-size:15px}}
+
+/* Source crop stays aligned with the OCR group, and can be panned independently. */
+.receipt-position{margin:4px 0;font-weight:650;font-size:15px;color:var(--text)}
+.pending-receipt-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.pending-receipt-row .pending-receipt-button{flex:1 1 200px;min-width:0}
+.receipt-source-workspace .document-image-scroll{max-height:clamp(220px,calc(100vh - 245px),760px);overflow:auto;touch-action:pan-x pan-y}
+.document-image-stage{overflow:hidden}
+.document-viewer .document-image-stage img{max-width:none;max-height:none;user-select:none;pointer-events:none}
+.receipt-source-workspace .document-toolbar button{min-height:44px}

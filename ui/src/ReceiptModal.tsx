@@ -52,6 +52,7 @@ export default function ReceiptModal({
   t,
   busy,
   onClose,
+  onDiscard,
   save,
   saveDraft,
   onSourceSelected,
@@ -408,6 +409,40 @@ export default function ReceiptModal({
         'Draft could not be saved. The form stays open; retry after signing in/reconnecting.'));
     } finally {
       saving.current = false;
+    }
+  };
+  // Cancel is different from closing/saving a recoverable draft. Discard
+  // explicitly updates the server's review state and clears only this
+  // editor's draft revision (never a newer revision in another tab).
+  const discardReceipt = async () => {
+    if (!onDiscard || expense.id) { await requestClose(); return; }
+    if (saving.current || busy || ocrSelecting || !draftReady) return;
+    if (!window.confirm(t('Renunți la acest bon și la datele nesalvate? Celelalte bonuri rămân intacte.', 'Discard this receipt and its unsaved data? Other receipts will remain unchanged.'))) return;
+    if (draftConflicted.current) {
+      DraftError(t('Ciorna a fost modificată în altă filă. Actualizează înainte de a renunța.', 'The draft changed in another tab. Refresh before discarding.'));
+      return;
+    }
+    saving.current = true;
+    Submitting(true);
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    const snapshot = latestDraft.current;
+    try {
+      await draftQueue.current.catch(() => {});
+      await onDiscard();
+      modified.current = false;
+      if (draftStorageKey) {
+        try {
+          const cleared = await api('/preferences/' + draftStorageKey, 'PUT', { draftRevision: draftRevision.current });
+          draftRevision.current = Number(cleared.draftRevision || 0);
+        } catch { /* Do not erase a newer concurrent draft; server group is discarded. */ }
+      }
+      if (localDraftScope) await clearOwnEncryptedDraftIfMatch(localDraftScope, snapshot).catch(() => {});
+      onClose();
+    } catch (error) {
+      DraftError((error as Error).message || t('Nu s-a putut elimina bonul. Reîncearcă.', 'Could not discard receipt. Try again.'));
+    } finally {
+      saving.current = false;
+      Submitting(false);
     }
   };
   requestCloseRef.current = requestClose;
@@ -1028,7 +1063,9 @@ export default function ReceiptModal({
                 ? t('Editează bonul / documentul', 'Edit receipt / document')
                 : t('Adaugă un bon / document', 'Add receipt / document')}
             </h2>
-            
+            {!expense.id && expense.receiptCount > 1 && <p className="receipt-position" role="status">
+              {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
+            </p>}
           </div>
           <button className="icon" aria-label={t('Închide', 'Close')} disabled={ocrSelecting || busy} onClick={requestClose}>
             <X />
@@ -1046,6 +1083,7 @@ export default function ReceiptModal({
           {!canMapText && original && (
             <aside className="receipt-original">
               <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
+                regions={expense.ocrCandidate?.regions || []} isolateReceipt focus={focusedSource}
                 focusPage={focusedPage} focusToken={focusedToken} />
             </aside>
           )}
@@ -1096,7 +1134,7 @@ export default function ReceiptModal({
             }}
             onSubmit={async (e) => {
               e.preventDefault();
-              const openNext = saveNextRequested.current;
+              const openNext = saveNextRequested.current || (!!expense.autoNextReceipt && !!expense.hasNextReceipt);
               saveNextRequested.current = false;
               SaveAttempted(true);
               NativeError('');
@@ -1956,7 +1994,7 @@ export default function ReceiptModal({
                 </>
               ) : !finalBlocked && <p>{t('Datele obligatorii sunt complete. Salvează bonul; acesta va apărea în lista de cheltuieli. Trimiterea la aprobare se face din decont.',
                 'Required details are complete. Save the receipt; it will appear in the expenses list. Submit for approval from the report.')}</p>}
-              {!expense.id && draftStorageKey && <p className="small muted">{t('Anulează închide editorul fără a adăuga cheltuiala; ciorna recuperabilă rămâne disponibilă.', 'Cancel closes the editor without adding the expense; the recoverable draft remains available.')}</p>}
+              {!expense.id && draftStorageKey && <p className="small muted">{onDiscard ? t('Anulează elimină bonul nesalvat. Salvează ciorna sau închide cu X dacă vrei să continui mai târziu.', 'Cancel discards the unsaved receipt. Save the draft or close with X to resume later.') : t('Anulează închide editorul fără a adăuga cheltuiala.', 'Cancel closes the editor without adding the expense.')}</p>}
               {waiting.map((message, i) => <p role="status" key={i}>{message}</p>)}
               {finalBlocked && !missingFields.length && !waiting.length && <p role="alert">{t('Validarea nu este încă finalizată. Verifică valorile documentului și mesajele de mai sus.', 'Validation is not complete. Check document values and the messages above.')}</p>}
             </section>
@@ -2019,7 +2057,7 @@ export default function ReceiptModal({
                   {t('Salvează ciorna', 'Save draft')}
                 </button>
               )}
-              <button type="button" className="secondary" disabled={ocrSelecting || busy} onClick={requestClose}>
+              <button type="button" className="secondary" disabled={ocrSelecting || busy || submitting || (!!onDiscard && !draftReady)} onClick={discardReceipt}>
                 {t('Anulează', 'Cancel')}
               </button>
               <button
@@ -2058,6 +2096,7 @@ export default function ReceiptModal({
             </div>
             {original && <div className="receipt-original">
               <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
+                regions={expense.ocrCandidate?.regions || []} isolateReceipt focus={focusedSource}
                 focusPage={focusedPage} focusToken={focusedToken} />
               <button type="button" className="text-button ocr-view-original" onClick={() => openTextField(activeScanField)}>
                 {t('Înapoi la textul OCR', 'Back to OCR text')}

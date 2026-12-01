@@ -20,6 +20,7 @@ type Props = {
   focusPage?: number;
   focusToken?: number;
   onRegionSelect?: (r: Region) => void;
+  isolateReceipt?: boolean;
 };
 /** View/crop coordinates refer to the original rendered page; originals are never modified. */
 export default function DocumentViewer({
@@ -31,6 +32,7 @@ export default function DocumentViewer({
   focusPage,
   focusToken,
   onRegionSelect,
+  isolateReceipt = false,
 }: Props) {
   const [zoom, Z] = useState(100),
     [rotation, R] = useState(0),
@@ -46,6 +48,9 @@ export default function DocumentViewer({
       page: 1, x: .1, y: .1, width: .8, height: .8,
     });
   const [viewer, Viewer] = useState('');
+  const [fullPage, FullPage] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const pan = useRef<{ x:number; y:number; left:number; top:number } | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const pdf = doc.mime === 'application/pdf',
     paged = pdf && !!doc.reportId && !!doc.id,
@@ -96,15 +101,24 @@ export default function DocumentViewer({
       '/preview' +
       (viewer ? '?viewer=' + encodeURIComponent(viewer) : '')
     : doc.previewUrl || doc.url;
+  const pageRegions = regions.filter(r => r.page === page);
+  const targetRegion = isolateReceipt && pageRegions.length === 1 &&
+    (pageRegions[0].width < 1 || pageRegions[0].height < 1) ? pageRegions[0] : null;
+  const isolated = !fullPage && rotation === 0 && !crop ? targetRegion : null;
   const odd = rotation % 180 !== 0;
-  const displayRatio = odd ? 1 / ratio : ratio;
-  const layer: React.CSSProperties = {
+  const displayRatio = isolated ? ratio * isolated.width / isolated.height : odd ? 1 / ratio : ratio;
+  const layer: React.CSSProperties = isolated ? {
+    position: 'absolute', width: 100 / isolated.width + '%', height: 100 / isolated.height + '%',
+    left: -100 * isolated.x / isolated.width + '%', top: -100 * isolated.y / isolated.height + '%',
+    maxWidth: 'none', maxHeight: 'none',
+  } : {
     position: 'absolute',
     width: (odd ? ratio * 100 : 100) + '%',
     height: (odd ? 100 / ratio : 100) + '%',
     left: (odd ? (1 - ratio) * 50 : 0) + '%',
     top: (odd ? (1 - 1 / ratio) * 50 : 0) + '%',
     transform: 'rotate(' + rotation + 'deg)',
+    maxWidth: 'none', maxHeight: 'none',
   };
   const point = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -138,6 +152,13 @@ export default function DocumentViewer({
         <span className="small muted" title={doc.name}>{doc.name}</span>
         <a href={doc.url} target="_blank" rel="noopener noreferrer">{t('Deschide originalul', 'Open original')}</a>
       </div>
+      {targetRegion && <div className="document-toolbar">
+        <strong>{isolated ? t('Extrasul bonului curent', 'Current receipt crop') : t('Pagina originală', 'Original page')}</strong>
+        <button type="button" className="secondary" aria-pressed={fullPage} onClick={() => {
+          FullPage(n => !n); Z(100); R(0); Crop(false);
+          scrollRef.current?.scrollTo(0,0);
+        }}>{isolated ? t('Vezi pagina întreagă', 'View full page') : t('Înapoi la bon', 'Back to receipt')}</button>
+      </div>}
       {paged && (
         <div className="document-toolbar">
           <button
@@ -204,6 +225,7 @@ export default function DocumentViewer({
             type="button"
             className="secondary"
             onClick={() => {
+              FullPage(true);
               R((n) => (n + 90) % 360);
               Crop(false);
             }}
@@ -215,6 +237,7 @@ export default function DocumentViewer({
             className="secondary"
             onClick={() => {
               Z(100);
+              FullPage(false);
               R(0);
               Crop(false);
               Draft(null);
@@ -326,8 +349,23 @@ export default function DocumentViewer({
             </>
           ) : (
             <div
+              ref={scrollRef}
               className="document-image-scroll"
               tabIndex={0}
+              onPointerDown={(event) => {
+                if (crop || event.pointerType !== 'mouse' || event.button !== 0) return;
+                const view = event.currentTarget;
+                pan.current = {x:event.clientX, y:event.clientY, left:view.scrollLeft, top:view.scrollTop};
+                view.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                if (!pan.current) return;
+                event.currentTarget.scrollLeft = pan.current.left + pan.current.x - event.clientX;
+                event.currentTarget.scrollTop = pan.current.top + pan.current.y - event.clientY;
+              }}
+              onPointerUp={() => { pan.current = null; }}
+              onPointerCancel={() => { pan.current = null; }}
+              onLostPointerCapture={() => { pan.current = null; }}
               aria-label={t('Imagine; derulează pentru detalii', 'Image; scroll for details')}
             >
               <div
@@ -335,8 +373,9 @@ export default function DocumentViewer({
                 style={{
                   width: zoom + '%',
                   aspectRatio: String(displayRatio),
-                  touchAction: crop ? 'none' : 'auto',
-                  cursor: crop ? 'crosshair' : 'auto',
+                  overflow: 'hidden',
+                  touchAction: crop ? 'none' : 'pan-x pan-y',
+                  cursor: crop ? 'crosshair' : 'grab',
                 }}
                 onPointerDown={(e) => {
                   if (!crop || rotation !== 0) return;
@@ -394,7 +433,7 @@ export default function DocumentViewer({
                 />
                 <div style={{ ...layer, pointerEvents: 'none' }}>
                   {regions
-                    .filter((r) => r.page === page)
+                    .filter((r) => r.page === page && !isolated)
                     .map((r, n) => outline(r, 'region' + n, '#075e50'))}
                   {highlights
                     .filter((r) => r.page === page)

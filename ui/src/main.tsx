@@ -1148,6 +1148,13 @@ function ReportDetail({
               t={t}
               busy={busy}
               onClose={() => Editing(null)}
+              onDiscard={!editing.id && editing.sourceGroupId && editing.sourceAttachmentId ? async () => {
+                await api('/reports/' + r.id + '/documents/' + editing.sourceAttachmentId + '/groups', 'POST', {
+                  version: r.version, action: 'discard', groups: [editing.sourceGroupId],
+                  reason: own ? 'Receipt explicitly discarded by employee' : reason,
+                });
+                await refresh();
+              } : undefined}
               onSourceSelected={refresh}
               saveDraft={
                 editing.sourceGroupId && !editing.id
@@ -1201,7 +1208,7 @@ function ReportDetail({
                       const review = (await api('/reports/' + r.id + '/documents/' + file.id + '/review')).review;
                       const next = review?.candidates?.find((g: Any) => g.state === 'ReviewRequired');
                       if (next && !next.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')))
-                        Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh));
+                        Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh, true));
                       // A new expense always begins with a file selection.
                     });
                   } else {

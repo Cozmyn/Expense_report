@@ -846,9 +846,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     version: exported.report.version,
     reference: 'CI-' + suffix,
   });
-  const pdf = await employee.get('/api/reports/' + report.id + '/pdf');
-  expect(pdf.ok(), await pdf.text()).toBeTruthy();
-  expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
+  const reportPdfResponse = await employee.get('/api/reports/' + report.id + '/pdf');
+  expect(reportPdfResponse.ok(), await reportPdfResponse.text()).toBeTruthy();
+  expect((await reportPdfResponse.body()).subarray(0, 5).toString()).toBe('%PDF-');
   const pack = await employee.get('/api/reports/' + report.id + '/pack');
   expect(pack.ok()).toBeTruthy();
   await page.goto('/dashboard');
@@ -917,7 +917,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       '\n%%EOF';
     return Buffer.from(pdf);
   })();
-  await page.getByLabel('Ce conține documentul?', {exact:true}).selectOption('Multiple');
+  await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Multiple');
   await page
     .getByLabel('Adaugă PDF sau fotografie', { exact: true })
     .setInputFiles({

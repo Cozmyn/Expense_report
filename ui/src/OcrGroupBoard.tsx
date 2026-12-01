@@ -82,8 +82,8 @@ export default function OcrGroupBoard({
     });
   // Normal OCR intake directly fills the report's inline form. Grouping
   // exceptions remain explicit and never start an editor during regrouping.
-  const openCandidate = (candidate: Any) => {
-    const accepted = propose({...candidate, sourceGroupId: candidate.id});
+  const openCandidate = (candidate: Any, automatic = false) => {
+    const accepted = propose({...candidate, sourceGroupId: candidate.id}, automatic);
     if (accepted) {
       TechnicalOpen(false);
      }
@@ -103,7 +103,7 @@ export default function OcrGroupBoard({
     const first = groups.find((g: Any) => g.state === 'ReviewRequired');
     if (!first || review.duplicateUpload || review.unassignedPages?.length ||
         review.pageStates?.some((p: Any) => p.error) || conflict) return;
-    openCandidate(first);
+    openCandidate(first, true);
   }, [autoOpen, technicalOpen, data, report.version, disabled, changing, error]);
   if (error)
     return (
@@ -258,12 +258,23 @@ export default function OcrGroupBoard({
         {!technicalOpen && !splitRequired && pendingGroups.length > 0 && (
           automaticEntry ? <p role="status">{t('Se deschide formularul bonului…', 'Opening receipt entry…')}</p> :
           <div className="ocr-direct-list" aria-label={t('Bonuri de completat', 'Receipts to enter')}>
-            {pendingGroups.map((g: Any) => (
-              <button key={g.id} type="button" className="secondary pending-receipt-button"
+            {pendingGroups.map((g: Any, index: number) => (
+              <div className="pending-receipt-row" key={g.id}>
+              <button type="button" className="secondary pending-receipt-button"
                 data-ocr-group-id={g.id} disabled={createDisabled}
                 onClick={() => openCandidate(g)}>
-                {t('Continuă completarea', 'Resume receipt')} · {t('Pagini', 'Pages')} {g.pages.join(', ')}
+                {t('Continuă completarea', 'Resume receipt')} {index + 1}/{pendingGroups.length} · {t('Pagini', 'Pages')} {g.pages.join(', ')}
               </button>
+              <button type="button" className="secondary" disabled={createDisabled}
+                onClick={() => {
+                  if (!window.confirm(t('Renunți la acest bon nesalvat?', 'Discard this unsaved receipt?'))) return;
+                  void perform(async () => {
+                    await api(base + '/groups', 'POST', {version: report.version, action: 'discard',
+                      groups: [g.id], reason: 'Receipt explicitly discarded by user'});
+                    await refresh();
+                  });
+                }}>{t('Renunță', 'Discard')}</button>
+              </div>
             ))}
           </div>
         )}

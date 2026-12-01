@@ -6,7 +6,7 @@ import { api, upload as transfer } from './api';
 import { newReceipt } from './ReceiptModal';
 import { ocrReceiptCui } from './ocrCorrection.mjs';
 type Any = Record<string, any>;
-export async function prepareReceipt(report: Any, file: Any, candidate: Any, masters: Any[], t: (ro: string, en: string) => string, refresh: () => Promise<any>) {
+export async function prepareReceipt(report: Any, file: Any, candidate: Any, masters: Any[], t: (ro: string, en: string) => string, refresh: () => Promise<any>, automatic = false) {
       const latest = await api(`/reports/${report.id}/documents/${file.id}/review`);
       const group = latest.review?.candidates?.find((g: Any) => g.id === candidate.sourceGroupId);
       if (!group || group.state === 'Verified')
@@ -104,6 +104,9 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
         },
         ocrCandidate: candidate,
         hasNextReceipt: latest.review.candidates.some((g: Any) => g.id !== group.id && g.state === 'ReviewRequired'),
+        autoNextReceipt: automatic,
+        receiptPosition: latest.review.candidates.findIndex((g: Any) => g.id === group.id) + 1,
+        receiptCount: latest.review.candidates.length,
       };
 }
 
@@ -249,14 +252,14 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       }
     });
   const opening = React.useRef(false);
-  const propose = (file: Any, candidate: Any): boolean => {
+  const propose = (file: Any, candidate: Any, automatic = false): boolean => {
     if (opening.current || editing || working || manualDisabled) return false;
     opening.current = true;
     OpeningCandidate(true);
     AutoFillIds([]);
     void run(async () => {
       try {
-        edit(await prepareReceipt(report, file, candidate, masters, t, refresh));
+        edit(await prepareReceipt(report, file, candidate, masters, t, refresh, automatic));
       } finally {
         opening.current = false;
         OpeningCandidate(false);
@@ -277,14 +280,14 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       {!editing && <div className="receipt-intake-grid receipt-intake-compact">
         <label className="field">
           <span>{t('Ce conține documentul?', 'What does the document contain?')}</span>
-          <select value={receiptMode} disabled={intakeDisabled || manualDisabled} onChange={(e) => ReceiptMode(e.target.value as 'Single' | 'Multiple')}>
+          <select aria-label={t('Ce conține documentul?', 'What does the document contain?')} value={receiptMode} disabled={intakeDisabled || manualDisabled} onChange={(e) => ReceiptMode(e.target.value as 'Single' | 'Multiple')}>
             <option value="Single">{t('Un singur bon / o factură', 'One receipt / one invoice')}</option>
             <option value="Multiple">{t('Mai multe bonuri', 'Multiple receipts')}</option>
           </select>
         </label>
         <label className="field receipt-upload">
           <span>{t('Adaugă PDF sau fotografie', 'Add a PDF or photo')}</span>
-          <input ref={fileInput} type="file" multiple
+          <input aria-label={t('Adaugă PDF sau fotografie', 'Add a PDF or photo')} ref={fileInput} type="file" multiple
             disabled={intakeDisabled || manualDisabled} accept=".pdf,.jpg,.jpeg,.png,.heic,.heif"
             onChange={(e) => {
               const selected = Array.from(e.target.files || []);
@@ -347,7 +350,19 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         const ocr = file.ocr ? JSON.parse(file.ocr) : null;
         return (
           <div className="capture-document" key={file.id}>
-            <h3>{file.name}</h3>
+            <div className="section-heading">
+              <h3>{file.name}</h3>
+              {!JSON.parse(file.coveredLines || '[]').length && <button type="button" className="secondary"
+                disabled={intakeDisabled || manualDisabled} onClick={() => {
+                  if (!window.confirm(t('Renunți la acest document și toate bonurile nesalvate din el?', 'Discard this document and all its unsaved receipts?'))) return;
+                  void run(async () => {
+                    AutoFillIds([]);
+                    await api('/reports/' + report.id + '/attachments/' + file.id + '/archive', 'POST',
+                      {version: report.version, reason: reason || 'Document intake explicitly discarded'});
+                    await refresh();
+                  });
+                }}>{t('Renunță la document', 'Discard document')}</button>}
+            </div>
             <p>
               {file.scan === 'Clean'
                 ? t('Scanare completă', 'Security scan complete')
@@ -419,7 +434,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 activeEditingGroupId={activeGroupId}
                 disabled={intakeDisabled}
                 createDisabled={manualDisabled}
-                propose={(candidate: Any) => propose(file, candidate)}
+                propose={(candidate: Any, automatic = false) => propose(file, candidate, automatic)}
                 linkExisting={(candidate: Any, line: Any) =>
                   edit({
                     ...line,
