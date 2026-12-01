@@ -56,9 +56,7 @@ public static class OcrFieldSelection
         }
         if (field == "cui")
         {
-            var match = Regex.Match(text, @"(?:RO\s*)?(\d{2,10})\b", RegexOptions.IgnoreCase);
-            var cui = match.Success ? Rules.Cui(match.Groups[1].Value) : "";
-            return Rules.ValidCui(cui) ? cui : null;
+            return OcrTextSelection.Values("cui", text).FirstOrDefault();
         }
         if (field == "invoice")
             return Regex.Replace(text, @"(?i)^(?:FACTUR[ĂA]|INVOICE|BON(?:\s+FISCAL)?|DOCUMENT)\s*(?:NR\.?|NO\.?|NUMBER|#)?\s*[:#-]?\s*", "")
@@ -140,8 +138,8 @@ public static class OcrFieldSelection
                         Guard.Require(
                             value != null,
                             "ocr_source_unreadable",
-                            "Textul selectat nu poate fi interpretat pentru acest câmp. Completează-l manual.",
-                            "Selected text cannot be read as this field. Enter it manually."
+                            input.Field == "cui" ? Rules.ReceiptCuiFormatRo : "Textul selectat nu poate fi interpretat pentru acest câmp. Completează-l manual.",
+                            input.Field == "cui" ? Rules.ReceiptCuiFormatEn : "Selected text cannot be read as this field. Enter it manually."
                         );
                         var before = item.Fields;
                         var fields = Serialization.Read<Dictionary<string, OcrField>>(item.Fields);

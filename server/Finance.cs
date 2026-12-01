@@ -66,7 +66,7 @@ public static class Finance
                         var report = await svc.Get(v.ReportId, c.User);
                         var dates = report
                             .Lines.Where(l =>
-                                !l.Archived && Rules.DomesticVat(l.Data()) && Rules.Cui(l.Data().Cui) == v.Cui
+                                !l.Archived && Rules.DomesticCompanyCui(l.Data()) && Rules.Cui(l.Data().Cui) == v.Cui
                             )
                             .Select(l => DateOnly.Parse(l.Data().Date))
                             .ToList();

@@ -47,8 +47,10 @@ public static class OcrTextSelection
                 .Where(n => n != null).Select(n => n!.Value.ToString("0.00", CultureInfo.InvariantCulture)).ToArray();
         }
         if (field is "cui" or "hasCompanyCui")
-            return Regex.Matches(text, @"(?<!\d)\d{2,10}(?!\d)").Cast<System.Text.RegularExpressions.Match>()
-                .Select(m => Rules.Cui(m.Value)).Where(Rules.ValidCui).ToArray();
+            return Regex.Matches(text, @"(?i)(?<![\p{L}\d.,/-])(?:RO[ \u00a0\u202f]*)?[0-9]+(?![\p{L}\d.,/-])")
+                .Cast<System.Text.RegularExpressions.Match>()
+                .Select(m => Rules.ReceiptCui(m.Value)).OfType<string>()
+                .Select(v => field == "hasCompanyCui" ? Rules.Cui(v) : v).Distinct().ToArray();
         if (field == "date")
             return Date.Matches(text).Cast<System.Text.RegularExpressions.Match>().Select(m => NormalizeDate(m.Value))
                 .OfType<string>().ToArray();
@@ -81,7 +83,7 @@ public static class OcrTextSelection
             return code == "LEI" ? "RON" : Regex.IsMatch(code, @"\A[A-Z]{3}\z") ? code : null;
         }
         if (field == "cui")
-            return Rules.ValidCui(text) ? Rules.Cui(text) : null;
+            return Rules.ReceiptCui(text);
         return text.Length <= 240 ? text : null;
     }
 
@@ -184,8 +186,8 @@ public static class OcrTextSelection
                 {
                     value = NormalizeCorrection(input.Field, input.CorrectedValue);
                     Guard.Require(value != null, "ocr_corrected_value",
-                        "Introdu o valoare validă pentru câmpul ales (de exemplu 121,50 sau 15.10.2026).",
-                        "Enter a valid value for the selected field (for example 121.50 or 15.10.2026).");
+                        input.Field == "cui" ? Rules.ReceiptCuiFormatRo : "Introdu o valoare validă pentru câmpul ales (de exemplu 121,50 sau 15.10.2026).",
+                        input.Field == "cui" ? Rules.ReceiptCuiFormatEn : "Enter a valid value for the selected field (for example 121.50 or 15.10.2026).");
                     // Learn only if a manual correction exactly matches one
                     // unambiguous parsed value in the selected original row.
                     var matching = Enumerable.Range(0, values.Length).Where(i => values[i] == value).ToArray();
@@ -200,7 +202,7 @@ public static class OcrTextSelection
                 if (input.Field is "cui" or "hasCompanyCui")
                 {
                     var companyPolicies = await db.Masters.Where(m => m.Kind == "policies" && m.Code == "company" && m.Active).ToListAsync();
-                    var companyMatch = companyPolicies.Any(m => Rules.Cui(Rules.Text(m, "cui")) == value);
+                    var companyMatch = companyPolicies.Any(m => Rules.Cui(Rules.Text(m, "cui")) == Rules.Cui(value));
                     if (input.Field == "hasCompanyCui")
                     {
                         Guard.Require(input.CorrectedValue == null && companyMatch,

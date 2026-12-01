@@ -639,7 +639,8 @@ public static class Api
                     0,
                     q["currency"].ToString(),
                     [],
-                    bool.TryParse(q["hasCompanyCui"], out var has) ? has : null
+                    bool.TryParse(q["hasCompanyCui"], out var has) ? has : null,
+                    SupplierVatRegistered: bool.TryParse(q["supplierVatRegistered"], out var registered) ? registered : null
                 );
                 return Rules.FieldStates(d, await db.Masters.ToListAsync());
             }

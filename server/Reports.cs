@@ -258,19 +258,43 @@ public class Reports(Db db, Posting? posting = null)
             "Totalul are prea multe zecimale pentru politica monedei. Verifică documentul sau contactează Finance.",
             "Gross exceeds the currency precision. Check the document or contact Finance."
         );
+        var identifiesSupplier = Rules.DomesticCompanyCui(input);
+        if (identifiesSupplier && (!string.IsNullOrWhiteSpace(input.Cui) || input.SupplierVatRegistered.HasValue))
+        {
+            Guard.Require(Rules.ValidReceiptCui(input.Cui), "cui", Rules.ReceiptCuiFormatRo, Rules.ReceiptCuiFormatEn);
+            Guard.Require(Rules.SupplierVatChoiceMatches(input), "supplier_vat_status",
+                "Prefixul RO nu corespunde statutului TVA. Verifică documentul.",
+                "The RO prefix does not match the VAT status. Check the original.");
+            var companyPolicies = await db.Masters.Where(m => m.Kind == "policies" && m.Code == "company" && m.Active).ToListAsync();
+            Guard.Require(!companyPolicies.Any(m => Rules.Effective(m, date) && Rules.Cui(Rules.Text(m, "cui")) == Rules.Cui(input.Cui)),
+                "supplier_company_cui", "CUI-ul companiei nu poate fi CUI-ul furnizorului. Alege codul fiscal al furnizorului.",
+                "The company tax ID cannot be the supplier's tax ID. Select the supplier's ID.");
+            if (input.SupplierVatRegistered == false)
+            {
+                Guard.Require(input.SupplierConfirmed, "supplier_vat_confirmation",
+                    "Confirmă că furnizorul nu este înregistrat în scopuri de TVA și documentul nu conține TVA.",
+                    "Confirm the supplier is not VAT registered and the document has no VAT.");
+                Guard.Require(input.Taxes.Count == 0, "supplier_vat_conflict",
+                    "Codul fără RO a fost confirmat fără TVA, dar există valori TVA. Verifică prefixul și documentul original.",
+                    "The unprefixed ID was confirmed as non-VAT, but VAT values remain. Check the prefix and original.");
+            }
+        }
         if (input.CalculateVatBases)
             input = ReceiptVatEntry.Calculate(input, await db.Masters.ToListAsync(), currencyPolicy);
         var applicable = Rules.DomesticVat(input);
         var d = input with
         {
-            Cui = applicable ? Rules.Cui(input.Cui) : null,
+            Cui = identifiesSupplier
+                ? input.SupplierVatRegistered.HasValue ? Rules.ReceiptCui(input.Cui) : Rules.Cui(input.Cui)
+                : null,
+            SupplierVatRegistered = identifiesSupplier ? input.SupplierVatRegistered : null,
             Taxes = applicable ? input.Taxes : [],
             VatTreatment = applicable ? input.VatTreatment : "STANDARD",
             VatExplanation = applicable ? input.VatExplanation : null,
             HasCompanyCui = input.Country == "RO" ? input.HasCompanyCui : false,
             Amount = input.Amount,
         };
-        if (applicable)
+        if (identifiesSupplier)
         {
             var suppliers = await db
                 .Masters.Where(m => m.Kind == "suppliers" && m.Code == Rules.Cui(d.Cui))
@@ -557,7 +581,7 @@ public class Reports(Db db, Posting? posting = null)
         foreach (var l in r.Lines.Where(l => !l.Archived))
         {
             var d = l.Data();
-            if (!Rules.DomesticVat(d))
+            if (!Rules.DomesticCompanyCui(d))
                 continue;
             var supplier = masters.SingleOrDefault(m =>
                 m.Kind == "suppliers" && m.Code == Rules.Cui(d.Cui) && Rules.Effective(m, DateOnly.Parse(d.Date))

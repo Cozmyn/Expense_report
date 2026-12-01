@@ -90,7 +90,7 @@ public static class SupplierValidation
                     async () =>
                     {
                         var cui = Rules.Cui(i.Cui);
-                        Guard.Require(Rules.ValidCui(cui), "cui", "CUI invalid.", "Invalid CUI.");
+                        Guard.Require(Rules.ValidReceiptCui(i.Cui), "cui", Rules.ReceiptCuiFormatRo, Rules.ReceiptCuiFormatEn);
                         var result = await validator.Check(cui, i.Date, c.RequestAborted);
                         svc.Log(c.User, null, cui, "SupplierExternallyChecked", after: result);
                         return result;
@@ -107,7 +107,7 @@ public static class SupplierValidation
                         async () =>
                         {
                             Guard.Reason(i.Reason);
-                            Guard.Require(Rules.ValidCui(i.Cui), "cui", "CUI invalid.", "Invalid CUI.");
+                            Guard.Require(Rules.ValidReceiptCui(i.Cui), "cui", Rules.ReceiptCuiFormatRo, Rules.ReceiptCuiFormatEn);
                             svc.Log(
                                 c.User,
                                 null,

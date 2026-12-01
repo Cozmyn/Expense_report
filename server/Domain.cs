@@ -93,7 +93,11 @@ public record ExpenseData(
     string VatTreatment = "STANDARD",
     string? VatExplanation = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool CalculateVatBases = false
+    bool CalculateVatBases = false,
+    // Null preserves historical receipts whose prefix was stripped by older clients.
+    // False means the user confirmed the printed unprefixed CUI and absence of VAT.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? SupplierVatRegistered = null
 );
 
 public record TaxData(
