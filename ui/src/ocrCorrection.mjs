@@ -4,8 +4,12 @@ export function receiptCui(value) {
   const match = /^(RO[ \u00a0\u202f]*)?([0-9]+)$/i.exec(String(value ?? '').trim());
   return match ? (match[1] ? 'RO' : '') + match[2] : null;
 }
+// OCR-only prefix repair. Do not repair characters in the digit sequence.
+export function ocrReceiptCui(value) {
+  return receiptCui(String(value ?? '').trim().replace(/^R0/i, 'RO'));
+}
 function cui(value) {
-  return receiptCui(value)?.replace(/^RO/, '') ?? '';
+  return ocrReceiptCui(value)?.replace(/^RO/, '') ?? '';
 }
 function validDate(value) {
   const text = value.replace(/\s*([./-])\s*/g, '$1');
@@ -25,7 +29,7 @@ function validDate(value) {
 export function correctionIssue(field, input, companyCui = '') {
   const value = input.trim();
   if (field === 'cui') {
-    if (!receiptCui(value)) return 'cui';
+    if (!ocrReceiptCui(value)) return 'cui';
     return companyCui && cui(value) === cui(companyCui) ? 'company' : null;
   }
   if (!value || value.length > 1000 || /[\u0000-\u001f\u007f-\u009f]/.test(value)) return 'invalid';

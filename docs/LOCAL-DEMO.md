@@ -63,3 +63,5 @@ Tipurile de cheltuieli, centrele, proiectele, mapările de categorie și furnizo
 ### Verificare externă ANAF (opțională)
 
 Serviciul ANAF v9 este configurat implicit pentru compose local. În detaliile furnizorului, apasă «Verifică prin serviciul extern (opțional)» după completarea CUI-ului și datei bonului. Interogarea trimite doar codul numeric și data. Nu interoga CUI-urile fictive DEMO în registrul real. Setează `SUPPLIER_VALIDATION_PROVIDER=Disabled` în .env pentru a dezactiva serviciul. Un răspuns lipsă sau negativ nu blochează salvarea; prefixul și datele de pe bon nu se modifică automat.
+
+Dacă OCR citește `R0` (zero) în loc de `RO` (litera O), selecția unui CUI complet corectează automat doar prefixul și păstrează cifrele și textul OCR original. Mesajul de asociere confirmă corecția. Nu se corectează automat literele din secvența numerică. Tipurile de cheltuieli și centrele de cost active în ziua curentă pot fi selectate chiar înainte de completarea datei bonului; după completarea datei, disponibilitatea se verifică la data reală a documentului. Nu se presupune un tip de cheltuială arbitrar.

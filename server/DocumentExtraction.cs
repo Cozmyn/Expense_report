@@ -281,7 +281,7 @@ public static class ReceiptParser
                         Put("date", day.ToString("yyyy-MM-dd"), date.Value);
                 }
                 var cuiMatches = Regex
-                    .Matches(text, @"(?i)\b(?:CUI|CIF|COD\s+FISCAL|VAT\s*(?:ID|NO))\s*[:#-]?\s*(RO[ \u00a0\u202f]*)?([0-9]+)(?![\p{L}\d.,/-])")
+                    .Matches(text, @"(?i)\b(?:CUI|CIF|COD\s+FISCAL|VAT\s*(?:ID|NO))\s*[:#-]?\s*(R[O0][ \u00a0\u202f]*)?([0-9]+)(?![\p{L}\d.,/-])")
                     .Select(m => m)
                     .ToList();
                 var cui = cuiMatches.Select(m => Rules.Cui(m.Groups[2].Value)).Distinct().ToList();
@@ -291,7 +291,7 @@ public static class ReceiptParser
                 var company = Rules.Cui(companyCui);
                 var printedCompany = company.Length == 0
                     ? null
-                    : Regex.Match(text, @"(?i)\bRO\s*" + Regex.Escape(company) + @"\b");
+                    : Regex.Match(text, @"(?i)\bR[O0][ \u00a0\u202f]*" + Regex.Escape(company) + @"\b");
                 var hasCompanyCui = (printedCompany?.Success ?? false) || (company != "" && cui.Contains(company));
                 if (hasCompanyCui)
                     Put("hasCompanyCui", "true", printedCompany?.Success == true
@@ -302,7 +302,7 @@ public static class ReceiptParser
                 if (supplier != null)
                 {
                     var match = cuiMatches.First(m => Rules.Cui(m.Groups[2].Value) == supplier);
-                    Put("cui", Rules.ReceiptCui(match.Groups[1].Value + match.Groups[2].Value)!, match.Value);
+                    Put("cui", Rules.OcrReceiptCui(match.Groups[1].Value + match.Groups[2].Value)!, match.Value);
                     Put("country", "RO", cuiMatches.First(m => Rules.Cui(m.Groups[2].Value) == supplier).Value);
                 }
                 // Country inference uses explicit supplier-address clues, not a

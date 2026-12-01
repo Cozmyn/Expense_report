@@ -151,7 +151,8 @@ export default function OcrTextPicker({
         Chosen(null); EditingValue(false); CorrectedValue('');
       }
       Feedback(label(field) + ': ' + (applied
-        ? (field === 'hasCompanyCui' ? t('Da', 'Yes') : result.value) + ' ✓'
+        ? (field === 'hasCompanyCui' ? t('Da', 'Yes') : result.value) + ' ✓' +
+          (result.prefixCorrected ? ' · ' + t('Prefix OCR corectat: R0 → RO', 'OCR prefix corrected: R0 → RO') : '')
         : t('Valoarea manuală a fost păstrată', 'Manual value preserved')));
     }).catch(e => {
       if (mounted.current) ErrorText(label(field) + ': ' + (e as Error).message);

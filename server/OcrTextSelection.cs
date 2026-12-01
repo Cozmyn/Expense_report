@@ -47,9 +47,9 @@ public static class OcrTextSelection
                 .Where(n => n != null).Select(n => n!.Value.ToString("0.00", CultureInfo.InvariantCulture)).ToArray();
         }
         if (field is "cui" or "hasCompanyCui")
-            return Regex.Matches(text, @"(?i)(?<![\p{L}\d.,/-])(?<![0-9]:)(?:RO[ \u00a0\u202f]*)?[0-9]+(?![\p{L}\d.,/-]|:[0-9])")
+            return Regex.Matches(text, @"(?i)(?<![\p{L}\d.,/-])(?<![0-9]:)(?:R[O0][ \u00a0\u202f]*)?[0-9]+(?![\p{L}\d.,/-]|:[0-9])")
                 .Cast<System.Text.RegularExpressions.Match>()
-                .Select(m => Rules.ReceiptCui(m.Value)).OfType<string>()
+                .Select(m => Rules.OcrReceiptCui(m.Value)).OfType<string>()
                 .Select(v => field == "hasCompanyCui" ? Rules.Cui(v) : v).Distinct().ToArray();
         if (field == "date")
             return Date.Matches(text).Cast<System.Text.RegularExpressions.Match>().Select(m => NormalizeDate(m.Value))
@@ -83,7 +83,7 @@ public static class OcrTextSelection
             return code == "LEI" ? "RON" : Regex.IsMatch(code, @"\A[A-Z]{3}\z") ? code : null;
         }
         if (field == "cui")
-            return Rules.ReceiptCui(text);
+            return Rules.OcrReceiptCui(text);
         return text.Length <= 240 ? text : null;
     }
 
@@ -199,6 +199,11 @@ public static class OcrTextSelection
                         "Alege o valoare validă din rând.", "Choose a valid value from the line.");
                     value = values[index];
                 }
+                // Preserve the original row and corrected value in the audit.
+                // Report this deterministic normalization to the user.
+                var prefixCorrected = input.Field == "cui" && value != null &&
+                    Regex.Matches(input.CorrectedValue ?? line.Text, @"(?i)(?<![\p{L}\d.,/-])R0[ \u00a0\u202f]*[0-9]+(?![\p{L}\d.,/-]|:[0-9])")
+                        .Any(m => Rules.OcrReceiptCui(m.Value) == value);
                 if (input.Field is "cui" or "hasCompanyCui")
                 {
                     var companyPolicies = await db.Masters.Where(m => m.Kind == "policies" && m.Code == "company" && m.Active).ToListAsync();
@@ -226,11 +231,11 @@ public static class OcrTextSelection
                 item.Fields = Serialization.Write(fields);
                 Reports.Touch(report);
                 var selection = new { item.Id, input.Field, input.Page, input.Line, ValueIndex = index,
-                    correctedManually = input.CorrectedValue != null, value, extractionAttemptId = context.Attempt };
+                    correctedManually = input.CorrectedValue != null, prefixCorrected, value, extractionAttemptId = context.Attempt };
                 DocumentEvents.Emit(db, id, document, "OcrSourceSelected", Reports.Actor(c.User),
                     group + "|text|" + report.Version + "|" + input.Field, selection);
                 svc.Log(c.User, id, document.ToString(), "OcrSourceSelected", before, selection, input.Reason);
-                return new { value, version = report.Version };
+                return new { value, version = report.Version, prefixCorrected };
             }));
     }
 }

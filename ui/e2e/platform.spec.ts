@@ -408,6 +408,12 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveValue('21');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 2);
   await receiptDate.fill('');
+  // Allocation lists remain usable before OCR/date entry; validation
+  // still requires a real receipt date and effective master data.
+  await expect(dialog.getByLabel('Tip cheltuială', {exact:true})).toHaveValue(cat);
+  await expect(dialog.getByLabel('Tip cheltuială', {exact:true}).locator('option[value="' + cat + '"]')).toHaveCount(1);
+  const receiptCenter = dialog.getByLabel('Centru de cost al bonului', {exact:true});
+  expect(await receiptCenter.locator('option').count()).toBeGreaterThan(1);
   await expect(registryResult).toHaveCount(0);
   await expect(registryButton).toBeDisabled();
   await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toBeVisible();
