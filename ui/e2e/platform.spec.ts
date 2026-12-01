@@ -194,6 +194,11 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await page.keyboard.press('Escape');
     await expect(menuTrigger).toBeFocused();
   }
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto('/users');
+  await expect(page.getByRole('heading', {name:'Acces indisponibil'})).toBeVisible();
+  await page.getByRole('button', {name:'Pagina principală', exact:true}).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
   await shot(page, '02-dashboard');
   const ocrHelp = page.locator('.report-instructions .quick-help').filter({
     hasText: 'Cum citește aplicația un bon?',
@@ -393,8 +398,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   });
   expect(sharedFile.ok(), await sharedFile.text()).toBeTruthy();
   await page.reload();
-  // A fresh login session starts on the dashboard; reopen the actual report.
-  await page.getByRole('button', { name: new RegExp('^Client visit ' + suffix + '(?:\\s|$)') }).first().click();
+  // Reload preserves the exact report route instead of returning to dashboard.
+  await expect(page).toHaveURL(new RegExp('/reports/' + evidenceReport.id + '$'));
   await expect(page.getByRole('button', { name: 'Trimite la aprobare' })).toBeEnabled({
     timeout: 90000,
   });
@@ -423,7 +428,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const mp = await ctx.newPage();
     await mp.goto('/');
     await mp.getByRole('button', { name: 'Aprobări', exact: true }).click();
+    await expect(mp).toHaveURL(/\/approvals$/);
     await mp.locator('.report-link:visible').filter({ hasText: report.purpose }).first().click();
+    await expect(mp).toHaveURL(new RegExp('/reports/' + report.id + '$'));
+    await mp.goBack();
+    await expect(mp).toHaveURL(/\/approvals$/);
+    await mp.goForward();
+    await expect(mp).toHaveURL(new RegExp('/reports/' + report.id + '$'));
+    await mp.reload();
     const managerEvidence = mp.getByRole('region', { name: 'Verificare bonuri și OCR' });
     await expect(managerEvidence).toBeVisible();
     await expect(managerEvidence.getByText('câmpuri OCR identice cu cele salvate')).toBeVisible();
@@ -471,6 +483,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(financeEvidence).toBeVisible();
   await expect(financeEvidence.getByRole('button', { name: 'Corectează bonul și câmpurile OCR' })).toBeVisible();
   await financePage.getByRole('button', { name: 'Calcul și FX', exact: true }).click();
+  await expect(financePage).toHaveURL(new RegExp('/reports/' + report.id + '/financials$'));
+  await financePage.reload();
+  await expect(financePage.getByRole('button', { name: 'Calcul și FX', exact: true })).toHaveClass(/active/);
   await expect(
     financePage.getByRole('heading', { name: 'Calcul și curs valutar', exact: true }),
   ).toBeVisible();
@@ -626,7 +641,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
   const pack = await employee.get('/api/reports/' + report.id + '/pack');
   expect(pack.ok()).toBeTruthy();
-  await page.reload();
+  await page.goto('/dashboard');
   if (suffix === 'chromium') {
     await expect(page.getByRole('cell', { name: 'Postat', exact: true })).toBeVisible();
   } else {
@@ -643,8 +658,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const ocrReport = await mutation(employee, '/api/reports', {
     purpose: 'OCR multipage ' + suffix,
   });
-  await page.reload();
-  await page.getByRole('button', { name: 'OCR multipage ' + suffix }).click();
+  await page.goto('/reports/' + ocrReport.id);
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
   const pdfFixture = (() => {
@@ -765,8 +779,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const scannedReport = await mutation(employee, '/api/reports', {
     purpose: 'OCR scanned ' + suffix,
   });
-  await page.reload();
-  await page.getByRole('button', { name: 'OCR scanned ' + suffix }).click();
+  await page.goto('/reports/' + scannedReport.id);
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
   const scanData = await page.evaluate((tag) => {
@@ -816,8 +829,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const extraReport = await mutation(employee, '/api/reports', {
       purpose: 'OCR ' + mode + ' ' + suffix,
     });
-    await page.reload();
-    await page.getByRole('button', { name: extraReport.purpose }).click();
+    await page.goto('/reports/' + extraReport.id);
     await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
     const data = await page.evaluate(
