@@ -11,13 +11,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MODELSCOPE_CACHE=/models/.cache/modelscope \
     OCR_PORT=8750
 WORKDIR /service
-RUN set -eu; \
-    for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do \
-        if [ -f "$f" ]; then sed -i 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g; s|http://deb.debian.org/debian|https://deb.debian.org/debian|g; s|http://security.debian.org/debian-security|https://security.debian.org/debian-security|g' "$f"; fi; \
-    done; \
-    printf 'Acquire::Retries "2";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/99-expense-downloads; \
-    apt-get update && apt-get install -y --no-install-recommends \
-    libgomp1 libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
+COPY deploy/install-image-dependencies.sh /tmp/install-image-dependencies.sh
+RUN bash /tmp/install-image-dependencies.sh libgomp1 libgl1 libglib2.0-0 \
+    && rm -f /tmp/install-image-dependencies.sh
 COPY ocr/requirements.txt .
 RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
 COPY ocr/paddle_service.py .
