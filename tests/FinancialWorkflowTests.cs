@@ -79,7 +79,7 @@ public class FinancialWorkflowTests
             db.Masters.AddRange(
                 new Master { Kind="expenseTypes", Code="GENERAL", NameRo="General", From=new(2020,1,1) },
                 new Master { Kind="costCenters", Code="CC", NameRo="CC", From=new(2020,1,1) },
-                new Master { Kind="fx", Code="EUR", NameRo="EUR", Json=Serialization.Write(new { rate=5m }), From=new(2020,1,1) });
+                new Master { Kind="fx", Code="EUR", NameRo="EUR", Json=Serialization.Write(new { ronRate=5m }), From=new(2020,1,1) });
             var r = new Report { EmployeeId=employeeId, ManagerId=managerId, Purpose="Finance approval plan",
                 Payment="Personal", CostCenter="CC", State=States.Manager, Revision=1,
                 Lines=[
@@ -131,9 +131,9 @@ public class FinancialWorkflowTests
             view=await saved.Content.ReadFromJsonAsync<JsonElement>();
         }
         var line=view.GetProperty("lines").EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==first);
-        Assert.Equal(52.50m,line.GetProperty("finalRon").ValueKind==JsonValueKind.String
-            ? decimal.Parse(line.GetProperty("finalRon").GetString()!,System.Globalization.CultureInfo.InvariantCulture)
-            : line.GetProperty("finalRon").GetDecimal());
+        Assert.Equal(52.50m,line.GetProperty("financeRon").ValueKind==JsonValueKind.String
+            ? decimal.Parse(line.GetProperty("financeRon").GetString()!,System.Globalization.CultureInfo.InvariantCulture)
+            : line.GetProperty("financeRon").GetDecimal());
         view=await Post(finance,path+"/resubmit",new VersionRequest(Version(view),reason));
         Assert.Equal(States.Reapproval,view.GetProperty("state").GetString());
         Key(manager);
