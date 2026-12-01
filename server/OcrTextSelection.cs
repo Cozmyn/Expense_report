@@ -114,11 +114,23 @@ public static class OcrTextSelection
     public static List<OcrTextLine> Lines(OcrResult result, IReadOnlyList<SourceRegion> regions)
     {
         List<OcrTextLine> lines = [];
-        foreach (var page in result.Pages.OrderBy(p => p.Number))
+        foreach (var original in result.Pages.OrderBy(p => p.Number))
         {
+            var requested = regions.Where(r => r.Page == original.Number).ToList();
+            if (requested.Count == 0) continue;
+            var allPage = requested.Any(r => r.X == 0 && r.Y == 0 && r.Width == 1 && r.Height == 1);
+            var panels = allPage ? new List<OcrPage> { original } : DocumentSegmentation.Panels(original);
+            int lineBase = 0;
+            foreach (var page in panels)
+            {
+            var firstLine = lineBase;
+            lineBase += page.Text.Split('\n').Length;
+            if (page.Region != null && !requested.Any(r => OcrReviews.Overlap(r, page.Region))) continue;
             var pageRegions = regions.Where(r => r.Page == page.Number).ToList();
             if (pageRegions.Count == 0) continue;
-            var whole = pageRegions.Any(r => r.X == 0 && r.Y == 0 && r.Width == 1 && r.Height == 1);
+            var whole = pageRegions.Any(r => (r.X == 0 && r.Y == 0 && r.Width == 1 && r.Height == 1)
+                || (page.Region != null && r.X <= page.Region.X && r.Y <= page.Region.Y
+                    && r.X + r.Width >= page.Region.X + page.Region.Width && r.Y + r.Height >= page.Region.Y + page.Region.Height));
             var raw = page.Text.Split('\n');
             var offset = 0;
             string? previous = null;
@@ -138,9 +150,10 @@ public static class OcrTextSelection
                 if (text.Length > 1000) { previous = null; continue; }
                 var shape = Shape(text);
                 var anchor = Label(shape) ? shape : previous != null ? previous + "\n" + shape : null;
-                lines.Add(new(page.Number, i + 1, text, anchor));
+                lines.Add(new(page.Number, firstLine + i + 1, text, anchor));
                 previous = Label(shape) ? shape : null;
                 if (lines.Count >= 2000) return lines;
+            }
             }
         }
         return lines;

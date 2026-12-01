@@ -121,7 +121,12 @@ public static class OcrReviews
             // Keep the unmodified extraction and review evidence for audit.
             var receiptMode = await db.ReportAttachments.Where(a => a.Id == document)
                 .Select(a => a.ReceiptMode).SingleAsync();
-            if (receiptMode == "Single")
+            // A spatially separated multi-receipt page overrides the initial
+            // single-file intent. Do not mix totals; require explicit page coverage.
+            var spatialMultiple = suggested.Candidates.SelectMany(c => c.Regions ?? [])
+                .GroupBy(r => r.Page).Any(g => g.Count() > 1 && g.All(r => r.Width < 1 || r.Height < 1)
+                    && g.SelectMany((r, i) => g.Skip(i + 1).Select(other => Overlap(r, other))).All(overlap => !overlap));
+            if (receiptMode == "Single" && !spatialMultiple)
             {
                 var parsed = suggested.Candidates
                     .OrderByDescending(c => c.Fields.Count(f => !string.IsNullOrWhiteSpace(f.Value.Value)))
@@ -257,7 +262,8 @@ public static class OcrReviews
     // current group geometry/state. Regrouping automatically invalidates it.
     public static bool RequiresReceiptCoverage(ReportAttachment attachment, IEnumerable<DocumentGroup> groups) =>
         attachment.Capture &&
-        (attachment.ReceiptMode != "Single" || groups.Any(g => g.State == "Split"));
+        (attachment.ReceiptMode != "Single" || groups.Any(g => g.State == "Split") || groups.Count(Active) > 1
+            || groups.Any(g => g.State == "Deleted" && Regions(g).Any(r => r.Width < 1 || r.Height < 1)));
 
     public static int VisibleGroupsOnPage(IEnumerable<DocumentGroup> groups, int page) =>
         groups.Count(g => Active(g) && Regions(g).Any(r => r.Page == page));
@@ -339,6 +345,7 @@ public static class OcrReviews
                 .Where(Active)
                 .OrderBy(g => Regions(g).Min(r => r.Page))
                 .ThenBy(g => Regions(g).First().Y)
+                .ThenBy(g => Regions(g).First().X)
                 .ThenBy(g => g.Id)
                 .Select(g => new
                 {
@@ -1195,6 +1202,29 @@ public static class OcrReviews
                             New(a, selected[0]);
                             New(b, selected[0]);
                             selected[0].State = "Split";
+                        }
+                        else if (i.Action == "discard")
+                        {
+                            Guard.Require(selected.Count == 1, "group", "Selectează un bon.", "Select one receipt.");
+                            // A genuine abandonment must not leave a phantom pending
+                            // receipt or archive a source used by another expense.
+                            var source = report.Attachments.Single(a => a.Id == document && !a.Archived);
+                            var group = selected[0];
+                            group.State = "Deleted";
+                            var remaining = all.Where(Active).ToList();
+                            if (remaining.Count == 0 && !report.Lines.Any(l => !l.Archived && source.Covers(l.Id)))
+                            {
+                                source.Archived = true;
+                            }
+                            else
+                            {
+                                var dispositions = Serialization.Read<List<PageDisposition>>(review.Dispositions);
+                                foreach (var page in Regions(group).Select(r => r.Page).Distinct())
+                                    if (!remaining.Any(g => Regions(g).Any(r => r.Page == page))
+                                        && !dispositions.Any(p => p.Page == page))
+                                        dispositions.Add(new(page, i.Reason!));
+                                review.Dispositions = Serialization.Write(dispositions);
+                            }
                         }
                         else if (i.Action == "supporting" || i.Action == "delete")
                         {

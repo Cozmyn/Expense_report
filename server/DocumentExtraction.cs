@@ -44,7 +44,8 @@ public record OcrPage(
     int Rotation = 0,
     SourceRegion? Region = null,
     int RecognitionRotation = 0,
-    List<OrientationEvidence>? OrientationEvidence = null
+    List<OrientationEvidence>? OrientationEvidence = null,
+    List<SourceRegion>? DetectedRegions = null
 );
 
 public record OcrCandidate(
@@ -142,18 +143,7 @@ public static class ReceiptParser
         List<OcrCandidate> candidates = [];
         foreach (var page in pages.SelectMany(DocumentSegmentation.Panels))
         {
-            var segments = Regex
-                .Split(
-                    page.Text,
-                    @"(?im)(?=^\s*(?:BON\s+FISCAL|FACTUR[ĂA]\s+(?:FISCAL[ĂA]|NR)|INVOICE\s+(?:NO|NUMBER))\b)"
-                )
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .ToList();
-            if (segments.Count > 1 && !Regex.IsMatch(segments[0], @"(?i)TOTAL|FACTUR|INVOICE|BON\s+FISCAL"))
-            {
-                segments[1] = segments[0] + "\n" + segments[1];
-                segments.RemoveAt(0);
-            }
+            var segments = DocumentSegmentation.TextSections(page.Text);
             var ordinal = 0;
             var wordOffset = 0;
             foreach (var text in segments)
@@ -263,7 +253,7 @@ public static class ReceiptParser
                         Put("date", normalizedDate, date.Value);
                 }
                 var cuiMatches = Regex
-                    .Matches(text, @"(?i)\b(?:CUI|CIF|COD\s+FISCAL|VAT\s*(?:ID|NO))\s*[:#-]?\s*(R[O0][ \u00a0\u202f]*)?([0-9]+)(?![\p{L}\d.,/-])")
+                    .Matches(text, @"(?i)\b(?:C\s*\.?\s*U\s*\.?\s*I\s*\.?|C\s*\.?\s*I\s*\.?\s*F\s*\.?|COD\s+FISCAL|VAT\s*(?:ID|NO))\s*[:#-]?\s*(R[O0][ \u00a0\u202f]*)?([0-9]+)(?![\p{L}\d.,/-])")
                     .Select(m => m)
                     .ToList();
                 var cui = cuiMatches.Select(m => Rules.Cui(m.Groups[2].Value)).Distinct().ToList();

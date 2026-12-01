@@ -73,6 +73,7 @@ public static class DocumentOrientation
                     Width = baseline.Width,
                     Height = baseline.Height,
                     RecognitionRotation = degrees,
+                    DetectedRegions = null, // Rotated region proposals must be recomputed in original coordinates.
                 };
                 evidence.Add(new(degrees, page.Text, "PaddleOCRRotated"));
                 var next = Rank(page);

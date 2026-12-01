@@ -49,6 +49,51 @@ public class DocumentSpatialTests
     }
 
     [Fact]
+    public void ThreeNarrowFiscalReceiptsWithFootersHaveSeparateScopedTextAndTotals()
+    {
+        List<OcrWord> words = [];
+        List<string> allText = [];
+        var totals = new[] { "6.50", "4.58", "16.52" };
+        for (int col = 0; col < 3; col++)
+        {
+            var lines = new[] { "FURNIZOR " + (col + 1), "C.I.F. RO" + (12345670 + col),
+                "ITEM 1.00", "TOTAL " + totals[col], "DATA 09/04/2015", "BON FISCAL" };
+            for (int row = 0; row < lines.Length; row++)
+            {
+                allText.Add(lines[row]);
+                int i = 0;
+                foreach (var token in lines[row].Split(' '))
+                    words.Add(new(token, new(.001m + col * .333m + i++ * .105m, .001m + row * .18m, .099m, .025m), .96m));
+            }
+        }
+        var result = ReceiptParser.Parse([new(1, string.Join("\n", allText), Words: words, Method: "ImageOcr")], null);
+        Assert.Equal(3, result.Candidates.Count);
+        Assert.Equal(totals, result.Candidates.Select(c => c.Fields["amount"].Value));
+        for (int i = 0; i < 3; i++)
+        {
+            var regions = result.Candidates[i].Regions!;
+            var text = OcrTextSelection.Lines(result, regions).Select(l => l.Text).ToArray();
+            Assert.Contains("FURNIZOR " + (i + 1), text);
+            Assert.Contains("TOTAL " + totals[i], text);
+            Assert.Contains("BON FISCAL", text);
+            Assert.DoesNotContain(text, l => l.StartsWith("TOTAL ") && l != "TOTAL " + totals[i]);
+            Assert.Equal(0m, regions[0].Y);
+            Assert.Equal(1m, regions[0].Height);
+            if (i > 0) Assert.False(OcrReviews.Overlap(result.Candidates[i-1].Regions![0], regions[0]));
+        }
+    }
+
+    [Fact]
+    public void FiscalFooterKeepsTheOriginalFirstRow()
+    {
+        var text = "FURNIZOR TEST\nC.I.F. RO12345678\nTOTAL 6.50\nDATA 09/04/2015\nBON FISCAL";
+        Assert.Equal(text, Assert.Single(DocumentSegmentation.TextSections(text)));
+        var candidate = Assert.Single(ReceiptParser.Parse([new(1, text)], null).Candidates);
+        Assert.Equal("6.50", candidate.Fields["amount"].Value);
+        Assert.Equal("Receipt", candidate.Fields["documentType"].Value);
+    }
+
+    [Fact]
     public void ATaxOrPaymentColumnIsNeverInventedAsASecondReceipt()
     {
         Assert.Single(DocumentSegmentation.Panels(TwoColumns(false)));

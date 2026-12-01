@@ -7,66 +7,123 @@ namespace Decont;
 
 public static class DocumentSegmentation
 {
-    // A geometric split is proposed only when each column independently has a document heading and total.
+    // XY-cut: find whitespace gutters in original normalized coordinates,
+    // recurse through both axes, and accept a split only if each resulting
+    // panel has independent fiscal/document evidence.
+    static readonly Regex TotalMarker = new(
+        @"(?im)^\s*(?:TOTAL(?:\s+(?:DE\s+PLAT[ĂA]|GENERAL))?|GRAND\s+TOTAL|AMOUNT\s+DUE|SUMA\s+(?:ACHITAT[ĂA]|DE\s+PLAT[ĂA]))\s*[:=]?\s*(?:RON\s+|LEI\s+|EUR\s+)?[-+]?\d");
+    static readonly Regex FiscalMarker = new(
+        @"(?im)\b(?:BON\s+FISCAL|FACTUR[ĂA]|INVOICE)\b");
+    static readonly Regex IdentityMarker = new(
+        @"(?im)\b(?:C\s*\.?\s*U\s*\.?\s*I\s*\.?|C\s*\.?\s*I\s*\.?\s*F\s*\.?|COD\s+FISCAL|VAT\s+ID|RO\s*\d{2,})\b");
+    static readonly Regex DateMarker = new(
+        @"\b(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{1,2}-\d{1,2})\b");
+
+    static bool IndependentDocument(string text) => TotalMarker.IsMatch(text) &&
+        (FiscalMarker.IsMatch(text) || IdentityMarker.IsMatch(text) && DateMarker.IsMatch(text));
+
     public static List<OcrPage> Panels(OcrPage page)
     {
         if (page.Region != null || page.Words == null || page.Words.Count < 8)
             return [page];
-        var words = page.Words.OrderBy(w => w.Box.X).ToList();
-        decimal right = words[0].Box.X + words[0].Box.Width;
-        List<(decimal Left, decimal Right)> gaps = [];
-        foreach (var word in words.Skip(1))
+        if (page.DetectedRegions is { Count: > 1 } detected)
         {
-            if (word.Box.X - right >= .08m && right >= .2m && word.Box.X <= .8m)
-                gaps.Add((right, word.Box.X));
-            right = Math.Max(right, word.Box.X + word.Box.Width);
+            var proposed = detected.Select(region => (Region: region, Words: page.Words.Where(w =>
+                w.Box.X + w.Box.Width / 2 >= region.X && w.Box.X + w.Box.Width / 2 < region.X + region.Width
+                && w.Box.Y + w.Box.Height / 2 >= region.Y && w.Box.Y + w.Box.Height / 2 < region.Y + region.Height).ToList())).ToList();
+            if (proposed.Sum(p => p.Words.Count) == page.Words.Count
+                && proposed.All(p => IndependentDocument(Layout(p.Words).Text)))
+                return proposed.Select(p => {
+                    var ordered = Layout(p.Words);
+                    return page with { Text = ordered.Text, Words = ordered.Words, Region = p.Region };
+                }).ToList();
         }
-        foreach (var gap in gaps.OrderByDescending(g => g.Right - g.Left))
+        var budget = 100;
+        var panels = Split(page.Words, new SourceRegion(page.Number), 0);
+        return panels.Count > 1 ? panels.Select(p =>
         {
-            var cut = (gap.Left + gap.Right) / 2;
-            var left = words.Where(w => w.Box.X + w.Box.Width <= cut).ToList();
-            var other = words.Where(w => w.Box.X >= cut).ToList();
-            if (left.Count < 4 || other.Count < 4)
-                continue;
-            var a = LayoutText(left);
-            var b = LayoutText(other);
-            bool Document(string value) =>
-                Regex.IsMatch(value, @"(?im)^(?:BON\s+FISCAL|FACTUR[ĂA]|INVOICE)\b")
-                && Regex.IsMatch(value, @"(?i)\bTOTAL\b|AMOUNT\s+DUE");
-            if (!Document(a) || !Document(b))
-                continue;
-            return
-            [
-                page with
+            var ordered = Layout(p.Words);
+            return page with { Text = ordered.Text, Words = ordered.Words, Region = p.Region };
+        }).ToList() : [page];
+
+        List<(SourceRegion Region, List<OcrWord> Words)> Split(List<OcrWord> words, SourceRegion region, int depth)
+        {
+            if (depth >= 5 || budget-- <= 0 || words.Count < 8)
+                return [(region, words)];
+            var options = new List<(bool Vertical, decimal Cut, decimal Score)>();
+            foreach (var vertical in new[] { true, false })
+            {
+                decimal Start(OcrWord w) => vertical ? w.Box.X : w.Box.Y;
+                decimal End(OcrWord w) => Start(w) + (vertical ? w.Box.Width : w.Box.Height);
+                var sorted = words.OrderBy(Start).ToList();
+                var right = End(sorted[0]);
+                var extent = vertical ? region.Width : region.Height;
+                var origin = vertical ? region.X : region.Y;
+                foreach (var word in sorted.Skip(1))
                 {
-                    Text = a,
-                    Words = left.OrderBy(w => w.Box.Y).ThenBy(w => w.Box.X).ToList(),
-                    Region = new(page.Number, 0, 0, cut, 1),
-                },
-                page with
-                {
-                    Text = b,
-                    Words = other.OrderBy(w => w.Box.Y).ThenBy(w => w.Box.X).ToList(),
-                    Region = new(page.Number, cut, 0, 1 - cut, 1),
-                },
-            ];
+                    var gap = Start(word) - right;
+                    var cut = (Start(word) + right) / 2;
+                    if (gap >= extent * (vertical ? .012m : .035m)
+                        && cut - origin >= extent * .14m && origin + extent - cut >= extent * .14m)
+                        options.Add((vertical, cut, gap / extent + (vertical ? .015m : 0)));
+                    right = Math.Max(right, End(word));
+                }
+            }
+            foreach (var option in options.OrderByDescending(x => x.Score).Take(20))
+            {
+                var cut = option.Cut;
+                var left = words.Where(w => option.Vertical ? w.Box.X + w.Box.Width <= cut : w.Box.Y + w.Box.Height <= cut).ToList();
+                var right = words.Where(w => option.Vertical ? w.Box.X >= cut : w.Box.Y >= cut).ToList();
+                if (left.Count < 4 || right.Count < 4 || left.Count + right.Count != words.Count) continue;
+                if (!IndependentDocument(Layout(left).Text) || !IndependentDocument(Layout(right).Text)) continue;
+                var first = option.Vertical ? region with { Width = cut - region.X } : region with { Height = cut - region.Y };
+                var second = option.Vertical
+                    ? region with { X = cut, Width = region.X + region.Width - cut }
+                    : region with { Y = cut, Height = region.Y + region.Height - cut };
+                return Split(left, first, depth + 1).Concat(Split(right, second, depth + 1)).ToList();
+            }
+            return [(region, words)];
         }
-        return [page];
     }
 
-    static string LayoutText(List<OcrWord> words)
+    // Keep word order identical to reconstructed text, including edge tokens.
+    static (string Text, List<OcrWord> Words) Layout(List<OcrWord> words)
     {
         List<List<OcrWord>> lines = [];
         foreach (var word in words.OrderBy(w => w.Box.Y).ThenBy(w => w.Box.X))
         {
-            if (lines.Count == 0 || Math.Abs(lines[^1][0].Box.Y - word.Box.Y) > Math.Max(.006m, word.Box.Height / 2))
+            if (lines.Count == 0 || Math.Abs(lines[^1][0].Box.Y - word.Box.Y) > Math.Max(.004m, word.Box.Height / 2))
                 lines.Add([]);
             lines[^1].Add(word);
         }
-        return string.Join(
-            "\n",
-            lines.Select(line => string.Join(" ", line.OrderBy(w => w.Box.X).Select(w => w.Text)))
-        );
+        var ordered = lines.Select(line => line.OrderBy(w => w.Box.X).ToList()).ToList();
+        return (string.Join("\n", ordered.Select(line => string.Join(" ", line.Select(w => w.Text)))),
+            ordered.SelectMany(line => line).ToList());
+    }
+
+    // BON FISCAL is often printed as a footer, not a header.
+    public static List<string> TextSections(string text)
+    {
+        var lines = text.Split('\n');
+        var markers = Enumerable.Range(0, lines.Length).Where(i =>
+            Regex.IsMatch(lines[i], @"(?i)^\s*(?:BON\s+FISCAL|FACTUR[ĂA]\s+(?:FISCAL[ĂA]|NR)|INVOICE\s+(?:NO|NUMBER))\b")).ToList();
+        if (markers.Count == 0) return [text];
+        var first = markers[0];
+        var firstIsFooter = Regex.IsMatch(lines[first], @"(?i)^\s*BON\s+FISCAL\s*$")
+            && TotalMarker.IsMatch(string.Join("\n", lines.Take(first)));
+        var cuts = new List<int> { 0 };
+        if (firstIsFooter)
+        {
+            foreach (var marker in markers)
+                if (marker + 1 < lines.Length && TotalMarker.IsMatch(string.Join("\n", lines.Skip(marker + 1))))
+                    cuts.Add(marker + 1);
+        }
+        else
+            cuts.AddRange(markers.Skip(1));
+        cuts.Add(lines.Length);
+        return cuts.Distinct().Order().Zip(cuts.Distinct().Order().Skip(1),
+            (start, end) => string.Join("\n", lines.Skip(start).Take(end - start)))
+            .Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
     }
 
     static (int Current, int Total)? Numbering(OcrPage page)
@@ -210,6 +267,7 @@ public static class DocumentSegmentation
             result.RemoveAll(c => members.Contains(c));
             result.Add(combined);
         }
-        return result.OrderBy(c => c.Pages.Min()).ThenBy(c => c.Regions?.FirstOrDefault()?.Y ?? 0).ToList();
+        return result.OrderBy(c => c.Pages.Min()).ThenBy(c => c.Regions?.FirstOrDefault()?.Y ?? 0)
+            .ThenBy(c => c.Regions?.FirstOrDefault()?.X ?? 0).ToList();
     }
 }
