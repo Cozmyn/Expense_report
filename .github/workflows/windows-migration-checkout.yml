@@ -35,3 +35,27 @@ jobs:
             }
             Write-Host "Verified $name"
           }
+      - name: Verify Linux build scripts and Dockerfiles remain LF on Windows
+        shell: pwsh
+        run: |
+          $files = @(git ls-files -- '*.sh' '*Dockerfile')
+          if ($LASTEXITCODE -ne 0 -or $files.Count -eq 0) {
+            throw "Could not enumerate Linux build inputs."
+          }
+          if ($files -notcontains 'deploy/install-image-dependencies.sh' -or
+              $files -notcontains 'ocr/Dockerfile' -or
+              $files -notcontains 'deploy/Dockerfile') {
+            throw "Expected Docker dependency installer and Dockerfiles are missing."
+          }
+          git ls-files --eol -- '*.sh' '*Dockerfile'
+          foreach ($file in $files) {
+            $bytes = [System.IO.File]::ReadAllBytes((Join-Path (Get-Location).Path $file))
+            if ($bytes -contains 13) {
+              throw "Linux build input has CR line endings: $file"
+            }
+            if ($bytes.Length -ge 3 -and $bytes[0] -eq 239 -and
+                $bytes[1] -eq 187 -and $bytes[2] -eq 191) {
+              throw "Linux build input has a UTF-8 BOM: $file"
+            }
+            Write-Host "Verified LF: $file"
+          }

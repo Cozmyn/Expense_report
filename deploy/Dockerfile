@@ -6,7 +6,8 @@ COPY ui/ ./
 RUN npm test && npm run build
 FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
 COPY deploy/install-image-dependencies.sh /tmp/install-image-dependencies.sh
-RUN bash /tmp/install-image-dependencies.sh fonts-dejavu-core \
+RUN sed -i 's/\r$//' /tmp/install-image-dependencies.sh \
+    && bash /tmp/install-image-dependencies.sh fonts-dejavu-core \
     && rm -f /tmp/install-image-dependencies.sh
 WORKDIR /src
 COPY server/ server/
@@ -17,7 +18,8 @@ RUN dotnet publish server/Decont.Api.csproj -c Release -o /out --no-restore
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble
 USER root
 COPY deploy/install-image-dependencies.sh /tmp/install-image-dependencies.sh
-RUN bash /tmp/install-image-dependencies.sh fonts-dejavu-core tesseract-ocr tesseract-ocr-ron tesseract-ocr-eng tesseract-ocr-osd poppler-utils imagemagick libheif-examples \
+RUN sed -i 's/\r$//' /tmp/install-image-dependencies.sh \
+    && bash /tmp/install-image-dependencies.sh fonts-dejavu-core tesseract-ocr tesseract-ocr-ron tesseract-ocr-eng tesseract-ocr-osd poppler-utils imagemagick libheif-examples \
     && rm -f /tmp/install-image-dependencies.sh
 WORKDIR /app
 COPY --from=build /out/ ./

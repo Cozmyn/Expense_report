@@ -12,7 +12,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     OCR_PORT=8750
 WORKDIR /service
 COPY deploy/install-image-dependencies.sh /tmp/install-image-dependencies.sh
-RUN bash /tmp/install-image-dependencies.sh libgomp1 libgl1 libglib2.0-0 \
+RUN sed -i 's/\r$//' /tmp/install-image-dependencies.sh \
+    && bash /tmp/install-image-dependencies.sh libgomp1 libgl1 libglib2.0-0 \
     && rm -f /tmp/install-image-dependencies.sh
 COPY ocr/requirements.txt .
 RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
