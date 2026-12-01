@@ -18,14 +18,18 @@ public class SupplierValidationTests
         public string? Body { get; private set; }
         public string? Url { get; private set; }
         public string? ContentType { get; private set; }
+        public long? ContentLength { get; private set; }
+        public string? Accept { get; private set; }
         public bool SentKey { get; private set; }
         public HttpMethod? Method { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;
-            Body = await request.Content!.ReadAsStringAsync(ct);
+            ContentLength = request.Content!.Headers.ContentLength;
+            Body = await request.Content.ReadAsStringAsync(ct);
             Url = request.RequestUri!.AbsoluteUri;
-            ContentType = request.Content.Headers.ContentType?.MediaType;
+            ContentType = request.Content.Headers.ContentType?.ToString();
+            Accept = request.Headers.Accept.ToString();
             SentKey = request.Headers.Contains("X-API-Key");
             Method = request.Method;
             return new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
@@ -70,6 +74,8 @@ public class SupplierValidationTests
         Assert.Equal(SupplierValidator.AnafEndpoint, handler.Url);
         Assert.Equal(HttpMethod.Post, handler.Method);
         Assert.Equal("application/json", handler.ContentType);
+        Assert.Equal("application/json", handler.Accept);
+        Assert.Equal((long)Encoding.UTF8.GetByteCount(handler.Body!), handler.ContentLength);
         Assert.False(handler.SentKey);
         using var body = JsonDocument.Parse(handler.Body!);
         var entry = Assert.Single(body.RootElement.EnumerateArray());
@@ -128,6 +134,68 @@ public class SupplierValidationTests
         Assert.Null(result.Valid);
         Assert.Null(result.VatRegistered);
         Assert.Equal(ReceiptDate, result.QueryDate);
+    }
+
+    [Fact]
+    public async Task LiveV9SuccessMayOmitEnvelopeAndKeepsHistoricalDate()
+    {
+        var date = new DateOnly(2017, 1, 14);
+        var handler = new Handler("""
+            {"found":[{"date_generale":{"cui":9000000011,"data":"2017-01-14","denumire":"Synthetic historical supplier"},"inregistrare_scop_Tva":{"scpTVA":true}}],"notFound":[]}
+            """);
+        using var client = new HttpClient(handler);
+        using var validator = new SupplierValidator(Config(), client);
+        var result = await validator.Check(Code, date, default);
+        Assert.Equal("Verified", result.State);
+        Assert.True(result.Valid);
+        Assert.True(result.VatRegistered);
+        Assert.Equal(date, result.QueryDate);
+        using var body = JsonDocument.Parse(handler.Body!);
+        Assert.Equal("2017-01-14", body.RootElement[0].GetProperty("data").GetString());
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, """{"found":[],"notFound":[9000000011]}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"found":[],"notFound":[9000000011]}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"cod":404,"found":[],"notFound":["9000000011"]}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"cod":200,"found":[],"notFound":[9000000011]}""")]
+    public async Task ExplicitMatchingNotFoundIsARegistryAnswerEvenOnHttp404(HttpStatusCode status, string body)
+    {
+        var date = new DateOnly(2017, 1, 14);
+        var handler = new Handler(body, status);
+        using var client = new HttpClient(handler);
+        using var validator = new SupplierValidator(Config(), client);
+        var result = await validator.Check("RO " + Code, date, default);
+        Assert.Equal("NotFound", result.State);
+        Assert.False(result.Valid);
+        Assert.Null(result.VatRegistered);
+        Assert.Equal(date, result.QueryDate);
+        Assert.Contains("2017-01-14", result.MessageRo);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData("<html><body>404 Not Found</body></html>")]
+    [InlineData("")]
+    [InlineData("""{"message":"Not Found"}""")]
+    [InlineData("""{"found":[],"notFound":[]}""")]
+    [InlineData("""{"found":[],"notFound":[9000000020]}""")]
+    [InlineData("""{"cod":500,"found":[],"notFound":[9000000011]}""")]
+    [InlineData("""{"found":[{"date_generale":{"cui":9000000011,"data":"2017-01-14"}}],"notFound":[9000000011]}""")]
+    [InlineData("""{"found":[{"date_generale":{"cui":9000000011,"data":"2017-01-14"}}],"notFound":[]}""")]
+    public async Task Http404WithoutExplicitMatchingNegativeRegistryResultIsUnavailable(string body)
+    {
+        var handler = new Handler(body, HttpStatusCode.NotFound);
+        using var client = new HttpClient(handler);
+        using var validator = new SupplierValidator(Config(), client);
+        var result = await validator.Check(Code, new DateOnly(2017, 1, 14), default);
+        Assert.Equal("Unavailable", result.State);
+        Assert.Null(result.Valid);
+        Assert.Null(result.VatRegistered);
+        Assert.Contains("HTTP 404", result.MessageRo);
+        Assert.Contains("2017-01-14", result.MessageRo);
+        Assert.Equal(1, handler.Calls);
     }
 
     [Fact]

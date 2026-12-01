@@ -65,3 +65,16 @@ Tipurile de cheltuieli, centrele, proiectele, mapările de categorie și furnizo
 Serviciul ANAF v9 este configurat implicit pentru compose local. În detaliile furnizorului, apasă «Verifică prin serviciul extern (opțional)» după completarea CUI-ului și datei bonului. Interogarea trimite doar codul numeric și data. Nu interoga CUI-urile fictive DEMO în registrul real. Setează `SUPPLIER_VALIDATION_PROVIDER=Disabled` în .env pentru a dezactiva serviciul. Un răspuns lipsă sau negativ nu blochează salvarea; prefixul și datele de pe bon nu se modifică automat.
 
 Dacă OCR citește `R0` (zero) în loc de `RO` (litera O), selecția unui CUI complet corectează automat doar prefixul și păstrează cifrele și textul OCR original. Mesajul de asociere confirmă corecția. Nu se corectează automat literele din secvența numerică. Tipurile de cheltuieli și centrele de cost active în ziua curentă pot fi selectate chiar înainte de completarea datei bonului; după completarea datei, disponibilitatea se verifică la data reală a documentului. Nu se presupune un tip de cheltuială arbitrar.
+
+### Diagnostic ANAF HTTP 404
+
+Un răspuns JSON cu `found: []` și CUI-ul interogat în `notFound` înseamnă că registrul nu a găsit codul. Un 404 HTML sau un răspuns fără rezultatul corespunzător înseamnă că verificarea nu a putut fi efectuată. Data bonului nu se înlocuiește automat cu data curentă. Ambele situații permit continuarea completării bonului.
+
+Pentru a verifica accesul de pe Windows, separat de Docker și de aplicație, rulează o singură interogare POST către adresa oficială, folosind un cod public de exemplu și data istorică:
+
+```powershell
+$payload = '[{"cui":5022670,"data":"2017-01-14"}]'
+$payload | curl.exe --silent --show-error --max-time 15 -H 'Content-Type: application/json' -H 'Accept: application/json' --data-binary '@-' --write-out '\nHTTP %{http_code}\n' 'https://webservicesp.anaf.ro/api/PlatitorTvaRest/v9/tva'
+```
+
+Nu trimite capturi cu coduri fiscale sau date personale ale furnizorilor dacă nu sunt necesare diagnosticului. Raportează doar codul HTTP și dacă există lista `found` sau `notFound` ori o pagină HTML. Nu executa interogări repetate automat; ANAF permite cel mult una pe secundă.

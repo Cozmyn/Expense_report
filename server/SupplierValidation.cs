@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
@@ -146,33 +147,65 @@ public class SupplierValidator : ISupplierValidator, IDisposable
             // No receipt image, amounts, names or account secrets leave the app.
             using var numericJson = JsonDocument.Parse(numeric);
             var day = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            // Send a buffered UTF-8 body with the exact documented media
+            // type and a known Content-Length, rather than chunked JSON.
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new[] { new { cui = numericJson.RootElement, data = day } });
             using var request = new HttpRequestMessage(HttpMethod.Post, AnafEndpoint)
             {
-                Content = JsonContent.Create(new[] { new { cui = numericJson.RootElement, data = day } })
+                Content = new ByteArrayContent(payload)
             };
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             lastAnafStart = Stopwatch.GetTimestamp();
             using var response = await client.SendAsync(request, ct);
             if (response.StatusCode == HttpStatusCode.TooManyRequests) return Limited();
-            if (!response.IsSuccessStatusCode)
+            var httpNotFound = response.StatusCode == HttpStatusCode.NotFound;
+            ExternalSupplierResult MissingService() => Failure("Unavailable",
+                $"ANAF HTTP 404: răspunsul nu conține un rezultat de registru pentru CUI-ul interogat la {day}. Serviciul sau ruta poate fi indisponibilă. Nu s-a stabilit că furnizorul este invalid. Reîncearcă ulterior; poți salva bonul.",
+                $"ANAF HTTP 404: the response contains no registry result for the requested ID on {day}. The service or route may be unavailable. The supplier was not declared invalid. Try again later; you can save the receipt.", date, provider);
+            if (!response.IsSuccessStatusCode && !httpNotFound)
                 return Failure("Unavailable",
-                    $"ANAF a răspuns cu HTTP {(int)response.StatusCode}. Nu înseamnă că CUI-ul este invalid. Poți continua bonul.",
-                    $"ANAF returned HTTP {(int)response.StatusCode}. This does not mean the tax ID is invalid. You can continue the receipt.", date, provider);
-            var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+                    $"ANAF a răspuns cu HTTP {(int)response.StatusCode}. Nu s-a putut verifica furnizorul. Nu înseamnă că CUI-ul este invalid. Poți continua bonul.",
+                    $"ANAF returned HTTP {(int)response.StatusCode}. The supplier could not be checked. This does not mean the tax ID is invalid. You can continue the receipt.", date, provider);
+            // ANAF can use HTTP 404 for a valid notFound registry response.
+            // A plain HTML 404, an unrelated ID, or contradictory JSON is
+            // NOT proof that the requested supplier is missing.
+            JsonElement json;
+            try
+            {
+                json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+            }
+            catch (Exception ex) when (httpNotFound && (ex is JsonException or InvalidOperationException))
+            {
+                return MissingService();
+            }
             var found = Property(json, "found");
             var notFound = Property(json, "notFound");
             ExternalSupplierResult Unexpected() => Failure("Unavailable",
                 "Răspunsul ANAF nu corespunde interogării CUI și datei bonului. Statutul fiscal nu a putut fi confirmat.",
                 "ANAF returned an unexpected response for the requested ID and receipt date. Tax status could not be confirmed.", date, provider);
-            if (Scalar(Property(json, "cod")) != "200" || found.ValueKind != JsonValueKind.Array || notFound.ValueKind != JsonValueKind.Array)
-                return Unexpected();
+            // The official example includes cod/message, but live v9
+            // success bodies may omit both. If cod exists it must agree
+            // with a recognized outcome; don't accept an explicit error.
+            var codeElement = Property(json, "cod");
+            var code = Scalar(codeElement);
+            var envelopeOk = codeElement.ValueKind == JsonValueKind.Undefined ||
+                code == "200" || (httpNotFound && code == "404");
+            ExternalSupplierResult InvalidResponse() => httpNotFound ? MissingService() : Unexpected();
+            if (!envelopeOk || found.ValueKind != JsonValueKind.Array || notFound.ValueKind != JsonValueKind.Array)
+                return InvalidResponse();
             var matches = found.EnumerateArray().Where(item =>
                 NumericCui(Scalar(Property(Property(item, "date_generale"), "cui"))) == numeric).ToArray();
-            var absent = notFound.EnumerateArray().Any(item => NumericCui(Scalar(item)) == numeric);
-            if (matches.Length == 0 && absent)
+            var absent = notFound.GetArrayLength() == 1 &&
+                NumericCui(Scalar(notFound[0])) == numeric;
+            // Each user click queries exactly one ID. Accept a negative
+            // registry answer only if it explicitly names that ID.
+            if (found.GetArrayLength() == 0 && absent)
                 return new("NotFound", false, null,
-                    "CUI-ul nu a fost găsit de ANAF la data solicitată. Verifică documentul; poți continua cu confirmarea manuală.",
-                    "ANAF did not find the ID on the requested date. Check the original; manual confirmation is still available.", provider, date);
-            if (matches.Length != 1 || absent) return Unexpected();
+                    $"ANAF nu a găsit CUI-ul interogat pentru data {day}. Verifică cifrele și data de pe document. Poți continua cu confirmarea manuală.",
+                    $"ANAF did not find the queried ID on {day}. Check the digits and date on the original. Manual confirmation is still available.", provider, date);
+            if (httpNotFound || found.GetArrayLength() != 1 || matches.Length != 1 || notFound.GetArrayLength() != 0)
+                return InvalidResponse();
             var record = matches[0];
             var general = Property(record, "date_generale");
             if (Scalar(Property(general, "data")) != day) return Unexpected();
