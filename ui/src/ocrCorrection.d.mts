@@ -1,0 +1,1 @@
+export function correctionIssue(field: string, input: string, companyCui?: string): 'invalid' | 'amount' | 'date' | 'currency' | 'cui' | 'company' | null;
