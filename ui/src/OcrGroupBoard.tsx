@@ -1,4 +1,5 @@
 import DocumentViewer from './DocumentViewer';
+import { normalizeRegions } from './documentGeometry.mjs';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
@@ -194,7 +195,7 @@ export default function OcrGroupBoard({
   const openRegions = (g: Any) => {
     RG(g);
     DrawIndex(0);
-    Regions(g.regions.map((r: Region) => ({ ...r })));
+    Regions(normalizeRegions(g.regions));
   };
   return (
     <section

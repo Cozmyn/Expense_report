@@ -1134,7 +1134,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
   const threeTotals = ['6.50', '4.58', '16.52'];
-  const multiPhoto = await page.evaluate((totals) => {
+  // Browser projects share one database: the image bytes and printed dates
+  // must differ. A renamed file with identical pixels is still a duplicate.
+  const printedDate = suffix === 'mobile' ? '16.10.2026' : '15.10.2026';
+  const multiPhoto = await page.evaluate(({totals, printedDate}) => {
     const canvas = document.createElement('canvas');
     canvas.width = 1500; canvas.height = 850;
     const c = canvas.getContext('2d')!;
@@ -1145,25 +1148,47 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       c.fillStyle = '#111111'; c.font = 'bold 35px monospace';
       const lines = [
         ['VENDOR ALFA','VENDOR BETA','VENDOR GAMA'][i],
-        '15.10.2026', 'ITEM 1', 'TOTAL ' + totals[i] + ' RON', 'BON FISCAL'
+        printedDate, 'ITEM 1', 'TOTAL ' + totals[i] + ' RON', 'BON FISCAL'
       ];
       lines.forEach((line,j) => c.fillText(line, x+14, j === 0 ? 34 : 34+j*150));
     }
     return canvas.toDataURL('image/png').split(',')[1];
-  }, threeTotals);
+  }, {totals:threeTotals, printedDate});
   await page.getByLabel('Adaugă PDF sau fotografie', {exact:true}).setInputFiles({
     name: 'three-fiscal-' + suffix + '.png', mimeType:'image/png', buffer:Buffer.from(multiPhoto,'base64')
   });
-  await expect(dialog).toBeVisible({timeout:150000});
-  const photoReport = (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report;
-  const photoSource = photoReport.attachments[0];
-  const photoReview = (await (await employee.get('/api/reports/' + multiPhotoReport.id + '/documents/' + photoSource.id + '/review')).json()).review;
+  let photoReview: any = null;
+  await expect.poll(async () => {
+    const report = (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report;
+    const source = report.attachments.find((a:any) => !a.archived);
+    if (!source) return 0;
+    const response = await employee.get('/api/reports/' + multiPhotoReport.id + '/documents/' + source.id + '/review');
+    if (!response.ok()) return 0;
+    photoReview = (await response.json()).review;
+    return photoReview?.candidates?.length || 0;
+  }, {timeout:150000, intervals:[500,1000,2000,3000], message:'Three independent OCR receipts must be detected'}).toBe(3);
+  expect(photoReview.duplicateUpload, 'Desktop and mobile fixtures must have different image bytes').toBe(false);
+  await expect(dialog).toBeVisible({timeout:30000});
   expect(photoReview.candidates).toHaveLength(3);
   for (let n=0; n<3; n++) {
     await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue(threeTotals[n]);
     await expect(dialog.locator('.receipt-position')).toHaveText('Bonul ' + (n+1) + ' din 3');
     const original = dialog.locator('.receipt-source-workspace .receipt-original');
     await expect(original.getByText('Extrasul bonului curent', {exact:true})).toBeVisible();
+    const region = photoReview.candidates[n].regions[0];
+    expect(Number(region.width) < 1 || Number(region.height) < 1).toBeTruthy();
+    // Assert actual crop geometry, not only the toolbar caption. The application
+    // uses exact decimal strings; the direct API fixture above returns numbers.
+    await expect.poll(async () => original.locator('.document-image-stage').evaluate((stage, r) => {
+      const img = stage.querySelector('img');
+      if (!img?.complete || !img.naturalWidth) return false;
+      const s = stage.getBoundingClientRect(), i = img.getBoundingClientRect();
+      return s.width > 0 && s.height > 0 &&
+        Math.abs(i.width * Number(r.width) - s.width) < 3 &&
+        Math.abs(i.height * Number(r.height) - s.height) < 3 &&
+        Math.abs(i.left + i.width * Number(r.x) - s.left) < 3 &&
+        Math.abs(i.top + i.height * Number(r.y) - s.top) < 3;
+    }, region)).toBe(true);
     if (n === 0) {
       await original.getByRole('button', {name:'Mărește', exact:true}).click();
       await expect(original.locator('output')).toHaveText('125%');
@@ -1182,7 +1207,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   expect(threeSaved.lines).toHaveLength(3);
   await page.getByLabel('Adaugă PDF sau fotografie', {exact:true}).setInputFiles({
     name: 'cancel-fiscal-' + suffix + '.pdf', mimeType:'application/pdf',
-    buffer:pdf([['CANCEL TEST', '15.10.2026', 'TOTAL 99.10 RON', 'BON FISCAL']])
+    buffer:pdf([['CANCEL TEST ' + suffix, printedDate, 'TOTAL 99.10 RON', 'BON FISCAL']])
   });
   await expect(dialog).toBeVisible({timeout:90000});
   await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('99.10');
@@ -1205,8 +1230,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const manualAdd=page.getByRole('button',{name:'Adaugă cheltuială manuală',exact:true});
   await expect(manualAdd).toBeDisabled();
   await page.getByLabel('Adaugă PDF sau fotografie',{exact:true}).setInputFiles([
-    {name:'manual-source-a-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL A','TOTAL 12.00 RON'],['MANUAL B','TOTAL 23.00 RON']])},
-    {name:'manual-source-b-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL C','TOTAL 34.00 RON']])},
+    {name:'manual-source-a-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL A '+suffix,'TOTAL 12.00 RON'],['MANUAL B '+suffix,'TOTAL 23.00 RON']])},
+    {name:'manual-source-b-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL C '+suffix,'TOTAL 34.00 RON']])},
   ]);
   await page.getByRole('button',{name:/Încarcă fișierele selectate/}).click();
   await expect(manualAdd).toBeEnabled({timeout:90000});

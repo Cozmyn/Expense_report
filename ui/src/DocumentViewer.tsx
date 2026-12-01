@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { normalizeRegion, normalizeRegions, receiptRegionBounds } from './documentGeometry.mjs';
 type Region = { page: number; x: number; y: number; width: number; height: number };
 type Doc = {
   name: string;
@@ -26,14 +27,18 @@ type Props = {
 export default function DocumentViewer({
   document: doc,
   t,
-  regions = [],
-  highlights = [],
-  focus,
+  regions: rawRegions = [],
+  highlights: rawHighlights = [],
+  focus: rawFocus,
   focusPage,
   focusToken,
   onRegionSelect,
   isolateReceipt = false,
 }: Props) {
+  const regions = normalizeRegions(rawRegions);
+  const highlights = normalizeRegions(rawHighlights);
+  const focus = normalizeRegion(rawFocus);
+  const invalidRegions = rawRegions.length !== regions.length;
   const [zoom, Z] = useState(100),
     [rotation, R] = useState(0),
     [loaded, L] = useState(false),
@@ -83,7 +88,7 @@ export default function DocumentViewer({
       Draft(null);
       KeyboardSelection(r => ({ ...r, page: target }));
     }
-  }, [focus, focusPage, focusToken]);
+  }, [focus?.page, focusPage, focusToken]);
   const pageChange = (value: number) => {
     P(Math.max(1, Math.min(pages, value)));
     L(false);
@@ -107,11 +112,7 @@ export default function DocumentViewer({
   const pageIndex = navigablePages.indexOf(page);
   const pageRegions = regions.filter(r => r.page === page);
   const maskId = React.useId().replace(/:/g,'');
-  const targetRegion = isolateReceipt && pageRegions.length > 0 ? (() => {
-    const x = Math.min(...pageRegions.map(r=>r.x)), y = Math.min(...pageRegions.map(r=>r.y));
-    const width = Math.max(...pageRegions.map(r=>r.x+r.width))-x, height = Math.max(...pageRegions.map(r=>r.y+r.height))-y;
-    return width < 1 || height < 1 || pageRegions.length > 1 ? {page,x,y,width,height} : null;
-  })() : null;
+  const targetRegion = isolateReceipt && !invalidRegions ? receiptRegionBounds(pageRegions, page) : null;
   const isolated = !fullPage && rotation === 0 && !crop ? targetRegion : null;
   const odd = rotation % 180 !== 0;
   const displayRatio = isolated ? ratio * isolated.width / isolated.height : odd ? 1 / ratio : ratio;
@@ -160,7 +161,8 @@ export default function DocumentViewer({
         <span className="small muted" title={doc.name}>{doc.name}</span>
         <a href={doc.url} target="_blank" rel="noopener noreferrer">{t('Deschide originalul', 'Open original')}</a>
       </div>
-      {isolateReceipt && (targetRegion || (paged && groupPages.length > 0 && groupPages.length < pages)) && <div className="document-toolbar">
+      {isolateReceipt && invalidRegions && <p role="alert">{t('Delimitarea nu poate fi afișată sigur. Verifică regiunile pe pagina originală.', 'The boundaries cannot be displayed safely. Review the regions on the original page.')}</p>}
+      {isolateReceipt && !invalidRegions && (targetRegion || (paged && groupPages.length > 0 && groupPages.length < pages)) && <div className="document-toolbar">
         <strong>{fullPage ? t('Pagina originală', 'Original page') : t('Extrasul bonului curent', 'Current receipt crop')}</strong>
         <button type="button" className="secondary" aria-pressed={fullPage} onClick={() => {
           if (fullPage && groupPages.length && !groupPages.includes(page)) pageChange(groupPages[0]);
