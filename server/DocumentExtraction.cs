@@ -573,7 +573,7 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
     public static HashSet<int> RasterReceiptPages(string inventory)
     {
         var pages = new HashSet<int>();
-        foreach (Match image in Regex.Matches(inventory, @"(?m)^\s*(\d+)\s+\d+\s+image\s+(\d+)\s+(\d+)\b"))
+        foreach (System.Text.RegularExpressions.Match image in Regex.Matches(inventory, @"(?m)^\s*(\d+)\s+\d+\s+image\s+(\d+)\s+(\d+)\b"))
             if (int.TryParse(image.Groups[1].Value, out var page)
                 && int.TryParse(image.Groups[2].Value, out var width)
                 && int.TryParse(image.Groups[3].Value, out var height)
