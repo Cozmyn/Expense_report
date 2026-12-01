@@ -79,6 +79,8 @@ public record FxProposalInput(
 
 public record FxDecisionInput(long Version, Guid ProposalId, string Reason);
 
+public record ReceiptFxAdjustment(string? Rate, string? RonAmount);
+
 public record AcceptFinancials(long Version, string? ExceptionPolicy, string Reason);
 
 public record FinancialPreview(
@@ -103,6 +105,44 @@ public static class FinancialCalculations
         "OWNER-2026-11-05: original VAT bases; Finance-only FX/rounding; 2RON rounding; signed warnings; no FX reapproval";
 
     public static string SourceHash(Line l) => Serialization.Hash(l.Json);
+
+    public static async Task ApplyReceiptFx(Db db, Reports svc, Report report, Line line,
+        ClaimsPrincipal actor, ReceiptFxAdjustment adjustment, string? reason)
+    {
+        Guard.Require(actor.IsInRole("Finance") && report.EmployeeId != Reports.Actor(actor)
+            && States.FinanceEdit(report.State),"forbidden",
+            "Cursul poate fi corectat doar de Finance pentru alt angajat.",
+            "Only Finance can adjust FX for another employee.",403);
+        Guard.Reason(reason);
+        var data = line.Data();
+        Guard.Require(data.Currency != "RON","fx_source","Documentul în RON nu necesită curs.","RON receipts do not need FX.");
+        var (policy,_) = await Policy(db,data.Currency,DateOnly.Parse(data.Date));
+        var rate = InvoiceArithmetic.Parse(adjustment.Rate);
+        var ron = InvoiceArithmetic.Parse(adjustment.RonAmount);
+        Guard.Require((rate != null) ^ (ron != null),"fx_value",
+            "Introdu fie cursul, fie suma finală RON.","Enter either rate or final RON amount.");
+        if (rate != null)
+            Guard.Require(rate > 0 && rate <= 1000000 && decimal.Round(rate.Value,policy.RateDecimals)==rate,
+                "fx_precision","Cursul nu respectă precizia Finance.","Rate does not match Finance precision.");
+        if (ron != null)
+            Guard.Require(ron != 0 && Math.Sign(ron.Value)==Math.Sign(data.Amount) && Rules.Money(ron.Value)==ron,
+                "fx_sign","Suma RON trebuie să aibă semnul documentului și două zecimale.",
+                "RON amount must match the receipt sign and two-decimal precision.");
+        var final=ron ?? InvoiceArithmetic.Quantize(data.Amount*rate!.Value,2,policy.Rounding);
+        Guard.Require(final != 0 && Math.Sign(final)==Math.Sign(data.Amount),"fx_value",
+            "Conversia produce o valoare RON invalidă.","Conversion produces an invalid RON amount.");
+        var proposal=new ExpenseFxProposal { LineId=line.Id,InputHash=SourceHash(line),Source="MANUAL",
+            Rate=rate?.ToString(CultureInfo.InvariantCulture),RonAmount=ron?.ToString(CultureInfo.InvariantCulture),
+            Reason=reason!,Actor=Reports.Actor(actor) };
+        var decision=new ExpenseFxDecision {LineId=line.Id,ProposalId=proposal.Id,InputHash=proposal.InputHash,
+            FinalRon=final,Source="MANUAL",Reason=reason!,Actor=Reports.Actor(actor)};
+        db.FxProposals.Add(proposal);
+        db.FxDecisions.Add(decision);
+        Invalidate(line);
+        line.FinanceRon=final;
+        line.FxDecisionId=decision.Id;
+        svc.Log(actor,report.Id,line.Id.ToString(),"FxAppliedWithReceiptCorrection",after:new{proposal.Id,decisionId=decision.Id,final},reason:reason);
+    }
 
     public static string Stamp(Line l) =>
         Serialization.Hash(
@@ -877,8 +917,8 @@ public static class FinancialCalculations
                         Guard.Require(
                             States.FinanceEdit(r.State),
                             "state",
-                            "Ajustările Finance sunt disponibile după aprobarea managerului.",
-                            "Finance adjustments are available after manager approval."
+                            "Deschide decontul pentru verificare sau corecție Finance.",
+                            "Open the report for Finance review or correction."
                         );
                         svc.Edit(r, c.User, i.Reason);
                         await Accept(
@@ -908,8 +948,8 @@ public static class FinancialCalculations
                         Guard.Require(
                             States.FinanceEdit(r.State),
                             "state",
-                            "Ajustările Finance sunt disponibile după aprobarea managerului.",
-                            "Finance adjustments are available after manager approval."
+                            "Deschide decontul pentru verificare sau corecție Finance.",
+                            "Open the report for Finance review or correction."
                         );
                         svc.Edit(r, c.User, i.Reason);
                         var l = r.Lines.Single(l => l.Id == line && !l.Archived);
@@ -1019,8 +1059,8 @@ public static class FinancialCalculations
                         Guard.Require(
                             States.FinanceEdit(r.State),
                             "state",
-                            "Ajustările Finance sunt disponibile după aprobarea managerului.",
-                            "Finance adjustments are available after manager approval."
+                            "Deschide decontul pentru verificare sau corecție Finance.",
+                            "Open the report for Finance review or correction."
                         );
                         svc.Edit(r, c.User, i.Reason);
                         var l = r.Lines.Single(l => l.Id == line && !l.Archived);

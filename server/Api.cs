@@ -407,6 +407,8 @@ public static class Api
                         );
                         var l = new Line { ReportId = id, Position = r.Lines.Count + 1 };
                         await svc.Apply(l, i.Data);
+                        if (i.FinanceFx != null)
+                            await FinancialCalculations.ApplyReceiptFx(db,svc,r,l,c.User,i.FinanceFx,i.Reason);
                         r.Lines.Add(l);
                         db.Lines.Add(l);
                         if (i.SourceGroupId != null)
@@ -452,6 +454,8 @@ public static class Api
                         PlatformFeatures.AccountingPermission(c.User, i.Data, i.Reason, l.Data().Accounting, States.FinanceEdit(r.State));
                         var before = l.Json;
                         await svc.Apply(l, i.Data);
+                        if (i.FinanceFx != null)
+                            await FinancialCalculations.ApplyReceiptFx(db,svc,r,l,c.User,i.FinanceFx,i.Reason);
                         if (i.SourceGroupId != null)
                         {
                             Guard.Require(
@@ -770,7 +774,8 @@ public record LineEdit(
     string? Reason,
     Guid? SourceAttachmentId = null,
     Guid? SourceGroupId = null,
-    bool RequireOriginal = false
+    bool RequireOriginal = false,
+    ReceiptFxAdjustment? FinanceFx = null
 );
 
 public record VersionRequest(long Version, string? Reason, string? ApprovalManagerId = null);

@@ -261,6 +261,7 @@ public static class Finance
                 var eligible = await db
                     .Reports.Where(r =>
                         r.State == States.Finance
+                        || r.State == States.FinanceCorrection
                         || r.State == States.Ready
                         || r.State == States.Manager
                         || r.State == States.Reapproval
