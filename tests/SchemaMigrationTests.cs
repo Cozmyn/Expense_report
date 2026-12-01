@@ -17,10 +17,36 @@ public class SchemaMigrationTests
         await SchemaUpgrades.Apply(db);
         await SchemaUpgrades.VerifyRuntime(db);
         Assert.True(await db.SchemaReleases.AnyAsync(x => x.Id == 14));
+        Assert.True(await db.SchemaReleases.AnyAsync(x => x.Id == 15));
         Assert.True(await db.SchemaReleases.AnyAsync(x => x.Id == 13));
         // Re-running the privileged job is harmless and does not touch data.
         await SchemaUpgrades.Apply(db);
         await SchemaUpgrades.VerifyRuntime(db);
+    }
+
+    [Fact]
+    public async Task Release14UpgradesWithoutChangingReportOrEvidence()
+    {
+        await using var factory = new Factory();
+        await factory.Seed();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        await SchemaUpgrades.Apply(db);
+        var report = new Report { Purpose = "preserved release 14 report", EmployeeId = "historical", ManagerId = "historical manager" };
+        db.Reports.Add(report);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM \"SchemaReleases\" WHERE \"Id\" = 15");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Reports\" DROP COLUMN \"ApprovalOverrideManagerId\"");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Lines\" DROP COLUMN \"ApprovalManagerId\"");
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Decisions\" DROP COLUMN \"ApprovalManagerId\"");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SchemaUpgrades.VerifyRuntime(db));
+        await SchemaUpgrades.Apply(db);
+        await SchemaUpgrades.VerifyRuntime(db);
+        var restored = await db.Reports.AsNoTracking().SingleAsync(r => r.Id == report.Id);
+        Assert.Equal(report.Purpose, restored.Purpose);
+        Assert.Equal(report.ManagerId, restored.ManagerId);
+        Assert.Null(restored.ApprovalOverrideManagerId);
     }
 
     [Fact]
@@ -42,7 +68,7 @@ public class SchemaMigrationTests
         var userAfter = await db.Users.AsNoTracking()
             .OrderBy(u => u.UserName).Select(u => new { u.Id, u.UserName, u.PasswordHash }).ToListAsync();
         Assert.Equal(userBefore, userAfter);
-        Assert.Equal(14, await db.SchemaReleases.MaxAsync(x => x.Id));
+        Assert.Equal(15, await db.SchemaReleases.MaxAsync(x => x.Id));
         await SchemaUpgrades.Apply(db);
         await SchemaUpgrades.VerifyRuntime(db);
     }
@@ -108,7 +134,20 @@ public class SchemaMigrationTests
         Assert.NotNull(resource);
         using var reader = new StreamReader(resource!);
         var baseline = await reader.ReadToEndAsync();
-        Assert.Equal(db.Database.GenerateCreateScript().Replace("\r\n", "\n").Trim(),
-            baseline.Replace("\r\n", "\n").Trim());
+        // The release-14 baseline is immutable. Compare its historical
+        // columns exactly, excluding only the three new nullable columns
+        // installed by the separately pinned release-15 migration.
+        var generated = db.Database.GenerateCreateScript().Replace("\r\n", "\n");
+        var additional = new[] { "ApprovalOverrideManagerId", "ApprovalManagerId" };
+        var newColumns = generated.Split('\n').Where(line => additional.Any(name =>
+            line.TrimStart().StartsWith("\"" + name + "\" ", StringComparison.Ordinal))).ToList();
+        Assert.Equal(3, newColumns.Count);
+        foreach (var column in newColumns)
+            Assert.DoesNotContain("NOT NULL", column);
+        foreach (var column in newColumns.Distinct())
+            generated = generated.Replace(column + "\n", "");
+        Assert.Equal(generated.Trim(), baseline.Replace("\r\n", "\n").Trim());
+        await SchemaUpgrades.Apply(db);
+        await SchemaUpgrades.VerifyRuntime(db);
     }
 }

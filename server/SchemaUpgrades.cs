@@ -42,6 +42,8 @@ public static class SchemaUpgrades
     private static readonly IReadOnlyDictionary<string, string> SqlHashes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["015-finance-approval-plan.sqlite.sql"] = "B85C424F9AB75073F93403E83100A7E8BBC7D2969B4618D15ED84370BAA354E6",
+            ["015-finance-approval-plan.postgres.sql"] = "B85C424F9AB75073F93403E83100A7E8BBC7D2969B4618D15ED84370BAA354E6",
             ["001-baseline.sqlite.sql"] = "A79ADBF1DD44568B1C378FAE7AF7EE62B2DE761401F629FB2DA48CC6746E6B22",
             ["013a-legacy-tables.sqlite.sql"] = "EF9E315B6F888295196A8DB3BAD6C444ECF3598F36FCD0FD0CD6F353476DFFDB",
             ["013b-legacy-indexes.sqlite.sql"] = "8E0F4C06504529193AEBF57F203E30640771306998D1CDC886541A91F3390CAF",
@@ -88,12 +90,45 @@ public static class SchemaUpgrades
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 
+    private static readonly (string Table, string Column)[] ApprovalColumns =
+    [
+        ("Reports", "ApprovalOverrideManagerId"),
+        ("Lines", "ApprovalManagerId"),
+        ("Decisions", "ApprovalManagerId"),
+    ];
+
+    private static async Task ApplyApprovalMigration(Db db, bool unversioned)
+    {
+        var existing = 0;
+        foreach (var (table, column) in ApprovalColumns)
+        {
+            await using var cmd = db.Database.GetDbConnection().CreateCommand();
+            cmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+            cmd.CommandText = db.Database.IsNpgsql()
+                ? "SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=@table AND column_name=@column)"
+                : "SELECT EXISTS(SELECT 1 FROM pragma_table_info(@table) WHERE name=@column)";
+            foreach (var (key, value) in new[] { ("@table", table), ("@column", column) })
+            {
+                var parameter = cmd.CreateParameter();
+                parameter.ParameterName = key; parameter.Value = value;
+                cmd.Parameters.Add(parameter);
+            }
+            if (Convert.ToBoolean(await cmd.ExecuteScalarAsync())) existing++;
+        }
+        // Unversioned EF-created development/test databases already have all
+        // new fields. Never adopt a partly applied or unstamped production upgrade.
+        if (existing == ApprovalColumns.Length && unversioned) return;
+        if (existing != 0)
+            throw new InvalidOperationException("Unexpected partial or unstamped Finance approval schema.");
+        await db.Database.ExecuteSqlRawAsync(ReviewedSql(db, "015-finance-approval-plan"));
+    }
+
     public static async Task VerifyRuntime(Db db)
     {
-        if (!await HasVerifiedBaseline(db) || !await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id == 14))
+        if (!await HasVerifiedBaseline(db) || !await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id == 15))
             throw new InvalidOperationException(
-                "Database release 14 is required. Apply reviewed schema migrations with the isolated --migrate job.");
-        if (await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id > 14))
+                "Database release 15 is required. Apply reviewed schema migrations with the isolated --migrate job.");
+        if (await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id > 15))
             throw new InvalidOperationException("Database schema is newer than this application image.");
         await VerifyModel(db);
     }
@@ -112,15 +147,21 @@ public static class SchemaUpgrades
         if (hasReleases)
         {
             var version = await db.SchemaReleases.AsNoTracking().MaxAsync(r => (int?)r.Id) ?? 0;
-            if (version > 14)
+            if (version > 15)
                 throw new InvalidOperationException("Refusing to downgrade a newer database schema.");
             if (version >= 13)
             {
                 // Existing verified baselines must never be silently repaired.
-                await VerifyModel(db);
-                if (version == 13)
+                if (version == 15)
+                    await VerifyModel(db);
+                else
                 {
-                    db.SchemaReleases.Add(new() { Id = 14, Name = "Explicit, pinned transactional migration baseline" });
+                    await VerifyModel(db, beforeApprovalMigration: true);
+                    await ApplyApprovalMigration(db, unversioned: false);
+                    await VerifyModel(db);
+                    if (version == 13)
+                        db.SchemaReleases.Add(new() { Id = 14, Name = "Explicit, pinned transactional migration baseline" });
+                    db.SchemaReleases.Add(new() { Id = 15, Name = "Finance approval plans and per-receipt approvers" });
                     await db.SaveChangesAsync();
                 }
                 await tx.CommitAsync();
@@ -204,6 +245,7 @@ public static class SchemaUpgrades
             await db.Database.ExecuteSqlRawAsync(ReviewedSql(db, "013b-legacy-indexes"));
         }
 
+        await ApplyApprovalMigration(db, unversioned: true);
         await InstallImmutableGuards(db);
         // Never acknowledge a baseline on partially upgraded financial data.
         await VerifyModel(db);
@@ -221,6 +263,7 @@ public static class SchemaUpgrades
             (12, "Explicit fixed-approver exceptions for specified employees"),
             (13, "Verified schema baseline"),
             (14, "Explicit, pinned transactional migration baseline"),
+            (15, "Finance approval plans and per-receipt approvers"),
         };
         var existing = (await db.SchemaReleases.AsNoTracking().Select(r => r.Id).ToListAsync()).ToHashSet();
         foreach (var (id, name) in releases)
@@ -344,7 +387,7 @@ public static class SchemaUpgrades
     /// Compare real columns/indexes with the EF model, including after upgrading
     /// a legacy database. A partially upgraded DB must not start as healthy.
     /// </summary>
-    public static async Task VerifyModel(Db db)
+    public static async Task VerifyModel(Db db, bool beforeApprovalMigration = false)
     {
         var connection = db.Database.GetDbConnection();
         var close = connection.State != ConnectionState.Open;
@@ -366,6 +409,9 @@ public static class SchemaUpgrades
                     .Select(p => p.GetColumnName(store))
                     .Where(name => name != null)
                     .ToHashSet(StringComparer.Ordinal);
+                if (beforeApprovalMigration)
+                    foreach (var column in ApprovalColumns.Where(c => c.Table == table.Key.Name))
+                        expectedColumns.Remove(column.Column);
                 var expectedIndexes = table.SelectMany(e => e.GetIndexes())
                     .Select(index => index.GetDatabaseName())
                     .Where(name => name != null)

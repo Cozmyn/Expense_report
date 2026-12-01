@@ -1,0 +1,222 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace Decont;
+
+public record ReceiptApprovalInput(Guid LineId, string? ManagerId);
+public record ApprovalPlanInput(long Version, string EmployeeId, string? ManagerId,
+    List<ReceiptApprovalInput> Lines, string Reason);
+
+public static class FinanceApprovalPlan
+{
+    public static string Effective(Report report, Line line) => line.ApprovalManagerId ?? report.ManagerId;
+
+    public static List<string> Required(Report report)
+    {
+        var lines = report.Lines.Where(l => !l.Archived).ToList();
+        return (lines.Count == 0 ? new[] { report.ManagerId } : lines.Select(l => Effective(report, l)))
+            .Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+    }
+
+    public static HashSet<string> Approved(Report report, IEnumerable<Decision> decisions)
+    {
+        var required = Required(report);
+        // Old decisions had no explicit assignment. They are valid only for
+        // the legacy single-manager plan, never as approval of multiple owners.
+        return decisions.Where(d => d.ReportId == report.Id && d.Revision == report.Revision && d.Action == "approve")
+            .Select(d => d.ApprovalManagerId ?? (required.Count == 1 ? required[0] : ""))
+            .Where(id => required.Contains(id)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    public static async Task<HashSet<string>> Approved(Db db, Report report) =>
+        Approved(report, await db.Decisions.AsNoTracking().Where(d => d.ReportId == report.Id
+            && d.Revision == report.Revision && d.Action == "approve").ToListAsync());
+
+    public static async Task<bool> AllApproved(Db db, Report report, string? justApproved = null)
+    {
+        var required = Required(report);
+        if (required.Count == 0 || report.Lines.Any(l => !l.Archived && string.IsNullOrWhiteSpace(Effective(report,l))))
+            return false;
+        var approved = await Approved(db, report);
+        if (justApproved != null) approved.Add(justApproved);
+        return required.All(approved.Contains);
+    }
+
+    public static async Task<User?> ValidManager(Db db, string? id, string employeeId)
+    {
+        if (string.IsNullOrWhiteSpace(id) || id == employeeId) return null;
+        var manager = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id && u.Active);
+        if (manager == null || !await db.UserRoles.Join(db.Roles, ur=>ur.RoleId, role=>role.Id,
+            (ur, role)=>new { ur.UserId, role.Name }).AnyAsync(x=>x.UserId == id && x.Name == "Manager")) return null;
+        return manager;
+    }
+
+    public static async Task<List<Problem>> Problems(Db db, Report report, string? defaultManager)
+    {
+        var result = new List<Problem>();
+        foreach (var line in report.Lines.Where(l=>!l.Archived && l.ApprovalManagerId != null))
+            if (await ValidManager(db, line.ApprovalManagerId, report.EmployeeId) == null)
+                result.Add(new("line_approver_invalid", "Aprobatorul bonului trebuie să fie un manager activ, diferit de angajat.",
+                    "Receipt approver must be an active manager other than the employee.", line.Id));
+        return result;
+    }
+
+    public static async Task<List<string>> Authorized(Db db, Report report, ClaimsPrincipal actor)
+    {
+        var id = Reports.Actor(actor);
+        if (!actor.IsInRole("Manager") || id == report.EmployeeId) return [];
+        var day = DateOnly.FromDateTime(DateTime.UtcNow);
+        var delegated = await db.Delegations.Where(d=>d.DelegateId == id && d.From <= day && d.To >= day)
+            .Select(d=>d.ManagerId).ToListAsync();
+        var result = new List<string>();
+        foreach (var required in Required(report))
+            if ((required == id || delegated.Contains(required))
+                && await ValidManager(db, required, report.EmployeeId) != null)
+                result.Add(required);
+        return result;
+    }
+
+    public static async Task<List<string>> PendingAuthorized(Db db, Report report, ClaimsPrincipal actor)
+    {
+        var approved = await Approved(db, report);
+        return (await Authorized(db, report, actor)).Where(id => !approved.Contains(id)).ToList();
+    }
+
+    public static async Task Notify(Db db, Reports svc, Report report, string action)
+    {
+        foreach (var id in Required(report))
+            await svc.Notify(report, id, action);
+    }
+
+    public static async Task<object[]> Assignments(Db db, Report report, ClaimsPrincipal actor)
+    {
+        var approved = await Approved(db, report);
+        var permitted = await Authorized(db, report, actor);
+        var required = Required(report);
+        var names = await db.Users.Where(u=>required.Contains(u.Id)).ToDictionaryAsync(u=>u.Id,u=>u.Name);
+        return required.Select(id =>
+        {
+            var lines = report.Lines.Where(l=>!l.Archived && Effective(report,l)==id).OrderBy(l=>l.Position).ToList();
+            return (object)new {
+                managerId = id, managerName = names.GetValueOrDefault(id) ?? id,
+                lineIds = lines.Select(l=>l.Id), positions = lines.Select(l=>l.Position),
+                total = Rules.Money(lines.Sum(l=>l.Final())),
+                approved = approved.Contains(id),
+                canApprove = (report.State is States.Manager or States.Reapproval) && permitted.Contains(id) && !approved.Contains(id)
+            };
+        }).ToArray();
+    }
+
+    private static void FinanceActor(Report report, ClaimsPrincipal actor)
+    {
+        Guard.Require(actor.IsInRole("Finance") && report.EmployeeId != Reports.Actor(actor),
+            "forbidden", "Finance nu își verifică propriul decont.", "Finance cannot review their own report.", 403);
+    }
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var group = api.MapGroup("/finance/reports/{id:guid}").RequireAuthorization(p=>p.RequireRole("Finance"));
+        group.MapPost("/start-correction", async (Guid id, VersionRequest input, Db db, Reports svc, HttpContext c) =>
+            await Api.Atomic(db,c,input,async () =>
+            {
+                var report = await svc.Version(id,input.Version,c.User);
+                FinanceActor(report,c.User);
+                Guard.Reason(input.Reason);
+                Guard.Require(States.FinanceCanCorrect(report.State), "state",
+                    "Anulează exportul sau înregistrează reversarea ERP înainte de corecții.",
+                    "Void the export or record the ERP reversal before corrections.",409);
+                Guard.Require(!await db.Batches.AnyAsync(b=>b.ReportId == id && (b.State == "Exported" || b.State == "Posted")),
+                    "batch", "Există un export activ.", "There is an active export.",409);
+                if (report.State == States.FinanceCorrection) return Api.View(report);
+                var before = report.State;
+                svc.Snapshot(report,c.User);
+                report.State = States.FinanceCorrection;
+                Reports.Touch(report);
+                svc.Log(c.User,id,"Report","FinanceCorrectionStarted",before,new {report.State,report.Revision},input.Reason);
+                return Api.View(report);
+            }));
+        group.MapPost("/approval-plan", async (Guid id, ApprovalPlanInput input, Db db, Reports svc, UserManager<User> users, HttpContext c) =>
+            await Api.Atomic(db,c,input,async () =>
+            {
+                var report = await svc.Version(id,input.Version,c.User);
+                FinanceActor(report,c.User);
+                Guard.Reason(input.Reason);
+                Guard.Require(report.State == States.FinanceCorrection,"state",
+                    "Deschide decontul pentru corecție Finance.","Open the report for Finance correction.",409);
+                var employee = await users.FindByIdAsync(input.EmployeeId);
+                Guard.Require(employee != null && employee.Id != Reports.Actor(c.User)
+                    && await PlatformFeatures.Active(db,employee,DateOnly.FromDateTime(DateTime.UtcNow))
+                    && await users.IsInRoleAsync(employee,"Employee"),"employee",
+                    "Alege un alt angajat activ.","Choose another active employee.");
+                var lines = report.Lines.Where(l=>!l.Archived).ToList();
+                Guard.Require(input.Lines != null && input.Lines.Count == lines.Count
+                    && input.Lines.Select(x=>x.LineId).Distinct().Count()==lines.Count
+                    && input.Lines.All(x=>lines.Any(l=>l.Id==x.LineId)), "lines",
+                    "Planul trebuie să includă toate bonurile active din acest decont.",
+                    "The plan must include all active receipts in this report.");
+                var before = new {report.EmployeeId,report.ManagerId,report.ApprovalOverrideManagerId,
+                    lines=lines.Select(l=>new {l.Id,l.ApprovalManagerId}).ToArray()};
+                if (!string.IsNullOrWhiteSpace(input.ManagerId))
+                    Guard.Require(await ValidManager(db,input.ManagerId,employee!.Id)!=null,"manager",
+                        "Selectează un manager activ, diferit de angajat.","Choose an active manager other than the employee.");
+                foreach (var choice in input.Lines!)
+                    if (!string.IsNullOrWhiteSpace(choice.ManagerId))
+                        Guard.Require(await ValidManager(db,choice.ManagerId,employee!.Id)!=null,"manager",
+                            "Aprobatorul bonului trebuie să fie un manager activ, diferit de angajat.",
+                            "Receipt approver must be an active manager other than the employee.");
+                if (report.EmployeeId != employee!.Id)
+                {
+                    // Existing matches belong to the previous employee/card
+                    // context. They must be undone explicitly, never moved silently.
+                    var ids = lines.Select(l=>l.Id).ToList();
+                    Guard.Require(!await db.Matches.AnyAsync(m=>ids.Contains(m.LineId)),"matched",
+                        "Anulează alocările bancare înainte de schimbarea angajatului.",
+                        "Undo bank allocations before changing the employee.");
+                    report.EmployeeId=employee.Id;
+                    report.EmployeeName=employee.Name;
+                    report.EmployeeWorker=employee.Worker;
+                    var day=DateOnly.FromDateTime(DateTime.UtcNow);
+                    var assignment=await db.Assignments.SingleOrDefaultAsync(a=>a.UserId==employee.Id && a.Active
+                        && a.From<=day && (a.To==null || a.To>=day));
+                    report.DepartmentCode=assignment?.OrganizationCode ?? "";
+                    var center=await svc.EmployeeCostCenter(report);
+                    if (!string.IsNullOrWhiteSpace(center)) report.CostCenter=center;
+                    foreach (var line in lines) FinancialCalculations.Invalidate(line,true);
+                }
+                report.ApprovalOverrideManagerId=string.IsNullOrWhiteSpace(input.ManagerId)?null:input.ManagerId;
+                foreach(var choice in input.Lines!)
+                    lines.Single(l=>l.Id==choice.LineId).ApprovalManagerId=string.IsNullOrWhiteSpace(choice.ManagerId)?null:choice.ManagerId;
+                var route=await CostCenterRouting.Preview(db,report);
+                Guard.Require(route.Ready,route.ErrorCode??"approval_route",route.MessageRo??"Alege aprobatorul.",route.MessageEn??"Choose an approver.");
+                report.ManagerId=route.ManagerId!;
+                Reports.Touch(report);
+                svc.Log(c.User,id,"Report","FinanceApprovalPlanChanged",before,new {report.EmployeeId,report.ManagerId,
+                    report.ApprovalOverrideManagerId,lines=lines.Select(l=>new{l.Id,l.ApprovalManagerId}).ToArray()},input.Reason);
+                return Api.View(report);
+            }));
+        group.MapPost("/resubmit",async (Guid id,VersionRequest input,Db db,Reports svc,HttpContext c)=>
+            await Api.Atomic(db,c,input,async()=>
+            {
+                var report=await svc.Version(id,input.Version,c.User);
+                FinanceActor(report,c.User);
+                Guard.Reason(input.Reason);
+                Guard.Require(report.State==States.FinanceCorrection || States.FinanceEdit(report.State)
+                    || report.State is States.Manager or States.Reapproval,"state",
+                    "Decontul nu poate fi retrimis în această stare.","Cannot resubmit this report in its current state.");
+                var route=await CostCenterRouting.Preview(db,report);
+                Guard.Require(route.Ready,route.ErrorCode??"approval_route",route.MessageRo??"Alege aprobatorul.",route.MessageEn??"Choose an approver.");
+                var before=report.State;
+                report.ManagerId=route.ManagerId!;
+                report.State=States.Reapproval;
+                var issues=await svc.Validate(report);
+                Guard.Require(!issues.Any(x=>x.Blocking),"validation",Serialization.Write(issues),Serialization.Write(issues));
+                svc.Snapshot(report,c.User);
+                Reports.Touch(report);
+                svc.Log(c.User,id,"Report","FinanceResubmitted",before,new{report.State,report.Revision,approvers=Required(report)},input.Reason);
+                await svc.EnsureVendorRequests(report);
+                await Notify(db,svc,report,"ReapprovalRequired");
+                return Api.View(report);
+            }));
+    }
+}

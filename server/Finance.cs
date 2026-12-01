@@ -571,7 +571,7 @@ public static class Finance
                             after: new { i.ReversalReference, b.Hash },
                             reason: i.Reason
                         );
-                        await svc.Notify(r, r.ManagerId, "ReapprovalRequired");
+                        await FinanceApprovalPlan.Notify(db, svc, r, "ReapprovalRequired");
                         return Api.View(r);
                     }
                 )

@@ -47,7 +47,7 @@ public static class FinanceRouting
                         {
                             var r = await svc.Version(id, i.Version, c.User);
                             Guard.Require(
-                                States.FinanceEdit(r.State),
+                                States.FinanceEdit(r.State) && r.State != States.FinanceCorrection,
                                 "state",
                                 "Corecția se face în verificarea Finance.",
                                 "Routing can be corrected during Finance review."
@@ -92,7 +92,7 @@ public static class FinanceRouting
                                 new { r.EmployeeId, r.ManagerId, r.CostCenter, route.DominantCostCenter },
                                 i.Reason
                             );
-                            await svc.Notify(r, r.ManagerId, "ReapprovalRequired");
+                            await FinanceApprovalPlan.Notify(db, svc, r, "ReapprovalRequired");
                             return Api.View(r);
                         }
                     )
