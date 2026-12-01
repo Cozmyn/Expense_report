@@ -173,6 +173,39 @@ public class HttpTests
     }
 
     [Fact]
+    public async Task ReportHeaderRequiresPaymentAndCostCentreBeforeConfirmationOrSubmission()
+    {
+        await using var factory = new Factory();
+        await factory.Seed();
+        var client = await Login(factory, "alice");
+        void Key()
+        {
+            client.DefaultRequestHeaders.Remove("Idempotency-Key");
+            client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        }
+        Key();
+        using var created = await client.PostAsJsonAsync("/api/reports", new { purpose = "Required header" });
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        var report = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var path = "/api/reports/" + report.GetProperty("id").GetGuid();
+        long version = report.GetProperty("version").GetInt64();
+        Key();
+        using var noPayment = await client.PatchAsJsonAsync(path, new { version, purpose = "Required header", payment = "" });
+        Assert.False(noPayment.IsSuccessStatusCode);
+        Key();
+        using var noCentre = await client.PatchAsJsonAsync(path, new { version, purpose = "Required header", payment = "Personal", costCenter = "" });
+        Assert.False(noCentre.IsSuccessStatusCode);
+        Key();
+        using var submit = await client.PostAsJsonAsync(path + "/submit", new { version });
+        Assert.False(submit.IsSuccessStatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var saved = await db.Reports.SingleAsync(x => x.Id == report.GetProperty("id").GetGuid());
+        Assert.Null(saved.Payment);
+        Assert.Equal(version, saved.Version);
+    }
+
+    [Fact]
     public async Task StaleWriteAndChangedIdempotencyPayloadAreRejected()
     {
         await using var factory = new Factory();

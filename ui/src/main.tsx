@@ -1048,16 +1048,16 @@ function ReportDetail({
   useEffect(()=>{if(editing)FinancePreview(null);},[editing?.id, !!editing]);
   useEffect(()=>{if(financePreview)document.getElementById('finance-inline-preview')?.scrollIntoView({block:'start'});},[financePreview?.id]);
   useEffect(() => {SplitRequest(null); FinancePreview(null);}, [r.id]);
-  const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || 'Personal'),
+  const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || ''),
     [headerCard, HC] = useState(r.cardId || r.lines[0]?.data.cardId || ''),
-    [headerCostCenter, HCC] = useState(r.costCenter || '');
+    [headerCostCenter, HCC] = useState(r.payment || r.lines.length ? r.costCenter || '' : '');
   const captureRef = useRef<HTMLElement>(null);
   const continueAfterHeader = useRef(false);
   useEffect(() => {
     Purpose(r.purpose);
-    HP(r.payment || r.lines[0]?.data.payment || 'Personal');
+    HP(r.payment || r.lines[0]?.data.payment || '');
     HC(r.cardId || r.lines[0]?.data.cardId || '');
-    HCC(r.costCenter || '');
+    HCC(r.payment || r.lines.length ? r.costCenter || '' : '');
   }, [r.id, r.purpose, r.payment, r.cardId, r.costCenter]);
   const own = !financeWorkspace &&
     me.roles.includes('Employee') && r.employeeId === me.id &&
@@ -1080,14 +1080,18 @@ function ReportDetail({
   const myApprovalAssignments = approvalAssignments.filter((assignment:Any)=>assignment.canApprove);
   const editable = own || financeReview;
   const decision = !financeWorkspace && myApprovalAssignments.length > 0;
-  // A prefilled payment choice is not yet a persisted report header.
-  const needsHeader = editable && !r.payment;
+  // Unlock expenses only after both required header fields have been saved.
+  const headerReady = ['Personal','CompanyCard'].includes(r.payment) && !!r.costCenter?.trim()
+    && (r.payment === 'Personal' ? !r.cardId : !!r.cardId);
+  const needsHeader = editable && !headerReady;
   // Do not conceal historical receipts or restrict read-only reviewers.
   const headerSetup = own && needsHeader && r.lines.length === 0;
   const headerChanged = purpose !== r.purpose || headerPayment !== r.payment ||
     (headerPayment === 'CompanyCard' ? headerCard || null : null) !== (r.cardId || null) ||
     headerCostCenter !== (r.costCenter || '');
-  const headerSaveDisabled = busy || !!editing || !headerChanged || (financeReview && reason.trim().length<3) || (headerPayment === 'CompanyCard' && !headerCard);
+  const headerSaveDisabled = busy || !!editing || !headerChanged || (financeReview && reason.trim().length<3)
+    || !['Personal','CompanyCard'].includes(headerPayment) || !headerCostCenter.trim()
+    || (headerPayment === 'CompanyCard' && !headerCard);
   const version = { version: r.version, reason: own ? '' : reason };
   const action = (a: string, managerId?: string) => change('/reports/' + r.id + '/actions/' + a,
     {...version,approvalManagerId:managerId || null});
@@ -1109,15 +1113,15 @@ function ReportDetail({
     else HeaderEditing(false);
   };
   useEffect(() => {
-    // Unlock and navigate only when the refreshed server report has a saved payment.
-    if (!r.payment || tab !== 'expenses' || !continueAfterHeader.current || !captureRef.current) return;
+    // Unlock only when the refreshed server report has both required fields.
+    if (!headerReady || tab !== 'expenses' || !continueAfterHeader.current || !captureRef.current) return;
     continueAfterHeader.current = false;
     captureRef.current.focus({ preventScroll: true });
     captureRef.current.scrollIntoView({ block: 'start' });
-  }, [r.payment, tab, editable]);
+  }, [headerReady, tab, editable]);
   const blockingCount = (detail.issues || []).filter((issue: Any) => issue.blocking).length;
   const nextStep = own
-    ? !r.payment
+    ? !headerReady
       ? t('Confirmă datele generale pentru a adăuga bonuri.', 'Confirm report details to add receipts.')
       : !r.lines.length
         ? t(
@@ -1470,7 +1474,7 @@ function ReportDetail({
           <div className="form-grid">
             <Field name={t('Centru de cost al decontului', 'Report cost centre')}
               note={t('Schimbarea nu modifică alocarea bonurilor.', 'Changing this does not change receipt allocations.')}>
-              <select disabled={!!editing} value={headerCostCenter} onChange={(e) => HCC(e.target.value)}>
+              <select required disabled={!!editing} value={headerCostCenter} onChange={(e) => HCC(e.target.value)}>
                 <option value="">{t('Selectează centrul de cost', 'Select cost centre')}</option>
                 {masters.filter((m: Any) => m.kind === 'costCenters' && m.active
                     && m.from <= today() && (!m.to || m.to >= today())).map((m: Any) => (
@@ -1479,22 +1483,23 @@ function ReportDetail({
               </select>
             </Field>
             <Field name={t('Metoda de plată a decontului', 'Report payment method')}>
-              <select
-                disabled={!!editing || (r.lines.length > 0 && !financeCorrection)}
+              <select required
+                disabled={!!editing || (!!r.payment && r.lines.length > 0 && !financeCorrection)}
                 value={headerPayment}
                 onChange={(e) => {
                   HP(e.target.value);
                   HC('');
                 }}
               >
+                <option value="">{t('Selectează metoda de plată', 'Select payment method')}</option>
                 <option value="Personal">{t('Plată personală', 'Personal payment')}</option>
                 <option value="CompanyCard">{t('Card companie', 'Company card')}</option>
               </select>
             </Field>
             {headerPayment === 'CompanyCard' && (
               <Field name={t('Cardul decontului', 'Report company card')}>
-                <select
-                  disabled={!!editing || (r.lines.length > 0 && !financeCorrection)}
+                <select required
+                  disabled={!!editing || (!!r.cardId && r.lines.length > 0 && !financeCorrection)}
                   value={headerCard}
                   onChange={(e) => HC(e.target.value)}
                 >
@@ -1543,10 +1548,12 @@ function ReportDetail({
               {needsHeader && <ChevronRight size={18} aria-hidden="true" />}
             </button>
             {headerEditing && !needsHeader && <button type="button" className="text-button" onClick={() => {
-              Purpose(r.purpose); HP(r.payment || 'Personal'); HC(r.cardId || ''); HCC(r.costCenter || ''); HeaderEditing(false);
+              Purpose(r.purpose); HP(r.payment || r.lines[0]?.data.payment || ''); HC(r.cardId || ''); HCC(r.costCenter || ''); HeaderEditing(false);
             }}>{t('Renunță', 'Cancel')}</button>}
             {needsHeader && <span className="header-confirmation-note">
-              {headerPayment === 'CompanyCard' && !headerCard
+              {!headerPayment || !headerCostCenter.trim()
+                ? t('Metoda de plată și centrul de cost sunt obligatorii.', 'Payment method and cost centre are required.')
+                : headerPayment === 'CompanyCard' && !headerCard
                 ? t('Selectează cardul pentru a continua.', 'Select a card to continue.')
                 : t('Confirmarea deblochează adăugarea bonurilor.', 'Confirmation unlocks receipt entry.')}
             </span>}
@@ -1585,7 +1592,7 @@ function ReportDetail({
           {' '}<button className="secondary" onClick={()=>T('erp')}>{t('Deschide ERP','Open ERP')}</button></p>}
         {financeCorrection && !financeWorkspace && <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} onDirty={RoutingDirty} />}
         {(!selfFinance || financeCorrection) && ['FINANCE_CORRECTION','FINANCE_REVIEW','READY_FOR_ERP','PENDING_VENDOR','PENDING_CARD_MATCH','MANAGER_REVIEW','REAPPROVAL_REQUIRED'].includes(r.state) &&
-          <button type="button" className="primary" disabled={busy || routingDirty || reason.trim().length<3}
+          <button type="button" className="primary" disabled={busy || !headerReady || routingDirty || reason.trim().length<3}
             onClick={()=>{if(window.confirm(t('Trimiți o revizie nouă tuturor aprobatorilor desemnați?','Send a new revision to all assigned approvers?')))
               change('/finance/reports/'+r.id+'/resubmit',{version:r.version,reason});}}>
             {t('Retrimite la aprobare','Resubmit for approval')}
@@ -1625,9 +1632,9 @@ function ReportDetail({
           {financeEditing && canStartFinanceCorrection && <p className="small muted">{t('Deschide decontul pentru corecții pentru a modifica planul.','Open the report for correction to change the plan.')}</p>}</>}
       </section>}
       {financeWorkspace && !correctionAllowed && tab === 'expenses' && <p className="small muted">{t('Decont blocat pentru editare. Verifică starea exportului în ERP.','Report locked for editing. Check its ERP export status.')}</p>}
-      {financeWorkspace && tab === 'expenses' && financeReview && r.payment && !editing && !financeIntake && !(detail.pendingIntake || []).length &&
+      {financeWorkspace && tab === 'expenses' && financeReview && headerReady && !editing && !financeIntake && !(detail.pendingIntake || []).length &&
         <button type="button" className="primary" onClick={()=>FinanceIntake(true)}><Plus size={16}/>{t('Adaugă bon','Add receipt')}</button>}
-      {tab === 'expenses' && editable && r.payment && (!financeWorkspace || financeIntake || !!editing || !!(detail.pendingIntake || []).length) && (
+      {tab === 'expenses' && editable && headerReady && (!financeWorkspace || financeIntake || !!editing || !!(detail.pendingIntake || []).length) && (
         <CapturePanel
           report={r}
           compactFinance={financeWorkspace}
@@ -1646,10 +1653,9 @@ function ReportDetail({
           busy={busy}
           masters={masters}
           pendingIntake={detail.pendingIntake || []}
-          manualDisabled={r.lines.length >= 50 || !r.payment}
+          manualDisabled={r.lines.length >= 50 || !headerReady}
         />
       )}
-      {tab === 'expenses' && editing && editable && !r.payment && receiptEditor}
        {tab === 'expenses' && (
         <div className="detail-grid expense-detail-grid">
           <section className="panel expense-table-panel">
@@ -1666,14 +1672,14 @@ function ReportDetail({
               <div className="empty">
                 <Receipt size={30} aria-hidden="true" />
                 <h3>{t('Nu există încă bonuri salvate.', 'No saved receipts yet.')}</h3>
-                {editable && r.payment && <button type="button" className="text-button"
+                {editable && headerReady && <button type="button" className="text-button"
                   onClick={() => {
                     captureRef.current?.focus({ preventScroll: true });
                     captureRef.current?.scrollIntoView({ block: 'start' });
                   }}>
                   {t('Mergi la adăugarea bonurilor', 'Go to receipt entry')}
                 </button>}
-                {editable && !r.payment && <p>{t('Confirmă mai întâi datele generale.', 'Confirm general details first.')}</p>}
+                {editable && !headerReady && <p>{t('Confirmă mai întâi datele generale.', 'Confirm general details first.')}</p>}
               </div>
             )}
             {r.lines.length > 0 && <div className="expense-table-context">
@@ -1754,7 +1760,7 @@ function ReportDetail({
                     <a key={o.id} href={o.url} target="_blank" rel="noreferrer" className="secondary"
                       title={o.name}>{t('Original', 'Original')}{originals.filter((x:Any)=>x.scan==='Clean').length > 1 ? ' ' + (index + 1) : ''}</a>)}
                   {!originals.some((o: Any) => o.scan === 'Clean') && <span className="small error">{t('Lipsește originalul', 'Missing original')}</span>}
-                  {editable && <>
+                  {editable && headerReady && <>
                     <button className="secondary" disabled={busy || !!editing} onClick={() => { HeaderEditing(false); FinancePreview(null); Editing(l); }}>
                       {t('Editează', 'Edit')}
                     </button>
@@ -1843,7 +1849,7 @@ function ReportDetail({
               <div className="section-heading"><h3>{t('Bon','Receipt')} {financePreview.position} · {financePreview.data.supplier || financePreview.data.description}</h3>
                 <button className="secondary" onClick={()=>FinancePreview(null)}>{t('Închide previzualizarea','Close preview')}</button></div>
               <FinanceOriginalPreview key={financePreview.id} line={financePreview} report={r} detail={detail} t={t}/>
-              {financeReview && !editing && <button className="primary" onClick={()=>{Editing(financePreview);FinancePreview(null);}}>{t('Editează bonul previzualizat','Edit previewed receipt')}</button>}
+              {financeReview && headerReady && !editing && <button className="primary" onClick={()=>{Editing(financePreview);FinancePreview(null);}}>{t('Editează bonul previzualizat','Edit previewed receipt')}</button>}
             </section>}
             {r.lines.length > 0 && Object.keys(expenseCurrencyTotals(r.lines)).some(c=>c !== 'RON') && <div className="expense-currency-totals" aria-label={t('Totaluri în moneda documentelor', 'Totals by document currency')}>
               <span>{t('Sume originale:', 'Original amounts:')}</span>
@@ -1864,7 +1870,7 @@ function ReportDetail({
                       </strong>
                     )}
                     {t(p.ro, p.en)}
-                    {p.lineId && editable && (
+                    {p.lineId && editable && headerReady && (
                       <button
                         className="text-button"
                         disabled={busy || !!editing}
@@ -1889,7 +1895,7 @@ function ReportDetail({
             {own && (
               <button
                 className="primary wide"
-                disabled={busy || !!editing || detail.issues.some((p: Any) => p.blocking)}
+                disabled={busy || !!editing || !headerReady || detail.issues.some((p: Any) => p.blocking)}
                 onClick={() => change('/reports/' + r.id + '/submit', version)}
               >
                 {t('Trimite la aprobare', 'Submit for approval')}
@@ -1908,7 +1914,7 @@ function ReportDetail({
       )}
       {((financeWorkspace && tab === 'history') || (!financeWorkspace && tab === 'expenses')) && !editing && (decision || auditFinance) && (
         <ReceiptAuditReview report={r} detail={detail} masters={masters} t={t}
-          editable={financeReview} finance={auditFinance} onEdit={(line:Any)=>{FinancePreview(null); T('expenses'); Editing(line);}} />
+          editable={financeReview && headerReady} finance={auditFinance} onEdit={(line:Any)=>{FinancePreview(null); T('expenses'); Editing(line);}} />
       )}
       {(!financeWorkspace || tab === 'history') && ((detail.comments || []).length > 0 || decision || finance) && <Comments detail={detail} t={t} run={run} refresh={refresh} allowed={decision || (finance && financeContextEdit)} />}
       {tab === 'history' && <RevisionComparison detail={detail} t={t} run={run} />}{' '}

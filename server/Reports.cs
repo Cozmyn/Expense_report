@@ -225,20 +225,29 @@ public class Reports(Db db, Posting? posting = null)
         r.CardId = card;
     }
 
+    public static void RequireHeader(Report r)
+    {
+        Guard.Require(r.Payment is "Personal" or "CompanyCard", "payment_required",
+            "Selectează metoda de plată a decontului.", "Select the report payment method.");
+        Guard.Require(r.Payment == "Personal" ? r.CardId == null : r.CardId != null, "card",
+            "Verifică datele cardului de companie.", "Check the company card details.");
+        Guard.Require(!string.IsNullOrWhiteSpace(r.CostCenter), "cost_center_required",
+            "Centrul de cost al decontului este obligatoriu.", "Report cost centre is required.");
+    }
+
     public async Task ConfigureCostCenter(Report r, string code)
     {
         var value = (code ?? "").Trim();
-        if (value != "")
-        {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
-            var masters = await db.Masters.Where(m => m.Kind == "costCenters" && m.Code == value).ToListAsync();
-            Guard.Require(
-                masters.Any(m => Rules.Effective(m, today)),
-                "cost_center",
-                "Selectează un centru de cost activ.",
-                "Select an active cost centre."
-            );
-        }
+        Guard.Require(value != "", "cost_center_required",
+            "Centrul de cost al decontului este obligatoriu.", "Report cost centre is required.");
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var masters = await db.Masters.Where(m => m.Kind == "costCenters" && m.Code == value).ToListAsync();
+        Guard.Require(
+            masters.Any(m => Rules.Effective(m, today)),
+            "cost_center",
+            "Selectează un centru de cost activ.",
+            "Select an active cost centre."
+        );
         // The header is a suggested/default allocation, NOT a bulk edit.
         // Each expense keeps its own independently editable cost centre.
         r.CostCenter = value;
@@ -570,6 +579,7 @@ public class Reports(Db db, Posting? posting = null)
             "Cannot submit this report.",
             403
         );
+        RequireHeader(r);
         // Route at submission from line-level allocations, not the employee
         // manager or the header centre when actual expenses exist.
         var route = await CostCenterRouting.Preview(db, r);

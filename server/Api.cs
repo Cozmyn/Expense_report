@@ -323,6 +323,10 @@ public static class Api
                                 financeCorrection: c.User.IsInRole("Finance") && r.State == States.FinanceCorrection);
                         if (i.CostCenter != null)
                             await svc.ConfigureCostCenter(r, i.CostCenter);
+                        // A purpose-only draft save is allowed, but header confirmation
+                        // must include a valid resulting payment and cost centre.
+                        if (i.Payment != null || i.CostCenter != null)
+                            Reports.RequireHeader(r);
                         r.Purpose = i.Purpose.Trim();
                         Reports.Touch(r);
                         await svc.Reapproval(r, c.User);

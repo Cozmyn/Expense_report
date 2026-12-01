@@ -313,11 +313,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(page.getByRole('button', { name: 'Adaugă bon / document', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Trimite la aprobare', exact: true })).toHaveCount(0);
   const paymentChoice = page.getByLabel('Metoda de plată a decontului', { exact: true });
-  await expect(paymentChoice).toHaveValue('Personal');
+  await expect(paymentChoice).toHaveValue('');
+  await expect(page.getByLabel('Centru de cost al decontului',{exact:true})).toHaveValue('');
+  await expect(confirmHeader).toBeDisabled();
   await paymentChoice.selectOption('CompanyCard');
   await expect(confirmHeader).toBeDisabled();
   await expect(lockedExpenses).toBeVisible();
   await paymentChoice.selectOption('Personal');
+  await expect(confirmHeader).toBeDisabled();
   await page.getByLabel('Scopul decontului').fill('Client visit ' + suffix);
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await expect(confirmHeader).toBeEnabled();
@@ -943,6 +946,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     purpose: 'OCR multipage ' + suffix,
   });
   await page.goto('/reports/' + ocrReport.id);
+  await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
   const pdfFixture = (() => {
@@ -1068,6 +1072,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     purpose: 'OCR scanned ' + suffix,
   });
   await page.goto('/reports/' + scannedReport.id);
+  await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
   const scanData = await page.evaluate((tag) => {
@@ -1134,7 +1139,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       purpose: 'OCR ' + mode + ' ' + suffix,
     });
     await page.goto('/reports/' + extraReport.id);
-    await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+    await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
+  await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
     const data = await page.evaluate(
       ({ mode, tag }) => {
@@ -1202,6 +1208,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   // isolated preview, ordinary Save advancing the queue, and explicit Cancel.
   const multiPhotoReport = await mutation(employee, '/api/reports', { purpose: 'Three fiscal crops ' + suffix });
   await page.goto('/reports/' + multiPhotoReport.id);
+  await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
   const threeTotals = ['6.50', '4.58', '16.52'];
@@ -1299,6 +1306,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   // recognition, and leaves the same viewer mounted after each saved expense.
   const manualReport = await mutation(employee, '/api/reports', {purpose:'Manual originals ' + suffix});
   await page.goto('/reports/' + manualReport.id);
+  await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button',{name:'Confirmă și treci la cheltuieli'}).click();
   await page.getByRole('radio',{name:'Fără OCR (completare manuală)',exact:true}).check();

@@ -125,7 +125,7 @@ test('Reversible reset, statement charges and independent Finance policy approva
   report = await mutate(
     employee,
     '/reports/' + report.id,
-    { version: report.version, purpose: report.purpose, payment: 'CompanyCard', cardId: card.id },
+    { version: report.version, purpose: report.purpose, payment: 'CompanyCard', cardId: card.id, costCenter: cc },
     'PATCH',
   );
   report = await mutate(employee, '/reports/' + report.id + '/lines', {

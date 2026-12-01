@@ -253,6 +253,7 @@ public static class FinanceApprovalPlan
                     "batch", "Există un export activ.", "There is an active export.",409);
                 var route=await CostCenterRouting.Preview(db,report);
                 Guard.Require(route.Ready,route.ErrorCode??"approval_route",route.MessageRo??"Alege aprobatorul.",route.MessageEn??"Choose an approver.");
+                Reports.RequireHeader(report);
                 var before=report.State;
                 report.ManagerId=route.ManagerId!;
                 report.State=States.Reapproval;
