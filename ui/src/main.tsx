@@ -1217,7 +1217,7 @@ function ReportDetail({
                     }
                   : undefined
               }
-              save={async (data: Any, files: File[], openNext = false, financeFx: Any = null) => {
+              save={async (data: Any, files: File[], openNext = false, financeFx: { rate: string | null; ronAmount: string | null } | null = null) => {
                 const currentIndex = r.lines.findIndex((l: Any) => l.id === editing.id);
                 const nextReceipt = currentIndex >= 0 ? r.lines[currentIndex + 1] : null;
                 const existingIds = new Set(r.lines.map((l: Any) => l.id));
