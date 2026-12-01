@@ -426,3 +426,17 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 @media(max-width:760px){.expense-total-top{text-align:left}.expense-table-heading{align-items:flex-start}.saved-expense-table{min-width:650px}.expense-detail-grid>.review-panel .wide{width:100%}}
 
 .receipt-detected-summary{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:6px 0}.receipt-detected-summary>strong{font-size:15px;color:var(--text)}.receipt-detected-summary .receipt-position{margin:0;color:var(--muted);font-weight:500}.saved-expense-table td:nth-child(3){max-width:230px;overflow:hidden;text-overflow:ellipsis}.saved-expense-table .expense-row-actions{flex-wrap:nowrap}
+
+/* Detailed ledger remains one row per expense; scroll inside the table instead
+   of wrapping every field into stacked cards or expanding the page viewport. */
+.expense-table-context{display:flex;flex-wrap:wrap;gap:6px 22px;padding:8px 0 12px;color:var(--muted);font-size:14px}
+.expense-table-context strong{color:var(--text);font-weight:600}
+.expense-table-hint{margin:0 0 7px}
+.saved-expense-table{min-width:1220px}
+.saved-expense-table th,.saved-expense-table td{padding-inline:9px}
+.saved-expense-table td.expense-supplier,.saved-expense-table td.expense-category,.saved-expense-table td.expense-document-ref{max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.saved-expense-table td.expense-description{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.saved-expense-table thead th{font-size:13px}
+.saved-expense-table td.expense-number{font-variant-numeric:tabular-nums}
+.saved-expense-table tfoot th{text-align:left}
+@media(min-width:1100px){.saved-expense-table th:first-child,.saved-expense-table td:first-child:not([colspan]){position:sticky;left:0;z-index:1;background:#f4f7f8}.saved-expense-table th:last-child,.saved-expense-table .saved-expense-row td:last-child{position:sticky;right:0;z-index:1;background:#f4f7f8;box-shadow:-1px 0 0 var(--border)}}

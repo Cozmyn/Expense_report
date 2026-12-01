@@ -1125,6 +1125,35 @@ function ReportDetail({
             'Review documents, amounts and exceptions before finishing.',
           )
         : null;
+  // Document details belong to the expense, while common payment/approval
+  // information is shown once in the report header, not repeated in each row.
+  const expensePaymentLabel = (data: Any) => {
+    if (data.payment === 'Personal') return t('Plată personală', 'Personal payment');
+    if (data.payment === 'CompanyCard') {
+      const card = masters.find((m: Any) => m.kind === 'cards' && m.id === data.cardId);
+      return t('Card companie', 'Company card') + (card ? ' · ' + label(card) : '');
+    }
+    return data.payment || '—';
+  };
+  const paymentKinds = new Set(r.lines.map((l:Any) => l.data.payment + '|' + (l.data.cardId || '')));
+  const mixedExpensePayments = paymentKinds.size > 1;
+  const hasProject = r.lines.some((l:Any) => !!l.data.project);
+  const expenseColumns = 14 + Number(mixedExpensePayments) + Number(hasProject);
+  const commonPayment = !mixedExpensePayments && r.lines.length > 0
+    ? expensePaymentLabel(r.lines[0].data) : null;
+  const expenseDocumentLabel = (d: Any) => {
+    if (d.documentType === 'Receipt') return t('Bon fiscal', 'Receipt');
+    if (['Invoice','InvoiceWithCui','InvoiceWithoutCui'].includes(d.documentType)) return t('Factură','Invoice');
+    const master = masters.find((m:Any)=>m.kind === 'documentTypes' && m.code === d.documentType &&
+      m.from <= d.date && (!m.to || m.to >= d.date));
+    return master ? label(master) : d.documentType || '—';
+  };
+  const vatTreatmentLabel = (value:string) => ({
+    EXEMPT:t('Scutit','Exempt'),
+    OUTSIDE_SCOPE:t('În afara sferei','Outside scope'),
+    NOT_PRESENT:t('TVA neprezentat','VAT not present'),
+    UNKNOWN:t('De verificat','Needs review'),
+  } as Record<string,string>)[value] || value;
   const receiptEditor = editing ? (
         <section className="receipt-workbench-shell" id="receipt-workbench"
           aria-label={t('Completarea bonului în decont', 'Receipt entry in report')}>
@@ -1581,13 +1610,31 @@ function ReportDetail({
                 {editable && !r.payment && <p>{t('Confirmă mai întâi datele generale.', 'Confirm general details first.')}</p>}
               </div>
             )}
+            {r.lines.length > 0 && <div className="expense-table-context">
+              <span><strong>{t('Plată', 'Payment')}:</strong> {commonPayment || t('Mixtă — vezi coloana Plată', 'Mixed — see Payment column')}</span>
+              <span><strong>{t('Rambursare personală', 'Personal reimbursement')}:</strong> {money(r.personal)} RON</span>
+              <span><strong>{t('Aprobator', 'Approver')}:</strong> {r.state === 'DRAFT' || r.state === 'REJECTED' || r.state === 'EMPLOYEE_CORRECTION'
+                ? detail.approvalRouting?.managerName || t('Neconfigurat','Not configured')
+                : detail.managerName || detail.approvalRouting?.managerName || t('Neconfigurat','Not configured')}</span>
+            </div>}
+            {r.lines.length > 0 && <p className="small muted expense-table-hint">{t('Derulează tabelul orizontal pentru toate coloanele. Deschide originalul sau editează bonul pentru detalii.', 'Scroll the table horizontally for every column. Open the original or edit the receipt for details.')}</p>}
             {r.lines.length > 0 && <div className="expense-table-scroll" role="region" aria-label={t('Tabel cheltuieli', 'Expense table')} tabIndex={0}>
             <table className="saved-expense-table">
               <thead><tr>
                 <th scope="col">#</th>
                 <th scope="col">{t('Data', 'Date')}</th>
-                <th scope="col">{t('Furnizor / categorie', 'Supplier / category')}</th>
+                <th scope="col">{t('Nr. document', 'Document no.')}</th>
+                <th scope="col">{t('Tip document', 'Document type')}</th>
+                <th scope="col">{t('Furnizor', 'Supplier')}</th>
+                <th scope="col">{t('CUI furnizor', 'Supplier tax ID')}</th>
+                <th scope="col">{t('Țară', 'Country')}</th>
+                <th scope="col">{t('CUI companie pe bon', 'Company ID on receipt')}</th>
+                <th scope="col">{t('Categorie', 'Category')}</th>
                 <th scope="col">{t('Descriere', 'Description')}</th>
+                <th scope="col">{t('Centru de cost', 'Cost centre')}</th>
+                {hasProject && <th scope="col">{t('Proiect', 'Project')}</th>}
+                {mixedExpensePayments && <th scope="col">{t('Plată', 'Payment')}</th>}
+                <th scope="col" className="expense-number">{t('TVA document', 'Document VAT')}</th>
                 <th scope="col" className="expense-number">{t('Sumă', 'Amount')}</th>
                 <th scope="col">{t('Acțiuni', 'Actions')}</th>
               </tr></thead>
@@ -1601,14 +1648,29 @@ function ReportDetail({
                 return {...a, url: '/api/report-attachments/' + a.id + (page && a.mime === 'application/pdf' ? '#page=' + page : '')};
               }), ...l.evidence.map((e: Any) => ({...e, url:'/api/evidence/' + e.id}))];
               const finalRon = l.financeRon ?? (l.reconciled ? l.settledRon : null);
-              const supplier = d.supplier || (category ? label(category) : d.category) || t('Bon', 'Receipt');
+              const supplier = d.supplier || '—';
+              const companyPrinted = d.hasCompanyCui ?? (d.documentType === 'InvoiceWithCui' ? true : d.documentType === 'InvoiceWithoutCui' ? false : null);
+              const vatRows = (d.taxes || []).filter((tax:Any)=>tax.vat != null);
+              const printedVat = vatRows.length
+                ? formatOriginal(sum(vatRows.map((tax:Any)=>tax.vat))) + ' ' + (d.taxCurrency || d.currency)
+                : d.vatTreatment && d.vatTreatment !== 'STANDARD' ? vatTreatmentLabel(d.vatTreatment) : '—';
               const date = /^\d{4}-\d{2}-\d{2}$/.test(d.date || '') ? d.date.split('-').reverse().join('.') : d.date || '—';
               return <React.Fragment key={l.id}>
               <tr className="saved-expense-row" data-expense-id={l.id}>
                 <td>{l.position}</td>
                 <td className="expense-date">{date}</td>
-                <td title={supplier}>{supplier}</td>
+                <td className="expense-document-ref" title={d.invoice || ''}>{d.invoice || '—'}</td>
+                <td>{expenseDocumentLabel(d)}</td>
+                <td className="expense-supplier" title={supplier}>{supplier}</td>
+                <td>{d.cui || '—'}</td>
+                <td>{d.country === 'ZZ' ? t('Străinătate','Abroad') : d.country || '—'}</td>
+                <td>{d.country !== 'RO' || companyPrinted == null ? '—' : companyPrinted ? t('Da','Yes') : t('Nu','No')}</td>
+                <td className="expense-category" title={category ? label(category) : d.category || ''}>{category ? label(category) : d.category || '—'}</td>
                 <td className="expense-description" title={d.description || ''}>{d.description || '—'}</td>
+                <td>{d.costCenter || '—'}</td>
+                {hasProject && <td title={d.project || ''}>{d.project || '—'}</td>}
+                {mixedExpensePayments && <td>{expensePaymentLabel(d)}</td>}
+                <td className="expense-number">{printedVat}</td>
                 <td className="expense-number"><strong>{formatOriginal(d.amount)} {d.currency}</strong>
                   {showFinancials && d.currency !== 'RON' && <small>{finalRon != null
                     ? t('Final', 'Final') + ': ' + money(finalRon) + ' RON'
@@ -1633,7 +1695,7 @@ function ReportDetail({
                   </>}
                 </div></td>
               </tr>
-              {financeReview && !editing && <tr className="expense-finance-row"><td colSpan={6}>
+              {financeReview && !editing && <tr className="expense-finance-row"><td colSpan={expenseColumns}>
                 <div className="saved-expense-finance-actions">
                   {financeReview && !editing && (
                     <>
@@ -1692,7 +1754,7 @@ function ReportDetail({
               </React.Fragment>;
             })}
               </tbody>
-              <tfoot><tr><th scope="row" colSpan={4}>{t('TOTAL CHELTUIELI', 'TOTAL EXPENSES')} ({r.lines.length})</th>
+              <tfoot><tr><th scope="row" colSpan={expenseColumns - 2}>{t('TOTAL CHELTUIELI', 'TOTAL EXPENSES')} ({r.lines.length})</th>
                 <td className="expense-number" data-expense-total><strong>{money(r.total)} RON</strong></td><td/>
               </tr></tfoot>
             </table>

@@ -575,8 +575,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const savedRows = page.locator('.saved-expense-row');
   await expect(savedRows).toHaveCount(3);
   await expect(savedRows.first()).toContainText('Mixed-rate synthetic receipt');
-  await expect(page.getByRole('columnheader',{name:'Furnizor / categorie',exact:true})).toBeVisible();
-  await expect(page.getByRole('columnheader',{name:'Sumă',exact:true})).toBeVisible();
+  for (const name of ['Data','Nr. document','Tip document','Furnizor','CUI furnizor','Țară','CUI companie pe bon','Categorie','Descriere','Centru de cost','TVA document','Sumă','Acțiuni'])
+    await expect(page.locator('.saved-expense-table').getByRole('columnheader',{name,exact:true})).toBeVisible();
+  await expect(savedRows.first()).toContainText('B-' + suffix);
+  await expect(savedRows.first()).toContainText('18546294');
+  await expect(savedRows.first()).toContainText(cc);
+  await expect(savedRows.first()).toContainText(cat);
+  await expect(page.locator('.expense-table-context')).toContainText('Plată personală');
+  await expect(page.locator('.saved-expense-table')).toHaveJSProperty('tagName','TABLE');
   await expect(savedRows.first()).not.toContainText('Aprobator decont');
   await expect(page.locator('[data-expense-total]')).toBeVisible();
   await expect(savedRows.nth(2)).toContainText('EUR');
