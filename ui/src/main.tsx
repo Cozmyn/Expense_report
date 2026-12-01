@@ -1043,13 +1043,12 @@ function ReportDetail({
     me.roles.includes('Employee') &&
     r.employeeId === me.id &&
     ['DRAFT', 'REJECTED', 'EMPLOYEE_CORRECTION'].includes(r.state);
-  const finance = me.roles.includes('Finance'),
-    editable =
-      own ||
-      (finance &&
-        ['FINANCE_REVIEW', 'READY_FOR_ERP', 'PENDING_VENDOR', 'PENDING_CARD_MATCH'].includes(
-          r.state,
-        ));
+  const finance = me.roles.includes('Finance');
+  // A role is not a workflow context. Finance staff entering their own
+  // expenses act as employees, not as reviewers of those expenses.
+  const financeReview = !own && finance &&
+    ['FINANCE_REVIEW', 'READY_FOR_ERP', 'PENDING_VENDOR', 'PENDING_CARD_MATCH'].includes(r.state);
+  const editable = own || financeReview;
   const decision =
     me.roles.includes('Manager') &&
     ['MANAGER_REVIEW', 'REAPPROVAL_REQUIRED'].includes(r.state) &&
@@ -1062,7 +1061,7 @@ function ReportDetail({
     (headerPayment === 'CompanyCard' ? headerCard || null : null) !== (r.cardId || null) ||
     headerCostCenter !== (r.costCenter || '');
   const headerSaveDisabled = busy || !headerChanged || (headerPayment === 'CompanyCard' && !headerCard);
-  const version = { version: r.version, reason };
+  const version = { version: r.version, reason: own ? '' : reason };
   const action = (a: string) => change('/reports/' + r.id + '/actions/' + a, version);
   const saveHeader = async () => {
     if (headerSaveDisabled) return;
@@ -1357,7 +1356,7 @@ function ReportDetail({
         </section>
       )}
       {!headerSetup && <>
-      {finance && editable && (
+      {financeReview && (
         <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} />
       )}
       <div className="tabs">
@@ -1383,7 +1382,7 @@ function ReportDetail({
           t={t}
           run={run}
           refresh={refresh}
-          reason={reason}
+          reason={own ? '' : reason}
           edit={Editing}
           editing={editing}
           masters={masters}
@@ -1399,8 +1398,9 @@ function ReportDetail({
               <strong>{r.purpose || t('Decont nou', 'New report')}</strong>
               <span className="muted">{r.number} · {r.lines.length} {t('bonuri salvate', 'saved receipts')}</span>
             </div>
-            {finance && <Field name={t('Motiv modificare bon', 'Receipt change reason')}>
-              <input value={reason} onChange={(e) => Reason(e.target.value)} />
+            {financeReview && <Field name={t('Motiv corecție Finance', 'Finance correction reason')}>
+              <input value={reason} onChange={(e) => Reason(e.target.value)}
+                placeholder={t('Motivul modificărilor în review', 'Reason for changes during review')} required />
             </Field>}
             {r.lines.length > 0 && <details className="workbench-receipts">
               <summary>{t('Bonuri în decont', 'Receipts in report')} ({r.lines.length})</summary>
@@ -1423,7 +1423,8 @@ function ReportDetail({
               }
               reportCostCenter={r.costCenter || ''}
               employeeCostCenter={detail.employeeCostCenter || ''}
-              finance={finance}
+              finance={financeReview}
+              financeReason={financeReview ? reason : ''}
               draftStorageKey={
                 editing.sourceGroupId ? 'ocr-draft:' + editing.sourceGroupId : 'receipt-draft:' + r.id
               }
@@ -1502,7 +1503,7 @@ function ReportDetail({
                       const form = new FormData();
                       form.append('file', file);
                       form.append('version', String(currentVersion));
-                      form.append('reason', reason);
+                      form.append('reason', own ? '' : reason);
                       const uploaded = await api(
                         `/reports/${r.id}/lines/${savedLine.id}/evidence`,
                         'POST',
@@ -1523,7 +1524,7 @@ function ReportDetail({
       )}
       {tab === 'expenses' && (
         <ReceiptAuditReview report={r} detail={detail} masters={masters} t={t}
-          editable={editable} finance={finance} onEdit={Editing} />
+          editable={editable} finance={financeReview} onEdit={Editing} />
       )}
       {tab === 'expenses' && (
         <div className="detail-grid">
@@ -1648,7 +1649,7 @@ function ReportDetail({
                       </button>
                     </>
                   )}
-                  {finance && editable && (
+                  {financeReview && (
                     <>
                       <button
                         className="text-button"
@@ -1817,7 +1818,7 @@ function ReportDetail({
           t={t}
           run={run}
           refresh={refresh}
-          finance={finance}
+          finance={finance && !own}
           editable={editable}
           me={me}
           masters={masters}
@@ -1841,7 +1842,7 @@ function ReportDetail({
           {finance && <BatchPanel report={r} me={me} t={t} run={run} refresh={refresh} />}
         </section>
       )}
-      {(decision || finance) && (
+      {(decision || (finance && !own)) && (
         <section className="panel decision-panel">
           <Field name={t('Motiv / observații', 'Reason / comments')}>
             <textarea

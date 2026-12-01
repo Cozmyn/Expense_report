@@ -101,7 +101,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       reason: 'Synthetic OCR demo account',
     });
   const manager = await create('ocr-manager-' + tag, ['Manager']);
-  await create('ocr-employee-' + tag, ['Employee'], manager.id);
+  await create('ocr-employee-' + tag, tag === 'chromium' ? ['Employee', 'Finance'] : ['Employee'], manager.id);
   const master = async (kind: string, code: string, json: any) =>
     mutate(admin, '/configuration/masters', {
       kind,
@@ -275,7 +275,39 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   const companyVat = dialog.getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true });
   await expect(companyVat).toHaveValue('');
   await expect(textMapper).toBeVisible();
-  await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(1);
+  await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(4);
+  await expect(dialog.getByLabel('Motiv corecție Finance', {exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Motiv corecție Finance', {exact:true})).toHaveCount(0);
+  await expect(dialog.getByText('Mapare contabilă Finance (opțional)', {exact:true})).toHaveCount(0);
+  // A date can be mapped even before the CUI decision, and a delayed
+  // selection must not freeze the next field or its original OCR rows.
+  let releaseSelection!: () => void;
+  let receivedSelection = false;
+  const holdSelection = new Promise<void>(resolve => { releaseSelection = resolve; });
+  await page.route('**/select-text', async route => {
+    if (!receivedSelection) {
+      receivedSelection = true;
+      await holdSelection;
+    }
+    await route.continue();
+  });
+  const firstDate = textMapper.locator('[data-ocr-target="date"]');
+  const firstAmount = textMapper.locator('[data-ocr-target="amount"]');
+  await firstDate.click();
+  await textMapper.getByRole('searchbox').fill('15.10.2026');
+  await textMapper.locator('.ocr-text-line').first().click();
+  await expect.poll(() => receivedSelection).toBeTruthy();
+  await expect(firstAmount).toBeEnabled();
+  await expect(dialog.getByLabel('Descriere / justificare', {exact:true})).toBeEditable();
+  await firstAmount.click();
+  await textMapper.getByRole('searchbox').fill('TOTAL');
+  await textMapper.locator('.ocr-text-line').filter({hasText:/TOTAL\s+121[.,]00/i}).first().click();
+  releaseSelection();
+  await expect(firstDate).toContainText('Asociat');
+  await expect(firstAmount).toContainText('Asociat');
+  await expect(textMapper.getByRole('region',{name:'Text extras OCR'})).toHaveAttribute('aria-busy','false');
+  await page.unroute('**/select-text');
+  await expect(companyVat).toHaveValue('');
   await expect(textMapper.locator('[data-ocr-target="hasCompanyCui"]')).toBeVisible();
   await expect(dialog.getByLabel('Descriere / justificare', { exact: true })).toHaveValue('');
   await expect(dialog.getByRole('button', { name: 'Salvează bonul', exact: true })).toBeDisabled();
@@ -358,7 +390,9 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await vatTarget.click();
   await textMapper.getByRole('searchbox').fill('TVA');
   const vatLine = textMapper.locator('.ocr-text-line:not(:disabled)').filter({hasText: /100[.,]00.*21[.,]00/}).first();
-  await vatLine.click();
+  await expect(vatLine).toBeEnabled();
+  // Ambiguous monetary rows show the distinct values immediately; selecting
+  // the exact VAT no longer requires first expanding the row.
   const choices = textMapper.getByRole('group', {name: 'Valori disponibile'});
   await expect(choices.getByRole('button', {name: '100.00', exact: true})).toBeVisible();
   await choices.getByRole('button', {name: '21.00', exact: true}).click();

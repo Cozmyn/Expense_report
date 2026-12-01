@@ -304,3 +304,10 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 .ocr-direct-row .primary{flex:0 0 auto;max-width:65%;min-height:42px}
 .ocr-technical-toggle{margin:6px 0;display:inline-flex}
 @media(max-width:760px){.ocr-direct-row{flex-wrap:wrap}.ocr-direct-row .primary{max-width:none;flex-basis:100%}}
+
+/* OCR selection remains interactive while earlier associations are persisted.
+   Ambiguous rows expose the individual values directly, without expansion. */
+.ocr-inline-values{display:flex;flex-wrap:wrap;gap:5px;padding:4px 5px 8px 32px}
+.ocr-inline-values button{min-height:34px;padding:4px 9px;border:1px solid #91b6a8;background:#edf7f2;color:#075e50}
+.ocr-inline-values button:hover:not(:disabled){background:#d7efe5;border-color:#08725e}
+.ocr-source-only[aria-busy="true"] .ocr-mapping-feedback{color:var(--muted)}

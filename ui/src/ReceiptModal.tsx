@@ -42,6 +42,7 @@ export default function ReceiptModal({
   reportCostCenter,
   employeeCostCenter,
   finance,
+  financeReason = '',
   draftStorageKey,
   localDraftScope,
   masters,
@@ -79,6 +80,8 @@ export default function ReceiptModal({
   const [mappedValues, MappedValues] = useState<Record<string, string>>({});
   const [manualOverrides, ManualOverrides] = useState<string[]>([]);
   const [ocrSelecting, OcrSelecting] = useState(false);
+  const manualEdits = useRef<Record<string, number>>({});
+  const financeReasonReady = !finance || financeReason.trim().length >= 3;
   const canMapText = !!(expense.sourceGroupId && expense.sourceAttachmentId);
   const [lookup, Lookup] = useState<Any | null>(null),
     [looking, Looking] = useState(false),
@@ -390,7 +393,7 @@ export default function ReceiptModal({
   const domestic = d.country === 'RO',
     vat = domestic && d.hasCompanyCui === true;
   const classificationReady = !!d.country && (!domestic || d.hasCompanyCui === true || d.hasCompanyCui === false);
-  const ocrFields = receiptOcrFields(domestic, classificationReady, vat, !d.vatTreatment || d.vatTreatment === 'STANDARD');
+  const ocrFields = receiptOcrFields(domestic, vat, !d.vatTreatment || d.vatTreatment === 'STANDARD');
   const ocrWorkspaceReady = canMapText;
   const activeScanField = ocrFields.includes(scanField) ? scanField : ocrFields[0];
   const manualCurrencies = Array.from(new Set<string>([
@@ -413,7 +416,7 @@ export default function ReceiptModal({
     OcrVerified(false);
     D((old: Any) => ({
       ...old, country, hasCompanyCui,
-      supplierConfirmed: false,
+      supplierConfirmed: old.country === country && old.hasCompanyCui === hasCompanyCui ? old.supplierConfirmed : false,
       taxCurrency: old.currency,
       // Keep suggestions in the open form when toggling; non-VAT saves
       // already remove the inapplicable supplier CUI and tax rows.
@@ -683,7 +686,7 @@ export default function ReceiptModal({
   const scanAction = (key: string) =>
     ocrWorkspaceReady && ocrFields.includes(key) ? (
       <button type="button" className={'ocr-scan-action' + (isMapped(key) ? ' ocr-associated' : '')}
-        data-ocr-target={key} aria-pressed={activeScanField === key} disabled={ocrSelecting || busy || !draftReady}
+        data-ocr-target={key} aria-pressed={activeScanField === key} disabled={busy || !draftReady}
         aria-label={t('Alege din textul OCR: ', 'Choose from OCR text: ') + ocrFieldLabel(key, t)}
         onClick={() => openTextField(key)}>
         {isMapped(key) ? t('Asociat', 'Mapped') + ' · OCR' : t('Din OCR','From OCR')}</button>
@@ -723,7 +726,15 @@ export default function ReceiptModal({
       </>
     );
   };
-  const applyText = async (field: string, value: string) => {
+  const getSelectionContext = () => ({...manualEdits.current});
+  const applyText = async (field: string, value: string, context: Record<string, number>) => {
+    // A user may keep typing or selecting while OCR requests are serialized.
+    // Never overwrite a newer manual entry when a response arrives late.
+    const changed = (key: string) => (manualEdits.current[key] || 0) !== (context[key] || 0);
+    if (changed(field) || (field === 'hasCompanyCui' && changed('country'))) {
+      await onSourceSelected?.();
+      return false;
+    }
     modified.current = true;
     OcrVerified(false);
     MappedValues(old => ({...old, [field]: value}));
@@ -737,10 +748,10 @@ export default function ReceiptModal({
     } else {
       D(old => {
         if (field === 'currency') return { ...old, currency: value, taxCurrency: value };
-        if (field === 'date') return { ...old, date: value, supplierConfirmed: false };
+        if (field === 'date') return old.date === value ? old : { ...old, date: value, supplierConfirmed: false };
         // Apply the same supplier-confirmation reset as editing the CUI manually.
         if (field === 'cui' && String(old.cui || '') !== value)
-          return { ...old, cui: value, supplier: '', supplierConfirmed: false };
+          return { ...old, cui: value, supplier: changed('supplier') ? old.supplier : '', supplierConfirmed: false };
         if (field === 'supplier' && String(old.supplier || '') !== value)
           return { ...old, supplier: value, supplierConfirmed: false };
         return { ...old, [field]: value };
@@ -748,6 +759,7 @@ export default function ReceiptModal({
       ManualFields(old => old.includes(field) ? old : [...old, field]);
     }
     await onSourceSelected?.();
+    return true;
   };
   const companyConfirmation = (
 <Field
@@ -760,7 +772,7 @@ export default function ReceiptModal({
                     : t('CUI-ul companiei, nu al furnizorului.', 'Company VAT ID, not supplier VAT ID.')}
                   action={scanAction('hasCompanyCui')}
                 >
-                  <select data-ocr-field="hasCompanyCui" form={receiptFormId} disabled={busy || ocrSelecting}
+                  <select data-ocr-field="hasCompanyCui" form={receiptFormId} disabled={busy}
                     required
                     value={typeof d.hasCompanyCui !== 'boolean' ? '' : d.hasCompanyCui ? 'yes' : 'no'}
                     onChange={(e) => changeClassification('RO', e.target.value === '' ? null : e.target.value === 'yes')}
@@ -781,7 +793,7 @@ export default function ReceiptModal({
   const receiptIdentity = (
               <div className="form-grid receipt-identity-grid">
               <Field name={t('Tip document', 'Document type')}>
-                <select form={receiptFormId} disabled={busy || ocrSelecting}
+                <select form={receiptFormId} disabled={busy}
                   value={
                     ['InvoiceWithCui', 'InvoiceWithoutCui'].includes(d.documentType)
                       ? 'Invoice'
@@ -806,7 +818,7 @@ export default function ReceiptModal({
                 </select>
               </Field>
               <Field name={t('Furnizorul este din România?', 'Is the supplier from Romania?')}>
-                <select form={receiptFormId} disabled={busy || ocrSelecting}
+                <select data-ocr-field="country" form={receiptFormId} disabled={busy}
                   required
                   value={!d.country ? '' : domestic ? 'yes' : 'no'}
                   onChange={(e) => {
@@ -825,7 +837,7 @@ export default function ReceiptModal({
                 !domestic &&
                 options('countries').some((m: Any) => m.code !== 'RO') && (
                   <Field name={t('Țara furnizorului (opțional)', 'Supplier country (optional)')}>
-                    <select form={receiptFormId} disabled={busy || ocrSelecting} value={d.country} onChange={(e) => changeClassification(e.target.value, false)}>
+                    <select data-ocr-field="country" form={receiptFormId} disabled={busy} value={d.country} onChange={(e) => changeClassification(e.target.value, false)}>
                       <option value="ZZ">{t('Țară nespecificată', 'Unspecified country')}</option>
                       {options('countries')
                         .filter((m: Any) => m.code !== 'RO' && m.code !== 'ZZ')
@@ -887,7 +899,6 @@ export default function ReceiptModal({
             id={receiptFormId}
             ref={formRef}
             className={canMapText ? 'receipt-single-form' : undefined}
-            inert={ocrSelecting ? true : undefined}
             onChangeCapture={(event) => {
               modified.current = true;
               OcrVerified(false);
@@ -895,6 +906,7 @@ export default function ReceiptModal({
               if (key) {
                 ManualFields(old => old.includes(key) ? old : [...old, key]);
                 const target = key.startsWith('tax:') ? 'taxVat:' + key.slice(4) : key;
+                manualEdits.current[target] = (manualEdits.current[target] || 0) + 1;
                 ManualOverrides(old => old.includes(target) ? old : [...old, target]);
               }
             }}
@@ -918,7 +930,7 @@ export default function ReceiptModal({
             }}
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!classificationReady || ocrSelecting || saving.current || busy || (taxError && !finance) || supplierError) return;
+              if (!classificationReady || !financeReasonReady || ocrSelecting || saving.current || busy || (taxError && !finance) || supplierError) return;
               saving.current = true;
               if (draftTimer.current) clearTimeout(draftTimer.current);
               await draftQueue.current.catch(() => {});
@@ -1147,8 +1159,8 @@ export default function ReceiptModal({
                     max={new Date().toISOString().slice(0, 10)}
                     value={d.date}
                     onChange={(e) => {
-                      set('date', e.target.value);
-                      set('supplierConfirmed', false);
+                      const date = e.target.value;
+                      D(old => ({...old, date, supplierConfirmed: old.date === date ? old.supplierConfirmed : false}));
                     }}
                   />
                 </Field>
@@ -1736,9 +1748,9 @@ export default function ReceiptModal({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={busy || ocrSelecting}
+                  disabled={busy || ocrSelecting || !financeReasonReady}
                   onClick={async () => {
-                    if (ocrSelecting || saving.current || busy) return;
+                    if (ocrSelecting || saving.current || busy || !financeReasonReady) return;
                     DraftError('');
                     saving.current = true;
                     if (draftTimer.current) clearTimeout(draftTimer.current);
@@ -1772,7 +1784,7 @@ export default function ReceiptModal({
                 type="submit"
                 onClick={() => { saveNextRequested.current = false; }}
                 disabled={
-                  busy || ocrSelecting ||
+                  busy || ocrSelecting || !financeReasonReady ||
                   !classificationReady ||
                   (taxError && !finance) ||
                   supplierError ||
@@ -1784,7 +1796,7 @@ export default function ReceiptModal({
               <button
                 type="submit" className="secondary"
                 onClick={() => { saveNextRequested.current = true; }}
-                disabled={busy || ocrSelecting || !classificationReady || (taxError && !finance) || supplierError
+                disabled={busy || ocrSelecting || !financeReasonReady || !classificationReady || (taxError && !finance) || supplierError
                   || (domestic && d.hasCompanyCui === null)}
               >
                 {t('Salvează și următorul', 'Save and next')}
@@ -1797,10 +1809,10 @@ export default function ReceiptModal({
               <OcrTextPicker
                 endpoint={'/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/groups/' + expense.sourceGroupId}
                 t={t} field={activeScanField} selectionToken={scanRequest}
-                finance={finance} fields={ocrFields} companyCui={companyCui}
+                finance={finance} financeReason={financeReason} fields={ocrFields} companyCui={companyCui}
                 disabled={busy || !draftReady} onBusyChange={OcrSelecting}
                 onFocusField={focusManualField} onNextField={focusNextField}
-                onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
+                getSelectionContext={getSelectionContext} onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
                 onOpenOriginal={original ? () => {
                   const panel = dialogRef.current?.querySelector<HTMLElement>('.receipt-source-workspace .receipt-original');
                   if (window.matchMedia('(max-width:980px)').matches) panel?.scrollIntoView({block: 'start'});

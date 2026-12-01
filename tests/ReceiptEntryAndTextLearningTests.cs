@@ -116,6 +116,26 @@ public class ReceiptEntryAndTextLearningTests
     public void ManualOcrCorrectionValidatesWholeValue(string field, string input, string? expected)
         => Assert.Equal(expected, OcrTextSelection.NormalizeCorrection(field, input));
 
+    [Theory]
+    [InlineData("DATA: 1.2.2026 12:45", "2026-02-01")]
+    [InlineData("Data 01 / 02 / 2026 Ora 10:30", "2026-02-01")]
+    [InlineData("DATE 2026-2-1", "2026-02-01")]
+    [InlineData("DATA: 01.02.26", "2026-02-01")]
+    [InlineData("01-02-2026", "2026-02-01")]
+    [InlineData("2026/02/01", "2026-02-01")]
+    public void OcrDateCanBeChosenDirectlyInCommonPrintedFormats(string input, string expected)
+        => Assert.Equal(expected, Assert.Single(OcrTextSelection.Values("date", input)));
+
+    [Fact]
+    public void InvalidDatesAndTimeOnlyAreNotOfferedAsDateValues()
+    {
+        Assert.Empty(OcrTextSelection.Values("date", "DATA 31.02.2026"));
+        Assert.Empty(OcrTextSelection.Values("date", "ORA 12:30:45"));
+        Assert.Empty(OcrTextSelection.Values("date", "DATA 2026-13-01"));
+        Assert.Equal(new[] { "2026-02-01", "2026-02-02" },
+            OcrTextSelection.Values("date", "01.02.2026 - 02.02.2026"));
+    }
+
     [Fact]
     public void TextSelectionLearnsFreshValuesEvenWhenParserWasWrong()
     {

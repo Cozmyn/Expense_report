@@ -15,7 +15,21 @@ public static class OcrTextSelection
     public static bool Learnable(string field) => Fields.Contains(field) && field != "hasCompanyCui";
     static readonly Regex Money = new(@"(?<!\d)[-+]?\d+(?:[ .,]\d{3})*[.,]\d{2}(?!\d)");
     static readonly Regex Currency = new(@"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK)\b", RegexOptions.IgnoreCase);
-    static readonly Regex Date = new(@"\b(\d{2}[./-]\d{2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\b");
+    // Receipt dates are commonly printed without leading zeroes, with a
+    // short year or with spaces inserted by OCR. Never interpret a timestamp
+    // as a date, or silently repair an impossible calendar day.
+    static readonly Regex Date = new(@"(?<![\d./-])(?:\d{4}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{1,2}|\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*(?:\d{4}|\d{2}))(?![\d./-])");
+    static string? NormalizeDate(string input)
+    {
+        var dateText = Regex.Replace(input.Trim(), @"\s*([./-])\s*", "$1");
+        // Fiscal receipt short years refer to 2000–2099. Explicitly choose
+        // this century, rather than inheriting the machine's two-digit pivot.
+        dateText = Regex.Replace(dateText, @"\A(\d{1,2}[./-]\d{1,2}[./-])(\d{2})\z", "${1}20${2}");
+        return DateOnly.TryParseExact(dateText,
+            ["d.M.yyyy", "d/M/yyyy", "d-M-yyyy", "yyyy-M-d", "yyyy/M/d", "yyyy.M.d"],
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+    }
     static string Space(string text) => Regex.Replace(text.Trim(), @"\s+", " ");
     static string Shape(string text) => Regex.Replace(Space(text).ToUpperInvariant(), @"\d+", "#");
     static bool Label(string text) => text.Count(char.IsLetter) >= 2;
@@ -36,7 +50,7 @@ public static class OcrTextSelection
             return Regex.Matches(text, @"(?<!\d)\d{2,10}(?!\d)").Cast<System.Text.RegularExpressions.Match>()
                 .Select(m => Rules.Cui(m.Value)).Where(Rules.ValidCui).ToArray();
         if (field == "date")
-            return Date.Matches(text).Cast<System.Text.RegularExpressions.Match>().Select(m => OcrFieldSelection.Extract(field, m.Value))
+            return Date.Matches(text).Cast<System.Text.RegularExpressions.Match>().Select(m => NormalizeDate(m.Value))
                 .OfType<string>().ToArray();
         if (field == "currency")
             return Currency.Matches(text).Cast<System.Text.RegularExpressions.Match>().Select(m => OcrFieldSelection.Extract(field, m.Value))
@@ -60,11 +74,7 @@ public static class OcrTextSelection
                 return null;
             return ReceiptParser.Number(text)?.ToString("0.00", CultureInfo.InvariantCulture);
         }
-        if (field == "date")
-            return DateOnly.TryParseExact(text,
-                ["d.M.yyyy", "d/M/yyyy", "d-M-yyyy", "yyyy-MM-dd"],
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-                ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+        if (field == "date") return NormalizeDate(text);
         if (field == "currency")
         {
             var code = text.ToUpperInvariant();
