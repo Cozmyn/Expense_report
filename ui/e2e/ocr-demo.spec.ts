@@ -681,6 +681,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await mutate(employee, '/reports/'+splitReport.id, {version:splitReport.version,purpose:splitReport.purpose,
     payment:'Personal',cardId:null,costCenter:cc}, 'PATCH');
   await page.goto('/reports/'+splitReport.id);
+  await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Multiple');
   await page.getByLabel('Adaugă PDF sau fotografie',{exact:true}).setInputFiles({
     name:'manual-split-'+tag+'.pdf',mimeType:'application/pdf',
     buffer:pdf([['STORE ALFA '+tag,'BON FISCAL NR MANUAL-A','TOTAL 10.00 RON','','','','STORE BETA '+tag,'BON FISCAL NR MANUAL-B','TOTAL 20.00 RON']])
@@ -704,11 +705,13 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   }
   expect(splitState.candidates).toHaveLength(1);
   const parentId = splitState.candidates[0].id;
-  await expect(page.getByRole('button',{name:'Selectează din nou bonurile',exact:true})).toBeVisible({timeout:30000});
-  await page.getByRole('button',{name:'Selectează din nou bonurile',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toBeVisible({timeout:30000});
+  await page.getByRole('button',{name:'Selectează manual bonurile',exact:true}).click();
   const splitPanel=page.getByRole('region',{name:'Separare manuală bonuri',exact:true});
   await expect(splitPanel).toBeVisible();
   await expect(splitPanel.getByRole('button',{name:'Delimitează regiunea',exact:true})).toHaveCount(0);
+  await splitPanel.getByLabel('Câte bonuri sunt în document?',{exact:true}).fill('3');
+  await splitPanel.getByText('Selectare cu tastatura',{exact:true}).click();
   const keyboardRegion = splitPanel.getByRole('group',{name:'Regiune accesibilă prin tastatură',exact:true});
   const draw = async (y:string,height:string) => {
     await keyboardRegion.getByLabel('Stânga (%)',{exact:true}).fill('2');
@@ -719,8 +722,20 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   };
   await draw('2','23');
   await draw('27','35');
-  await expect(splitPanel.getByRole('status').filter({hasText:'Bonuri delimitate'})).toHaveText('Bonuri delimitate: 2');
-  await splitPanel.getByRole('button',{name:'Confirmă selecția și recitește OCR',exact:true}).click();
+  await expect(splitPanel.getByRole('status').filter({hasText:'Bonuri delimitate'})).toHaveText('Bonuri delimitate: 2/3');
+  const saveSelection = splitPanel.getByRole('button',{name:'Salvează și recitește OCR',exact:true});
+  await expect(saveSelection).toBeDisabled();
+  await draw('70','20');
+  await expect(splitPanel.getByRole('status').filter({hasText:'Bonuri delimitate'})).toHaveText('Bonuri delimitate: 3/3');
+  await splitPanel.getByRole('button',{name:'Elimină bonul 3',exact:true}).click();
+  await expect(saveSelection).toBeDisabled();
+  await splitPanel.getByLabel('Câte bonuri sunt în document?',{exact:true}).fill('2');
+  await splitPanel.getByRole('button',{name:'Editează bonul 2',exact:true}).click();
+  await expect(saveSelection).toBeDisabled();
+  await draw('27','35');
+  await expect(saveSelection).toBeEnabled();
+  await expect(splitPanel.getByRole('list',{name:'Bonuri selectate',exact:true}).getByRole('listitem')).toHaveCount(2);
+  await saveSelection.click();
   await expect.poll(async()=> (await splitReview())?.candidates?.length || 0,{timeout:90000}).toBe(2);
   await expect(page.getByText('Bonurile au fost separate și recitite individual. Verifică fiecare bon înainte de salvare.',{exact:true})).toBeVisible({timeout:90000});
   splitState=await splitReview();

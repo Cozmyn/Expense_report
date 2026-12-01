@@ -577,3 +577,13 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 .finance-inline-preview{border:1px solid var(--border);border-radius:8px;padding:12px;margin-top:14px;scroll-margin-top:12px;min-width:0}
 .finance-inline-preview .document-image-scroll{max-height:70vh}
 .finance-receipt-fx{background:#f2f7f5;border:1px solid var(--border);border-radius:8px;padding:10px}
+
+/* Focused manual receipt selection. */
+.split-receipt-count{display:flex;flex-direction:column;gap:6px;max-width:320px;margin:12px 0}
+.split-receipt-count input{max-width:120px}
+.manual-receipt-split .selection-footer .split-receipt-list{list-style:none;padding:0;margin:0;flex-basis:100%;display:flex;flex-direction:column;gap:6px}
+.split-receipt-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;border:1px solid var(--border);border-radius:8px}
+.split-receipt-row>span:nth-child(2){flex:1}
+.split-receipt-row.editing{outline:2px solid #1d4ed8;outline-offset:1px}
+.split-receipt-number{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:4px;background:#075e50;color:white;font-weight:700}
+.direct-selection-accessibility details>summary{cursor:pointer;color:var(--muted);padding:6px 0}

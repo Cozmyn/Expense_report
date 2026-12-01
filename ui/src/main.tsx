@@ -1189,7 +1189,7 @@ function ReportDetail({
               t={t}
               busy={busy}
               onClose={() => Editing(null)}
-              onSeparateReceipts={!editing.id && editing.sourceGroupId && editing.sourceAttachmentId ? () => {
+              onSeparateReceipts={!editing.id && editing.sourceGroupId && editing.sourceAttachmentId && r.attachments?.some((a:Any) => a.id === editing.sourceAttachmentId && a.receiptMode !== 'Single' && a.receiptMode !== 'Manual') ? () => {
                 SplitRequest({fileId:editing.sourceAttachmentId, groupId:editing.sourceGroupId});
                 Editing(null);
               } : undefined}
