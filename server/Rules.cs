@@ -46,6 +46,15 @@ public static class Rules
     public static int VatCodeCount(ExpenseData d, IReadOnlyList<Master> masters, decimal? ronFactor = null) =>
         d.Taxes.Count(t => t.Base != 0 || t.Vat != 0);
 
+    public static decimal? PrintedVatRate(TaxData tax, IReadOnlyList<Master> masters) =>
+        tax.PrintedRate ?? (masters.FirstOrDefault(m => m.Id == tax.RateId && m.Kind == "vat") is { } mapping
+            ? Number(mapping, "rate") : null);
+
+    // Employee entry and managerial approval check the receipt itself.
+    // Finance acceptance and ERP preflight still enforce accounting mapping.
+    public static bool ShowFinanceVatMapping(string state, bool erp = false) =>
+        erp || (!States.EmployeeEdit(state) && state is not (States.Manager or States.Reapproval));
+
     public static decimal TaxTotal(ExpenseData d) => Money(d.Taxes.Sum(t => t.Base + t.Vat));
 
     public static decimal TaxExpected(Line l) => l.Data().Amount;
@@ -333,7 +342,7 @@ public static class Rules
                         "VAT ID is absent from the internal database. Check the receipt and confirm it is correct; Finance will add the supplier."
                     );
             }
-            issues.AddRange(VatIssues(l, masters));
+            issues.AddRange(VatIssues(l, masters).Where(p => p.Code != "vat_mapping" || ShowFinanceVatMapping(r.State, erp)));
             if (erp)
             {
                 var mapping = masters.SingleOrDefault(m =>

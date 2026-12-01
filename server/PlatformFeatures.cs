@@ -12,16 +12,17 @@ public static class PlatformFeatures
         ClaimsPrincipal user,
         ExpenseData data,
         string? reason,
-        AccountingOverride? existing = null
+        AccountingOverride? existing = null,
+        bool financeReview = false
     )
     {
         if (data.Accounting == existing)
             return;
         Guard.Require(
-            user.IsInRole("Finance"),
+            user.IsInRole("Finance") && financeReview,
             "accounting_permission",
-            "Doar Finance poate modifica maparea contabilă.",
-            "Only Finance can override accounting mappings.",
+            "Maparea contabilă poate fi modificată doar în verificarea Finance.",
+            "Accounting mappings can only be overridden during Finance review.",
             403
         );
         Guard.Reason(reason);

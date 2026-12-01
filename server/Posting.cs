@@ -403,7 +403,9 @@ public sealed class Posting
                         Base = Money(sourceTax.Base * factor),
                         Vat = Money(sourceTax.Vat * factor),
                     };
-                    var rate = masters.Single(m => m.Id == tax.RateId && m.Kind == "vat" && Rules.Effective(m, date));
+                    var vatMapping = masters.SingleOrDefault(m => m.Id == tax.RateId && m.Kind == "vat" && Rules.Effective(m, date));
+                    Guard.Require(vatMapping != null, "vat_mapping", "Finance trebuie să completeze maparea TVA înainte de export.", "Finance must resolve the VAT mapping before export.");
+                    var rate = vatMapping!;
                     used.Add(rate);
                     sourceRate = rate.Id;
                     rateBps = (int)(Rules.Number(rate, "rate") * 100);

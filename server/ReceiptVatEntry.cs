@@ -19,11 +19,19 @@ public static class ReceiptVatEntry
         var seen = new HashSet<decimal>();
         TaxData? zero = null;
         decimal total = 0;
-        foreach (var tax in input.Taxes)
+        foreach (var sourceTax in input.Taxes)
         {
+            var tax = sourceTax;
             var master = masters.SingleOrDefault(m => m.Id == tax.RateId && m.Kind == "vat" && Rules.Effective(m, day));
-            Guard.Require(master != null, "vat_rate", "Cota TVA nu este valabilă.", "VAT rate is not effective.");
-            var rate = Rules.Number(master!, "rate");
+            // An unresolved mapping is a distinct Finance concern, not a missing
+            // printed VAT rate. Reject arbitrary invalid IDs and mismatched rates.
+            Guard.Require(master != null || (tax.RateId == Guid.Empty && tax.PrintedRate.HasValue),
+                "vat_rate", "Cota TVA nu este valabilă.", "VAT rate is not effective.");
+            var rate = master == null ? tax.PrintedRate!.Value : Rules.Number(master, "rate");
+            Guard.Require(tax.PrintedRate == null || tax.PrintedRate == rate,
+                "vat_rate", "Cota tipărită nu corespunde mapării TVA.", "Printed VAT rate does not match the mapping.");
+            if (master != null)
+                tax = tax with { PrintedRate = null };
             Guard.Require(rate is 0 or 11 or 21 && seen.Add(rate), "vat_rate", "Cota TVA este invalidă sau duplicată.", "Invalid or duplicate VAT rate.");
             Guard.Require(Math.Abs(tax.Vat) <= 1000000000000m, "vat_amount", "TVA-ul depășește limita.", "VAT exceeds the limit.");
             if (rate == 0)

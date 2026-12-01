@@ -375,7 +375,7 @@ public static class Api
                                 "Selectează și verifică un grup de documente.",
                                 "Select and verify a document group."
                             );
-                        PlatformFeatures.AccountingPermission(c.User, i.Data, i.Reason);
+                        PlatformFeatures.AccountingPermission(c.User, i.Data, i.Reason, financeReview: States.FinanceEdit(r.State));
                         Guard.Require(
                             r.Lines.Count(l => !l.Archived) < 50,
                             "limit",
@@ -426,7 +426,7 @@ public static class Api
                         var r = await svc.Version(id, i.Version, c.User);
                         svc.Edit(r, c.User, i.Reason);
                         var l = r.Lines.Single(l => l.Id == lineId && !l.Archived);
-                        PlatformFeatures.AccountingPermission(c.User, i.Data, i.Reason, l.Data().Accounting);
+                        PlatformFeatures.AccountingPermission(c.User, i.Data, i.Reason, l.Data().Accounting, States.FinanceEdit(r.State));
                         var before = l.Json;
                         await svc.Apply(l, i.Data);
                         if (i.SourceGroupId != null)

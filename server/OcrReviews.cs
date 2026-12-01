@@ -584,7 +584,7 @@ public static class OcrReviews
         var finalTaxes = line.Data()
             .Taxes.Select(t => new
             {
-                rate = Rules.Number(masterList.Single(m => m.Id == t.RateId), "rate"),
+                rate = Rules.PrintedVatRate(t, masterList)!.Value,
                 t.Base,
                 t.Vat,
             })
@@ -629,7 +629,7 @@ public static class OcrReviews
                 verifiedTaxes = line.Data()
                     .Taxes.Select(t => new
                     {
-                        rate = Rules.Number(masterList.Single(m => m.Id == t.RateId), "rate"),
+                        rate = Rules.PrintedVatRate(t, masterList)!.Value,
                         t.Base,
                         t.Vat,
                     }),
@@ -756,7 +756,7 @@ public static class OcrReviews
                         .ToList()
                     : finalExpense
                         .Taxes.Select(t => new OcrTax(
-                            masters.Where(m => m.Id == t.RateId).Select(m => Rules.Number(m, "rate")).FirstOrDefault(),
+                            Rules.PrintedVatRate(t, masters) ?? 0m,
                             t.Base,
                             t.Vat,
                             0,
@@ -857,6 +857,8 @@ public static class OcrReviews
                             "Draft can be edited only before verification.",
                             409
                         );
+                        PlatformFeatures.AccountingPermission(user: c.User, data: input.Data, reason: input.Reason,
+                            financeReview: States.FinanceEdit(report.State));
                         var json = Serialization.Write(input.Data);
                         Guard.Require(
                             json.Length <= 24000,
