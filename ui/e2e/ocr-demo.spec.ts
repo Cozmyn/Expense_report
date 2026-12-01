@@ -157,6 +157,12 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   });
   const page = await context.newPage();
   page.on('dialog', (dialog) => dialog.accept());
+  await page.route('**/api/masters', async route => {
+    const response = await route.fetch();
+    const catalogue = await response.json();
+    await route.fulfill({response, json: catalogue.filter((m: any) =>
+      m.kind !== 'vat' || Number(JSON.parse(m.json).rate) !== 21)});
+  });
   await page.goto('/');
   await page.getByRole('button', { name: report.purpose }).click();
   const invoice = (id: string, total = '10.00') => [
@@ -477,6 +483,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue('12.10');
   await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveValue(/^2\.10$/);
   await dateInput.fill('2026-10-15');
+  await expect(dialog.getByText(/lipsește maparea contabilă|Finance trebuie să aleagă o mapare contabilă/)).toHaveCount(0);
   // The incomplete draft deliberately invalidates the date-specific
   // supplier confirmation. Restore it after the lookup.
   await expect.poll(async () => (await confirmation.isVisible()) || (await dialog.locator('.supplier-result').count()) > 0).toBeTruthy();
@@ -523,6 +530,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   }
   const verified = await detail();
   expect(verified.lines).toHaveLength(9);
+  const pendingMapping = verified.lines.flatMap((l: any) => l.data.taxes).find((tax: any) => Number(tax.printedRate) === 21);
+  expect(pendingMapping).toMatchObject({rateId:'00000000-0000-0000-0000-000000000000'});
+  expect(Number(pendingMapping.vat)).toBe(2.1);
+  expect(Number(pendingMapping.base)).toBe(10);
   const withoutCompanyCui = verified.lines.find((l: any) => l.data.country === 'RO' && l.data.hasCompanyCui === false);
   expect(withoutCompanyCui).toBeTruthy();
   expect(withoutCompanyCui.data.cui).toBeNull();

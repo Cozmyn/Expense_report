@@ -1788,6 +1788,7 @@ export default function ReceiptModal({
                 </>
               ) : <p>{t('Salvează bonul pentru a reveni la decont sau salvează și continuă cu următorul bon. Trimiterea la aprobare se face din decont.',
                 'Save the receipt to return to the report, or save and continue with the next receipt. Submit for approval from the report.')}</p>}
+              {!expense.id && draftStorageKey && <p className="small muted">{t('Anulează închide editorul fără a adăuga cheltuiala; ciorna recuperabilă rămâne disponibilă.', 'Cancel closes the editor without adding the expense; the recoverable draft remains available.')}</p>}
               {(vatPending || looking || ocrSelecting || !draftReady || busy) && <p role="status">{t('Se sincronizează datele; poți continua completarea câmpurilor.', 'Synchronizing data; you can continue filling the fields.')}</p>}
               {draftError && <p className="error" role="alert">{draftError}</p>}
             </section>
