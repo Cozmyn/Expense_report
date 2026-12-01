@@ -1,4 +1,4 @@
-import { formatMoney, parseFinancialJson, compare } from './decimal.mjs';
+import { formatMoney, parseFinancialJson, compare, sum } from './decimal.mjs';
 import { stateText } from './ReportDisplay';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
@@ -410,255 +410,95 @@ export function Assignments({ t, run }: Any) {
     </section>
   );
 }
+// One list, three filters. Active backlog includes reports created before
+// the end date; a closed report is selected by its actual close event.
+const financeDay=(value:any)=>typeof value==='string'?value.slice(0,10):'';
+const financeToday=()=>{
+  const now=new Date();
+  return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+};
+const financeAmount=(value:any,t:(ro:string,en:string)=>string)=>formatMoney(value??'0',t('ro-RO','en-GB'))+' RON';
 export function FinanceWorklist({ t, run, open, masters = [], label = (m: Any) => m.nameRo }: Any) {
-  const [rows, R] = useState<Any[]>([]),
-    [filter, F] = useState<Any>({
-      q: '',
-      state: '',
-      employee: '',
-      manager: '',
-      card: '',
-      cardId: '',
-      ready: '',
-      supplier: '',
-      age: '',
-      exception: '',
-      sort: 'age',
-    }),
-    [loaded, L] = useState(false),
-    [compact, Compact] = useState(false);
-  const readableState = (state: string) => {
-    const names = stateText[state];
-    return names ? t(names[0], names[1]) : state.replace(/_/g, ' ');
-  };
-  const exceptionLabels: Record<string, [string, string]> = {
-    VENDOR_UNRESOLVED: ['Cont furnizor lipsă', 'Supplier account missing'],
-    MISSING_VENDOR_ACCOUNT: ['Cont furnizor lipsă', 'Supplier account missing'],
-    MISSING_COST_CENTER: ['Centru de cost lipsă', 'Cost centre missing'],
-    OCR_REVIEW_REQUIRED: ['Bon de verificat', 'Receipt requires review'],
-    MISSING_EVIDENCE: ['Document justificativ lipsă', 'Supporting document missing'],
-  };
-  const readableException = (code: string) => {
-    const name = exceptionLabels[code];
-    return name ? t(name[0], name[1]) : code.replace(/_/g, ' ').toLowerCase();
-  };
-  useEffect(() => {
-    run(async () => {
-      R(await api('/finance/queue'));
-      const saved = await api('/preferences/finance-filters');
-      if (saved.sort) {
-        F(saved);
-      }
-      L(true);
-    });
-  }, []);
-  const shown = rows
-    .filter((x) => {
-      const r = x.report;
-      return (
-        (!filter.state || r.state === filter.state) &&
-        (!filter.ready || r.state === 'READY_FOR_ERP') &&
-        (!filter.cardId || r.lines.some((l: Any) => l.data.cardId === filter.cardId)) &&
-        (!filter.age || x.ageDays >= Number(filter.age)) &&
-        (!filter.exception || x.exceptionCodes.includes(filter.exception)) &&
-        [
-          filter.q,
-          [r.number, r.purpose].join(' '),
-          filter.employee,
-          x.employee || '',
-          filter.manager,
-          x.manager || '',
-          filter.supplier,
-          r.lines.map((l: Any) => l.data.supplier + ' ' + l.data.cui).join(' '),
-        ].every(
-          (v, i, a) => i % 2 === 1 || !v || a[i + 1].toLowerCase().includes(v.toLowerCase()),
-        ) &&
-        (!filter.card || r.lines.some((l: Any) => l.data.payment === 'CompanyCard'))
-      );
-    })
-    .sort((a, b) =>
-      filter.sort === 'amount'
-        ? compare(b.report.total, a.report.total)
-        : filter.sort === 'employee'
-          ? (a.employee || '').localeCompare(b.employee || '')
-          : b.ageDays - a.ageDays,
-    );
-  const ready = rows.filter((row) => row.report.state === 'READY_FOR_ERP').length;
-  const exceptions = rows.filter((row) => row.exceptionCodes.length > 0).length;
-  const activeFilters = Object.entries(filter).filter(
-    ([key, value]) => key !== 'sort' && !!value,
-  ).length;
-  const resetFilters = () =>
-    F({
-      q: '', state: '', employee: '', manager: '', card: '', cardId: '',
-      ready: '', supplier: '', age: '', exception: '', sort: 'age',
-    });
-  const filterNames: Record<string, [string, string]> = {
-    q: ['Decont / scop', 'Report / purpose'],
-    employee: ['Angajat', 'Employee'],
-    manager: ['Manager', 'Manager'],
-    supplier: ['Furnizor / CUI', 'Supplier / VAT ID'],
-    age: ['Vechime minimă (zile)', 'Minimum age (days)'],
-  };
-  return (
-    <section className={compact ? 'panel finance-queue-compact' : 'panel'}>
-      <div className="section-heading">
-        <h2>{t('Coada Finance și excepții', 'Finance queue and exceptions')}</h2>
-        <button type="button" className="secondary"
-          aria-pressed={compact} onClick={() => Compact((value) => !value)}>
-          {compact ? t('Afișare confortabilă', 'Comfortable view') : t('Afișare compactă', 'Compact view')}
-        </button>
-      </div>
-      <p className="muted">
-        {t(
-          'Verifică excepțiile și documentele înainte de orice acțiune contabilă.',
-          'Check exceptions and supporting documents before any accounting action.',
-        )}
-      </p>
-      <div className="finance-queue-summary" aria-label={t('Situația deconturilor', 'Report summary')}>
-        <div><strong>{rows.length}</strong><span>{t('În coadă', 'In queue')}</span></div>
-        <div><strong>{exceptions}</strong><span>{t('Cu excepții', 'With exceptions')}</span></div>
-        <button type="button" className="secondary" onClick={() => F({ ...filter, ready: filter.ready ? '' : 'yes' })}>
-          <strong>{ready}</strong>
-          <span>{t('Gata pentru ERP', 'Ready for ERP')}{filter.ready ? ' ✓' : ''}</span>
-        </button>
-      </div>
-      <section className="finance-filters">
-        <h4>
-          {t('Caută și filtrează deconturile', 'Search and filter reports')}
-          {activeFilters > 0 ? ' · ' + activeFilters : ''}
-        </h4>
-      <div className="form-grid">
-        {['q', 'employee', 'manager', 'supplier', 'age'].map((k) => (
-          <Field
-            key={k}
-            name={t(filterNames[k][0], filterNames[k][1])}
-          >
-            <input
-              type={k === 'age' ? 'number' : 'text'}
-              value={filter[k]}
-              onChange={(e) => F({ ...filter, [k]: e.target.value })}
-            />
-          </Field>
-        ))}
-        <Field name={t('Stare', 'Status')}>
-          <select value={filter.state} onChange={(e) => F({ ...filter, state: e.target.value })}>
-            <option value="">{t('Toate', 'All')}</option>
-            {Array.from(new Set(rows.map((r) => r.report.state))).map((s) => (
-              <option key={s} value={s}>{readableState(s)}</option>
-            ))}
-          </select>
-        </Field>
-        <Field name={t('Excepție', 'Exception')}>
-          <select
-            value={filter.exception}
-            onChange={(e) => F({ ...filter, exception: e.target.value })}
-          >
-            <option value="">{t('Toate', 'All')}</option>
-            {Array.from(new Set(rows.flatMap((r) => r.exceptionCodes))).map((s: any) => (
-              <option key={s} value={s}>{readableException(s)}</option>
-            ))}
-          </select>
-        </Field>
-        <Field name={t('Sortare', 'Sort')}>
-          <select value={filter.sort} onChange={(e) => F({ ...filter, sort: e.target.value })}>
-            <option value="age">{t('Vechime', 'Age')}</option>
-            <option value="amount">{t('Sumă', 'Amount')}</option>
-            <option value="employee">{t('Angajat', 'Employee')}</option>
-          </select>
-        </Field>
-        <Field name={t('Card specific', 'Specific card')}>
-          <select
-            value={filter.cardId || ''}
-            onChange={(e) => F({ ...filter, cardId: e.target.value })}
-          >
-            <option value="">{t('Toate', 'All')}</option>
-            {Array.from(
-              new Set<string>(
-                rows.flatMap((x) => x.report.lines.map((l: Any) => l.data.cardId).filter(Boolean)),
-              ),
-            ).map((id) => (
-              <option key={id} value={id}>
-                {masters.find((m: Any) => m.id === id)
-                  ? label(masters.find((m: Any) => m.id === id))
-                  : id}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <label>
-          <input
-            type="checkbox"
-            checked={!!filter.ready}
-            onChange={(e) => F({ ...filter, ready: e.target.checked ? 'yes' : '' })}
-          />
-          {t('Doar gata pentru ERP', 'ERP ready only')}
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={!!filter.card}
-            onChange={(e) => F({ ...filter, card: e.target.checked ? 'yes' : '' })}
-          />
-          {t('Doar card companie', 'Company card only')}
-        </label>
-      </div>
-      <div className="actions">
-        <button
-          className="secondary"
-          disabled={!loaded}
-          onClick={() => run(() => api('/preferences/finance-filters', 'PUT', filter))}
-        >
-          {t('Salvează filtrele mele', 'Save my filters')}
-        </button>
-        <button type="button" className="secondary" onClick={resetFilters}>
-          {t('Șterge filtrele active', 'Clear active filters')}
-        </button>
-      </div>
-      </section>
-      <p role="status" className="small muted">
-        {shown.length} {t('deconturi afișate', 'reports shown')} {activeFilters
-          ? ' · ' + activeFilters + ' ' + t('filtre active', 'active filters') : ''}
-      </p>
-      {shown.map((x) => (
-        <button
-          key={x.report.id}
-          className="simple-row row-button"
-          onClick={() => open(x.report.id)}
-        >
-          <span>
-            <strong>
-              {x.report.number} · {x.report.purpose}
-            </strong>
-            <small>
-              {x.employee || t('Angajat nespecificat', 'Unspecified employee')}
-              {' · '}{x.manager || t('Manager nespecificat', 'Unspecified manager')}
-              {' · '}{x.ageDays} {t(x.ageDays === 1 ? 'zi' : 'zile', x.ageDays === 1 ? 'day' : 'days')}
-            </small>
-            <small className="finance-queue-money">
-              {t('Total decont', 'Report total')}: {formatMoney(x.report.total ?? 0, t('ro-RO', 'en-GB'))} RON
-              {' · '}{x.report.lines?.length || 0} {t('bonuri', 'receipts')}
-            </small>
-          </span>
-          <span>
-            <strong>{readableState(x.report.state)}</strong>
-            <small>
-              {x.exceptionCodes.length
-                ? t('Necesită atenție: ', 'Needs attention: ') +
-                  x.exceptionCodes.map(readableException).join(' · ')
-                : t('Fără excepții detectate', 'No flagged exceptions')}
-            </small>
-            {x.exceptionCodes.length > 0 && (
-              <small className="muted">
-                {t('Coduri pentru audit', 'Audit codes')}: {x.exceptionCodes.join(', ')}
-              </small>
-            )}
-          </span>
-        </button>
-      ))}
-    </section>
-  );
+  const [rows,R]=useState<Any[]>([]);
+  const [employee,Employee]=useState('');
+  const [payment,Payment]=useState('');
+  const [from,From]=useState(financeToday().slice(0,8)+'01');
+  const [to,To]=useState(financeToday());
+  const [loaded,Loaded]=useState(false);
+  useEffect(()=>{run(async()=>{R(await api('/finance/workspace'));Loaded(true);});},[]);
+  const employees=Array.from(new Map(rows.map(r=>[r.employeeId,r.employeeName])).entries())
+    .sort((a,b)=>String(a[1]).localeCompare(String(b[1])));
+  const cards=Array.from(new Set<string>(rows.flatMap(r=>r.cardIds||[])));
+  const cardName=(id:string)=>{const card=masters.find((m:Any)=>m.kind==='cards'&&m.id===id);return card?label(card):id;};
+  const valid=!(from && to && from>to);
+  const scope=rows.filter(r=>(!employee||r.employeeId===employee)
+    && (!payment || (payment==='Personal'||payment==='CompanyCard'?r.payments.includes(payment):r.cardIds.includes(payment.slice(5)))));
+  const active=valid?scope.filter(r=>r.state!=='CLOSED' && (!to || financeDay(r.created)<=to)):[];
+  const closed=valid?scope.filter(r=>r.state==='CLOSED' && r.closedAt
+    && (!from||financeDay(r.closedAt)>=from) && (!to||financeDay(r.closedAt)<=to)):[];
+  const unknown=scope.filter(r=>r.state==='CLOSED'&&!r.closedAt);
+  const total=(set:Any[],field:string)=>sum(set.map(r=>r[field]??'0'));
+  const paid=(r:Any)=>r.payments.length>1?t('Mixt','Mixed'):
+    r.payments.includes('Personal')?t('Personal','Personal'):
+    r.payments.includes('CompanyCard')?(r.cardIds.map(cardName).join(', ') || t('Card companie','Company card')):'—';
+  const date=(value:string)=>financeDay(value).split('-').reverse().join('.');
+  const status=(state:string)=>stateText[state]?t(...stateText[state]):state;
+  const table=(title:string,set:Any[],isClosed=false)=><section className="finance-ledger-section">
+    <div className="section-heading"><h3>{title} ({set.length})</h3></div>
+    {!set.length?<p className="muted">{loaded?t('Nu există deconturi în această selecție.','No reports in this selection.'):t('Se încarcă…','Loading…')}</p>:
+    <div className="table-wrap finance-ledger-scroll" role="region" aria-label={title} tabIndex={0}><table className="finance-ledger">
+      <thead><tr>
+        <th>{t('Decont / scop','Report / purpose')}</th><th>{t('Angajat','Employee')}</th>
+        <th>{t('Aprobatori','Approvers')}</th><th>{t('Plată / card','Payment / card')}</th>
+        <th>{isClosed?t('Închis la','Closed on'):t('Creat la','Created on')}</th>
+        <th>{t('Stare','Status')}</th><th>{t('Bonuri','Receipts')}</th>
+        <th className="right">{t('Personal RON','Personal RON')}</th>
+        <th className="right">{t('Card RON','Card RON')}</th><th className="right">{t('Total RON','Total RON')}</th>
+      </tr></thead>
+      <tbody>{set.map(r=><tr key={r.id}>
+        <td><button className="report-link" onClick={()=>open(r.id)}><strong>{r.number}</strong><small>{r.purpose||'—'}</small></button></td>
+        <td>{r.employeeName||'—'}</td>
+        <td>{r.approvers.length?r.approvers.map((a:Any)=><div key={a.id}>{a.name}
+          {a.approved?' · '+t('aprobat','approved'):''}</div>):'—'}</td>
+        <td>{paid(r)}</td><td>{date(isClosed?r.closedAt:r.created)||'—'}</td>
+        <td><span className={'badge '+r.state.toLowerCase()}>{status(r.state)}</span></td><td>{r.receipts}</td>
+        <td className="right amount">{financeAmount(r.personal,t)}</td>
+        <td className="right amount">{financeAmount(r.card,t)}</td>
+        <td className="right amount">{financeAmount(r.total,t)}</td>
+      </tr>)}</tbody>
+      <tfoot><tr><th colSpan={7}>{t('TOTAL','TOTAL')}</th>
+        {['personal','card','total'].map(field=><td className="right amount" key={field}>{financeAmount(total(set,field),t)}</td>)}
+      </tr></tfoot>
+    </table></div>}
+  </section>;
+  return <section className="panel finance-workspace">
+    <div className="form-grid finance-workspace-filters" aria-label={t('Filtre Finance','Finance filters')}>
+      <Field name={t('Angajat','Employee')}><select value={employee} onChange={e=>Employee(e.target.value)}>
+        <option value="">{t('Toți angajații','All employees')}</option>
+        {employees.map(([id,name])=><option key={String(id)} value={String(id)}>{name}</option>)}
+      </select></Field>
+      <Field name={t('Tip plată / card','Payment type / card')}><select value={payment} onChange={e=>Payment(e.target.value)}>
+        <option value="">{t('Toate','All')}</option><option value="Personal">{t('Plată personală','Personal payment')}</option>
+        <option value="CompanyCard">{t('Toate cardurile companiei','All company cards')}</option>
+        {cards.map(id=><option key={id} value={'card:'+id}>{cardName(id)}</option>)}
+      </select></Field>
+      <Field name={t('Perioada de la','Period from')}><input type="date" value={from} max={to||undefined} onChange={e=>From(e.target.value)}/></Field>
+      <Field name={t('Perioada până la','Period to')}><input type="date" value={to} min={from||undefined} onChange={e=>To(e.target.value)}/></Field>
+    </div>
+    {!valid&&<p role="alert" className="issue blocking">{t('Perioada nu este validă.','Invalid date range.')}</p>}
+    <div className="finance-approval-totals" aria-label={t('Totaluri Finance','Finance totals')}>
+      <div><small>{t('Personal de aprobat','Personal awaiting approval')}</small><strong>{financeAmount(total(active,'pendingPersonal'),t)}</strong></div>
+      <div><small>{t('Card de aprobat','Card awaiting approval')}</small><strong>{financeAmount(total(active,'pendingCard'),t)}</strong></div>
+      <div><small>{t('Total de aprobat','Total awaiting approval')}</small><strong>{financeAmount(sum([total(active,'pendingPersonal'),total(active,'pendingCard')]),t)}</strong></div>
+    </div>
+    <p className="small muted">{t('Active: deconturi încă deschise, create până la sfârșitul perioadei, inclusiv restanțele. Închise: data efectivă a închiderii în perioada aleasă. Sumele de aprobat includ doar bonurile care așteaptă decizia managerului.',
+      'Active: still-open reports created by the end date, including backlog. Closed: actual closure date in the selected period. Approval totals include only receipts awaiting a manager decision.')}</p>
+    {table(t('Deconturi active','Active reports'),active)}
+    {table(t('Deconturi închise în perioadă','Reports closed in period'),closed,true)}
+    {unknown.length>0&&table(t('Închise fără dată de închidere în istoric','Closed without a recorded closure date'),unknown,true)}
+  </section>;
 }
+
 export function Reporting({ t, run, open }: Any) {
   const [rows, R] = useState<Any[]>([]),
     [group, G] = useState('month'),
@@ -1072,83 +912,64 @@ export function AuditSearch({ t, run }: Any) {
 }
 
 export function FinanceDashboard({ t, run, openQueue }: Any) {
-  const [rows, R] = useState<Any[]>([]);
-  useEffect(() => {
-    run(async () => R(await api('/finance/queue')));
-  }, []);
-  const active = rows.filter((x) => !['POSTED', 'CLOSED'].includes(x.report.state));
-  const groups = [
-    ['vendor', t('Furnizori lipsă', 'Missing vendors')],
-    ['vat_', t('Excepții TVA', 'VAT exceptions')],
-    ['duplicate_', t('Duplicate', 'Duplicates')],
-    ['reconciliation', t('Carduri nereconciliate', 'Unreconciled cards')],
-    ['ready', t('Gata pentru ERP', 'ERP ready')],
-    ['aged', t('Mai vechi de 7 zile', 'Older than 7 days')],
-  ];
-  return (
-    <section className="panel">
-      <h2>{t('Situația Finance', 'Finance overview')}</h2>
-      <div className="stats">
-        {groups.map(([code, label]) => {
-          const count = active.filter((x) =>
-            code === 'ready'
-              ? x.report.state === 'READY_FOR_ERP'
-              : code === 'aged'
-                ? x.ageDays >= 7
-                : x.exceptionCodes.some((v: string) => v.startsWith(code)),
-          ).length;
-          return (
-            <button className="stat row-button" key={code} onClick={openQueue}>
-              <span>{label}</span>
-              <strong>{count}</strong>
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
+  const [rows,R]=useState<Any[]>([]);
+  useEffect(()=>{run(async()=>R(await api('/finance/workspace')));},[]);
+  const active=rows.filter(r=>r.state!=='CLOSED');
+  return <section className="panel">
+    <div className="section-heading"><h2>{t('Situația Finance','Finance overview')}</h2>
+      <button className="secondary" onClick={openQueue}>{t('Deschide Finance','Open Finance')}</button></div>
+    <div className="finance-approval-totals">
+      <div><small>{t('Deconturi active','Active reports')}</small><strong>{active.length}</strong></div>
+      <div><small>{t('Personal de aprobat','Personal awaiting approval')}</small><strong>{financeAmount(sum(active.map(r=>r.pendingPersonal)),t)}</strong></div>
+      <div><small>{t('Card de aprobat','Card awaiting approval')}</small><strong>{financeAmount(sum(active.map(r=>r.pendingCard)),t)}</strong></div>
+    </div>
+  </section>;
 }
 
-export function FinanceRouting({ report, t, run, refresh, reason }: Any) {
-  const [users, U] = useState<Any[]>([]),
-    [employee, E] = useState(report.employeeId);
-  useEffect(() => {
-    run(async () => U(await api('/directory')));
-  }, []);
-  return (
-    <section className="panel">
-      <h3>{t('Corectează angajatul decontului', 'Correct report employee')}</h3>
-      <p>{t(
-        'Finance poate corecta angajatul. Managerul de aprobare NU poate fi selectat manual: este proprietarul centrului de cost cu cea mai mare valoare cumulată a cheltuielilor.',
-        'Finance can correct the employee. Approval manager cannot be chosen manually: it is the owner of the cost centre with the highest combined expense value.'
-      )}</p>
-      <div className="form-grid">
-        <Field name={t('Angajat', 'Employee')}>
-          <select value={employee} onChange={(e) => E(e.target.value)}>
-            {users.filter((u) => u.roles.includes('Employee')).map((u) => (
-              <option key={u.id} value={u.id}>{u.name} · {u.worker}</option>
-            ))}
-          </select>
-        </Field>
-        <Field name={t('Managerul atribuit anterior', 'Previously assigned approver')}
-          note={t('Managerul va fi recalculat automat pe baza centrelor de cost ale bonurilor.',
-                  'The approver will be recalculated automatically from receipt cost centres.')}>
-          <input readOnly value={
-            users.find((u) => u.id === report.managerId)?.name ||
-            t('Nedisponibil', 'Unavailable')
-          } />
-        </Field>
-      </div>
-      <button className="secondary"
-        disabled={reason.trim().length < 3 || employee === report.employeeId}
-        onClick={() => run(async () => {
-          await api('/finance/reports/' + report.id + '/routing', 'POST', {
-            version: report.version, employeeId: employee, managerId: null, reason,
-          });
-          await refresh();
-        })}>
-        {t('Corectează angajatul și cere reaprobare', 'Correct employee & request reapproval')}
-      </button>
-    </section>
-  );
+export function FinanceRouting({ report, t, run, refresh, reason, onDirty }: Any) {
+  const [users,U]=useState<Any[]>([]);
+  const [employee,E]=useState(report.employeeId);
+  const [manager,M]=useState(report.approvalOverrideManagerId||'');
+  const initialLines=()=>Object.fromEntries(report.lines.map((l:Any)=>[l.id,l.approvalManagerId||'']));
+  const [lineManagers,LM]=useState<Record<string,string>>(initialLines);
+  useEffect(()=>{run(async()=>U(await api('/directory')));},[]);
+  useEffect(()=>{E(report.employeeId);M(report.approvalOverrideManagerId||'');LM(initialLines());},[report.id,report.version]);
+  const dirty=employee!==report.employeeId||manager!==(report.approvalOverrideManagerId||'')
+    ||report.lines.some((l:Any)=>(lineManagers[l.id]||'')!==(l.approvalManagerId||''));
+  useEffect(()=>{onDirty?.(dirty);},[dirty]);
+  useEffect(()=>()=>onDirty?.(false),[]);
+  const managers=users.filter(u=>u.roles.includes('Manager')&&u.id!==employee);
+  const names=(value:string)=>users.find(u=>u.id===value)?.name||value;
+  const choices=(selected:string)=><>
+    {selected&&!managers.some(u=>u.id===selected)&&<option value={selected}>{names(selected)} · {t('indisponibil','unavailable')}</option>}
+    {managers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
+  </>;
+  return <section className="finance-routing-editor">
+    <h3>{t('Angajat și aprobatori','Employee and approvers')}</h3>
+    <div className="form-grid">
+      <Field name={t('Angajat','Employee')}><select value={employee} onChange={e=>E(e.target.value)}>
+        {!users.some(u=>u.id===employee)&&<option value={employee}>{report.employeeName||employee}</option>}
+        {users.filter(u=>u.roles.includes('Employee')).map(u=><option key={u.id} value={u.id}>{u.name} · {u.worker}</option>)}
+      </select></Field>
+      <Field name={t('Aprobator implicit','Default approver')}><select value={manager} onChange={e=>M(e.target.value)}>
+        <option value="">{t('Automat conform regulilor existente','Automatic using existing rules')}</option>{choices(manager)}
+      </select></Field>
+    </div>
+    {report.lines.length>0&&<div className="table-wrap finance-ledger-scroll"><table className="finance-approval-plan-table">
+      <thead><tr><th>{t('Bon','Receipt')}</th><th>{t('Descriere','Description')}</th><th>{t('Sumă','Amount')}</th><th>{t('Aprobator','Approver')}</th></tr></thead>
+      <tbody>{report.lines.map((l:Any)=><tr key={l.id}>
+        <td>{l.position}</td><td>{l.data.supplier||l.data.description}</td><td>{formatMoney(l.data.amount,t('ro-RO','en-GB'))} {l.data.currency}</td>
+        <td><select aria-label={t('Aprobator bon','Receipt approver')+' '+l.position} value={lineManagers[l.id]||''}
+          onChange={e=>LM(old=>({...old,[l.id]:e.target.value}))}>
+          <option value="">{t('Aprobator implicit','Default approver')}</option>{choices(lineManagers[l.id]||'')}
+        </select></td>
+      </tr>)}</tbody></table></div>}
+    <p className="small">{t('Alege alt aprobator numai pentru bonurile care trebuie verificate separat. Toate aprobările trebuie finalizate înainte de export.',
+      'Choose a different approver only for receipts that need separate review. All approvals must finish before export.')}</p>
+    <button className="primary" disabled={!dirty||reason.trim().length<3}
+      onClick={()=>run(async()=>{await api('/finance/reports/'+report.id+'/approval-plan','POST',{
+        version:report.version,employeeId:employee,managerId:manager||null,
+        lines:report.lines.map((l:Any)=>({lineId:l.id,managerId:lineManagers[l.id]||null})),reason,
+      });await refresh();})}>{t('Salvează angajatul și aprobatorii','Save employee and approvers')}</button>
+  </section>;
 }

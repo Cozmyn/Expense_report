@@ -116,6 +116,41 @@ public static class FinanceApprovalPlan
 
     public static void Map(RouteGroupBuilder api)
     {
+        // Lightweight list: no full validation or OCR extraction for every
+        // historical report merely to display Finance's ledger.
+        api.MapGet("/finance/workspace",async(Db db,Reports svc,HttpContext c)=>
+        {
+            var reports=await svc.Scope(c.User).AsNoTracking().Include(r=>r.Lines).ToListAsync();
+            var ids=reports.Select(r=>r.Id).ToList();
+            var users=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.Name);
+            var approvals=(await db.Decisions.AsNoTracking().Where(d=>ids.Contains(d.ReportId) && d.Action=="approve")
+                .ToListAsync()).ToLookup(d=>d.ReportId);
+            var closures=(await db.Audits.AsNoTracking().Where(a=>a.ReportId!=null && ids.Contains(a.ReportId.Value) && a.Action=="close")
+                .Select(a=>new {a.ReportId,a.At}).ToListAsync()).ToLookup(a=>a.ReportId);
+            return reports.OrderByDescending(r=>r.Updated).Select(r=>
+            {
+                var lines=r.Lines.Where(l=>!l.Archived).ToList();
+                var required=Required(r);
+                var approved=Approved(r,approvals[r.Id]);
+                var waiting=r.State is States.Manager or States.Reapproval;
+                var pending=waiting?lines.Where(l=>!approved.Contains(Effective(r,l))).ToList():new List<Line>();
+                decimal Amount(IEnumerable<Line> set,string payment)=>Rules.Money(set.Where(l=>l.Data().Payment==payment).Sum(l=>l.Final()));
+                DateTime? closedAt=r.State==States.Closed?closures[r.Id].Select(a=>(DateTime?)a.At).Max():null;
+                return new {
+                    r.Id,r.Number,r.Purpose,r.EmployeeId,
+                    employeeName=users.GetValueOrDefault(r.EmployeeId)??r.EmployeeName,
+                    r.State,r.Created,r.Updated,closedAt,
+                    r.Payment,r.CardId,
+                    payments=lines.Select(l=>l.Data().Payment).Append(r.Payment).Where(p=>!string.IsNullOrEmpty(p)).Distinct(),
+                    cardIds=lines.Select(l=>l.Data().CardId).Append(r.CardId).Where(card=>card!=null).Distinct(),
+                    approvers=required.Select(id=>new{id,name=users.GetValueOrDefault(id)??id,approved=approved.Contains(id)}),
+                    receipts=lines.Count,
+                    personal=Amount(lines,"Personal"),card=Amount(lines,"CompanyCard"),
+                    total=Rules.Money(lines.Sum(l=>l.Final())),
+                    pendingPersonal=Amount(pending,"Personal"),pendingCard=Amount(pending,"CompanyCard")
+                };
+            });
+        }).RequireAuthorization(p=>p.RequireRole("Finance"));
         var group = api.MapGroup("/finance/reports/{id:guid}").RequireAuthorization(p=>p.RequireRole("Finance"));
         group.MapPost("/start-correction", async (Guid id, VersionRequest input, Db db, Reports svc, HttpContext c) =>
             await Api.Atomic(db,c,input,async () =>
@@ -204,6 +239,8 @@ public static class FinanceApprovalPlan
                 Guard.Require(report.State==States.FinanceCorrection || States.FinanceEdit(report.State)
                     || report.State is States.Manager or States.Reapproval,"state",
                     "Decontul nu poate fi retrimis în această stare.","Cannot resubmit this report in its current state.");
+                Guard.Require(!await db.Batches.AnyAsync(b=>b.ReportId == id && (b.State == "Exported" || b.State == "Posted")),
+                    "batch", "Există un export activ.", "There is an active export.",409);
                 var route=await CostCenterRouting.Preview(db,report);
                 Guard.Require(route.Ready,route.ErrorCode??"approval_route",route.MessageRo??"Alege aprobatorul.",route.MessageEn??"Choose an approver.");
                 var before=report.State;

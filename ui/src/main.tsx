@@ -885,7 +885,7 @@ function App() {
                             'Open a report to review documents and decision history.')}
                   </p>
                 </div>
-                {role('Employee') && (
+                {role('Employee') && page !== 'finance' && (
                   <button
                     className="primary"
                     onClick={() =>
@@ -901,17 +901,9 @@ function App() {
                   </button>
                 )}
               </div>
-              <section className="panel">
-                {list(
-                  reports.filter((r) =>
-                    page === 'approvals'
-                      ? r.canApprove
-                      : page === 'finance'
-                        ? r.state !== 'DRAFT'
-                        : true,
-                  ),
-                )}
-              </section>
+              {page !== 'finance' && <section className="panel">
+                {list(reports.filter((r)=>page==='approvals'?r.canApprove:true))}
+              </section>}
               {page === 'finance' && (
                 <>
                   <FinanceWorklist t={t} run={run} open={open} masters={masters} label={label} />
@@ -1042,6 +1034,8 @@ function ReportDetail({
     [headerEditing, HeaderEditing] = useState(false);
   const [splitRequest, SplitRequest] = useState<{fileId:string;groupId:string}|null>(null);
   const [financePreview, FinancePreview] = useState<Any|null>(null);
+  const [routingDirty, RoutingDirty] = useState(false);
+  useEffect(()=>{if(financePreview)document.getElementById('finance-inline-preview')?.scrollIntoView({block:'start'});},[financePreview?.id]);
   useEffect(() => {SplitRequest(null); FinancePreview(null);}, [r.id]);
   const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || 'Personal'),
     [headerCard, HC] = useState(r.cardId || r.lines[0]?.data.cardId || ''),
@@ -1078,12 +1072,15 @@ function ReportDetail({
   const headerChanged = purpose !== r.purpose || headerPayment !== r.payment ||
     (headerPayment === 'CompanyCard' ? headerCard || null : null) !== (r.cardId || null) ||
     headerCostCenter !== (r.costCenter || '');
-  const headerSaveDisabled = busy || !!editing || !headerChanged || (headerPayment === 'CompanyCard' && !headerCard);
+  const headerSaveDisabled = busy || !!editing || !headerChanged || (financeReview && reason.trim().length<3) || (headerPayment === 'CompanyCard' && !headerCard);
   const version = { version: r.version, reason: own ? '' : reason };
   const action = (a: string, managerId?: string) => change('/reports/' + r.id + '/actions/' + a,
     {...version,approvalManagerId:managerId || null});
   const saveHeader = async () => {
     if (headerSaveDisabled) return;
+    if (financeCorrection && r.lines.length && (headerPayment!==r.payment || (headerCard||null)!==(r.cardId||null))
+      && !window.confirm(t('Schimbi plata/cardul pentru toate bonurile active? Reconfirmă FX după modificare.',
+        'Change payment/card for all active receipts? Reconfirm FX after the change.'))) return;
     if (needsHeader) {
       continueAfterHeader.current = true;
       T('expenses');
@@ -1462,7 +1459,7 @@ function ReportDetail({
             </Field>
             <Field name={t('Metoda de plată a decontului', 'Report payment method')}>
               <select
-                disabled={!!editing || r.lines.length > 0}
+                disabled={!!editing || (r.lines.length > 0 && !financeCorrection)}
                 value={headerPayment}
                 onChange={(e) => {
                   HP(e.target.value);
@@ -1476,7 +1473,7 @@ function ReportDetail({
             {headerPayment === 'CompanyCard' && (
               <Field name={t('Cardul decontului', 'Report company card')}>
                 <select
-                  disabled={!!editing || r.lines.length > 0}
+                  disabled={!!editing || (r.lines.length > 0 && !financeCorrection)}
                   value={headerCard}
                   onChange={(e) => HC(e.target.value)}
                 >
@@ -1564,9 +1561,9 @@ function ReportDetail({
         {['ERP_EXPORTED','POSTED','CLOSED'].includes(r.state) && <p>{t('Pentru corecții, deschide ERP și anulează exportul nepostat sau înregistrează reversarea ERP înainte de redeschidere.',
           'To correct, open ERP and void the unposted export or record the ERP reversal before reopening.')}
           {' '}<button className="secondary" onClick={()=>T('erp')}>{t('Deschide ERP','Open ERP')}</button></p>}
-        {financeCorrection && <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} />}
+        {financeCorrection && <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} onDirty={RoutingDirty} />}
         {['FINANCE_CORRECTION','FINANCE_REVIEW','READY_FOR_ERP','PENDING_VENDOR','PENDING_CARD_MATCH','MANAGER_REVIEW','REAPPROVAL_REQUIRED'].includes(r.state) &&
-          <button type="button" className="primary" disabled={busy || reason.trim().length<3}
+          <button type="button" className="primary" disabled={busy || routingDirty || reason.trim().length<3}
             onClick={()=>{if(window.confirm(t('Trimiți o revizie nouă tuturor aprobatorilor desemnați?','Send a new revision to all assigned approvers?')))
               change('/finance/reports/'+r.id+'/resubmit',{version:r.version,reason});}}>
             {t('Retrimite la aprobare','Resubmit for approval')}
@@ -1800,7 +1797,7 @@ function ReportDetail({
               </tr></tfoot>
             </table>
             </div>}
-            {financePreview && auditFinance && <section className="finance-inline-preview" aria-label={t('Previzualizare bon','Receipt preview')}>
+            {financePreview && auditFinance && <section id="finance-inline-preview" className="finance-inline-preview" aria-label={t('Previzualizare bon','Receipt preview')}>
               <div className="section-heading"><h3>{t('Bon','Receipt')} {financePreview.position} · {financePreview.data.supplier || financePreview.data.description}</h3>
                 <button className="secondary" onClick={()=>FinancePreview(null)}>{t('Închide previzualizarea','Close preview')}</button></div>
               <FinanceOriginalPreview key={financePreview.id} line={financePreview} report={r} detail={detail} t={t}/>

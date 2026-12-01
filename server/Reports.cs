@@ -91,7 +91,7 @@ public class Reports(Db db, Posting? posting = null)
         if (u.IsInRole("Employee") && r.EmployeeId == Actor(u) && States.EmployeeEdit(r.State))
             return;
         Guard.Require(
-            u.IsInRole("Finance") && States.FinanceEdit(r.State),
+            u.IsInRole("Finance") && r.EmployeeId != Actor(u) && States.FinanceEdit(r.State),
             "forbidden",
             "Nu poți modifica acest decont.",
             "You cannot edit this report.",

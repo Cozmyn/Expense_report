@@ -52,6 +52,9 @@ public static class FinanceRouting
                                 "Corecția se face în verificarea Finance.",
                                 "Routing can be corrected during Finance review."
                             );
+                            Guard.Require(r.ApprovalOverrideManagerId == null && !r.Lines.Any(l=>!l.Archived && l.ApprovalManagerId != null),
+                                "approval_plan", "Folosește planul de aprobare Finance pentru acest decont.",
+                                "Use the Finance approval plan for this report.",409);
                             svc.Edit(r, c.User, i.Reason);
                             Guard.Reason(i.Reason);
                             var employee = await users.FindByIdAsync(i.EmployeeId);
