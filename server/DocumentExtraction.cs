@@ -222,8 +222,7 @@ public static class ReceiptParser
                 // Distinguish issue date from due date before proposing a date.
                 // A bare date is safe only when no competing printed dates exist.
                 var dateCandidates = lines
-                    .SelectMany((line, lineIndex) => Regex.Matches(line,
-                        @"\b(\d{2}[./-]\d{2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\b")
+                    .SelectMany((line, lineIndex) => OcrTextSelection.DateTokens(line)
                         .Select(m => new { Match = m, Line = line, LineIndex = lineIndex }))
                     .ToList();
                 var issueDates = dateCandidates.Where(x => Regex.IsMatch(x.Line,
@@ -240,45 +239,28 @@ public static class ReceiptParser
                         "Ambiguous", geometry.Confidence, geometry.Box, date.Value, page.Method);
                     warnings.Add("DATE_MULTIPLE: Există mai multe date posibile. Selectează data emiterii. / Multiple candidate dates; select the issue date.");
                 }
-                DateOnly day = default;
-                if (
-                    distinctDates.Count == 1 && date.Success
-                    && DateOnly.TryParseExact(
-                        date.Value,
-                        new[] { "dd.MM.yyyy", "dd/MM/yyyy", "dd-MM-yyyy", "yyyy-MM-dd" },
-                        CultureInfo.InvariantCulture,
-                        DateTimeStyles.None,
-                        out day
-                    )
-                )
+                var normalizedDate = date.Success ? OcrTextSelection.NormalizeDate(date.Value) : null;
+                if (distinctDates.Count == 1 && normalizedDate != null)
                 {
-                    var parts = date.Value.Split('/');
-                    if (
-                        parts.Length == 3
+                    var parts = Regex.Replace(date.Value, @"\s+", "").Split('/');
+                    // Romanian fiscal receipts and Romanian invoice headings use
+                    // day/month/year. Unknown foreign slash dates still need review.
+                    var romanian = OcrTextLearning.IsFiscalReceipt(lines)
+                        || lines.Any(l => Regex.IsMatch(l, @"(?i)^\s*FACTUR[ĂA]\b"))
+                            && lines.Any(l => Regex.IsMatch(l, @"(?i)\b(?:CUI|CIF|COD\s+FISCAL)\b"));
+                    if (!romanian && parts.Length == 3 && parts[0].Length <= 2
                         && int.TryParse(parts[0], out var first)
                         && int.TryParse(parts[1], out var second)
-                        && first <= 12
-                        && second <= 12
-                        && first != second
-                    )
+                        && first <= 12 && second <= 12 && first != second)
                     {
                         var geometry = DocumentGeometry.Find(page, date.Value, currentOffset, wordCount);
-                        fields["date"] = new(
-                            null,
-                            page.Number,
-                            date.Value,
-                            "Ambiguous",
-                            geometry.Confidence,
-                            geometry.Box,
-                            date.Value,
-                            page.Method
-                        );
+                        fields["date"] = new(null, page.Number, date.Value, "Ambiguous",
+                            geometry.Confidence, geometry.Box, date.Value, page.Method);
                         warnings.Add(
-                            "DATE_AMBIGUOUS: Confirmă manual ziua și luna de pe original. / Confirm the printed day and month manually."
-                        );
+                            "DATE_AMBIGUOUS: Confirmă manual ziua și luna de pe original. / Confirm the printed day and month manually.");
                     }
                     else
-                        Put("date", day.ToString("yyyy-MM-dd"), date.Value);
+                        Put("date", normalizedDate, date.Value);
                 }
                 var cuiMatches = Regex
                     .Matches(text, @"(?i)\b(?:CUI|CIF|COD\s+FISCAL|VAT\s*(?:ID|NO))\s*[:#-]?\s*(R[O0][ \u00a0\u202f]*)?([0-9]+)(?![\p{L}\d.,/-])")

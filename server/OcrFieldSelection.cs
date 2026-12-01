@@ -40,13 +40,8 @@ public static class OcrFieldSelection
         }
         if (field == "date")
         {
-            var match = Regex.Match(text, @"\b(\d{2}[./-]\d{2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\b");
-            return match.Success
-                && DateOnly.TryParseExact(
-                    match.Value,
-                    ["dd.MM.yyyy", "dd/MM/yyyy", "dd-MM-yyyy", "yyyy-MM-dd"],
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var value
-                ) ? value.ToString("yyyy-MM-dd") : null;
+            var dates = OcrTextSelection.Values("date", text).Distinct().ToArray();
+            return dates.Length == 1 ? dates[0] : null;
         }
         if (field == "currency")
         {

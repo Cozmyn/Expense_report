@@ -2,11 +2,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decont;
 
-/// <summary>Learn text anchors and value positions from confirmed receipts of the same supplier.
+/// <summary>Learn portable fiscal-receipt anchors and supplier-specific invoice anchors from verified documents.
 /// Re-extract the value from each NEW document. Never copy a past amount or mark it verified.</summary>
 public static class OcrTextLearning
 {
-    public record Example(string Cui, string Field, string Anchor, int ValueIndex, int ValueCount);
+    public record Example(string Cui, string Field, string Anchor, int ValueIndex, int ValueCount, bool SharedReceipt = false);
 
     static bool Matches(ExpenseData expense, string key, OcrField field, IReadOnlyList<Master> masters)
     {
@@ -27,6 +27,29 @@ public static class OcrTextLearning
         return OcrTextSelection.Lines(result, regions);
     }
 
+    // A fiscal receipt is recognized from its own original text, not its supplier ID.
+    // Unknown document types and invoice headings must not receive shared receipt rules.
+    internal static bool IsFiscalReceipt(IEnumerable<string> lines)
+    {
+        var rows = lines.ToList();
+        return rows.Any(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"(?i)^\s*BON\s+FISCAL\b"))
+            && !rows.Any(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"(?i)^\s*(?:FACTUR[ĂA](?:\s+FISCAL[ĂA])?|INVOICE)\b"));
+    }
+
+    static readonly System.Text.RegularExpressions.Regex DateLabel = new(
+        @"^\s*(?<label>DATA(?:\s+(?:EMITERII|EMISIEI|BONULUI|FACTURII))?|ISSUE\s+DATE|INVOICE\s+DATE|DATE\s+OF\s+ISSUE|DATE)\s*[:=]?\s*(?<value>\d.*)$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex NumberLabel = new(
+        @"^\s*(?<label>(?:BON(?:\s+FISCAL)?|FACTUR[ĂA](?:\s+FISCAL[ĂA])?|INVOICE|DOCUMENT)\s*(?:NR\.?|NO\.?|NUMBER|#)|(?:NR\.?|NUM[ĂA]R)\s+(?:BON(?:\s+FISCAL)?|DOCUMENT|FACTUR[ĂA]))\s*[:#=]?\s*(?<value>[A-Z0-9][A-Z0-9/-]{0,59})\s*$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex CurrencyLabel = new(
+        @"^\s*(?<label>MONED[ĂA]|VALUT[ĂA]|CURRENCY)\s*[:=]?\s*(?<value>[A-Z]{3})\s*$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static string LabelKey(string value) =>
+        System.Text.RegularExpressions.Regex.Replace(value.ToUpperInvariant().Trim(), @"\s+", " ");
+    static bool SharedField(string field) =>
+        field is "amount" or "date" or "invoice" or "currency" || field.StartsWith("taxVat:", StringComparison.Ordinal);
+
     // The label is stable even if the amount, decimal separator, indentation
     // or the row's position on the page changes. The selected numeric column
     // is relative to the label, not a value remembered from a previous bill.
@@ -43,6 +66,37 @@ public static class OcrTextLearning
             anchor = "money:total:" + System.Text.RegularExpressions.Regex.Replace(match.Groups["label"].Value.ToUpperInvariant(), @"\s+", " ");
             return OcrTextSelection.Values(field, match.Groups["amount"].Value);
         }
+        if (field == "date")
+        {
+            // Never teach a payment deadline or a line with competing dates.
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @"(?i)\b(?:SCADEN[TȚ][AĂ]|DUE\s+DATE|PAY\s+BY)\b"))
+                return [];
+            var match = DateLabel.Match(text);
+            if (match.Success)
+            {
+                anchor = "date:label:" + LabelKey(match.Groups["label"].Value);
+                return OcrTextSelection.Values(field, match.Groups["value"].Value);
+            }
+            var tokens = OcrTextSelection.DateTokens(text);
+            if (tokens.Count == 1 && string.IsNullOrWhiteSpace(text[..tokens[0].Index])
+                && System.Text.RegularExpressions.Regex.IsMatch(text[(tokens[0].Index + tokens[0].Length)..],
+                    @"(?i)^\s*(?:(?:ORA|TIME)?\s*[:=]?\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*$"))
+            {
+                anchor = "date:bare";
+                return OcrTextSelection.Values(field, text);
+            }
+            return [];
+        }
+        if (field is "invoice" or "currency")
+        {
+            var match = (field == "invoice" ? NumberLabel : CurrencyLabel).Match(text);
+            if (!match.Success) return [];
+            var value = match.Groups["value"].Value;
+            if (field == "invoice" && (!value.Any(char.IsDigit) || OcrTextSelection.DateTokens(value).Count > 0))
+                return [];
+            anchor = field + ":label:" + LabelKey(match.Groups["label"].Value);
+            return field == "invoice" ? [value] : OcrTextSelection.Values(field, value);
+        }
         if (!field.StartsWith("taxVat:", StringComparison.Ordinal) ||
             !int.TryParse(field["taxVat:".Length..], out var expected)) return [];
         var rate = OcrTextSelection.VatLabel(text);
@@ -55,7 +109,7 @@ public static class OcrTextLearning
 
     static string? Extract(Example example, IReadOnlyList<OcrTextLine> lines, out OcrTextLine? source)
     {
-        var relative = example.Anchor.StartsWith("money:", StringComparison.Ordinal);
+        var relative = example.SharedReceipt || new[] { "money:", "date:", "invoice:", "currency:" }.Any(prefix => example.Anchor.StartsWith(prefix, StringComparison.Ordinal));
         var matches = lines.Select(l =>
         {
             var values = RelativeValues(example.Field, l.Text, out var anchor);
@@ -87,33 +141,40 @@ public static class OcrTextLearning
     {
         var cui = Rules.Cui(expense.Cui);
         var lines = OcrTextSelection.Lines(original, regions);
-        if (cui.Length == 0 || !SupplierIds(lines).Contains(cui)) return [];
-        var fields = new Dictionary<string, decimal> { ["amount"] = expense.Amount };
+        var shared = expense.Country == "RO" && expense.DocumentType == "Receipt"
+            && IsFiscalReceipt(lines.Select(l => l.Text));
+        if (!shared && (cui.Length == 0 || !SupplierIds(lines).Contains(cui))) return [];
+        var fields = new List<string> { "amount", "date", "invoice", "currency" };
         foreach (var group in expense.Taxes.GroupBy(t => Rules.PrintedVatRate(t, masters)))
             if (group.Key is 11 or 21 && group.Count() == 1 && group.Single().Vat != 0)
-                fields["taxVat:" + (int)group.Key.Value] = group.Single().Vat;
+                fields.Add("taxVat:" + (int)group.Key.Value);
         var result = new List<Example>();
-        foreach (var (field, verified) in fields)
+        foreach (var field in fields)
         {
             var rows = lines.Select(l =>
             {
                 var values = RelativeValues(field, l.Text, out var anchor);
-                return (Anchor: anchor, Values: values);
+                return (Line: l, Anchor: anchor, Values: values);
             }).Where(x => x.Anchor != null && x.Values.Length > 0).ToList();
-            var matches = rows.SelectMany(row => row.Values.Select((v, i) => (row.Anchor, row.Values.Length, Index: i, Value: v)))
-                .Where(x => ReceiptParser.Number(x.Value) == verified).ToList();
+            var matches = rows.SelectMany(row => row.Values.Select((v, i) =>
+                    (row.Line, row.Anchor, row.Values.Length, Index: i, Value: v)))
+                .Where(x => Matches(expense, field, new OcrField(x.Value, x.Line.Page, x.Line.Text), masters)).ToList();
             if (matches.Count != 1) continue;
             var match = matches[0];
             if (rows.Count(x => x.Anchor == match.Anchor) != 1) continue;
-            result.Add(new(cui, field, match.Anchor!, match.Index, match.Length));
+            // Do not infer a column on a row with multiple dates.
+            if (field == "date" && match.Length != 1) continue;
+            result.Add(new(shared ? "" : cui, field, match.Anchor!, match.Index, match.Length, shared));
         }
         return result;
     }
 
-    public static OcrResult Suggest(OcrResult result, IReadOnlyList<Example> examples)
+    public static OcrResult Suggest(OcrResult result, IReadOnlyList<Example> examples,
+        IReadOnlySet<string>? managedVendors = null)
     {
         examples = examples.Where(e => OcrTextSelection.Learnable(e.Field))
-            .Select(e => e with { Cui = Rules.Cui(e.Cui) }).Where(e => e.Cui.Length > 0).Distinct().ToList();
+            .Select(e => e with { Cui = e.SharedReceipt ? "" : Rules.Cui(e.Cui) })
+            .Where(e => e.SharedReceipt ? SharedField(e.Field) : e.Cui.Length > 0).Distinct().ToList();
         if (examples.Count == 0) return result;
         return result with { Candidates = result.Candidates.Select(candidate =>
         {
@@ -121,28 +182,38 @@ public static class OcrTextLearning
             if (lines.Count == 0) return candidate;
             var possible = SupplierIds(lines).ToHashSet(StringComparer.Ordinal);
             var detected = Rules.Cui(candidate.Fields.GetValueOrDefault("cui")?.Value);
-            // Recover a missing supplier identity only using an explicitly taught CUI
-            // line. A conflicting parsed supplier is never silently replaced.
-            var vendor = examples.Where(e => possible.Contains(e.Cui)
+            // Explicitly managed/disabled supplier templates remain an administrative
+            // override, never silently replaced by implicit text learning.
+            if (managedVendors != null && (managedVendors.Contains(detected) || possible.Any(managedVendors.Contains)))
+                return candidate;
+            var receipt = IsFiscalReceipt(lines.Select(l => l.Text));
+            var vendor = examples.Where(e => !e.SharedReceipt && possible.Contains(e.Cui)
                 && (e.Cui == detected || (detected.Length == 0 && e.Field == "cui"
                     && Rules.Cui(Extract(e, lines, out _)) == e.Cui))).Select(e => e.Cui).Distinct().ToList();
-            if (vendor.Count != 1) return candidate;
+            var applicable = examples.Where(e => e.SharedReceipt
+                ? receipt
+                : vendor.Count == 1 && e.Cui == vendor[0] && (!receipt || !SharedField(e.Field)));
             var fields = new Dictionary<string, OcrField>(candidate.Fields);
             var warnings = new List<string>(candidate.Warnings);
-            foreach (var group in examples.Where(e => e.Cui == vendor[0]).GroupBy(e => e.Field))
+            foreach (var group in applicable.GroupBy(e => e.Field))
             {
+                // A shared date rule must not resolve competing issue dates by guessing.
+                if (group.Key == "date" && receipt && warnings.Any(w => w.StartsWith("DATE_MULTIPLE", StringComparison.Ordinal)))
+                    continue;
                 var proposals = group.Distinct().Select(e =>
                 {
                     var value = Extract(e, lines, out var line);
-                    return (Value: value, Line: line);
+                    return (Value: value, Line: line, e.SharedReceipt);
                 }).Where(x => x.Value != null && x.Line != null).ToList();
                 if (proposals.Count == 0 || proposals.Select(x => x.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                     continue;
                 var proposal = proposals[0];
-                if (group.Key == "cui" && Rules.Cui(proposal.Value) != vendor[0]) continue;
+                if (group.Key == "cui" && (vendor.Count != 1 || Rules.Cui(proposal.Value) != vendor[0])) continue;
                 fields[group.Key] = new OcrField(proposal.Value, proposal.Line!.Page, proposal.Line.Text,
-                    RawValue: proposal.Line.Text, Source: "SupplierTextTemplate");
-                warnings.Add("SUPPLIER_TEXT_HINT: Propunere dintr-un rând confirmat pentru același furnizor. Verifică valoarea nouă. / Suggested from a confirmed line for the same supplier. Verify the new value.");
+                    RawValue: proposal.Line.Text, Source: proposal.SharedReceipt ? "ReceiptTextTemplate" : "SupplierTextTemplate");
+                warnings.Add(proposal.SharedReceipt
+                    ? "RECEIPT_TEXT_HINT: Propunere dintr-un șablon de bon fiscal confirmat, independent de furnizor. Verifică valoarea nouă. / Suggested from a verified fiscal receipt layout, independent of supplier. Verify the new value."
+                    : "SUPPLIER_TEXT_HINT: Propunere dintr-un rând confirmat pentru același furnizor. Verifică valoarea nouă. / Suggested from a confirmed line for the same supplier. Verify the new value.");
             }
             return candidate with { Fields = fields, Warnings = warnings.Distinct().ToList() };
         }).ToList() };
@@ -150,20 +221,20 @@ public static class OcrTextLearning
 
     public static async Task<OcrResult> Suggest(Db db, OcrResult result)
     {
-        var possible = SupplierIds(result.Candidates.SelectMany(c => CandidateLines(result, c)))
-            .ToHashSet(StringComparer.Ordinal);
-        if (possible.Count == 0) return result;
-        // Respect existing managed/disabled supplier layouts: implicit learning
-        // does not bypass an administrator's decision to manage that supplier.
-        var managed = SupplierOcrTemplates.Latest(await SupplierOcrTemplates.Versions(db)).Select(v => v.Cui);
+        var candidateLines = result.Candidates.Select(c => CandidateLines(result, c)).ToList();
+        var hasReceipt = candidateLines.Any(lines => IsFiscalReceipt(lines.Select(l => l.Text)));
+        var possible = SupplierIds(candidateLines.SelectMany(c => c)).ToHashSet(StringComparer.Ordinal);
+        var managed = SupplierOcrTemplates.Latest(await SupplierOcrTemplates.Versions(db))
+            .Select(v => v.Cui).ToHashSet(StringComparer.Ordinal);
         possible.ExceptWith(managed);
-        if (possible.Count == 0) return result;
+        if (!hasReceipt && possible.Count == 0) return result;
         var masters = await db.Masters.Where(m => m.Kind == "vat").ToListAsync();
         var counts = possible.ToDictionary(c => c, _ => 0, StringComparer.Ordinal);
         var examples = new List<Example>();
-        // A bounded sample of existing confirmed receipts is enough to
-        // recover label/column rules without rewriting historical evidence.
+        // Shared fiscal layouts are sampled across verified documents, not per
+        // supplier. Keep legacy supplier examples for invoices and identity fields.
         var historical = new List<(Guid Bundle, string Regions, ExpenseData Expense)>();
+        var sharedCount = 0;
         var verified = db.DocumentGroups.AsNoTracking().Where(g => g.State == "Verified" && g.CorrectedExpense != null)
             .OrderByDescending(g => g.VerifiedAt).Select(g => new { g.BundleId, g.Regions, g.Fields, g.CorrectedExpense }).AsAsyncEnumerable();
         await foreach (var row in verified)
@@ -172,18 +243,27 @@ public static class OcrTextLearning
             {
                 var expense = Serialization.Read<ExpenseData>(row.CorrectedExpense!);
                 var cui = Rules.Cui(expense.Cui);
-                if (!counts.TryGetValue(cui, out var count) || count >= 300) continue;
-                counts[cui]++;
-                if (count < 12 && historical.Count < 60)
+                if (managed.Contains(cui)) continue;
+                var sharedSample = hasReceipt && sharedCount < 120 && expense.Country == "RO" && expense.DocumentType == "Receipt";
+                if (sharedSample)
+                {
                     historical.Add((row.BundleId, row.Regions, expense));
-                foreach (var (key, field) in Serialization.Read<Dictionary<string, OcrField>>(row.Fields))
-                    if (field.Source == "HumanTextSelected" && field.TextAnchor != null
-                        && field.TextValueIndex is int index && field.TextValueCount is int length
-                        && OcrTextSelection.Learnable(key) && Matches(expense, key, field, masters))
-                        examples.Add(new(cui, key, field.TextAnchor, index, length));
+                    sharedCount++;
+                }
+                if (counts.TryGetValue(cui, out var count) && count < 300)
+                {
+                    counts[cui]++;
+                    if (!sharedSample && count < 12 && historical.Count < 180)
+                        historical.Add((row.BundleId, row.Regions, expense));
+                    foreach (var (key, field) in Serialization.Read<Dictionary<string, OcrField>>(row.Fields))
+                        if (field.Source == "HumanTextSelected" && field.TextAnchor != null
+                            && field.TextValueIndex is int index && field.TextValueCount is int length
+                            && OcrTextSelection.Learnable(key) && Matches(expense, key, field, masters))
+                            examples.Add(new(cui, key, field.TextAnchor, index, length));
+                }
             }
             catch (Exception) { /* Invalid legacy evidence cannot teach new suggestions. */ }
-            if (counts.Values.All(n => n >= 300)) break;
+            if ((!hasReceipt || sharedCount >= 120) && counts.Values.All(n => n >= 300)) break;
         }
         // Read immutable originals only after closing the streaming query.
         foreach (var sample in historical.GroupBy(s => s.Bundle))
@@ -200,6 +280,6 @@ public static class OcrTextLearning
             }
             catch (Exception) { /* Unreadable legacy evidence cannot teach. */ }
         }
-        return Suggest(result, examples);
+        return Suggest(result, examples, managed);
     }
 }

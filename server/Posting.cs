@@ -4,6 +4,17 @@ public sealed class Posting
 {
     public const string EngineVersion = "workbook-posting/2-owner-2026-11-06";
 
+    public static string FormatDocumentDate(string isoDate, string? format)
+    {
+        format = string.IsNullOrWhiteSpace(format) ? "yyyy-MM-dd" : format.Trim();
+        Guard.Require(format is "yyyy-MM-dd" or "dd.MM.yyyy" or "dd/MM/yyyy" or "MM/dd/yyyy",
+            "posting_date_format", "Alege un format de dată ERP valid.", "Choose a supported ERP date format.");
+        Guard.Require(DateOnly.TryParseExact(isoDate, "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date),
+            "posting_date", "Data documentului trebuie să fie ISO yyyy-MM-dd.", "Document date must be ISO yyyy-MM-dd.");
+        return date.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     public static void CheckRow(string[] row)
     {
         Guard.Require(
@@ -132,6 +143,7 @@ public sealed class Posting
                 var map = Find("accounting", d.Category, date);
                 var settings = Find("erpSettings", "default", date);
                 Required(settings, "approvalReference");
+                var exportDocumentDate = FormatDocumentDate(d.Date, Rules.Text(settings, "exportDateFormat"));
                 var gl = d.Accounting?.MainAccount ?? Required(map, "mainAccount");
                 var local = d.Accounting?.LocalAccount ?? Required(map, "localAccount");
                 var sub = d.Accounting?.SubAccount ?? Rules.Text(map, "subAccount");
@@ -244,7 +256,7 @@ public sealed class Posting
                     )
                         r[pair.Item1] = Rules
                             .Text(settings, pair.Item2)
-                            .Replace("{{documentDate}}", d.Date)
+                            .Replace("{{documentDate}}", exportDocumentDate)
                             .Replace("{{invoice}}", d.Invoice)
                             .Replace("{{reportNumber}}", report.Number);
                     r[1] = type;
@@ -270,7 +282,7 @@ public sealed class Posting
                     if (invoice)
                     {
                         r[20] = d.Invoice;
-                        r[21] = d.Date;
+                        r[21] = exportDocumentDate;
                     }
                     CheckRow(r);
                     rows.Add(r);

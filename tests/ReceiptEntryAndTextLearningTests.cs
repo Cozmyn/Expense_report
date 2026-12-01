@@ -303,6 +303,64 @@ public class ReceiptEntryAndTextLearningTests
     }
 
     [Fact]
+    public void FiscalReceiptAnchorsTransferAcrossSuppliersAndDoNotRememberValues()
+    {
+        var masters = DemoData.Masters();
+        var sourceText = "BON FISCAL NR 00125\nCUI RO" + DemoData.SupplierCui
+            + "\nDATA: 01/02/2026\nTOTAL 121,00\nTVA A 21.00 21,00\nMONEDA RON";
+        var original = TextReceipt(DemoData.SupplierCui, "121,00", "21,00") with
+            { Text = sourceText, Pages = [new OcrPage(1, sourceText)] };
+        var expense = Expense(121m, [new(Vat(masters, 21).Id, 100m, 21m)])
+            with { Invoice = "00125", Date = "2026-02-01" };
+        var rules = OcrTextLearning.ConfirmedExamples(original, [new SourceRegion(1)], expense, masters);
+        Assert.Equal(5, rules.Count);
+        Assert.All(rules, e => { Assert.True(e.SharedReceipt); Assert.Equal("", e.Cui); });
+        Assert.DoesNotContain(rules, e => e.Anchor.Contains("00125") || e.Anchor.Contains("121,00"));
+        var newText = "BON FISCAL NR 00999\nCUI 9000000020\nDATA: 03/04/2026\nOTHER LINE\nTOTAL 242,00\nTVA A 21.00 42,00\nMONEDA EUR";
+        var fresh = TextReceipt("9000000020", "242,00", "42,00", parsedCui: false) with
+            { Text = newText, Pages = [new OcrPage(1, newText)] };
+        var fields = OcrTextLearning.Suggest(fresh, rules).Candidates[0].Fields;
+        Assert.Equal("242.00", fields["amount"].Value);
+        Assert.Equal("42.00", fields["taxVat:21"].Value);
+        Assert.Equal("00999", fields["invoice"].Value);
+        Assert.Equal("2026-04-03", fields["date"].Value);
+        Assert.Equal("EUR", fields["currency"].Value);
+        Assert.Equal("ReceiptTextTemplate", fields["amount"].Source);
+        Assert.All(fields.Values, f => Assert.Equal("ReviewRequired", f.State));
+        var invoiceText = newText.Replace("BON FISCAL", "FACTURA");
+        var invoice = fresh with { Text = invoiceText, Pages = [new OcrPage(1, invoiceText)] };
+        Assert.Equal("99.00", OcrTextLearning.Suggest(invoice, rules).Candidates[0].Fields["amount"].Value);
+        var conflicting = newText + "\nDATA: 04/03/2026\nTOTAL 999,00";
+        var ambiguous = fresh with { Text = conflicting, Pages = [new OcrPage(1, conflicting)] };
+        var ambiguousFields = OcrTextLearning.Suggest(ambiguous, rules).Candidates[0].Fields;
+        Assert.Equal("99.00", ambiguousFields["amount"].Value);
+        Assert.DoesNotContain("date", ambiguousFields.Keys);
+    }
+
+    [Theory]
+    [InlineData("01/02/2026", "2026-02-01")]
+    [InlineData("3-4-2026", "2026-04-03")]
+    [InlineData("01 . 02 . 26", "2026-02-01")]
+    [InlineData("2026-02-01", "2026-02-01")]
+    public void RomanianFiscalReceiptDateUsesDayMonthYear(string printed, string expected)
+    {
+        var text = "BON FISCAL NR 123\nDATA: " + printed + "\nTOTAL 121,00 RON";
+        var candidate = Assert.Single(ReceiptParser.Parse([new OcrPage(1, text)], "9000000046").Candidates);
+        Assert.Equal(expected, candidate.Fields["date"].Value);
+        Assert.Equal(expected, OcrFieldSelection.Extract("date", "DATA " + printed));
+        Assert.DoesNotContain(candidate.Warnings, w => w.StartsWith("DATE_AMBIGUOUS"));
+    }
+
+    [Fact]
+    public void FinanceDateFormattingNeverReinterpretsDayAndMonth()
+    {
+        Assert.Equal("2026-02-01", Posting.FormatDocumentDate("2026-02-01", ""));
+        Assert.Equal("01/02/2026", Posting.FormatDocumentDate("2026-02-01", "dd/MM/yyyy"));
+        Assert.Equal("02/01/2026", Posting.FormatDocumentDate("2026-02-01", "MM/dd/yyyy"));
+        Assert.Throws<DomainException>(() => Posting.FormatDocumentDate("2026-02-01", "mm/DD/YYYY"));
+    }
+
+    [Fact]
     public void TillVatLabelWithClassAndDecimalRateDoesNotReadRateAsTaxAmount()
     {
         var text = "DEMO MARKET\nBON FISCAL NR 100\nCUI RO" + DemoData.SupplierCui + "\n15.10.2026\nTOTAL 121,00 RON\nTVA A 21.00 21,00";

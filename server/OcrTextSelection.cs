@@ -19,21 +19,22 @@ public static class OcrTextSelection
     static readonly Regex VatPrefix = new(
         @"^\s*(?:TVA|VAT|TAX)\s+(?:(?<letter>[A-Z])\s+)?(?<rate>\d{1,2}(?:[.,]\d+)?)(?:\s*(?<percent>%))?(?=\s|[:=]|$)",
         RegexOptions.IgnoreCase);
-    public static Match VatLabel(string text)
+    public static System.Text.RegularExpressions.Match VatLabel(string text)
     {
         var match = VatPrefix.Match(text);
         if (!match.Success) return match;
         if (match.Groups["percent"].Success ||
             (match.Groups["letter"].Success && Regex.IsMatch(match.Groups["rate"].Value, @"^\d{1,2}[.,]00$")))
             return match;
-        return Match.Empty;
+        return System.Text.RegularExpressions.Match.Empty;
     }
     static readonly Regex Currency = new(@"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK)\b", RegexOptions.IgnoreCase);
     // Receipt dates are commonly printed without leading zeroes, with a
     // short year or with spaces inserted by OCR. Never interpret a timestamp
     // as a date, or silently repair an impossible calendar day.
     static readonly Regex Date = new(@"(?<![\d./-])(?:\d{4}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{1,2}|\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*(?:\d{4}|\d{2}))(?![\d./-])");
-    static string? NormalizeDate(string input)
+    internal static MatchCollection DateTokens(string text) => Date.Matches(text);
+    internal static string? NormalizeDate(string input)
     {
         var dateText = Regex.Replace(input.Trim(), @"\s*([./-])\s*", "$1");
         // Fiscal receipt short years refer to 2000–2099. Explicitly choose
