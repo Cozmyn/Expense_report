@@ -493,6 +493,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const financeEvidence = financePage.getByRole('region', { name: 'Verificare bonuri și OCR' });
   await expect(financeEvidence).toBeVisible();
   await expect(financeEvidence.getByRole('button', { name: 'Corectează bonul și câmpurile OCR' })).toBeVisible();
+  await financeEvidence.getByRole('button', {name:'Corectează bonul și câmpurile OCR'}).click();
+  const financeEditor = financePage.locator('.receipt-modal-inline');
+  const financeReason = financePage.getByLabel('Motiv corecție Finance', {exact:true});
+  await expect(financeReason).toHaveCount(1);
+  await expect(financeReason).toBeVisible();
+  await expect(financeEditor.getByRole('button', {name:'Salvează bonul', exact:true})).toBeDisabled();
+  await financeEditor.getByRole('button', {name:'Închide', exact:true}).click();
+  await expect(financeEditor).not.toBeVisible();
   await financePage.getByRole('button', { name: 'Calcul și FX', exact: true }).click();
   await expect(financePage).toHaveURL(new RegExp('/reports/' + report.id + '/financials$'));
   await financePage.reload();

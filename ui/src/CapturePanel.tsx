@@ -107,6 +107,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
     [uploadWarning, UploadWarning] = useState(''),
     [autoReviewId, AutoReviewId] = useState<string | null>(null);
   const files = (report.attachments || []).filter((f: Any) => !f.archived);
+  const pollInFlight = React.useRef(false);
   useEffect(() => {
     if (
       files.some(
@@ -115,7 +116,15 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
           (f.ocr && ['Pending', 'Processing'].includes(JSON.parse(f.ocr).state)),
       )
     ) {
-      const timer = setInterval(() => run(refresh), 2500);
+      // Background scan polling is not a user mutation. It must not turn
+      // on the global busy flag and repeatedly freeze the active editor.
+      const timer = setInterval(async () => {
+        if (pollInFlight.current) return;
+        pollInFlight.current = true;
+        try { await refresh(); }
+        catch { /* Retry on the next poll; session expiry is handled by api. */ }
+        finally { pollInFlight.current = false; }
+      }, 2500);
       return () => clearInterval(timer);
     }
   }, [report.version, JSON.stringify(files)]);

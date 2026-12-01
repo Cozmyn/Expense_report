@@ -254,7 +254,9 @@ function App() {
     await load();
     if (epoch === authEpoch.current && id && routeRef.current.reportId === id) {
       const updated = await api('/reports/' + id);
-      if (epoch === authEpoch.current && routeRef.current.reportId === id) D(updated);
+      if (epoch === authEpoch.current && routeRef.current.reportId === id)
+        D(current => current?.report.id === id && Number(current.report.version) > Number(updated.report.version)
+          ? current : updated);
     }
   }
   async function change(path: string, body: any, method = 'POST') {
