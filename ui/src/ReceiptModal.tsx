@@ -528,6 +528,7 @@ export default function ReceiptModal({
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [d, taxes]);
+  const vatDateReady = /^\d{4}-\d{2}-\d{2}$/.test(d.date || '');
   const rates = (pct: number) =>
     options('vat').filter((m: Any) => Number(JSON.parse(m.json).rate) === pct);
   const taxRows = Array.from(
@@ -551,8 +552,16 @@ export default function ReceiptModal({
   const zeroRated = taxes[0]?.zeroRated ?? (taxes[0]?.state === 2 || compare(taxes[0]?.base || '0', '0') !== 0);
   const used = taxRows.filter(row => row.pct === 0 ? zeroRated : compare(row.vat || '0', '0') !== 0);
   const blankTax = taxRows.some(row => row.pct !== 0 && row.vat === '');
-  const localTaxError = vat && (blankTax || used.length === 0 || used.some(row =>
-    !row.rateId || (rates(row.pct).length > 1 && !taxes[row.pct]?.rateId)));
+  const missingVatMapping = used.some(row => !row.rateId);
+  const ambiguousVatMapping = used.some(row => rates(row.pct).length > 1 &&
+    !rates(row.pct).some((m: Any) => m.id === taxes[row.pct]?.rateId));
+  const standardVat = !d.vatTreatment || d.vatTreatment === 'STANDARD';
+  const localTaxError = vat && (!vatDateReady || blankTax || used.length === 0 ||
+    missingVatMapping || ambiguousVatMapping);
+  // A missing date or mapping is a local prerequisite, not a server
+  // calculation error. Do not send an empty GUID as a VAT rate ID.
+  const canValidateVat = vat && vatDateReady &&
+    (!standardVat || (!missingVatMapping && !ambiguousVatMapping));
   const submittedTaxes = used.map(row => ({
     ...row, base: '0', vat: String(row.vat || '0'), state: row.pct === 0 ? 2 : 3,
   }));
@@ -564,7 +573,7 @@ export default function ReceiptModal({
     let active = true;
     VatCheck(null);
     VatCheckError('');
-    if (!vat) {
+    if (!canValidateVat) {
       VatPending(false);
       return;
     }
@@ -585,8 +594,8 @@ export default function ReceiptModal({
       active = false;
       clearTimeout(timer);
     };
-  }, [validationKey, vat, vatRetry]);
-  const validationCurrent = vatCheck?.key === validationKey;
+  }, [validationKey, canValidateVat, vatRetry]);
+  const validationCurrent = canValidateVat && vatCheck?.key === validationKey;
   const calculatedTaxes: Any[] = validationCurrent ? vatCheck?.taxes || [] : [];
   const baseFor = (row: Any) => String(calculatedTaxes.find(tax => tax.rateId === row.rateId)?.base ?? '0');
   const reconstructed = sum(calculatedTaxes.map(row => add(row.base || '0', row.vat || '0')));
@@ -594,7 +603,7 @@ export default function ReceiptModal({
   const difference = sub(reconstructed, expected);
   const taxError =
     vat &&
-    (((!d.vatTreatment || d.vatTreatment === 'STANDARD') && localTaxError) ||
+    ((!vatDateReady || (standardVat && localTaxError)) ||
       vatPending ||
       !validationCurrent ||
       !!vatCheckError ||
@@ -1428,6 +1437,9 @@ export default function ReceiptModal({
                     {t('Baza și TVA sunt în moneda documentului: ', 'Tax base and paid VAT use the document currency: ')}
                     <strong>{d.currency}</strong>.
                   </p>
+                  {!vatDateReady && <p className="issue warning" role="status">
+                    {t('Completează data bonului pentru a verifica TVA-ul.', 'Enter the receipt date to check VAT.')}
+                  </p>}
                   <label className="confirmation vat-zero"><input type="checkbox" checked={zeroRated} onChange={e => updateTax(0, 'zeroRated', e.target.checked)} /> {t('Bonul conține poziții la 0% TVA','Receipt contains zero-rated items')}</label>
                   {taxRows.map((row) => (
                     <div key={row.pct} className="vat-grid">
@@ -1455,7 +1467,8 @@ export default function ReceiptModal({
                       {expense.ocrCandidate?.taxes?.some((tax: Any) => Number(tax.rate) === row.pct) && (
                         <small className="vat-row-note">{t('TVA propus de OCR — verifică pe bon.', 'OCR VAT suggestion — check the receipt.')}</small>
                       )}
-                      {rates(row.pct).length > 1 && (
+                      {vatDateReady && used.some(tax => tax.pct === row.pct) && rates(row.pct).length > 1 &&
+                        (finance || !rates(row.pct).some((m: Any) => m.id === taxes[row.pct]?.rateId)) && (
                         finance ? (
                           <Field name={t('Mapare TVA pentru cotă ' + row.pct + '%',
                             'VAT mapping for rate ' + row.pct + '%')}
@@ -1478,19 +1491,19 @@ export default function ReceiptModal({
                           </p>
                         )
                       )}
-                      {!row.rateId &&
+                      {vatDateReady && !row.rateId &&
                         used.some(tax => tax.pct === row.pct) && (
                           <p className="vat-mapping issue blocking">
                             {t(
-                              'Lipsește maparea activă pentru această cotă. Contactează Finance.',
-                              'Active mapping is missing for this rate. Contact Finance.',
+                              'TVA ' + row.pct + '% nu este configurat pentru data bonului (' + d.date + '). Verifică data; dacă este corectă, Finance trebuie să configureze cota.',
+                              'VAT ' + row.pct + '% is not configured for the receipt date (' + d.date + '). Check the date; if correct, Finance must configure the rate.',
                             )}
                           </p>
                         )}
                     </div>
                   ))}
                   <div
-                    className={'vat-reconstruction ' + (taxError ? 'invalid' : 'valid')}
+                    className={'vat-reconstruction ' + (!validationCurrent ? 'pending' : taxError ? 'invalid' : 'valid')}
                     role="status"
                   >
                     <span>

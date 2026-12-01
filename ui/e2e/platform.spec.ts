@@ -309,6 +309,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('335');
   await dialog.getByLabel('TVA 11%', { exact: true }).fill('11');
   await dialog.getByLabel('TVA 21%', { exact: true }).fill('21');
+  const receiptDate = dialog.getByLabel('Data bonului / documentului', { exact: true });
+  const originalDate = await receiptDate.inputValue();
+  await receiptDate.fill('');
+  await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toBeVisible();
+  await expect(dialog.getByText(/nu este configurat pentru data bonului/)).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
+  await receiptDate.fill(originalDate);
+  await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toHaveCount(0);
   await expect(dialog.getByLabel('Bază 11%', { exact: true })).toHaveAttribute('readonly', '');
   await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('332');

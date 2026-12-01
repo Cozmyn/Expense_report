@@ -89,19 +89,65 @@ public static class DemoData
         return rows;
     }
 
+    // VAT mappings are date-versioned. A retired or future mapping does not
+    // cover the receipt date. Fill only uncovered intervals in explicit demo
+    // mode; never overwrite existing records or create an overlapping rate.
+    public static List<Master> MissingVatMappings(IReadOnlyList<Master> existing)
+    {
+        List<Master> missing = [];
+        var codes = existing.Where(m => m.Kind == "vat").Select(m => m.Code).ToHashSet(StringComparer.Ordinal);
+        foreach (var template in Masters().Where(m => m.Kind == "vat"))
+        {
+            var rate = Rules.Number(template, "rate");
+            var covered = existing.Where(m => m.Kind == "vat" && m.Active
+                && Rules.Number(m, "rate") == rate && (m.To == null || m.To >= From))
+                .OrderBy(m => m.From).ToList();
+            var cursor = From;
+            void AddGap(DateOnly start, DateOnly? end)
+            {
+                var code = template.Code;
+                if (!codes.Add(code))
+                {
+                    var prefix = template.Code + "-" + start.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+                    code = prefix;
+                    var suffix = 2;
+                    while (!codes.Add(code)) code = prefix + "-" + suffix++;
+                }
+                missing.Add(new Master
+                {
+                    Kind = "vat", Code = code, NameRo = template.NameRo, NameEn = template.NameEn,
+                    From = start, To = end, Json = template.Json, Active = true,
+                });
+            }
+            var openEnded = false;
+            foreach (var period in covered)
+            {
+                if (period.To is DateOnly end && end < cursor) continue;
+                if (period.From > cursor) AddGap(cursor, period.From.AddDays(-1));
+                if (period.To == null || period.To == DateOnly.MaxValue)
+                {
+                    openEnded = true;
+                    break;
+                }
+                if (period.To.Value >= cursor) cursor = period.To.Value.AddDays(1);
+            }
+            if (!openEnded) AddGap(cursor, null);
+        }
+        return missing;
+    }
+
     public static async Task Seed(Db db, UserManager<User> users, string? password)
     {
         if (string.IsNullOrWhiteSpace(password))
             throw new InvalidOperationException("Set a generated DEMO_PASSWORD before enabling local demo data.");
         await using var tx = await db.Database.BeginTransactionAsync();
         var existing = await db.Masters.ToListAsync();
-        foreach (var row in Masters())
+        var rows = Masters().Where(row => row.Kind != "vat"
+            && !existing.Any(m => m.Kind == row.Kind && m.Code == row.Code))
+            .Concat(MissingVatMappings(existing));
+        foreach (var row in rows)
         {
-            // Do not change existing versions, or introduce a competing active VAT mapping.
-            if (existing.Any(m => m.Kind == row.Kind && m.Code == row.Code)
-                || row.Kind == "vat" && existing.Any(m => m.Kind == "vat" && m.Active
-                    && Rules.Number(m, "rate") == Rules.Number(row, "rate")))
-                continue;
+            // Preserve all existing configurations and their references.
             db.Masters.Add(row);
             db.Audits.Add(new() { Actor = "local-demo", Entity = row.Id.ToString(), Action = "DemoMasterCreated", After = Serialization.Write(row), Reason = "Fictional local testing data" });
         }
