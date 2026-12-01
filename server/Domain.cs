@@ -102,7 +102,11 @@ public record TaxData(
     decimal Vat,
     VatEvidenceState? State = null,
     string? EvidenceReference = null,
-    int? EvidencePage = null
+    int? EvidencePage = null,
+    // Draft-only evidence when no accounting mapping is available yet.
+    // The final receipt still requires a valid effective RateId.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? PrintedRate = null
 );
 
 public interface IOriginalDocument

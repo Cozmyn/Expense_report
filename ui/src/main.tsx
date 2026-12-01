@@ -19,7 +19,7 @@ import {
   FinanceDashboard,
   FinanceRouting,
 } from './PlatformPages';
-import CapturePanel from './CapturePanel';
+import CapturePanel, { prepareReceipt } from './CapturePanel';
 import ReceiptAuditReview from './ReceiptAuditReview';
 import ExpenseModal, { newReceipt } from './ReceiptModal';
 import { Field } from './Fields';
@@ -53,6 +53,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api, SESSION_EXPIRED_EVENT } from './api';
+import { readRoute, routePath, canVisit, type AppRoute } from './routes.mjs';
 import './style.css';
 import './workspace.css';
 import { roleLabel } from './UiLabels';
@@ -122,7 +123,7 @@ function App() {
   const t = (ro: string, en: string) => (lang === 'ro' ? ro : en);
   const [me, M] = useState<Any | null>(null),
     [loading, Loading] = useState(true),
-    [page, P] = useState('dashboard'),
+    [route, Route] = useState<AppRoute>(() => readRoute(window.location.pathname)),
     [reports, R] = useState<Any[]>([]),
     [masters, Masters] = useState<Master[]>([]),
     [detail, D] = useState<Any | null>(null),
@@ -133,8 +134,65 @@ function App() {
     [notices, Notices] = useState<Any[]>([]),
     [showNotices, SN] = useState(false),
     [sessionExpired, SessionExpired] = useState(false);
-  // In-memory only; never expose another user's report after reauthentication.
-  const resumeAfterLogin = useRef<{ userId: string; page: string; reportId?: string } | null>(null);
+  // The URL is only a destination. All report access still goes through
+  // the existing authenticated, scoped API, including after reload/login.
+  const routeRef = useRef(route);
+  // Ignore responses from an earlier authenticated identity. In particular,
+  // a background report refresh must never restore data after sign-out.
+  const authEpoch = useRef(0);
+  const [detailError, DetailError] = useState('');
+  const resumeAfterLogin = useRef<{ userId: string } | null>(null);
+  const page = me && !canVisit(route, me.roles) ? 'forbidden' : route.page;
+  const acceptRoute = (next: AppRoute) => {
+    if (routeRef.current.reportId !== next.reportId || next.page !== 'detail') {
+      D(null);
+      DetailError('');
+    }
+    routeRef.current = next;
+    Route(next);
+    E('');
+    Mobile(false);
+    SN(false);
+  };
+  const navigate = (next: AppRoute, replace = false) => {
+    const path = routePath(next);
+    const previous = routeRef.current;
+    const returnPage = next.page === 'detail'
+      ? previous.page === 'detail' ? window.history.state?.returnPage || 'reports'
+        : previous.page === 'not-found' ? 'reports' : previous.page
+      : undefined;
+    if (path !== window.location.pathname)
+      window.history[replace ? 'replaceState' : 'pushState']({returnPage}, '', path);
+    acceptRoute(next);
+  };
+  const P = (id: string, replace = false) => navigate({page:id}, replace);
+  useEffect(() => {
+    const pop = () => acceptRoute(readRoute(window.location.pathname));
+    window.addEventListener('popstate', pop);
+    return () => window.removeEventListener('popstate', pop);
+  }, []);
+  useEffect(() => {
+    if (!me || me.changePassword || page !== 'detail' || !route.reportId) return;
+    let active = true;
+    const id = route.reportId;
+    const epoch = authEpoch.current;
+    DetailError('');
+    api('/reports/' + id).then(result => {
+      if (active && epoch === authEpoch.current && routeRef.current.reportId === id) D(result);
+    }).catch(error => {
+      if (active && epoch === authEpoch.current && routeRef.current.reportId === id) {
+        D(null);
+        DetailError(error.message);
+      }
+    });
+    return () => {active = false;};
+  }, [me?.id, me?.changePassword, page, route.reportId]);
+  useEffect(() => {
+    if (!me || me.changePassword || page === 'forbidden' || page === 'not-found') return;
+    const canonical = routePath(route);
+    if (window.location.pathname !== canonical)
+      window.history.replaceState(window.history.state, '', canonical);
+  }, [me?.id, me?.changePassword, route, page]);
   const mobileMenuClose = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!mobile) return;
@@ -168,7 +226,9 @@ function App() {
     }
   }
   async function load() {
+    const epoch = authEpoch.current;
     const [rs, ms, ns] = await Promise.all([api('/reports'), api('/masters'), api('/notices')]);
+    if (epoch !== authEpoch.current) return;
     R(rs);
     Masters(ms);
     Notices(ns);
@@ -187,14 +247,17 @@ function App() {
     localStorage.setItem('decont.language', lang);
   }, [lang]);
   async function open(id: string) {
-    await run(async () => {
-      D(await api('/reports/' + id));
-      P('detail');
-    });
+    navigate({page:'detail', reportId:id.toLowerCase(), tab:'expenses'});
   }
   async function refresh(id?: string) {
+    const epoch = authEpoch.current;
     await load();
-    if (id) D(await api('/reports/' + id));
+    if (epoch === authEpoch.current && id && routeRef.current.reportId === id) {
+      const updated = await api('/reports/' + id);
+      if (epoch === authEpoch.current && routeRef.current.reportId === id)
+        D(current => current?.report.id === id && Number(current.report.version) > Number(updated.report.version)
+          ? current : updated);
+    }
   }
   async function change(path: string, body: any, method = 'POST') {
     return run(async () => {
@@ -238,29 +301,17 @@ function App() {
               run(async () => {
                 await api('/auth/login', 'POST', { username, password });
                 const u = await api('/me');
+                const previous = resumeAfterLogin.current;
+                resumeAfterLogin.current = null;
+                authEpoch.current++;
+                // Keep a requested deep link across login, unless the user
+                // explicitly reauthenticates with a different identity.
+                if (previous && previous.userId !== u.id) P('dashboard', true);
+                D(null);
+                DetailError('');
+                if (!u.changePassword) await load();
                 M(u);
                 SessionExpired(false);
-                if (!u.changePassword) {
-                  await load();
-                  const previous = resumeAfterLogin.current;
-                  resumeAfterLogin.current = null;
-                  if (previous && previous.userId === u.id) {
-                    if (previous.page === 'detail' && previous.reportId) {
-                      try {
-                        D(await api('/reports/' + previous.reportId));
-                        P('detail');
-                      } catch {
-                        D(null);
-                        P('reports');
-                        N(t('Sesiune refăcută. Redeschide decontul din listă.', 'Session restored. Open the report from the list.'));
-                      }
-                    } else {
-                      P(previous.page);
-                    }
-                  } else {
-                    P('dashboard');
-                  }
-                }
               });
             }}
           >
@@ -473,10 +524,13 @@ function App() {
             onClick={() =>
               run(async () => {
                 await api('/auth/logout', 'POST');
+                authEpoch.current++;
                 M(null);
                 D(null);
+                R([]); Masters([]); Notices([]);
                 resumeAfterLogin.current = null;
                 Password('');
+                P('dashboard', true);
               })
             }
           >
@@ -549,8 +603,7 @@ function App() {
                       n.reportId !== '00000000-0000-0000-0000-000000000000';
                     if (hasReport) {
                       // Fetch the accessible report first; do not expose stale data.
-                      D(await api('/reports/' + n.reportId));
-                      P('detail');
+                      await open(n.reportId);
                     } else {
                       P(noticeDestination());
                     }
@@ -590,16 +643,13 @@ function App() {
                     'Dacă ai modificări nesalvate, acestea se pot pierde. Te autentifici din nou?',
                     'Any unsaved changes may be lost. Sign in again?',
                   ))) return;
-                  resumeAfterLogin.current = {
-                    userId: me.id,
-                    page,
-                    reportId: page === 'detail' ? detail?.report.id : undefined,
-                  };
+                  resumeAfterLogin.current = {userId: me.id};
+                  authEpoch.current++;
                   SessionExpired(false);
                   D(null);
+                  R([]); Masters([]); Notices([]);
                   M(null);
                   Password('');
-                  P('dashboard');
                 }}
               >
                 {t('Autentifică-te din nou', 'Sign in again')}
@@ -860,7 +910,20 @@ function App() {
               )}
             </>
           )}
-          {page === 'detail' && detail && (
+          {(page === 'forbidden' || page === 'not-found') && (
+            <section className="panel" role="status">
+              <h1>{page === 'forbidden' ? t('Acces indisponibil', 'Access unavailable') : t('Pagina nu există', 'Page not found')}</h1>
+              <p>{page === 'forbidden' ? t('Contul tău nu are acces la această pagină.', 'Your account cannot access this page.') : t('Verifică adresa sau revino la pagina principală.', 'Check the address or return to the dashboard.')}</p>
+              <button type="button" className="primary" onClick={() => P('dashboard')}>{t('Pagina principală', 'Dashboard')}</button>
+            </section>
+          )}
+          {page === 'detail' && (!detail || detail.report.id !== route.reportId) && (
+            <section className="panel" role={detailError ? 'alert' : 'status'}>
+              <h1>{detailError ? t('Decont indisponibil', 'Report unavailable') : t('Se încarcă decontul…', 'Loading report…')}</h1>
+              {detailError && <><p>{detailError}</p><button className="secondary" onClick={() => P('reports')}>{t('Înapoi la deconturi', 'Back to reports')}</button></>}
+            </section>
+          )}
+          {page === 'detail' && detail && detail.report.id === route.reportId && (
             <ReportDetail
               key={detail.report.id}
               detail={detail}
@@ -873,7 +936,12 @@ function App() {
               run={run}
               change={change}
               refresh={() => refresh(detail.report.id)}
-              back={() => P('reports')}
+              tab={route.tab || 'expenses'}
+              onTab={(tab: string) => navigate({page:'detail', reportId:detail.report.id, tab})}
+              back={() => {
+                const target = {page:window.history.state?.returnPage || 'reports'};
+                P(canVisit(target, me.roles) && !['detail','not-found'].includes(target.page) ? target.page : 'reports');
+              }}
             />
           )}
           {page === 'profile' && <ProfilePage me={me as any} lang={lang} setLanguage={L} />}{' '}
@@ -954,10 +1022,11 @@ function ReportDetail({
   refresh,
   run,
   back,
+  tab,
+  onTab: T,
 }: Any) {
   const r = detail.report;
   const [purpose, Purpose] = useState(r.purpose),
-    [tab, T] = useState('expenses'),
     [editing, Editing] = useState<Any | null>(null),
     [reason, Reason] = useState(''),
     [selectedDoc, SD] = useState<Any | null>(null);
@@ -976,13 +1045,12 @@ function ReportDetail({
     me.roles.includes('Employee') &&
     r.employeeId === me.id &&
     ['DRAFT', 'REJECTED', 'EMPLOYEE_CORRECTION'].includes(r.state);
-  const finance = me.roles.includes('Finance'),
-    editable =
-      own ||
-      (finance &&
-        ['FINANCE_REVIEW', 'READY_FOR_ERP', 'PENDING_VENDOR', 'PENDING_CARD_MATCH'].includes(
-          r.state,
-        ));
+  const finance = me.roles.includes('Finance');
+  // A role is not a workflow context. Finance staff entering their own
+  // expenses act as employees, not as reviewers of those expenses.
+  const financeReview = !own && finance &&
+    ['FINANCE_REVIEW', 'READY_FOR_ERP', 'PENDING_VENDOR', 'PENDING_CARD_MATCH'].includes(r.state);
+  const editable = own || financeReview;
   const decision =
     me.roles.includes('Manager') &&
     ['MANAGER_REVIEW', 'REAPPROVAL_REQUIRED'].includes(r.state) &&
@@ -995,7 +1063,7 @@ function ReportDetail({
     (headerPayment === 'CompanyCard' ? headerCard || null : null) !== (r.cardId || null) ||
     headerCostCenter !== (r.costCenter || '');
   const headerSaveDisabled = busy || !headerChanged || (headerPayment === 'CompanyCard' && !headerCard);
-  const version = { version: r.version, reason };
+  const version = { version: r.version, reason: own ? '' : reason };
   const action = (a: string) => change('/reports/' + r.id + '/actions/' + a, version);
   const saveHeader = async () => {
     if (headerSaveDisabled) return;
@@ -1290,7 +1358,7 @@ function ReportDetail({
         </section>
       )}
       {!headerSetup && <>
-      {finance && editable && (
+      {financeReview && (
         <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} />
       )}
       <div className="tabs">
@@ -1316,7 +1384,7 @@ function ReportDetail({
           t={t}
           run={run}
           refresh={refresh}
-          reason={reason}
+          reason={own ? '' : reason}
           edit={Editing}
           editing={editing}
           masters={masters}
@@ -1332,8 +1400,9 @@ function ReportDetail({
               <strong>{r.purpose || t('Decont nou', 'New report')}</strong>
               <span className="muted">{r.number} · {r.lines.length} {t('bonuri salvate', 'saved receipts')}</span>
             </div>
-            {finance && <Field name={t('Motiv modificare bon', 'Receipt change reason')}>
-              <input value={reason} onChange={(e) => Reason(e.target.value)} />
+            {financeReview && <Field name={t('Motiv corecție Finance', 'Finance correction reason')}>
+              <input value={reason} onChange={(e) => Reason(e.target.value)}
+                placeholder={t('Motivul modificărilor în review', 'Reason for changes during review')} required />
             </Field>}
             {r.lines.length > 0 && <details className="workbench-receipts">
               <summary>{t('Bonuri în decont', 'Receipts in report')} ({r.lines.length})</summary>
@@ -1356,7 +1425,8 @@ function ReportDetail({
               }
               reportCostCenter={r.costCenter || ''}
               employeeCostCenter={detail.employeeCostCenter || ''}
-              finance={finance}
+              finance={financeReview}
+              financeReason={financeReview ? reason : ''}
               draftStorageKey={
                 editing.sourceGroupId ? 'ocr-draft:' + editing.sourceGroupId : 'receipt-draft:' + r.id
               }
@@ -1411,7 +1481,20 @@ function ReportDetail({
                   ? result.lines.find((l: Any) => l.id === editing.id)
                   : result.lines.find((l: Any) => !existingIds.has(l.id));
                 if (!files.length) {
-                  Editing(openNext ? (nextReceipt || newReceipt()) : null);
+                  if (openNext && editing.sourceGroupId && !editing.id) {
+                    // Follow the remaining OCR groups in this same original,
+                    // not a blank manual form. The save above is already final.
+                    const file = result.attachments?.find((a: Any) => a.id === editing.sourceAttachmentId && !a.archived);
+                    Editing(null);
+                    if (file && result.lines.length < 50) await run(async () => {
+                      const review = (await api('/reports/' + r.id + '/documents/' + file.id + '/review')).review;
+                      const next = review?.candidates?.find((g: Any) => g.state === 'ReviewRequired');
+                      if (next && !next.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')))
+                        Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh));
+                    });
+                  } else {
+                    Editing(openNext ? (nextReceipt || newReceipt()) : null);
+                  }
                   return;
                 }
                 Editing(savedLine);
@@ -1422,7 +1505,7 @@ function ReportDetail({
                       const form = new FormData();
                       form.append('file', file);
                       form.append('version', String(currentVersion));
-                      form.append('reason', reason);
+                      form.append('reason', own ? '' : reason);
                       const uploaded = await api(
                         `/reports/${r.id}/lines/${savedLine.id}/evidence`,
                         'POST',
@@ -1443,7 +1526,7 @@ function ReportDetail({
       )}
       {tab === 'expenses' && (
         <ReceiptAuditReview report={r} detail={detail} masters={masters} t={t}
-          editable={editable} finance={finance} onEdit={Editing} />
+          editable={editable} finance={financeReview} onEdit={Editing} />
       )}
       {tab === 'expenses' && (
         <div className="detail-grid">
@@ -1568,7 +1651,7 @@ function ReportDetail({
                       </button>
                     </>
                   )}
-                  {finance && editable && (
+                  {financeReview && (
                     <>
                       <button
                         className="text-button"
@@ -1737,7 +1820,7 @@ function ReportDetail({
           t={t}
           run={run}
           refresh={refresh}
-          finance={finance}
+          finance={finance && !own}
           editable={editable}
           me={me}
           masters={masters}
@@ -1761,7 +1844,7 @@ function ReportDetail({
           {finance && <BatchPanel report={r} me={me} t={t} run={run} refresh={refresh} />}
         </section>
       )}
-      {(decision || finance) && (
+      {(decision || (finance && !own)) && (
         <section className="panel decision-panel">
           <Field name={t('Motiv / observații', 'Reason / comments')}>
             <textarea

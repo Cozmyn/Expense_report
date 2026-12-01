@@ -353,7 +353,7 @@ public class OcrReviewTests
         var attempt = source.GetProperty("attemptId");
         var choice = new OcrTextChoice(source.GetProperty("version").GetInt64(), "amount",
             line.GetProperty("page").GetInt32(), line.GetProperty("number").GetInt32(), 0,
-            attempt.ValueKind == JsonValueKind.Null ? null : attempt.GetGuid(), "Employee rechecked receipt", "12.00");
+            attempt.ValueKind == JsonValueKind.Null ? null : attempt.GetGuid(), null, "12.00");
         Key(employee);
         var selected = await employee.PostAsJsonAsync(path + "/select-text", choice);
         Assert.True(selected.IsSuccessStatusCode, await selected.Content.ReadAsStringAsync());
@@ -382,6 +382,35 @@ public class OcrReviewTests
             var db = scope.ServiceProvider.GetRequiredService<Db>();
             Assert.Equal(12m, (await db.Lines.SingleAsync()).Data().Amount);
             Assert.Equal(12m, Serialization.Read<ExpenseData>((await db.DocumentGroups.SingleAsync()).CorrectedExpense!).Amount);
+        }
+        // The same receipt later enters Finance review. Unlike employee
+        // drafting, this mutation must still have a real correction reason.
+        long financeVersion;
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            var report = await db.Reports.SingleAsync();
+            report.State = States.Finance;
+            Reports.Touch(report);
+            financeVersion = report.Version;
+            await db.SaveChangesAsync();
+        }
+        var finance = await Login(f, "finance");
+        var financeChoice = choice with { Version = financeVersion, CorrectedValue = null };
+        Key(finance);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await finance.PostAsJsonAsync(path + "/select-text", financeChoice)).StatusCode);
+        Key(finance);
+        var correction = await finance.PostAsJsonAsync(path + "/select-text",
+            financeChoice with { Reason = "Verified printed total during Finance review" });
+        Assert.True(correction.IsSuccessStatusCode, await correction.Content.ReadAsStringAsync());
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            var mapped = Serialization.Read<Dictionary<string, OcrField>>((await db.DocumentGroups.SingleAsync()).Fields)["amount"];
+            Assert.Equal("FinanceCorrected", mapped.State);
+            Assert.Equal("10.00", mapped.Value);
+            Assert.Equal(12m, (await db.Lines.SingleAsync()).Data().Amount);
         }
     }
 

@@ -1,4 +1,4 @@
-import { test, expect, request, APIRequestContext } from '@playwright/test';
+import { test, expect, request, APIRequestContext, Page } from '@playwright/test';
 const initial = 'Valid-test-Password1!',
   changed = 'Changed-test-Password2!';
 async function csrf(c: APIRequestContext) {
@@ -15,18 +15,45 @@ async function mutation(c: APIRequestContext, path: string, data: any, method = 
   expect(r.ok(), await r.text()).toBeTruthy();
   return r.status() === 204 ? null : r.json();
 }
+// All browser projects and their API fixtures share the CI server's IP.
+// Respect the real fixed-window login policy instead of disabling it for tests.
+async function retryLimitedLogin<T extends { status(): number; headers(): Record<string, string> }>(
+  send: () => Promise<T>,
+): Promise<T> {
+  const response = await send();
+  if (response.status() !== 429) return response;
+  const retryAfter = response.headers()['retry-after'];
+  const seconds = Number(retryAfter);
+  const retryAt = retryAfter && !Number.isFinite(seconds) ? Date.parse(retryAfter) - Date.now() : 0;
+  // The server permits ten logins per IP per minute. Its 429 may omit
+  // Retry-After; wait a full window plus a margin in that case.
+  const delay = Math.max(60_000, Number.isFinite(seconds) ? seconds * 1000 : 0,
+    Number.isFinite(retryAt) ? retryAt : 0) + 1_000;
+  // Budget only the observed throttle wait, not extra application execution.
+  const info = test.info();
+  info.setTimeout(info.timeout + delay);
+  await new Promise(resolve => setTimeout(resolve, delay));
+  return send(); // one bounded retry; other failures must remain visible
+}
+async function browserLogin(page: Page) {
+  const button = page.getByRole('button', { name: 'Autentificare', exact: true });
+  const result = await retryLimitedLogin(async () => {
+    await expect(button).toBeEnabled();
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST'),
+      button.click(),
+    ]);
+    return response;
+  });
+  expect(result.ok(), 'Browser login returned HTTP ' + result.status() + ': ' + await result.text()).toBeTruthy();
+}
 async function postLogin(c: APIRequestContext, username: string, password: string) {
   const send = async () =>
     c.post('/api/auth/login', {
       data: { username, password },
       headers: { 'X-CSRF-TOKEN': await csrf(c) },
     });
-  let r = await send();
-  if (r.status() === 429) {
-    await new Promise((resolve) => setTimeout(resolve, 60000));
-    r = await send();
-  }
-  return r;
+  return retryLimitedLogin(send);
 }
 async function login(c: APIRequestContext, username: string, password: string) {
   const r = await postLogin(c, username, password);
@@ -174,7 +201,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await page.getByRole('button', { name: 'Română', exact: true }).click();
   await page.getByLabel('Utilizator', { exact: true }).fill('employee-' + suffix);
   await page.getByLabel('Parolă', { exact: true }).fill(initial);
-  await page.getByRole('button', { name: 'Autentificare', exact: true }).click();
+  await browserLogin(page);
   await expect(page.getByRole('heading', { name: 'Alege o parolă nouă' })).toBeVisible();
   await page.getByLabel('Parola temporară').fill(initial);
   await page.getByLabel('Parola nouă', { exact: true }).fill(changed);
@@ -194,6 +221,11 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await page.keyboard.press('Escape');
     await expect(menuTrigger).toBeFocused();
   }
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto('/users');
+  await expect(page.getByRole('heading', {name:'Acces indisponibil'})).toBeVisible();
+  await page.getByRole('button', {name:'Pagina principală', exact:true}).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
   await shot(page, '02-dashboard');
   const ocrHelp = page.locator('.report-instructions .quick-help').filter({
     hasText: 'Cum citește aplicația un bon?',
@@ -393,8 +425,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   });
   expect(sharedFile.ok(), await sharedFile.text()).toBeTruthy();
   await page.reload();
-  // A fresh login session starts on the dashboard; reopen the actual report.
-  await page.getByRole('button', { name: new RegExp('^Client visit ' + suffix + '(?:\\s|$)') }).first().click();
+  // Reload preserves the exact report route instead of returning to dashboard.
+  await expect(page).toHaveURL(new RegExp('/reports/' + evidenceReport.id + '$'));
   await expect(page.getByRole('button', { name: 'Trimite la aprobare' })).toBeEnabled({
     timeout: 90000,
   });
@@ -423,7 +455,25 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const mp = await ctx.newPage();
     await mp.goto('/');
     await mp.getByRole('button', { name: 'Aprobări', exact: true }).click();
+    await expect(mp).toHaveURL(/\/approvals$/);
     await mp.locator('.report-link:visible').filter({ hasText: report.purpose }).first().click();
+    await expect(mp).toHaveURL(new RegExp('/reports/' + report.id + '$'));
+    await mp.goBack();
+    await expect(mp).toHaveURL(/\/approvals$/);
+    await mp.goForward();
+    await expect(mp).toHaveURL(new RegExp('/reports/' + report.id + '$'));
+    await mp.reload();
+    const sharedUrl = '/reports/' + report.id + '/history';
+    const shared = await browser.newContext();
+    const sharedPage = await shared.newPage();
+    await sharedPage.goto(sharedUrl);
+    await expect(sharedPage.getByRole('heading', {name:'Autentificare'})).toBeVisible();
+    await sharedPage.getByLabel('Utilizator', {exact:true}).fill('manager-' + suffix);
+    await sharedPage.getByLabel('Parolă', {exact:true}).fill(changed);
+    await browserLogin(sharedPage);
+    await expect(sharedPage).toHaveURL(new RegExp(sharedUrl+'$'));
+    await expect(sharedPage.getByRole('button', {name:'Istoric și aprobări', exact:true})).toHaveClass(/active/);
+    await shared.close();
     const managerEvidence = mp.getByRole('region', { name: 'Verificare bonuri și OCR' });
     await expect(managerEvidence).toBeVisible();
     await expect(managerEvidence.getByText('câmpuri OCR identice cu cele salvate')).toBeVisible();
@@ -470,7 +520,18 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const financeEvidence = financePage.getByRole('region', { name: 'Verificare bonuri și OCR' });
   await expect(financeEvidence).toBeVisible();
   await expect(financeEvidence.getByRole('button', { name: 'Corectează bonul și câmpurile OCR' })).toBeVisible();
+  await financeEvidence.getByRole('button', {name:'Corectează bonul și câmpurile OCR'}).click();
+  const financeEditor = financePage.locator('.receipt-modal-inline');
+  const financeReason = financePage.getByLabel('Motiv corecție Finance', {exact:true});
+  await expect(financeReason).toHaveCount(1);
+  await expect(financeReason).toBeVisible();
+  await expect(financeEditor.getByRole('button', {name:'Salvează bonul', exact:true})).toBeDisabled();
+  await financeEditor.getByRole('button', {name:'Închide', exact:true}).click();
+  await expect(financeEditor).not.toBeVisible();
   await financePage.getByRole('button', { name: 'Calcul și FX', exact: true }).click();
+  await expect(financePage).toHaveURL(new RegExp('/reports/' + report.id + '/financials$'));
+  await financePage.reload();
+  await expect(financePage.getByRole('button', { name: 'Calcul și FX', exact: true })).toHaveClass(/active/);
   await expect(
     financePage.getByRole('heading', { name: 'Calcul și curs valutar', exact: true }),
   ).toBeVisible();
@@ -626,7 +687,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
   const pack = await employee.get('/api/reports/' + report.id + '/pack');
   expect(pack.ok()).toBeTruthy();
-  await page.reload();
+  await page.goto('/dashboard');
   if (suffix === 'chromium') {
     await expect(page.getByRole('cell', { name: 'Postat', exact: true })).toBeVisible();
   } else {
@@ -643,8 +704,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const ocrReport = await mutation(employee, '/api/reports', {
     purpose: 'OCR multipage ' + suffix,
   });
-  await page.reload();
-  await page.getByRole('button', { name: 'OCR multipage ' + suffix }).click();
+  await page.goto('/reports/' + ocrReport.id);
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
   const pdfFixture = (() => {
@@ -702,10 +762,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       buffer: pdfFixture,
     });
   const board = page.getByRole('region', { name: 'Verificarea documentelor', exact: true });
-  const picker = board.getByRole('group', { name: 'Selectează bonul pentru verificare' });
-  await expect(picker.getByRole('button')).toHaveCount(2, { timeout: 90000 });
-  // The uploader no longer interrupts the user. Open each original deliberately.
-  await expect(dialog).not.toBeVisible();
+  await expect(dialog).toBeVisible({timeout:90000});
+  await expect(board).not.toBeVisible();
+  // Clean extraction opens the first receipt directly. The second follows
+  // via Save and next, without revisiting the technical preview.
   await page.screenshot({ path: 'test-results/' + suffix + '-ocr-review.png', fullPage: true });
   for (let n = 0; n < 2; n++) {
     const reviewJson = await employee.get('/api/reports/' + ocrReport.id + '/documents/'
@@ -715,8 +775,6 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const review = (await reviewJson.json()).review;
     const next = review.candidates.findIndex((g: any) => g.state !== 'Verified');
     expect(next).toBeGreaterThanOrEqual(0);
-    await picker.getByRole('button').nth(next).click();
-    await board.getByRole('button', { name: 'Revizuiește și creează bonul' }).click();
     await expect(dialog).toBeVisible({ timeout: 90000 });
     await expect(
       dialog.getByLabel('Total bon în moneda documentului', { exact: true }),
@@ -729,12 +787,13 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const verifiedBefore = (await (await employee.get('/api/reports/' + ocrReport.id)).json()).report.lines.length;
     const confirmed = dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ });
     if (await confirmed.count()) await confirmed.check();
-    await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
-    // User-controlled selection; check the saved receipt before opening another group.
+    await dialog.getByRole('button', { name: n === 0 ? 'Salvează și următorul' : 'Salvează bonul', exact: true }).click();
+    // Verify each receipt was saved, including automatic next-group entry.
     await expect.poll(async () =>
       ((await (await employee.get('/api/reports/' + ocrReport.id)).json()).report.lines.length),
     ).toBe(verifiedBefore + 1);
-    await expect(dialog).not.toBeVisible();
+    if (n === 0) await expect(dialog).toBeVisible();
+    else await expect(dialog).not.toBeVisible();
   }
   const captured = (await (await employee.get('/api/reports/' + ocrReport.id)).json()).report;
   expect(captured.lines).toHaveLength(2);
@@ -765,8 +824,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const scannedReport = await mutation(employee, '/api/reports', {
     purpose: 'OCR scanned ' + suffix,
   });
-  await page.reload();
-  await page.getByRole('button', { name: 'OCR scanned ' + suffix }).click();
+  await page.goto('/reports/' + scannedReport.id);
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
   const scanData = await page.evaluate((tag) => {
@@ -793,12 +851,12 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       mimeType: 'image/png',
       buffer: Buffer.from(scanData, 'base64'),
     });
-  // UX-02: OCR never opens the receipt editor automatically.
-  // Wait for the detected document in the stable review board instead.
-  const scanBoard = page.getByRole('region', { name: 'Verificarea documentelor', exact: true });
-  await expect(scanBoard.getByRole('button', { name: 'Revizuiește și creează bonul' }))
-    .toBeVisible({ timeout: 90000 });
-  await expect(dialog).not.toBeVisible();
+  // New clean scan goes straight to the unified editor; no preliminary
+  // viewer and no click on Review and create is required.
+  await expect(dialog).toBeVisible({timeout:90000});
+  await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('10.00');
+  await expect(dialog.locator('.receipt-source-workspace .receipt-original')).toBeVisible();
+  await expect(page.getByRole('region', {name:'Verificarea documentelor', exact:true})).not.toBeVisible();
   const scanSaved = (await (await employee.get('/api/reports/' + scannedReport.id)).json()).report;
   const scanResult = JSON.parse(scanSaved.attachments[0].ocr);
   const scannedTotal = scanResult.candidates[0].fields.amount;
@@ -816,8 +874,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const extraReport = await mutation(employee, '/api/reports', {
       purpose: 'OCR ' + mode + ' ' + suffix,
     });
-    await page.reload();
-    await page.getByRole('button', { name: extraReport.purpose }).click();
+    await page.goto('/reports/' + extraReport.id);
     await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
     const data = await page.evaluate(
@@ -858,10 +915,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
         mimeType: 'image/png',
         buffer: Buffer.from(data, 'base64'),
       });
-    const extraBoard = page.getByRole('region', { name: 'Verificarea documentelor', exact: true });
-    await expect(extraBoard.getByRole('button', { name: 'Revizuiește și creează bonul' }))
-      .toBeVisible({ timeout: 90000 });
-    await expect(dialog).not.toBeVisible();
+    await expect(dialog).toBeVisible({timeout:90000});
+    await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('123.45');
     const result = (await (await employee.get('/api/reports/' + extraReport.id)).json()).report;
     const extracted = JSON.parse(result.attachments[0].ocr);
     expect(extracted.candidates[0].fields.amount.value).toBe('123.45');
@@ -871,9 +926,13 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       fullPage: true,
     });
   }
-  // OCR screenshots inspect source groups without opening or committing
-  // a receipt. The stable board remains available when visiting the profile.
+  // Close the editor without saving: the same newly uploaded document
+  // must not reopen automatically and its compact review action is available.
+  await dialog.getByRole('button', {name:'Închide', exact:true}).click();
   await expect(dialog).not.toBeVisible();
+  const compact = page.getByRole('region', {name:'Verificarea documentelor', exact:true});
+  await expect(compact.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toBeVisible();
+  await expect(compact.locator('.ocr-review-layout')).toHaveCount(0);
   // Self-service profile and password change must work on desktop and mobile.
   await page.getByRole('button', { name: 'Profilul meu', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: 'Profilul meu', exact: true })).toBeVisible();

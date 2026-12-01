@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { ocrFieldLabel } from './OcrLabels';
 import { Field } from './Fields';
+import { correctionIssue } from './ocrCorrection.mjs';
 
-export function receiptOcrFields(domestic: boolean, classificationReady: boolean, withCompanyCui: boolean, standardVat: boolean): string[] {
-  if (domestic && !classificationReady) return ['hasCompanyCui'];
+export function receiptOcrFields(domestic: boolean, withCompanyCui: boolean, standardVat: boolean): string[] {
+  // Basic fields are always selectable. Classification is a final-save
+  // prerequisite, not a gate on OCR selection.
   return [
     ...(domestic ? ['hasCompanyCui'] : []),
     'amount', 'date',
@@ -25,16 +27,18 @@ type Props = {
   onFocusField: (field: string) => void;
   onNextField: (field: string) => void;
   finance?: boolean;
+  financeReason?: string;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
   onLineChosen?: (page: number) => void;
   onOpenOriginal?: () => void;
-  onApplied: (field: string, value: string) => Promise<void>;
+  getSelectionContext: () => Record<string, number>;
+  onApplied: (field: string, value: string, context: Record<string, number>) => Promise<boolean>;
 };
 export default function OcrTextPicker({
   endpoint, t, field, selectionToken, fields, companyCui, onFocusField, onNextField,
-  finance, disabled,
-  onBusyChange, onApplied, onLineChosen, onOpenOriginal,
+  finance, financeReason = '', disabled,
+  onBusyChange, getSelectionContext, onApplied, onLineChosen, onOpenOriginal,
 }: Props) {
   const [source, Source] = useState<Source | null>(null);
   const [error, ErrorText] = useState('');
@@ -42,34 +46,46 @@ export default function OcrTextPicker({
   const [chosen, Chosen] = useState<Line | null>(null);
   const [editingValue, EditingValue] = useState(false);
   const [correctedValue, CorrectedValue] = useState('');
-  const clearLine = () => { Chosen(null); EditingValue(false); CorrectedValue(''); };
-  const [reason, Reason] = useState('');
+  const [correctionError, CorrectionError] = useState('');
+  const clearLine = () => { Chosen(null); EditingValue(false); CorrectedValue(''); CorrectionError(''); };
   const [revision, Revision] = useState(0);
   const [search, Search] = useState('');
   const [matchesOnly, MatchesOnly] = useState(false);
   const [feedback, Feedback] = useState('');
-  const pending = useRef(false);
+  // Serialize mutations against the authoritative report version. Unlike
+  // an inert form, this permits choosing the next field/row immediately.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const pendingCount = useRef(0);
+  const sourceRef = useRef<Source | null>(null);
+  const mounted = useRef(true);
+  const interaction = useRef(0);
   const linesRef = useRef<HTMLDivElement>(null);
   const sourceHeadingRef = useRef<HTMLHeadingElement>(null);
   const key = fields.includes(field) ? field : fields[0];
-  const locked = busy || !!disabled;
-  const reasonReady = !finance || reason.trim().length >= 3;
+  const locked = !!disabled;
+  const reasonReady = !finance || financeReason.trim().length >= 3;
   const label = (id: string) => id === 'amount' ? t('Total bon', 'Receipt total')
     : id === 'hasCompanyCui' ? t('CUI companie pe bon?', 'Company VAT ID printed?') : ocrFieldLabel(id, t);
   const classificationField = key === 'hasCompanyCui';
 
   useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
     let active = true;
+    sourceRef.current = null;
     Source(null); clearLine(); ErrorText('');
-    api(endpoint + '/text-lines').then(data => { if (active) Source(data); })
-      .catch(e => { if (active) ErrorText(e.message); });
+    api<Source>(endpoint + '/text-lines').then(data => {
+      if (active) { sourceRef.current = data; Source(data); }
+    }).catch(e => { if (active) ErrorText(e.message); });
     return () => { active = false; };
   }, [endpoint, revision]);
   useEffect(() => {
-    clearLine(); Search(''); MatchesOnly(false); Feedback('');
+    interaction.current++;
+    clearLine(); Search(''); MatchesOnly(false); Feedback(''); ErrorText('');
     if (linesRef.current) linesRef.current.scrollTop = 0;
   }, [key, selectionToken]);
-  useEffect(() => { Reason(''); }, [endpoint]);
   // Preserve the server's value indexes even when excluding our own company's
   // CUI from the supplier choices. Never classify based on a generic CUI.
   const choices = (line: Line) => (line.values[key] || []).map((value, index) => ({ value, index }))
@@ -77,48 +93,91 @@ export default function OcrTextPicker({
       const digits = option.value.replace(/\D/g, '');
       if (classificationField) return !!companyCui && digits === companyCui;
       return key !== 'cui' || !companyCui || digits !== companyCui;
-    });
+    }).filter((option, i, all) => all.findIndex(other => other.value === option.value) === i);
   const visible = (source?.lines || []).filter(line =>
     (!matchesOnly || choices(line).length > 0) &&
     line.text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const count = source?.lines.filter(line => choices(line).length > 0).length || 0;
   const openCorrection = (line: Line, suggested?: string) => {
     EditingValue(true);
+    CorrectionError('');
     CorrectedValue(suggested ?? line.text);
   };
-  const apply = async (line: Line, index: number, correction?: string) => {
+  const apply = (line: Line, index: number, correction?: string) => {
     const value = correction === undefined ? line.values[key]?.[index] : correction.trim();
-    if (!source || value == null || !value || locked || pending.current || !reasonReady ||
+    if (!source || value == null || !value || locked || !reasonReady ||
         (correction === undefined && !choices(line).some(option => option.index === index))) return;
-    pending.current = true;
+    const field = key;
+    if (correction !== undefined) {
+      const issue = correctionIssue(field, correction, companyCui);
+      if (issue) {
+        const messages: Record<string, [string,string]> = {
+          amount: ['Introdu doar suma (de exemplu 121,50).', 'Enter only the amount (for example 121.50).'],
+          date: ['Introdu o dată calendaristică validă (de exemplu 15.10.2026).', 'Enter a valid calendar date (for example 15.10.2026).'],
+          currency: ['Introdu codul monedei din trei litere (de exemplu RON).', 'Enter a three-letter currency code (for example RON).'],
+          cui: ['Introdu un CUI valid.', 'Enter a valid VAT ID.'],
+          company: ['CUI-ul companiei nu poate fi CUI-ul furnizorului.', 'The company\'s VAT ID cannot be the supplier\'s VAT ID.'],
+          invalid: ['Introdu o valoare validă pentru câmpul ales.', 'Enter a valid value for the selected field.'],
+        };
+        ErrorText('');
+        CorrectionError(t(...messages[issue]));
+        return;
+      }
+    }
+    CorrectionError('');
+    const context = getSelectionContext();
+    const attempt = source.attemptId;
+    const reason = finance ? financeReason : null;
+    const serial = ++interaction.current;
+    pendingCount.current++;
     Busy(true); onBusyChange?.(true); ErrorText(''); Feedback('');
-    try {
+    queue.current = queue.current.then(async () => {
+      if (!mounted.current) return;
+      const latest = sourceRef.current;
+      if (!latest || latest.attemptId !== attempt)
+        throw new Error(t('Textul OCR s-a schimbat. Selectează din nou.', 'OCR text changed. Choose again.'));
       const result = await api(endpoint + '/select-text', 'POST', {
-        version: source.version, attemptId: source.attemptId, field: key,
+        version: latest.version, attemptId: attempt, field,
         page: line.page, line: line.number, valueIndex: index,
         ...(correction === undefined ? {} : { correctedValue: correction }),
-        reason: finance ? reason : 'Employee selected OCR text',
+        reason,
       });
-      Source(old => old ? { ...old, version: result.version } : old);
-      await onApplied(key, result.value);
-      EditingValue(false); CorrectedValue('');
-      Feedback(label(key) + ': ' + (classificationField ? t('Da', 'Yes') : result.value) + ' ✓');
-    } catch (e) {
-      ErrorText((e as Error).message);
-    } finally {
-      pending.current = false;
-      Busy(false); onBusyChange?.(false);
-    }
+      if (!mounted.current) return;
+      sourceRef.current = {...latest, version: result.version};
+      Source(sourceRef.current);
+      const applied = await onApplied(field, result.value, context);
+      if (!mounted.current) return;
+      if (serial === interaction.current) {
+        Chosen(null); EditingValue(false); CorrectedValue('');
+      }
+      Feedback(label(field) + ': ' + (applied
+        ? (field === 'hasCompanyCui' ? t('Da', 'Yes') : result.value) + ' ✓'
+        : t('Valoarea manuală a fost păstrată', 'Manual value preserved')));
+    }).catch(e => {
+      if (mounted.current) ErrorText(label(field) + ': ' + (e as Error).message);
+    }).finally(() => {
+      pendingCount.current--;
+      if (mounted.current && pendingCount.current === 0) {
+        Busy(false); onBusyChange?.(false);
+      }
+    });
   };
   const chooseLine = (line: Line) => {
     const available = choices(line);
-    if (locked || pending.current) return;
+    if (locked) return;
+    interaction.current++;
     Chosen(line); EditingValue(false); CorrectedValue(''); ErrorText(''); Feedback('');
     onLineChosen?.(line.page);
-    // All source rows are selectable; a failed automatic parse is not a lock.
-    // Preserve the one-click shortcut for unique, compatible values.
+    // Apply the sole compatible value in a single click, including a date.
+    // For ambiguous rows, the distinct values are already directly clickable.
     if (available.length === 0 && !classificationField) openCorrection(line);
-    else if (available.length === 1 && reasonReady) void apply(line, available[0].index);
+    else if (available.length === 1 && reasonReady) apply(line, available[0].index);
+  };
+  const chooseValue = (line: Line, index: number) => {
+    if (locked || !reasonReady) return;
+    Chosen(line); EditingValue(false); CorrectedValue('');
+    onLineChosen?.(line.page);
+    apply(line, index);
   };
   const next = fields[(fields.indexOf(key) + 1) % fields.length];
   return <section className="ocr-text-picker ocr-field-first ocr-source-only" aria-label={t('Text extras OCR', 'Extracted OCR text')} aria-busy={busy}>
@@ -133,12 +192,12 @@ export default function OcrTextPicker({
           {t('Completează manual', 'Enter manually')}
         </button>
       </div>
-        {finance && <Field name={t('Motiv corecție Finance', 'Finance correction reason')}><input disabled={locked} value={reason} onChange={e => Reason(e.target.value)} /></Field>}
+        {finance && !reasonReady && <p className="small issue warning">{t('Completează motivul Finance din antet.', 'Enter the Finance reason in the header.')}</p>}
         <div className="ocr-source-controls">
           <input type="search" aria-label={t('Caută în text', 'Search text')} placeholder={t('Caută în text…', 'Search text…')} value={search} disabled={locked}
-            onChange={e => { Search(e.target.value); clearLine(); }} />
+            onChange={e => { interaction.current++; Search(e.target.value); clearLine(); }} />
           <button type="button" className="secondary" disabled={locked || !source} aria-pressed={matchesOnly}
-            onClick={() => { MatchesOnly(v => !v); clearLine(); }}>
+            onClick={() => { interaction.current++; MatchesOnly(v => !v); clearLine(); }}>
             {matchesOnly ? t('Toate rândurile', 'All lines') : t('Doar potriviri', 'Matches only')} ({count})
           </button>
         </div>
@@ -148,7 +207,7 @@ export default function OcrTextPicker({
             : t('CUI-ul companiei nu este configurat. Confirmă manual pe bon.', 'Company VAT ID is not configured. Confirm manually on the receipt.')
           : t('Alege rândul. Dacă lipsește valoarea, scrie-o în câmp.', 'Choose a line. If the value is missing, type it in the field.')}</p>
         {error && <div role="alert" className="ocr-mapping-error">{error}{' '}
-          <button type="button" className="text-button" disabled={locked} onClick={() => Revision(n => n + 1)}>{t('Reîncarcă textul', 'Reload text')}</button>
+          <button type="button" className="text-button" disabled={locked || busy} onClick={() => Revision(n => n + 1)}>{t('Reîncarcă textul', 'Reload text')}</button>
         </div>}
         {!source && !error && <p role="status">{t('Se încarcă textul…', 'Loading text…')}</p>}
         {source && !source.lines.length && <p className="muted">{t('Nu există text OCR pentru acest bon. Completează manual în formular.', 'No OCR text for this receipt. Enter values manually in the form.')}</p>}
@@ -163,41 +222,39 @@ export default function OcrTextPicker({
                 <span className="ocr-line-number">{line.page}:{line.number}</span>
                 <span className="ocr-line-content">{line.text}</span>
                 {values.length === 0 && <span className="ocr-line-choice-count">{classificationField ? t('Fără potrivire', 'No match') : t('Manual', 'Manual')}</span>}
-                {values.length > 1 && <span className="ocr-line-choice-count">{values.length} {t('valori', 'values')}</span>}
+                {values.length > 1 && <span className="ocr-line-choice-count">{t('Alege valoarea', 'Choose value')}</span>}
                 {values.length === 1 && values[0].value.length <= 14 && values[0].value !== line.text && (
                   <span className="ocr-line-value-preview" aria-hidden="true">→ {values[0].value}</span>
                 )}
               </button>
-              {active && <div className="ocr-value-options" role="group" aria-label={t('Valori disponibile', 'Available values')}>
-                {values.length > 0 && (values.length > 1 || !reasonReady || !!finance) && <>
-                  <span>{t('Alege valoarea exactă', 'Choose the exact value')}</span>
-                  {values.map(({ value, index }) => <button key={index} type="button" disabled={locked || !reasonReady} onClick={() => void apply(line, index)}>{value}</button>)}
-                </>}
-                {!reasonReady && <small>{t('Completează motivul corecției.', 'Enter the correction reason.')}</small>}
-                {classificationField && !values.length && <small>{t('Rândul nu conține CUI-ul companiei configurate. Alege alt rând sau confirmă manual.', 'This line does not contain the configured company VAT ID. Choose another line or confirm manually.')}</small>}
-                {!classificationField && !editingValue && <button type="button" className="ocr-correct-value" disabled={locked}
-                  onClick={() => openCorrection(line, values.length === 1 ? values[0].value : undefined)}>
-                  {t('Alege / corectează manual valoarea', 'Choose / correct value manually')}
-                </button>}
-                {!classificationField && editingValue && <div className="ocr-manual-value">
+              {values.length > 1 && <div className="ocr-value-options ocr-inline-values" role="group" aria-label={t('Valori disponibile', 'Available values')}>
+                {values.map(({ value, index }) => <button key={index} type="button" disabled={locked || !reasonReady}
+                  onClick={() => chooseValue(line, index)}>{value}</button>)}
+              </div>}
+              {active && classificationField && !values.length && <small className="ocr-value-options">
+                {t('Acesta nu este CUI-ul companiei. Poți confirma Da/Nu direct în formular.', 'This is not the company VAT ID. Confirm Yes/No directly in the form.')}
+              </small>}
+              {active && !classificationField && editingValue && <div className="ocr-value-options">
+                <div className="ocr-manual-value">
                   <Field name={t('Valoare corectată', 'Corrected value')}>
                     <input type="text" maxLength={1000} value={correctedValue} disabled={locked}
-                      onChange={e => CorrectedValue(e.target.value)}
+                      autoFocus onFocus={e => e.currentTarget.select()}
+                      onChange={e => { CorrectedValue(e.target.value); CorrectionError(''); }}
                       onKeyDown={e => {
-                        if (e.key === 'Enter') { e.preventDefault(); void apply(line, -1, correctedValue); }
+                        if (e.key === 'Enter') { e.preventDefault(); apply(line, -1, correctedValue); }
                       }} />
                   </Field>
-                  <small>{t('Păstrează doar valoarea câmpului din rândul selectat.', 'Keep only the field value from the selected line.')}</small>
                   <button type="button" disabled={locked || !reasonReady || !correctedValue.trim()}
-                    onClick={() => void apply(line, -1, correctedValue)}>
+                    onClick={() => apply(line, -1, correctedValue)}>
                     {t('Aplică valoarea corectată', 'Apply corrected value')}
                   </button>
-                </div>}
+                  {correctionError && <p className="issue blocking" role="alert">{correctionError}</p>}
+                </div>
               </div>}
             </div>;
           })}
         </div>
-        <div className="ocr-mapping-feedback" role="status">{busy ? t('Se completează…', 'Applying…') : feedback}</div>
+        <div className="ocr-mapping-feedback" role="status">{busy ? t('Se salvează asocierile… Poți continua.', 'Saving mappings… You can continue.') : feedback}</div>
         <div className="ocr-mapping-footer">
           <button type="button" className="text-button" disabled={locked} onClick={() => onNextField(next)}>
             {t('Următorul câmp', 'Next field')} →
