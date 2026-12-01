@@ -277,7 +277,17 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
   .receipt-editor-layout.unified-ocr-editor,.receipt-modal-inline .receipt-editor-layout.unified-ocr-editor.with-original,.receipt-editor-layout.unified-ocr-editor:not(.with-original){grid-template-columns:minmax(0,1fr)}
   .receipt-source-workspace,.receipt-source-workspace.has-original{position:static;grid-template-columns:minmax(0,1fr);max-height:none;gap:10px}
   .receipt-source-workspace .ocr-source-only{max-height:none;overflow:visible}
-  .receipt-source-workspace .ocr-source-only .ocr-text-lines{max-height:300px}
+  /* Mobile uses the page's scroll container for OCR rows. A nested,
+     height-limited list can shift underneath a tap as field/search results
+     change while another selection is still being saved. Keep every row in
+     normal document flow; search and the match filter still narrow the list. */
+  .receipt-source-workspace .ocr-source-only .ocr-text-lines{
+    display:flex;flex-direction:column;align-items:stretch;max-height:none;
+    overflow:visible;overscroll-behavior:auto;overflow-anchor:none
+  }
+  .receipt-source-workspace .ocr-source-only .ocr-text-lines>div{flex:0 0 auto;min-width:0}
+  .receipt-source-workspace .ocr-source-only .ocr-text-line{scroll-margin-block:16px;touch-action:manipulation}
+  .receipt-source-workspace .ocr-source-pane{overflow-anchor:none}
   .receipt-modal-inline .receipt-source-workspace .receipt-original,.receipt-source-workspace .receipt-original{max-height:none;overflow:visible}
   .receipt-source-workspace .receipt-original .document-image-scroll{max-height:65vh}
   .ocr-view-original{display:inline-flex}
