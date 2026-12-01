@@ -1373,7 +1373,7 @@ export default function ReceiptModal({
                   {d.cui && !supplierCode && <p role="alert" className="error">{t(supplierFormatRo, supplierFormatEn)}</p>}
                   {supplierIsCompany && <p role="alert" className="error">{t(
                     'CUI-ul companiei nu poate fi CUI-ul furnizorului. Alege codul furnizorului din original.',
-                    'The company tax ID cannot be the supplier tax ID. Choose the supplier ID from the original.')}</p>
+                    'The company tax ID cannot be the supplier tax ID. Choose the supplier ID from the original.')}</p>}
                   <Field name={t('Număr bon / document', 'Receipt / document number')} action={statusAction('invoice')}>
                     <input
                       data-ocr-field="invoice" aria-invalid={missingFields.some(item => item.key === 'invoice')}

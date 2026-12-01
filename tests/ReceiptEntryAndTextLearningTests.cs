@@ -65,6 +65,9 @@ public class ReceiptEntryAndTextLearningTests
         Assert.True(Rules.DomesticVat(original)); // backward-compatible legacy receipt
         Assert.Equal(new[] { "RO123456789012345" }, OcrTextSelection.Values("cui", "CUI RO 123456789012345"));
         Assert.Equal(new[] { "1" }, OcrTextSelection.Values("cui", "CIF 1"));
+        Assert.Equal(new[] { "RO123456789012345" }, OcrTextSelection.Values("cui", "CUI:RO 123456789012345"));
+        Assert.Equal(new[] { "1" }, OcrTextSelection.Values("cui", "CUI:1"));
+        Assert.Empty(OcrTextSelection.Values("cui", "ORA 12:30"));
         Assert.Empty(OcrTextSelection.Values("cui", "TOTAL 12.50 RON"));
     }
 

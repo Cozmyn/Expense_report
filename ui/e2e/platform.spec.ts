@@ -388,6 +388,24 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('Bază 0%', { exact: true })).toHaveAttribute('readonly', '');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
   await shot(page, '03-receipt-vat-editor');
+  // A server-side validation failure must appear beside Save, and never
+  // close the editor or silently lose the entered data.
+  const saveButton = dialog.getByRole('button', {name:'Salvează bonul', exact:true});
+  await expect(saveButton).toBeEnabled();
+  const receiptRoute = '**/api/reports/*/lines';
+  await page.route(receiptRoute, async route => {
+    if (route.request().method() === 'POST')
+      await route.fulfill({ status:400, json: {
+        code:'test_receipt_rejected',
+        ro:'Totalul bonului: verifică suma tipărită pe document.',
+        en:'Receipt gross: check the printed amount.',
+      } });
+    else await route.continue();
+  });
+  await saveButton.click();
+  await expect(dialog.locator('.receipt-save-footer')).toContainText('Totalul bonului: verifică suma tipărită pe document.');
+  await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('332');
+  await page.unroute(receiptRoute);
   await save();
   await begin();
   await dialog
