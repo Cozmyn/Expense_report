@@ -1,4 +1,4 @@
-import { test, expect, request, APIRequestContext } from '@playwright/test';
+import { test, expect, request, APIRequestContext, Page } from '@playwright/test';
 const initial = 'Valid-test-Password1!',
   changed = 'Changed-test-Password2!';
 async function csrf(c: APIRequestContext) {
@@ -15,18 +15,45 @@ async function mutation(c: APIRequestContext, path: string, data: any, method = 
   expect(r.ok(), await r.text()).toBeTruthy();
   return r.status() === 204 ? null : r.json();
 }
+// All browser projects and their API fixtures share the CI server's IP.
+// Respect the real fixed-window login policy instead of disabling it for tests.
+async function retryLimitedLogin<T extends { status(): number; headers(): Record<string, string> }>(
+  send: () => Promise<T>,
+): Promise<T> {
+  const response = await send();
+  if (response.status() !== 429) return response;
+  const retryAfter = response.headers()['retry-after'];
+  const seconds = Number(retryAfter);
+  const retryAt = retryAfter && !Number.isFinite(seconds) ? Date.parse(retryAfter) - Date.now() : 0;
+  // The server permits ten logins per IP per minute. Its 429 may omit
+  // Retry-After; wait a full window plus a margin in that case.
+  const delay = Math.max(60_000, Number.isFinite(seconds) ? seconds * 1000 : 0,
+    Number.isFinite(retryAt) ? retryAt : 0) + 1_000;
+  // Budget only the observed throttle wait, not extra application execution.
+  const info = test.info();
+  info.setTimeout(info.timeout + delay);
+  await new Promise(resolve => setTimeout(resolve, delay));
+  return send(); // one bounded retry; other failures must remain visible
+}
+async function browserLogin(page: Page) {
+  const button = page.getByRole('button', { name: 'Autentificare', exact: true });
+  const result = await retryLimitedLogin(async () => {
+    await expect(button).toBeEnabled();
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST'),
+      button.click(),
+    ]);
+    return response;
+  });
+  expect(result.ok(), 'Browser login returned HTTP ' + result.status() + ': ' + await result.text()).toBeTruthy();
+}
 async function postLogin(c: APIRequestContext, username: string, password: string) {
   const send = async () =>
     c.post('/api/auth/login', {
       data: { username, password },
       headers: { 'X-CSRF-TOKEN': await csrf(c) },
     });
-  let r = await send();
-  if (r.status() === 429) {
-    await new Promise((resolve) => setTimeout(resolve, 60000));
-    r = await send();
-  }
-  return r;
+  return retryLimitedLogin(send);
 }
 async function login(c: APIRequestContext, username: string, password: string) {
   const r = await postLogin(c, username, password);
@@ -174,7 +201,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await page.getByRole('button', { name: 'Română', exact: true }).click();
   await page.getByLabel('Utilizator', { exact: true }).fill('employee-' + suffix);
   await page.getByLabel('Parolă', { exact: true }).fill(initial);
-  await page.getByRole('button', { name: 'Autentificare', exact: true }).click();
+  await browserLogin(page);
   await expect(page.getByRole('heading', { name: 'Alege o parolă nouă' })).toBeVisible();
   await page.getByLabel('Parola temporară').fill(initial);
   await page.getByLabel('Parola nouă', { exact: true }).fill(changed);
@@ -443,7 +470,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await expect(sharedPage.getByRole('heading', {name:'Autentificare'})).toBeVisible();
     await sharedPage.getByLabel('Utilizator', {exact:true}).fill('manager-' + suffix);
     await sharedPage.getByLabel('Parolă', {exact:true}).fill(changed);
-    await sharedPage.getByRole('button', {name:'Autentificare', exact:true}).click();
+    await browserLogin(sharedPage);
     await expect(sharedPage).toHaveURL(new RegExp(sharedUrl+'$'));
     await expect(sharedPage.getByRole('button', {name:'Istoric și aprobări', exact:true})).toHaveClass(/active/);
     await shared.close();
