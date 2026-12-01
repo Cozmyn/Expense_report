@@ -213,3 +213,10 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 .ocr-manual-value>button{justify-self:start}
 .ocr-target-state.mapped{white-space:normal;max-width:100%;overflow-wrap:anywhere}
 @media(max-width:760px){.ocr-manual-value>button{width:100%}.ocr-value-options .ocr-correct-value{width:100%}}
+
+/* Company CUI decision and currency entry also work without a matching OCR row. */
+.ocr-manual-controls{margin-top:10px;padding:10px 0 0;border-top:1px solid var(--border)}
+.ocr-manual-controls .field{margin-bottom:4px}
+.ocr-manual-controls .field select{width:100%;min-width:0}
+.ocr-manual-controls .field small{font-size:13px;line-height:1.4}
+.ocr-manual-controls .field-label-row{flex-wrap:wrap}

@@ -153,7 +153,6 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
             'currency',
             'country',
             'documentType',
-            'description',
           ].includes(key) &&
           f.value != null
         )

@@ -29,6 +29,20 @@ public class ReceiptEntryAndTextLearningTests
     }
 
     [Fact]
+    public void CompanyCuiCanBeSelectedButMustNotTeachTaxClassification()
+    {
+        Assert.Contains("hasCompanyCui", OcrTextSelection.Fields);
+        Assert.Equal(new[] { "9000000046" }, OcrTextSelection.Values("hasCompanyCui", "CLIENT VAT ID RO9000000046"));
+        Assert.Null(OcrTextSelection.NormalizeCorrection("hasCompanyCui", "true"));
+        Assert.False(OcrTextSelection.Learnable("hasCompanyCui"));
+        Assert.DoesNotContain("description", OcrTextSelection.Fields);
+        Assert.Empty(OcrTextSelection.Values("description", "DESCRIPTION: motorina"));
+        Assert.Null(OcrTextSelection.NormalizeCorrection("description", "motorina"));
+        Assert.Empty(OcrTextSelection.Values("currency", "TOTAL 121,00"));
+        Assert.Equal("RON", OcrTextSelection.NormalizeCorrection("currency", "RON"));
+    }
+
+    [Fact]
     public void CompanyCuiDeterminesWhichFieldsAreRequired()
     {
         var masters = DemoData.Masters();

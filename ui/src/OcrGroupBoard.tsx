@@ -518,7 +518,7 @@ export default function OcrGroupBoard({
                       <strong>
                         {t('Pagini', 'Pages')}: {a.pages.join(', ')}
                       </strong>
-                      {Object.entries(a.alternatives || a.fields).map(
+                      {Object.entries(a.alternatives || a.fields).filter(([key]) => key !== 'description').map(
                         ([key, value]: [string, any]) => (
                           <p key={key}>
                             {ocrFieldLabel(key, t)}:{' '}
@@ -532,7 +532,7 @@ export default function OcrGroupBoard({
                   ))}
                 </details>
                 <dl className="ocr-fields">
-                  {Object.entries(g.fields).map(([key, f]: [string, any]) => (
+                  {Object.entries(g.fields).filter(([key]) => key !== 'description').map(([key, f]: [string, any]) => (
                     <div
                       className={
                         typeof f.confidence === 'number' && f.confidence < 0.7

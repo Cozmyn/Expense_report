@@ -11,7 +11,8 @@ public record OcrTextChoice(long Version, string Field, int Page, int Line, int 
 /// corrections keep source evidence but cannot teach an unsafe extraction rule.</summary>
 public static class OcrTextSelection
 {
-    public static readonly string[] Fields = ["supplier", "cui", "invoice", "date", "currency", "amount", "description", "taxVat:11", "taxVat:21"];
+    public static readonly string[] Fields = ["supplier", "cui", "invoice", "date", "currency", "amount", "hasCompanyCui", "taxVat:11", "taxVat:21"];
+    public static bool Learnable(string field) => Fields.Contains(field) && field != "hasCompanyCui";
     static readonly Regex Money = new(@"(?<!\d)[-+]?\d+(?:[ .,]\d{3})*[.,]\d{2}(?!\d)");
     static readonly Regex Currency = new(@"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK)\b", RegexOptions.IgnoreCase);
     static readonly Regex Date = new(@"\b(\d{2}[./-]\d{2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\b");
@@ -31,7 +32,7 @@ public static class OcrTextSelection
             return matches.Select(m => ReceiptParser.Number(m.Value))
                 .Where(n => n != null).Select(n => n!.Value.ToString("0.00", CultureInfo.InvariantCulture)).ToArray();
         }
-        if (field == "cui")
+        if (field is "cui" or "hasCompanyCui")
             return Regex.Matches(text, @"(?<!\d)\d{2,10}(?!\d)").Cast<System.Text.RegularExpressions.Match>()
                 .Select(m => Rules.Cui(m.Value)).Where(Rules.ValidCui).ToArray();
         if (field == "date")
@@ -48,7 +49,7 @@ public static class OcrTextSelection
     // values. Validate the entire input, never silently extract a partial number.
     public static string? NormalizeCorrection(string field, string input)
     {
-        if (!Fields.Contains(field) || input.Length is 0 or > 1000) return null;
+        if (!Learnable(field) || input.Length is 0 or > 1000) return null;
         var text = input.Trim();
         if (text.Length == 0 || text.Any(char.IsControl)) return null;
         if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal))
@@ -183,21 +184,30 @@ public static class OcrTextSelection
                         "Alege o valoare validă din rând.", "Choose a valid value from the line.");
                     value = values[index];
                 }
-                if (input.Field == "cui")
+                if (input.Field is "cui" or "hasCompanyCui")
                 {
                     var companyPolicies = await db.Masters.Where(m => m.Kind == "policies" && m.Code == "company" && m.Active).ToListAsync();
-                    Guard.Require(!companyPolicies.Any(m => Rules.Cui(Rules.Text(m, "cui")) == value),
+                    var companyMatch = companyPolicies.Any(m => Rules.Cui(Rules.Text(m, "cui")) == value);
+                    if (input.Field == "hasCompanyCui")
+                    {
+                        Guard.Require(input.CorrectedValue == null && companyMatch,
+                            "ocr_company_cui", "Rândul nu conține CUI-ul companiei configurate.",
+                            "The line does not contain the configured company VAT ID.");
+                        value = "true";
+                    }
+                    else Guard.Require(!companyMatch,
                         "ocr_company_cui", "CUI-ul companiei nu poate fi CUI-ul furnizorului.",
                         "The company's VAT ID cannot be the supplier's VAT ID.");
                 }
                 var exact = index >= 0;
+                var learnable = exact && Learnable(input.Field);
                 var before = item.Fields;
                 var fields = Serialization.Read<Dictionary<string, OcrField>>(before);
                 fields[input.Field] = new OcrField(value, line.Page, line.Text,
                     finance ? "FinanceCorrected" : "ReviewRequired", RawValue: line.Text,
                     Source: exact ? "HumanTextSelected" : "HumanTextCorrected",
-                    TextAnchor: exact ? line.Anchor : null,
-                    TextValueIndex: exact ? index : null, TextValueCount: exact ? values.Length : null);
+                    TextAnchor: learnable ? line.Anchor : null,
+                    TextValueIndex: learnable ? index : null, TextValueCount: learnable ? values.Length : null);
                 item.Fields = Serialization.Write(fields);
                 Reports.Touch(report);
                 var selection = new { item.Id, input.Field, input.Page, input.Line, ValueIndex = index,

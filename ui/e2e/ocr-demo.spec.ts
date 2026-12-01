@@ -176,7 +176,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       'TVA 21% 100.00 21.00',
       'TOTAL 121.00 RON',
     ],
-    invoice('SECOND'),
+    invoice('SECOND').map(line => line.replace(' RON', '')),
     ['TEST VENDOR', 'INVOICE NO MULTI-' + tag, '15.10.2026', 'Page 1 of 3'],
     ['Page 2 of 3', 'Continuation itemization'],
     ['Page 3 of 3', 'TOTAL 30.00 RON'],
@@ -269,7 +269,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('yes');
   const companyVat = dialog.getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true });
   await expect(companyVat).toHaveValue('');
-  await expect(textMapper).not.toBeVisible();
+  await expect(textMapper).toBeVisible();
+  await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(1);
+  await expect(textMapper.locator('[data-ocr-target="hasCompanyCui"]')).toBeVisible();
+  await expect(dialog.getByLabel('Descriere / justificare', { exact: true })).toHaveValue('');
   await expect(dialog.getByRole('button', { name: 'Salvează bonul', exact: true })).toBeDisabled();
   // A supplier CUI is not the company's CUI. Without company CUI, only
   // the four basic OCR targets remain; no supplier identity or VAT inputs.
@@ -280,9 +283,25 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByLabel('CUI furnizor', { exact: true })).not.toBeVisible();
   await expect(dialog.getByLabel('TVA 21%', { exact: true })).not.toBeVisible();
   await screenshot('03a-without-company-cui');
-  await companyVat.selectOption('yes');
-  await expect(textMapper).toBeVisible();
+  // Confirm printed company identity directly from the raw OCR text.
+  const companyTarget = textMapper.locator('[data-ocr-target="hasCompanyCui"]');
+  await companyTarget.click();
+  await textMapper.getByRole('searchbox').fill(companyCui);
+  await textMapper.locator('.ocr-text-line').first().click();
+  await expect(companyVat).toHaveValue('yes');
+  await expect(companyTarget).toContainText('Asociat');
+  await expect.poll(async () => {
+    const field = (await review()).candidates.find((g: any) => g.pages.includes(1)).fields.hasCompanyCui;
+    return {value: field.value, source: field.source, anchor: field.textAnchor ?? null};
+  }).toEqual({value:'true',source:'HumanTextSelected',anchor:null});
   await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(9);
+  await expect(textMapper.locator('[data-ocr-target="description"]')).toHaveCount(0);
+  // Currency can be chosen without selecting a source row.
+  const manualCurrency = textMapper.getByLabel('Monedă — completare manuală', {exact:true});
+  await manualCurrency.selectOption('');
+  await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveValue('');
+  await manualCurrency.selectOption('RON');
+  await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveValue('RON');
   // Selecting supplier CUI must never offer the known company CUI.
   await textMapper.locator('[data-ocr-target="cui"]').click();
   await textMapper.getByRole('searchbox').fill(companyCui);
@@ -339,7 +358,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await choices.getByRole('button', {name: '21.00', exact: true}).click();
   await expect(vatTarget).toContainText('Asociat');
   await expect.poll(async () => (await review()).candidates.find((g: any) => g.pages.includes(1)).fields['taxVat:21'].value).toBe('21.00');
-  await expect(textMapper.locator('select')).toHaveCount(0);
+  await expect(textMapper.locator('select')).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
   await screenshot('03b-field-first-text-mapping');
   await dialog.getByLabel('CUI furnizor', { exact: true }).fill('18546294');
@@ -381,6 +400,8 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('yes');
       await dialog.getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true }).selectOption('no');
       await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(4);
+      await textMapper.getByLabel('Monedă — completare manuală', {exact:true}).selectOption('RON');
+      await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveValue('RON');
     } else await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('no');
     await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(category);
       await dialog
