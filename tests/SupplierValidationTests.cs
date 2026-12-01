@@ -199,6 +199,45 @@ public class SupplierValidationTests
     }
 
     [Fact]
+    public async Task HistoricalPublicRegistryResponseMatchesPowerShellContract()
+    {
+        var date = new DateOnly(2017, 1, 14);
+        var handler = new Handler("""
+            {"found":[{"date_generale":{"data":"2017-01-14","cui":1590120,"denumire":"REGIA NATIONALA A PADURILOR ROMSILVA RA","stare_inregistrare":"TRANSFER(SOSIRE) din data 06.08.2013","statusRO_e_Factura":false},"inregistrare_scop_Tva":{"scpTVA":true,"perioade_TVA":[{"data_inceput_ScpTVA":"1993-07-01","data_sfarsit_ScpTVA":""}]},"inregistrare_RTVAI":{"statusTvaIncasare":false},"stare_inactiv":{"statusInactivi":false},"inregistrare_SplitTVA":{"statusSplitTVA":false}}],"notFound":[]}
+            """);
+        using var client = new HttpClient(handler);
+        using var validator = new SupplierValidator(Config(), client);
+        var result = await validator.Check("RO1590120", date, default);
+        Assert.Equal("Verified", result.State);
+        Assert.True(result.Valid);
+        Assert.True(result.VatRegistered);
+        Assert.False(result.Inactive);
+        Assert.False(result.VatOnCash);
+        Assert.False(result.EInvoice);
+        Assert.Equal(date, result.QueryDate);
+    }
+
+    sealed class NetworkErrorHandler(HttpRequestError error) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            throw new HttpRequestException(error, "synthetic network error");
+    }
+
+    [Theory]
+    [InlineData(HttpRequestError.NameResolutionError, "DNS")]
+    [InlineData(HttpRequestError.ConnectionError, "HTTPS")]
+    [InlineData(HttpRequestError.SecureConnectionError, "TLS")]
+    public async Task NetworkFailuresReturnActionableDiagnostics(HttpRequestError error, string expected)
+    {
+        using var client = new HttpClient(new NetworkErrorHandler(error));
+        using var validator = new SupplierValidator(Config(), client);
+        var result = await validator.Check(Code, ReceiptDate, default);
+        Assert.Equal("Unavailable", result.State);
+        Assert.Null(result.Valid);
+        Assert.Contains(expected, result.MessageRo);
+    }
+
+    [Fact]
     public async Task DisabledProviderDoesNotContactRegistry()
     {
         var handler = new Handler(Found);

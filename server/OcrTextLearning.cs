@@ -10,11 +10,16 @@ public static class OcrTextLearning
 
     static bool Matches(ExpenseData expense, string key, OcrField field, IReadOnlyList<Master> masters)
     {
-        if (!key.StartsWith("taxVat:", StringComparison.Ordinal))
+        if (key == "hasCompanyCui")
+            return expense.HasCompanyCui == true && masters.Any(m => m.Kind == "policies" && m.Code == "company"
+                && m.Active && Rules.Cui(Rules.Text(m, "cui")) is var id && id.Length > 0 && id == Rules.Cui(field.Value));
+        var isBase = key.StartsWith("taxBase:", StringComparison.Ordinal);
+        if (!isBase && !key.StartsWith("taxVat:", StringComparison.Ordinal))
             return SupplierOcrLearning.MatchesVerifiedValue(expense, key, field);
-        if (!int.TryParse(key["taxVat:".Length..], out var rate)) return false;
+        if (!decimal.TryParse(key.Split(':')[1], System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture, out var rate)) return false;
         var taxes = expense.Taxes.Where(t => Rules.PrintedVatRate(t, masters) == rate).ToList();
-        return taxes.Count == 1 && ReceiptParser.Number(field.Value ?? "") == taxes[0].Vat;
+        return taxes.Count == 1 && ReceiptParser.Number(field.Value ?? "") == (isBase ? taxes[0].Base : taxes[0].Vat);
     }
 
     static List<OcrTextLine> CandidateLines(OcrResult result, OcrCandidate candidate)
@@ -47,8 +52,68 @@ public static class OcrTextLearning
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     static string LabelKey(string value) =>
         System.Text.RegularExpressions.Regex.Replace(value.ToUpperInvariant().Trim(), @"\s+", " ");
+    static readonly System.Text.RegularExpressions.Regex SupplierLabel = new(
+        @"^\s*(?<label>FURNIZOR|V[ÂA]NZ[ĂA]TOR|EMITENT|SUPPLIER|SELLER|MERCHANT)\s*[:=]\s*(?<value>.+)$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex DescriptionLabel = new(
+        @"^\s*(?<label>DESCRIERE|DENUMIRE|DESCRIPTION|SERVICII|ITEM)\s*[:=]\s*(?<value>.+)$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex SupplierCuiLabel = new(
+        @"^\s*(?<label>(?:FURNIZOR|EMITENT|SUPPLIER|SELLER)\s+(?:CUI|CIF|COD\s+FISCAL|VAT\s+ID)|(?:CUI|CIF|COD\s+FISCAL)\s+(?:FURNIZOR|EMITENT)|CUI|CIF|COD\s+FISCAL)\s*[:=]?\s*(?<value>(?:R[O0]\s*)?\d+)\s*$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex CompanyCuiLabel = new(
+        @"^\s*(?<label>(?:CLIENT|CUMP[ĂA]R[ĂA]TOR|BENEFICIAR|CUSTOMER|BUYER|COMPANIE)\s+(?:CUI|CIF|COD\s+FISCAL|VAT\s+ID)|(?:CUI|CIF|COD\s+FISCAL)\s+(?:CLIENT|CUMP[ĂA]R[ĂA]TOR|BENEFICIAR|COMPANIE))\s*[:=]?\s*(?<value>(?:R[O0]\s*)?\d+)\s*$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     static bool SharedField(string field) =>
-        field is "amount" or "date" or "invoice" or "currency" || field.StartsWith("taxVat:", StringComparison.Ordinal);
+        field is "amount" or "date" or "invoice" or "currency" or "supplier" or "cui" or "description" or "hasCompanyCui"
+        || field.StartsWith("taxVat:", StringComparison.Ordinal) || field.StartsWith("taxBase:", StringComparison.Ordinal);
+
+    // Semantic label-only lines may anchor the value directly beneath them.
+    static string? NextLineLabel(string field, string text)
+    {
+        var label = LabelKey(text.TrimEnd(':', '='));
+        return field switch
+        {
+            "amount" when label is "TOTAL" or "TOTAL DE PLATĂ" or "TOTAL DE PLATA" or "GRAND TOTAL" => label,
+            "date" when label is "DATA" or "DATA EMITERII" or "DATA BONULUI" => label,
+            "invoice" when label is "NR. BON" or "NR BON" or "BON FISCAL NR." or "NUMĂR DOCUMENT" => label,
+            "supplier" when label is "FURNIZOR" or "EMITENT" or "SUPPLIER" or "MERCHANT" => label,
+            "cui" when label is "CUI FURNIZOR" or "CIF FURNIZOR" or "COD FISCAL FURNIZOR" => label,
+            "currency" when label is "MONEDA" or "MONEDĂ" or "VALUTA" or "VALUTĂ" or "CURRENCY" => label,
+            "description" when label is "DESCRIERE" or "DESCRIPTION" => label,
+            _ => null
+        };
+    }
+
+    static string[] FollowingValues(string field, string text)
+    {
+        if (field == "invoice")
+            return System.Text.RegularExpressions.Regex.IsMatch(text, @"^[A-Z0-9][A-Z0-9/-]{0,59}$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase) && text.Any(char.IsDigit)
+                && OcrTextSelection.DateTokens(text).Count == 0 ? [text] : [];
+        if (field is "supplier" or "description")
+            return text.Length <= 240 && text.Any(char.IsLetter) ? [text] : [];
+        if (field is "amount" or "date" or "currency" or "cui")
+        {
+            var value = OcrTextSelection.NormalizeCorrection(field, text);
+            return value == null ? [] : [value];
+        }
+        return [];
+    }
+
+    static IEnumerable<(OcrTextLine Line, string? Anchor, string[] Values)> AnchoredRows(
+        string field, IReadOnlyList<OcrTextLine> lines)
+    {
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            var values = RelativeValues(field, line.Text, out var anchor);
+            if (anchor != null) yield return (line, anchor, values);
+            if (i == 0 || lines[i-1].Page != line.Page || line.Number - lines[i-1].Number != 1) continue;
+            var label = NextLineLabel(field, lines[i-1].Text);
+            if (label != null) yield return (line, "next:" + field + ":" + label, FollowingValues(field, line.Text));
+        }
+    }
 
     // The label is stable even if the amount, decimal separator, indentation
     // or the row's position on the page changes. The selected numeric column
@@ -97,23 +162,46 @@ public static class OcrTextLearning
             anchor = field + ":label:" + LabelKey(match.Groups["label"].Value);
             return field == "invoice" ? [value] : OcrTextSelection.Values(field, value);
         }
-        if (!field.StartsWith("taxVat:", StringComparison.Ordinal) ||
-            !int.TryParse(field["taxVat:".Length..], out var expected)) return [];
+        if (field is "supplier" or "description" or "cui" or "hasCompanyCui")
+        {
+            var match = (field == "supplier" ? SupplierLabel : field == "description" ? DescriptionLabel : field == "hasCompanyCui" ? CompanyCuiLabel : SupplierCuiLabel).Match(text);
+            if (!match.Success) return [];
+            var value = match.Groups["value"].Value.Trim();
+            anchor = field + ":label:" + LabelKey(match.Groups["label"].Value);
+            return field is "cui" or "hasCompanyCui" ? OcrTextSelection.Values(field, value)
+                : value.Length <= 240 && value.Any(char.IsLetter) ? [value] : [];
+        }
+        var isBase = field.StartsWith("taxBase:", StringComparison.Ordinal);
+        if ((!isBase && !field.StartsWith("taxVat:", StringComparison.Ordinal)) ||
+            !decimal.TryParse(field.Split(':')[1], System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out var expected)) return [];
         var rate = OcrTextSelection.VatLabel(text);
         if (!rate.Success || ReceiptParser.Number(rate.Groups["rate"].Value) != expected) return [];
         var suffix = text[(rate.Index + rate.Length)..].TrimStart(' ', ':', '=');
         if (!System.Text.RegularExpressions.Regex.IsMatch(suffix, @"^[-+]?\d")) return [];
-        anchor = "money:vat:" + expected + ":" + rate.Groups["letter"].Value.ToUpperInvariant();
-        return OcrTextSelection.Values(field, suffix);
+        var values = OcrTextSelection.Values(field, suffix);
+        // A base cannot be learned from a one-column VAT-only line.
+        if (isBase && values.Length < 2) return [];
+        anchor = "money:" + (isBase ? "base:" : "vat:") + expected.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + ":" + rate.Groups["letter"].Value.ToUpperInvariant();
+        return values;
     }
 
     static string? Extract(Example example, IReadOnlyList<OcrTextLine> lines, out OcrTextLine? source)
     {
-        var relative = example.SharedReceipt || new[] { "money:", "date:", "invoice:", "currency:" }.Any(prefix => example.Anchor.StartsWith(prefix, StringComparison.Ordinal));
+        var relative = example.SharedReceipt || new[] { "money:", "date:", "invoice:", "currency:", "supplier:", "cui:", "description:", "hasCompanyCui:", "next:" }.Any(prefix => example.Anchor.StartsWith(prefix, StringComparison.Ordinal));
+        if (relative)
+        {
+            var anchored = AnchoredRows(example.Field, lines).Where(x => x.Anchor == example.Anchor).ToList();
+            source = anchored.Count == 1 ? anchored[0].Line : null;
+            if (source == null) return null;
+            var candidates = anchored[0].Values;
+            return candidates.Length == example.ValueCount && example.ValueIndex >= 0 && example.ValueIndex < candidates.Length
+                ? candidates[example.ValueIndex] : null;
+        }
         var matches = lines.Select(l =>
         {
             var values = RelativeValues(example.Field, l.Text, out var anchor);
-            if (relative) return (Line: l, Match: anchor == example.Anchor, Values: values);
             // Old anchors masked ALL numbers, including the VAT percentage.
             // Never teach the VAT of another printed rate from such a rule.
             var rate = OcrTextSelection.VatLabel(l.Text);
@@ -144,18 +232,18 @@ public static class OcrTextLearning
         var shared = expense.Country == "RO" && expense.DocumentType == "Receipt"
             && IsFiscalReceipt(lines.Select(l => l.Text));
         if (!shared && (cui.Length == 0 || !SupplierIds(lines).Contains(cui))) return [];
-        var fields = new List<string> { "amount", "date", "invoice", "currency" };
+        var fields = new List<string> { "amount", "date", "invoice", "currency", "supplier", "cui", "description", "hasCompanyCui" };
         foreach (var group in expense.Taxes.GroupBy(t => Rules.PrintedVatRate(t, masters)))
-            if (group.Key is 11 or 21 && group.Count() == 1 && group.Single().Vat != 0)
-                fields.Add("taxVat:" + (int)group.Key.Value);
+            if (group.Key is decimal rate && group.Count() == 1)
+            {
+                var suffix = rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                if (group.Single().Vat != 0) fields.Add("taxVat:" + suffix);
+                if (group.Single().Base != 0) fields.Add("taxBase:" + suffix);
+            }
         var result = new List<Example>();
         foreach (var field in fields)
         {
-            var rows = lines.Select(l =>
-            {
-                var values = RelativeValues(field, l.Text, out var anchor);
-                return (Line: l, Anchor: anchor, Values: values);
-            }).Where(x => x.Anchor != null && x.Values.Length > 0).ToList();
+            var rows = AnchoredRows(field, lines).Where(x => x.Anchor != null && x.Values.Length > 0).ToList();
             var matches = rows.SelectMany(row => row.Values.Select((v, i) =>
                     (row.Line, row.Anchor, row.Values.Length, Index: i, Value: v)))
                 .Where(x => Matches(expense, field, new OcrField(x.Value, x.Line.Page, x.Line.Text), masters)).ToList();
@@ -170,9 +258,9 @@ public static class OcrTextLearning
     }
 
     public static OcrResult Suggest(OcrResult result, IReadOnlyList<Example> examples,
-        IReadOnlySet<string>? managedVendors = null)
+        IReadOnlySet<string>? managedVendors = null, IReadOnlySet<string>? companyIds = null)
     {
-        examples = examples.Where(e => OcrTextSelection.Learnable(e.Field))
+        examples = examples.Where(e => OcrTextSelection.Learnable(e.Field) || e.Field == "hasCompanyCui")
             .Select(e => e with { Cui = e.SharedReceipt ? "" : Rules.Cui(e.Cui) })
             .Where(e => e.SharedReceipt ? SharedField(e.Field) : e.Cui.Length > 0).Distinct().ToList();
         if (examples.Count == 0) return result;
@@ -208,8 +296,32 @@ public static class OcrTextLearning
                 if (proposals.Count == 0 || proposals.Select(x => x.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                     continue;
                 var proposal = proposals[0];
-                if (group.Key == "cui" && (vendor.Count != 1 || Rules.Cui(proposal.Value) != vendor[0])) continue;
-                fields[group.Key] = new OcrField(proposal.Value, proposal.Line!.Page, proposal.Line.Text,
+                if (group.Key == "cui")
+                {
+                    var proposedCui = Rules.Cui(proposal.Value);
+                    if (proposedCui.Length == 0 || companyIds?.Contains(proposedCui) == true) continue;
+                    if (proposal.SharedReceipt)
+                    {
+                        // A portable identity rule cannot override another detected ID.
+                        // A bare CUI label is safe only when the configured company ID
+                        // and other possible parties have been excluded.
+                        if (detected.Length != 0 && detected != proposedCui) continue;
+                        if (!possible.Contains(proposedCui) || possible.Any(id => id != proposedCui && companyIds?.Contains(id) != true))
+                            continue;
+                    }
+                    else if (vendor.Count != 1 || proposedCui != vendor[0]) continue;
+                }
+                if (group.Key == "hasCompanyCui" && companyIds?.Contains(Rules.Cui(proposal.Value)) != true)
+                    continue; // Only positive evidence for the CURRENT configured company.
+                // Do not infer identity or description from a conflicting existing value.
+                if (group.Key is "supplier" or "description" && fields.TryGetValue(group.Key, out var existing)
+                    && !string.IsNullOrWhiteSpace(existing.Value) && !string.Equals(existing.Value, proposal.Value, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var page = result.Pages.FirstOrDefault(p => p.Number == proposal.Line!.Page);
+                var geometry = page == null ? (Box: (SourceBox?)null, Confidence: (decimal?)null)
+                    : DocumentGeometry.Find(page, proposal.Line!.Text);
+                fields[group.Key] = new OcrField(group.Key == "hasCompanyCui" ? "true" : proposal.Value, proposal.Line!.Page, proposal.Line.Text,
+                    Confidence: geometry.Confidence, Box: geometry.Box,
                     RawValue: proposal.Line.Text, Source: proposal.SharedReceipt ? "ReceiptTextTemplate" : "SupplierTextTemplate");
                 warnings.Add(proposal.SharedReceipt
                     ? "RECEIPT_TEXT_HINT: Propunere dintr-un șablon de bon fiscal confirmat, independent de furnizor. Verifică valoarea nouă. / Suggested from a verified fiscal receipt layout, independent of supplier. Verify the new value."
@@ -228,7 +340,8 @@ public static class OcrTextLearning
             .Select(v => v.Cui).ToHashSet(StringComparer.Ordinal);
         possible.ExceptWith(managed);
         if (!hasReceipt && possible.Count == 0) return result;
-        var masters = await db.Masters.Where(m => m.Kind == "vat").ToListAsync();
+        var masters = await db.Masters.Where(m => m.Kind == "vat" || (m.Kind == "policies" && m.Code == "company" && m.Active)).ToListAsync();
+        var companyIds = masters.Where(m => m.Kind == "policies").Select(m => Rules.Cui(Rules.Text(m, "cui"))).Where(id => id.Length > 0).ToHashSet(StringComparer.Ordinal);
         var counts = possible.ToDictionary(c => c, _ => 0, StringComparer.Ordinal);
         var examples = new List<Example>();
         // Shared fiscal layouts are sampled across verified documents, not per
@@ -280,6 +393,6 @@ public static class OcrTextLearning
             }
             catch (Exception) { /* Unreadable legacy evidence cannot teach. */ }
         }
-        return Suggest(result, examples, managed);
+        return Suggest(result, examples, managed, companyIds);
     }
 }

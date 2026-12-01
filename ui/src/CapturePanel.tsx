@@ -42,6 +42,7 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
         )
           data[key] = f.value;
         if (key === 'amount' && f.value != null) data.amount = String(f.value);
+        if (key === 'description' && f.value != null && ['ReceiptTextTemplate', 'SupplierTextTemplate', 'HumanTextSelected', 'HumanSelected'].includes(f.source)) data.description = f.value;
         // Company CUI detection is a suggestion, not a confirmed tax treatment.
         // The user explicitly classifies a new Romanian receipt before mapping.
       }
@@ -56,11 +57,14 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
       // Human-selected VAT source regions override OCR suggestions; never
       // infer unknown paid tax from a zero default.
       for (const [key, field] of Object.entries(candidate.fields || {}) as [string, Any][]) {
-        const match = /^tax(Vat):(\d{1,2}(?:\.\d+)?)$/.exec(key);
+        const match = /^tax(Base|Vat):(\d{1,2}(?:\.\d+)?)$/.exec(key);
         if (!match || field?.value == null) continue;
         const rate = match[2];
         totals[rate] ??= { base: 0, vat: 0 };
-        totals[rate].vat = String(field.value);
+        if (match[1] === 'Base') {
+          // Do not invent a paid VAT value or a rate from a base-only proposal.
+          if ((candidate.taxes || []).some((tax: Any) => Number(tax.rate) === Number(rate))) totals[rate].base = String(field.value);
+        } else totals[rate].vat = String(field.value);
       }
       data.taxes = Object.entries(totals).flatMap(([rate, value]: [string, any]) => {
         const percentage = Number(rate);

@@ -1035,10 +1035,10 @@ export default function ReceiptModal({
           </button>
         </div>
         {!expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
-          f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (
+          f.source === 'ReceiptTextTemplate' || f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (
           <p className="receipt-hint" role="status">{t(
-            'OCR a folosit poziții și etichete învățate din bonuri confirmate ale acestui furnizor. Verifică valorile citite din documentul actual.',
-            'OCR used positions and labels learned from confirmed receipts from this supplier. Check the values read from the current document.')}</p>
+            'OCR a folosit poziții și etichete învățate din documente confirmate, inclusiv de la alți furnizori pentru bonurile fiscale. Verifică valorile din documentul actual.',
+            'OCR used learned positions and labels from verified documents, including other suppliers for fiscal receipts. Check the values in the current document.')}</p>
         )}
         <div className={'receipt-editor-layout' + (original ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor' : '')}
           role={canMapText ? 'region' : undefined}

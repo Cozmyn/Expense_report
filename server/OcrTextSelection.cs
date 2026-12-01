@@ -12,7 +12,7 @@ public record OcrTextChoice(long Version, string Field, int Page, int Line, int 
 public static class OcrTextSelection
 {
     public static readonly string[] Fields = ["supplier", "cui", "invoice", "date", "currency", "amount", "hasCompanyCui", "taxVat:11", "taxVat:21"];
-    public static bool Learnable(string field) => Fields.Contains(field) && field != "hasCompanyCui";
+    public static bool Learnable(string field) => field != "hasCompanyCui" && (Fields.Contains(field) || OcrFieldSelection.Supported(field));
     static readonly Regex Money = new(@"(?<!\d)[-+]?\d+(?:[ .,]\d{3})*[.,]\d{2}(?!\d)");
     // Explicit percentages or a till VAT class followed by a printed
     // rate such as TVA A 21.00. A plain "TVA 21,00" is an amount, not a rate.
@@ -51,9 +51,9 @@ public static class OcrTextSelection
 
     public static string[] Values(string field, string text)
     {
-        if (!Fields.Contains(field) || text.Length is 0 or > 1000)
+        if ((!Fields.Contains(field) && !Learnable(field)) || text.Length is 0 or > 1000)
             return [];
-        if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal))
+        if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal) || field.StartsWith("taxBase:", StringComparison.Ordinal))
         {
             var matches = Money.Matches(text).Cast<System.Text.RegularExpressions.Match>().ToArray();
             if (matches.Length == 0)
@@ -83,7 +83,7 @@ public static class OcrTextSelection
         if (!Learnable(field) || input.Length is 0 or > 1000) return null;
         var text = input.Trim();
         if (text.Length == 0 || text.Any(char.IsControl)) return null;
-        if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal))
+        if (field == "amount" || field.StartsWith("taxVat:", StringComparison.Ordinal) || field.StartsWith("taxBase:", StringComparison.Ordinal))
         {
             // Accept whole numbers and either decimal separator; spaces can group
             // thousands. Reject ambiguous punctuation and excess decimal digits.
