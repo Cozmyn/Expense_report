@@ -146,7 +146,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       reason: 'CI isolated test setup',
     });
   const manager = await create('manager-' + suffix, ['Manager']);
-  const employeeUser = await create('employee-' + suffix, ['Employee'], manager.id);
+  const employeeRoles = suffix === 'chromium' ? ['Employee','Manager'] : ['Employee'];
+  const employeeUser = await create('employee-' + suffix, employeeRoles, manager.id);
   await create('finance-' + suffix, ['Finance']);
   const master = async (kind: string, code: string, data: any) =>
     mutation(admin, '/api/configuration/masters', {
@@ -191,7 +192,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     managerId: manager.id,
     costCenter: cc,
     active: true,
-    roles: ['Employee'],
+    roles: employeeRoles,
     password: null,
     reason: 'CI cost centre allocation',
   }, 'PUT');
@@ -267,6 +268,17 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const primaryNav = page.getByRole('navigation', { name: 'Navigare principală' });
   await expect(primaryNav.getByText('Zilnic', { exact: true })).toBeVisible();
   await expect(primaryNav.getByRole('button', { name: 'Deconturi', exact: true })).toBeVisible();
+  // Check computed sizes, not just CSS declarations; later selectors used
+  // to undo the global font size in the menu and dashboard.
+  const readableFont = async (target: import('@playwright/test').Locator, minimum: number) => {
+    await expect(target.first()).toBeVisible();
+    expect(await target.first().evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(minimum);
+  };
+  await readableFont(primaryNav.getByRole('button', {name:'Deconturi',exact:true}),18);
+  await readableFont(primaryNav.getByText('Zilnic',{exact:true}),16);
+  await readableFont(page.locator('.stat-top > span').first(),18);
+  await readableFont(page.locator('.stat > strong').first(),28);
+  await readableFont(page.locator('.stat small').first(),16);
   await expect(primaryNav.getByRole('button', { name: 'Utilizatori și acces', exact: true })).toHaveCount(0);
   if (openedMobileMenu) {
     await page.keyboard.press('Escape');
@@ -277,6 +289,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(page.getByRole('heading', {name:'Acces indisponibil'})).toBeVisible();
   await page.getByRole('button', {name:'Pagina principală', exact:true}).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  await expect.poll(async()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width+2);
   await shot(page, '02-dashboard');
   const ocrHelp = page.locator('.report-instructions .quick-help').filter({
     hasText: 'Cum citește aplicația un bon?',
@@ -573,10 +586,21 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await save();
   const savedRows = page.locator('.saved-expense-row');
   await expect(savedRows).toHaveCount(3);
+  await readableFont(savedRows.first().locator('td').first(),17);
+  await readableFont(page.locator('.saved-expense-table thead th').first(),16);
+  await readableFont(page.locator('.expense-total-top > strong'),28);
+  await expect.poll(async()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width+2);
   await expect(savedRows.first()).toContainText('Mixed-rate synthetic receipt');
-  await expect(savedRows.first()).toContainText('Cu CUI companie');
-  await expect(savedRows.first()).toContainText('Aprobator decont');
-  await expect(savedRows.nth(1)).toContainText('Fără CUI companie');
+  for (const name of ['Data','Nr. document','Tip document','Furnizor','CUI furnizor','Țară','CUI companie pe bon','Categorie','Descriere','Centru de cost','TVA document','Sumă','Acțiuni'])
+    await expect(page.locator('.saved-expense-table').getByRole('columnheader',{name,exact:true})).toBeVisible();
+  await expect(savedRows.first()).toContainText('B-' + suffix);
+  await expect(savedRows.first()).toContainText('18546294');
+  await expect(savedRows.first()).toContainText(cc);
+  await expect(savedRows.first()).toContainText(cat);
+  await expect(page.locator('.expense-table-context')).toContainText('Plată personală');
+  await expect(page.locator('.saved-expense-table')).toHaveJSProperty('tagName','TABLE');
+  await expect(savedRows.first()).not.toContainText('Aprobator decont');
+  await expect(page.locator('[data-expense-total]')).toBeVisible();
   await expect(savedRows.nth(2)).toContainText('EUR');
   await expect(page.getByRole('button', {name:'Calcul și FX', exact:true})).toHaveCount(0);
   await expect(page.getByRole('button', {name:'Istoric valori corectate', exact:true})).toHaveCount(0);
@@ -597,6 +621,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await shot(page, '04-report');
   await page.getByRole('button', { name: 'Trimite la aprobare' }).click();
   await expect(page.getByText('La manager', { exact: true }).first()).toBeVisible();
+  await page.goto('/dashboard');
+  const approvalStat = page.locator('.stat').filter({has:page.getByText('În curs de aprobare',{exact:true})});
+  await expect(approvalStat.locator('strong')).toHaveText('1');
+  if (suffix === 'chromium') {
+    const ownQueue = page.locator('.stat').filter({has:page.getByText('De aprobat de mine',{exact:true})});
+    await expect(ownQueue.locator('strong')).toHaveText('0');
+  }
+  await page.goto(reportUrl);
   const employee = await request.newContext({ baseURL: 'http://127.0.0.1:5080' });
   await login(employee, 'employee-' + suffix, changed);
   const reports = await (await employee.get('/api/reports')).json();
@@ -1169,6 +1201,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   }, {timeout:150000, intervals:[500,1000,2000,3000], message:'Three independent OCR receipts must be detected'}).toBe(3);
   expect(photoReview.duplicateUpload, 'Desktop and mobile fixtures must have different image bytes').toBe(false);
   await expect(dialog).toBeVisible({timeout:30000});
+  await expect(dialog.getByText('OCR a detectat 3 bonuri',{exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Selectează din nou bonurile',exact:true})).toBeVisible();
   expect(photoReview.candidates).toHaveLength(3);
   for (let n=0; n<3; n++) {
     await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue(threeTotals[n]);
@@ -1205,6 +1239,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog).not.toBeVisible();
   const threeSaved = (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report;
   expect(threeSaved.lines).toHaveLength(3);
+  await expect(page.locator('[data-expense-total]')).toHaveText('27,60 RON');
   await page.getByLabel('Adaugă PDF sau fotografie', {exact:true}).setInputFiles({
     name: 'cancel-fiscal-' + suffix + '.pdf', mimeType:'application/pdf',
     buffer:pdf([['CANCEL TEST ' + suffix, printedDate, 'TOTAL 99.10 RON', 'BON FISCAL']])

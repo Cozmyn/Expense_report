@@ -116,7 +116,7 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
       };
 }
 
-export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, manualDisabled, sectionRef, editor, activeGroupId, autoFill, pendingIntake, busy }: Any) {
+export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, manualDisabled, sectionRef, editor, activeGroupId, autoFill, pendingIntake, busy, splitRequest, onSplitRequestHandled }: Any) {
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [working, W] = useState(false),
     [progress, Progress] = useState(0),
@@ -504,6 +504,8 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 refresh={refresh}
                 autoOpen={mode === 'OCR' && !!autoFill && (autoFillIds === null || autoFillIds.includes(file.id)) && !intakeDisabled && !manualDisabled && !!ocr && !['Pending','Processing','Failed'].includes(ocr.state)}
                 activeEditingGroupId={activeGroupId}
+                requestedSplitGroupId={splitRequest?.fileId === file.id ? splitRequest.groupId : null}
+                onSplitRequestHandled={onSplitRequestHandled}
                 disabled={intakeDisabled}
                 createDisabled={manualDisabled}
                 propose={(candidate: Any, automatic = false) => { if (mode === 'Manual') EntryMode('OCR'); return propose(file, candidate, automatic); }}
