@@ -311,14 +311,21 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const assertBlocked = async () => {
     const footer = dialog.locator('.receipt-save-status');
     await expect(footer).toHaveAttribute('data-save-ready', 'false');
-    const before = (await (await employee.get('/api/reports/' + report.id)).json()).report.lines.length;
+    // Use this browser's authenticated session: the independent employee
+    // API context is created later in the workflow.
+    const receiptCount = async () => {
+      const response = await page.request.get('/api' + new URL(reportUrl).pathname);
+      expect(response.ok(), await response.text()).toBeTruthy();
+      return (await response.json()).report.lines.length;
+    };
+    const before = await receiptCount();
     const button = dialog.getByRole('button', {name:'Salvează bonul', exact:true});
     await expect(button).toBeEnabled();
     await button.click();
     const summary = dialog.getByRole('region', {name:'Următorul pas'});
     await expect(summary).toBeFocused();
     await expect(summary.getByRole('alert').filter({hasText:'Bonul nu a fost salvat.'})).toBeVisible();
-    expect((await (await employee.get('/api/reports/' + report.id)).json()).report.lines.length).toBe(before);
+    expect(await receiptCount()).toBe(before);
   };
   const save = async () => {
     const confirmed = dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ });
