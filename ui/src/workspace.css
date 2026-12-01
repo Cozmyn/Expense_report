@@ -220,3 +220,70 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 .ocr-manual-controls .field select{width:100%;min-width:0}
 .ocr-manual-controls .field small{font-size:13px;line-height:1.4}
 .ocr-manual-controls .field-label-row{flex-wrap:wrap}
+
+/* One set of actual editable fields, OCR text, and original in parallel. */
+.receipt-editor-layout.unified-ocr-editor,.receipt-modal-inline .receipt-editor-layout.unified-ocr-editor.with-original{
+  display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,1.8fr);gap:14px;align-items:start;min-width:0
+}
+.receipt-editor-layout.unified-ocr-editor:not(.with-original){grid-template-columns:minmax(280px,1fr) minmax(0,1fr)}
+.receipt-single-form{min-width:0}
+.receipt-single-form .receipt-classification{padding:10px 12px}
+.receipt-single-form .receipt-classification h3{margin:0 0 6px;font-size:17px}
+.receipt-single-form .receipt-classification p{margin:5px 0 10px}
+.receipt-single-form .form-grid,.receipt-single-form .receipt-identity-grid{grid-template-columns:minmax(0,1fr);gap:6px}
+.receipt-single-form .receipt-section{padding:12px 0}
+.receipt-single-form .field{margin-bottom:8px;min-width:0}
+.receipt-single-form .field-label-row{justify-content:space-between;align-items:center}
+.receipt-single-form .field-label-row label{flex:1 1 100px;min-width:0;overflow-wrap:anywhere}
+.receipt-single-form .ocr-scan-action{flex:0 0 auto;min-height:32px;padding:4px 8px;white-space:normal;max-width:45%;font-size:12px}
+.receipt-single-form .ocr-scan-action[aria-pressed="true"]{border:2px solid #08725e;background:#d7efe5;padding:3px 7px}
+.receipt-single-form .ocr-associated{background:#e8f4ec;color:#075e50}
+.receipt-source-workspace{display:grid;grid-template-columns:minmax(0,1fr);position:sticky;top:10px;gap:10px;align-items:start;min-width:0;max-height:calc(100vh - 24px)}
+.receipt-source-workspace.has-original{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.receipt-source-workspace .receipt-ocr-workspace{min-width:0;margin:0}
+.receipt-source-workspace .ocr-source-only{padding:10px;max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain}
+.receipt-source-workspace .ocr-source-only .section-heading{margin-bottom:8px;align-items:center}
+.receipt-source-workspace .ocr-source-heading{align-items:center}
+.receipt-source-workspace .ocr-source-heading strong{font-size:14px}
+.receipt-source-workspace .ocr-source-controls{gap:5px;flex-direction:column;align-items:stretch}
+.receipt-source-workspace .ocr-source-controls input[type="search"]{width:100%;min-width:0;flex:auto}
+.receipt-source-workspace .ocr-source-controls .secondary{min-height:34px;font-size:13px}
+.receipt-source-workspace .ocr-source-only .ocr-text-lines{max-height:clamp(150px,calc(100vh - 305px),660px);padding:3px}
+.receipt-source-workspace .ocr-text-line{gap:5px;padding:7px 5px;font-size:13px;flex-wrap:wrap}
+.receipt-source-workspace .ocr-line-number{min-width:27px;font-size:11px}
+.receipt-source-workspace .ocr-line-content{flex:1 1 calc(100% - 34px)}
+.receipt-source-workspace .ocr-line-value-preview,.receipt-source-workspace .ocr-line-choice-count{margin-left:32px;max-width:calc(100% - 32px);font-size:12px}
+.receipt-source-workspace .ocr-value-options{padding:8px;overflow-wrap:anywhere}
+.receipt-source-workspace .ocr-manual-value .field input{min-width:0;width:100%}
+.receipt-modal-inline .receipt-source-workspace .receipt-original,.receipt-source-workspace .receipt-original{position:static;min-width:0;max-height:calc(100vh - 24px);padding:10px;overflow:auto}
+.receipt-source-workspace .receipt-original .document-image-scroll{max-height:clamp(160px,calc(100vh - 250px),720px)}
+.receipt-source-workspace .document-title{gap:5px;align-items:flex-start}
+.receipt-source-workspace .document-title h3{flex:1 1 100%}
+.receipt-source-workspace .document-title span{max-width:100%;overflow-wrap:anywhere}
+.receipt-source-workspace .document-toolbar{gap:4px;margin:6px 0}
+.receipt-source-workspace .document-toolbar button{min-height:34px;padding:4px 7px;font-size:12px}
+.receipt-source-workspace .document-toolbar output{min-width:34px;font-size:12px}
+.receipt-single-form .vat-grid{grid-template-columns:34px minmax(0,1fr) minmax(0,1fr);gap:5px}
+.receipt-single-form .vat-grid>.field{margin:0}
+.receipt-single-form .vat-grid .field-label-row{min-height:42px}
+.receipt-single-form .vat-grid .field-label-row label{flex-basis:100%}
+.receipt-single-form .vat-grid .ocr-scan-action{max-width:100%}
+.receipt-single-form .vat-row-total{grid-column:2/-1;min-height:25px;flex-direction:row;align-items:center;justify-content:space-between}
+.receipt-single-form .vat-reconstruction{flex-wrap:wrap;gap:8px}
+.receipt-single-form .modal-footer{justify-content:flex-start}
+.ocr-view-original{display:none}
+@media(min-width:1500px){.receipt-single-form .form-grid,.receipt-single-form .receipt-identity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:980px){
+  .receipt-editor-layout.unified-ocr-editor,.receipt-modal-inline .receipt-editor-layout.unified-ocr-editor.with-original,.receipt-editor-layout.unified-ocr-editor:not(.with-original){grid-template-columns:minmax(0,1fr)}
+  .receipt-source-workspace,.receipt-source-workspace.has-original{position:static;grid-template-columns:minmax(0,1fr);max-height:none;gap:10px}
+  .receipt-source-workspace .ocr-source-only{max-height:none;overflow:visible}
+  .receipt-source-workspace .ocr-source-only .ocr-text-lines{max-height:300px}
+  .receipt-modal-inline .receipt-source-workspace .receipt-original,.receipt-source-workspace .receipt-original{max-height:none;overflow:visible}
+  .receipt-source-workspace .receipt-original .document-image-scroll{max-height:65vh}
+  .ocr-view-original{display:inline-flex}
+  .receipt-source-workspace .ocr-source-controls{flex-direction:row;flex-wrap:wrap}
+  .receipt-source-workspace .ocr-source-controls input[type="search"]{flex:1 1 160px}
+  .receipt-source-workspace .ocr-line-content{flex:1 1 0}
+  .receipt-source-workspace .ocr-line-choice-count{display:inline}
+  .receipt-source-workspace .ocr-line-value-preview,.receipt-source-workspace .ocr-line-choice-count{margin-left:0}
+}

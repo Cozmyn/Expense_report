@@ -33,3 +33,5 @@ Dacă există nomenclatoare reale sau mapări TVA valabile la data bonului, aces
 
 
 Bazele TVA și diferența față de total se afișează imediat din sumele TVA introduse, chiar și când data sau maparea contabilă lipsește. Previzualizarea folosește aritmetică zecimală exactă și două zecimale; serverul rămâne autoritatea pentru rotunjire, validarea finală și maparea ERP. Cota de 0% primește diferența numai dacă utilizatorul confirmă poziții la 0% pe bon.
+
+Editorul OCR are un singur formular cu câmpuri editabile, acțiuni Din OCR lângă câmpurile compatibile, text extras și original în paralel pe desktop. Un angajat poate asocia sau reasocia în propriul decont editabil, inclusiv într-un bon deja salvat; după trimiterea la aprobare, drepturile de modificare rămân neschimbate. Descrierea și alocarea contabilă sunt completate în același formular, nu într-o a doua etapă duplicată.

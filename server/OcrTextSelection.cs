@@ -152,11 +152,14 @@ public static class OcrTextSelection
                 var context = await Load(db, report, document, group);
                 var item = context.Group;
                 var unverified = item.State == "ReviewRequired" && item.ExpenseId == null;
-                var finance = c.User.IsInRole("Finance") && States.FinanceEdit(report.State)
-                    && item.State == "Verified" && item.ExpenseId != null
+                var linked = item.State == "Verified" && item.ExpenseId != null
                     && report.Lines.Any(l => l.Id == item.ExpenseId && !l.Archived);
-                Guard.Require(unverified || finance, "ocr_group_state",
-                    "Doar Finance poate corecta OCR-ul unui bon verificat.", "Only Finance can correct verified OCR.", 409);
+                var employee = linked && c.User.IsInRole("Employee")
+                    && report.EmployeeId == Reports.Actor(c.User) && States.EmployeeEdit(report.State);
+                var finance = linked && c.User.IsInRole("Finance") && States.FinanceEdit(report.State);
+                Guard.Require(unverified || employee || finance, "ocr_group_state",
+                    "OCR-ul poate fi corectat doar într-un decont editabil.",
+                    "OCR can only be corrected in an editable report.", 409);
                 if (finance) Guard.Reason(input.Reason);
                 Guard.Require(context.Attempt == input.AttemptId, "ocr_attempt",
                     "Extragerea s-a schimbat. Reîncarcă textul.", "Extraction changed. Reload the text.", 409);

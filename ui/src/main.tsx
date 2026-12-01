@@ -897,7 +897,8 @@ function App() {
   );
 }
 function receiptWithSource(editing: Any, r: Any, detail: Any) {
-  const group = detail.sourceGroups?.find((g: Any) => g.expenseId === editing.id);
+  const group = detail.sourceGroups?.find((g: Any) =>
+    editing.sourceGroupId ? g.id === editing.sourceGroupId : !!editing.id && g.expenseId === editing.id);
   const attachment = r.attachments?.find(
     (a: Any) =>
       !a.archived &&
@@ -929,16 +930,16 @@ function receiptWithSource(editing: Any, r: Any, detail: Any) {
     sourceAttachmentId: editing.sourceAttachmentId || group?.bundleId,
     sourceGroupId: editing.sourceGroupId || group?.id,
     ocrCandidate:
-      editing.ocrCandidate ||
       (group
         ? {
+            ...editing.ocrCandidate,
             id: group.id,
             fields: JSON.parse(group.fields),
             taxes: JSON.parse(group.taxes),
             regions,
             pages: Array.from(new Set(regions.map((v: Any) => v.page))),
           }
-        : undefined),
+        : editing.ocrCandidate),
   };
 }
 function ReportDetail({
