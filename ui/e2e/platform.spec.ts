@@ -355,7 +355,11 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await chooser.setFiles({
       name: 'receipt-' + suffix + '-' + receiptSequence + '.pdf',
       mimeType: 'application/pdf',
-      buffer: pdf([['BON FISCAL NR ' + suffix + '-' + receiptSequence, '15.10.2026',
+      // Both projects share the same database. Keep their genuine distinct
+      // synthetic receipts distinct on the probable-duplicate key (supplier,
+      // amount, currency, date), without bypassing the Finance control.
+      buffer: pdf([['BON FISCAL NR ' + suffix + '-' + receiptSequence,
+        suffix === 'mobile' ? '16.10.2026' : '15.10.2026',
         'TOTAL ' + [332,100,10][receiptSequence - 1] + '.00 RON']]),
     });
     await expect(dialog.getByRole('heading', { name: 'Adaugă un bon / document' })).toBeVisible({timeout:90000});
@@ -1021,8 +1025,22 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       buffer: Buffer.from(scanData, 'base64'),
     });
   // New clean scan goes straight to the unified editor; no preliminary
-  // viewer and no click on Review and create is required.
-  await expect(dialog).toBeVisible({timeout:90000});
+  // viewer and no click on Review and create is required. Include the
+  // extraction state in a failure rather than waiting on an absent editor
+  // without showing the cause (no receipt fields or secrets in diagnostics).
+  try {
+    await expect(dialog).toBeVisible({timeout:90000});
+  } catch (error) {
+    const report = (await (await employee.get('/api/reports/' + scannedReport.id)).json()).report;
+    const source = report.attachments[0];
+    const extraction = source?.ocr ? JSON.parse(source.ocr) : null;
+    console.log('Single-image OCR diagnostics', JSON.stringify({
+      scan:source?.scan, state:extraction?.state,
+      pages:extraction?.pages?.map((p:any)=>({number:p.number,error:p.error,boundaryReview:p.boundaryReview})),
+      candidates:extraction?.candidates?.length
+    }));
+    throw error;
+  }
   await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('10.00');
   await expect(dialog.locator('.receipt-source-workspace .receipt-original')).toBeVisible();
   await expect(page.getByRole('region', {name:'Verificarea documentelor', exact:true})).toHaveCount(0);

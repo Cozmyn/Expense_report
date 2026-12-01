@@ -77,7 +77,14 @@ def paper_seams(image, axis="x"):
         return []
     scale = min(1.0, 640 / max(width, height))
     small = image.resize((round(width * scale), round(height * scale)), Image.Resampling.BILINEAR)
-    g = np.asarray(small.convert("L").filter(ImageFilter.GaussianBlur(1.5)), dtype=float)
+    # Estimate the paper background before looking for persistent edges.
+    # Dark printed strokes (particularly a long bold invoice heading) can
+    # create convincing horizontal seams on an otherwise uniform white page.
+    # Morphological closing removes thin dark ink while retaining a sustained
+    # brightness transition between adjacent sheets. Only the edge detector
+    # uses this filtered image; recognition still sees the unmodified crop.
+    background = small.convert("L").filter(ImageFilter.MaxFilter(11)).filter(ImageFilter.MinFilter(11))
+    g = np.asarray(background.filter(ImageFilter.GaussianBlur(1.5)), dtype=float)
     h, w = g.shape
     if w < 160 or h < 80:
         return []

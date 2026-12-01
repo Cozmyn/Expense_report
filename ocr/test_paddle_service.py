@@ -31,6 +31,33 @@ class AdapterTests(unittest.TestCase):
         self.assertAlmostEqual(words[1]["x"] + words[1]["width"], 1)
         self.assertAlmostEqual(words[1]["y"] + words[1]["height"], 1)
 
+    def test_single_printed_invoice_is_not_mistaken_for_multiple_sheets(self):
+        from PIL import Image, ImageDraw, ImageFont
+        from types import SimpleNamespace
+        image = Image.new("RGB", (1200, 700), "white")
+        draw = ImageDraw.Draw(image)
+        # Match the sparse, bold headings and separated rows in the browser
+        # regression fixture; their ink used to trigger false paper seams.
+        lines = ["TEST VENDOR", "INVOICE NO SCAN-CHROMIUM", "01.01.2026", "TOTAL 10.00 RON"]
+        font = ImageFont.load_default(size=48)
+        for i, line in enumerate(lines):
+            draw.text((80,45+i*120), line, font=font, fill="black")
+        self.assertEqual(paper_seams(image, "x"), [])
+        self.assertEqual(paper_seams(image, "y"), [])
+        rotated = image.rotate(90, expand=True)
+        self.assertEqual(paper_seams(rotated, "x"), [])
+        self.assertEqual(paper_seams(rotated, "y"), [])
+        calls = []
+        def predict(pixels):
+            calls.append(pixels.shape)
+            return [SimpleNamespace(json={"rec_texts":lines,"rec_scores":[.99]*4,
+                "rec_boxes":[[104,69+i*120,620,114+i*120] for i in range(4)]})]
+        words, panels, review = recognize_image(image, predict, include_review=True)
+        self.assertEqual(panels, [])
+        self.assertFalse(review)
+        self.assertEqual([w["text"] for w in words], lines)
+        self.assertEqual(len(calls), 1)
+
     def test_three_paper_seams_and_independent_crop_passes(self):
         from PIL import Image, ImageDraw
         from types import SimpleNamespace
