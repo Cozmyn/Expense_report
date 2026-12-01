@@ -1,4 +1,4 @@
-import { add, sub, sum, formatMoney, compare } from './decimal.mjs';
+import { add, sub, sum, formatMoney, compare, receiptVatPreview } from './decimal.mjs';
 import DocumentViewer from './DocumentViewer';
 import OcrTextPicker, { receiptOcrFields } from './OcrTextPicker';
 import React, { useEffect, useState, useRef } from 'react';
@@ -550,18 +550,21 @@ export default function ReceiptModal({
     [vatPending, VatPending] = useState(false),
     [vatCheckError, VatCheckError] = useState('');
   const zeroRated = taxes[0]?.zeroRated ?? (taxes[0]?.state === 2 || compare(taxes[0]?.base || '0', '0') !== 0);
-  const used = taxRows.filter(row => row.pct === 0 ? zeroRated : compare(row.vat || '0', '0') !== 0);
-  const blankTax = taxRows.some(row => row.pct !== 0 && row.vat === '');
+  const instantVat = receiptVatPreview(taxRows, d.amount, zeroRated);
+  const used = taxRows.filter(row => row.pct === 0 ? zeroRated :
+    instantVat.bases[row.pct] !== null && compare(row.vat || '0', '0') !== 0);
+  const blankTax = taxRows.some(row => row.pct !== 0 && instantVat.bases[row.pct] === null);
+  const grossReady = instantVat.expected !== null && compare(instantVat.expected, '0') !== 0;
   const missingVatMapping = used.some(row => !row.rateId);
   const ambiguousVatMapping = used.some(row => rates(row.pct).length > 1 &&
     !rates(row.pct).some((m: Any) => m.id === taxes[row.pct]?.rateId));
   const standardVat = !d.vatTreatment || d.vatTreatment === 'STANDARD';
-  const localTaxError = vat && (!vatDateReady || blankTax || used.length === 0 ||
-    missingVatMapping || ambiguousVatMapping);
+  const localTaxError = vat && (!vatDateReady || !grossReady || blankTax || used.length === 0 ||
+    missingVatMapping || ambiguousVatMapping || instantVat.zeroInvalid);
   // A missing date or mapping is a local prerequisite, not a server
   // calculation error. Do not send an empty GUID as a VAT rate ID.
-  const canValidateVat = vat && vatDateReady &&
-    (!standardVat || (!missingVatMapping && !ambiguousVatMapping));
+  const canValidateVat = vat && vatDateReady && grossReady &&
+    (!standardVat || (!blankTax && !missingVatMapping && !ambiguousVatMapping));
   const submittedTaxes = used.map(row => ({
     ...row, base: '0', vat: String(row.vat || '0'), state: row.pct === 0 ? 2 : 3,
   }));
@@ -597,10 +600,23 @@ export default function ReceiptModal({
   }, [validationKey, canValidateVat, vatRetry]);
   const validationCurrent = canValidateVat && vatCheck?.key === validationKey;
   const calculatedTaxes: Any[] = validationCurrent ? vatCheck?.taxes || [] : [];
-  const baseFor = (row: Any) => String(calculatedTaxes.find(tax => tax.rateId === row.rateId)?.base ?? '0');
-  const reconstructed = sum(calculatedTaxes.map(row => add(row.base || '0', row.vat || '0')));
-  const expected = String(d.amount || '0');
-  const difference = sub(reconstructed, expected);
+  // Even with no effective mapping, show the bases and gross comparison.
+  // Never send this provisional arithmetic in place of server validation.
+  const baseFor = (row: Any): string | null => validationCurrent
+    ? String(calculatedTaxes.find(tax => tax.rateId === row.rateId)?.base ?? '0')
+    : instantVat.bases[row.pct] ?? null;
+  const totalFor = (row: Any): string | null => validationCurrent
+    ? add(baseFor(row) ?? '0', row.vat || '0')
+    : instantVat.totals[row.pct] ?? null;
+  const reconstructed = validationCurrent
+    ? sum(calculatedTaxes.map(row => add(row.base || '0', row.vat || '0')))
+    : instantVat.reconstructed;
+  const expected = instantVat.expected;
+  const difference = reconstructed !== null && expected !== null ? sub(reconstructed, expected) : null;
+  const vatDisplayDecimals = validationCurrent ? vatCheck?.calculation?.policy?.exponent ?? 2 : 2;
+  const displayVatMoney = (value: string | null) => value === null ? '—' :
+    formatMoney(value, undefined, vatDisplayDecimals) + ' ' + d.currency;
+  const arithmeticError = difference !== null && compare(difference, '0') !== 0;
   const taxError =
     vat &&
     ((!vatDateReady || (standardVat && localTaxError)) ||
@@ -1445,7 +1461,7 @@ export default function ReceiptModal({
                     <div key={row.pct} className="vat-grid">
                       <strong className="vat-rate">{row.pct}%</strong>
                       <Field name={t('Bază ' + row.pct + '%', 'Base ' + row.pct + '%')}>
-                        <input type="text" readOnly value={validationCurrent ? baseFor(row) : '…'} />
+                        <input type="text" readOnly value={baseFor(row) ?? '—'} />
                       </Field>
                       <Field name={t('TVA ' + row.pct + '%', 'VAT ' + row.pct + '%')}
                         action={row.pct === 0 ? null : scanAction('taxVat:' + row.pct)}>
@@ -1457,12 +1473,7 @@ export default function ReceiptModal({
                         />
                       </Field>
                       <span className="vat-row-total"><small>{t('Total cotă', 'Rate total')}</small>
-                        {formatMoney(
-                          add(baseFor(row), row.vat || '0'),
-                          undefined,
-                          vatCheck?.calculation?.policy?.exponent ?? 2,
-                        )}{' '}
-                        {d.taxCurrency}
+                        {displayVatMoney(totalFor(row))}
                       </span>
                       {expense.ocrCandidate?.taxes?.some((tax: Any) => Number(tax.rate) === row.pct) && (
                         <small className="vat-row-note">{t('TVA propus de OCR — verifică pe bon.', 'OCR VAT suggestion — check the receipt.')}</small>
@@ -1495,57 +1506,43 @@ export default function ReceiptModal({
                         used.some(tax => tax.pct === row.pct) && (
                           <p className="vat-mapping issue blocking">
                             {t(
-                              'TVA ' + row.pct + '% nu este configurat pentru data bonului (' + d.date + '). Verifică data; dacă este corectă, Finance trebuie să configureze cota.',
-                              'VAT ' + row.pct + '% is not configured for the receipt date (' + d.date + '). Check the date; if correct, Finance must configure the rate.',
+                              'TVA ' + row.pct + '%: baza este calculată. Pentru salvarea finală, lipsește configurarea contabilă valabilă la data bonului.',
+                              'VAT ' + row.pct + '%: base calculated. Final saving requires an accounting mapping effective on the receipt date.',
                             )}
                           </p>
                         )}
                     </div>
                   ))}
                   <div
-                    className={'vat-reconstruction ' + (!validationCurrent ? 'pending' : taxError ? 'invalid' : 'valid')}
+                    className={'vat-reconstruction ' + (validationCurrent ? (taxError ? 'invalid' : 'valid') :
+                      instantVat.zeroInvalid || arithmeticError ? 'invalid' : 'pending')}
                     role="status"
                   >
                     <span>
                       {t('Total recompus', 'Reconstructed total')}:{' '}
-                      <small className="receipt-provenance status-calculated">{t('Calculat', 'Calculated')}</small>{' '}
+                      <small className="receipt-provenance status-calculated">{validationCurrent
+                        ? t('Verificat', 'Validated') : t('Calcul estimativ', 'Provisional')}</small>{' '}
                       <strong>
-                        {formatMoney(
-                          reconstructed,
-                          undefined,
-                          vatCheck?.calculation?.policy?.exponent ?? 2,
-                        )}{' '}
-                        {d.taxCurrency}
+                        {displayVatMoney(reconstructed)}
                       </strong>
                     </span>
                     <span>
                       {t('Total bon', 'Receipt total')}:{' '}
                       <strong>
-                        {expected === null
-                          ? t('Se verifică prin cursul intern', 'Checked using internal FX')
-                          : formatMoney(
-                              expected,
-                              undefined,
-                              vatCheck?.calculation?.policy?.exponent ?? 2,
-                            ) +
-                            ' ' +
-                            d.taxCurrency}
+                        {displayVatMoney(expected)}
                       </strong>
                     </span>
-                    {expected !== null && (
-                      <span>
-                        {t('Diferență', 'Difference')}:{' '}
-                        <strong>
-                          {formatMoney(
-                            difference,
-                            undefined,
-                            vatCheck?.calculation?.policy?.exponent ?? 2,
-                          )}{' '}
-                          {d.taxCurrency}
-                        </strong>
-                      </span>
-                    )}
+                    <span>
+                      {t('Diferență', 'Difference')}:{' '}
+                      <strong>{displayVatMoney(difference)}</strong>
+                    </span>
                   </div>
+                  {instantVat.zeroInvalid && !validationCurrent && (
+                    <p className="issue blocking" role="alert">{t('Totalul bonului nu acoperă bazele și TVA-ul introduse. Verifică valorile.', 'Receipt total does not cover the entered bases and VAT. Check the values.')}</p>
+                  )}
+                  {!validationCurrent && !vatPending && (
+                    <p className="small muted">{t('Bazele se calculează imediat, la două zecimale. Validarea finală aplică politica financiară configurată.', 'Bases are calculated immediately to two decimals. Final validation uses the configured finance policy.')}</p>
+                  )}
                   {vatPending && (
                     <p role="status">
                       {t(
@@ -1576,7 +1573,7 @@ export default function ReceiptModal({
                         {t(issue.ro, issue.en)}
                       </p>
                     ))}
-                  {localTaxError && (
+                  {localTaxError && (!grossReady || blankTax || used.length === 0) && (
                     <p className="issue blocking" role="alert">
                       {t(
                         'Completează TVA-ul pe cote și verifică diferența față de total. Baza nu poate fi editată.', 'Enter paid VAT by rate and check the difference from gross. Bases cannot be edited.',

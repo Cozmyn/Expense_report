@@ -313,7 +313,18 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const originalDate = await receiptDate.inputValue();
   await receiptDate.fill('');
   await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toBeVisible();
-  await expect(dialog.getByText(/nu este configurat pentru data bonului/)).toHaveCount(0);
+  await expect(dialog.getByText(/lipsește configurarea contabilă valabilă/)).toHaveCount(0);
+  await expect(dialog.getByLabel('Bază 11%', {exact:true})).toHaveValue('100.00');
+  await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue('100.00');
+  await expect(dialog.locator('.vat-reconstruction')).toContainText('232,00 RON');
+  await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
+  // Date outside the configured VAT periods: both bases and comparison
+  // remain available immediately, but the official save is still blocked.
+  await receiptDate.fill('2019-01-01');
+  await expect(dialog.getByText(/lipsește configurarea contabilă valabilă/)).toHaveCount(2);
+  await expect(dialog.getByLabel('Bază 11%', {exact:true})).toHaveValue('100.00');
+  await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue('100.00');
+  await expect(dialog.locator('.vat-reconstruction')).toContainText('232,00 RON');
   await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
   await receiptDate.fill(originalDate);
   await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toHaveCount(0);

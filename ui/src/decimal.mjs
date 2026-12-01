@@ -55,6 +55,67 @@ export function formatMoney(value, locale = 'ro-RO', decimals = 2) {
   );
 }
 
+// Receipt-entry arithmetic is independent of accounting master IDs. This is
+// an immediate, provisional preview; the authoritative currency/rounding
+// policy and final financial validation remain server-owned.
+export function receiptVatPreview(rows, gross, zeroRated) {
+  const valid = value => {
+    const text = String(value ?? '');
+    return text.length <= 40 && /^-?\d+(?:\.\d+)?$/.test(text);
+  };
+  const expected = valid(gross) ? String(gross) : null;
+  const bases = {};
+  const totals = {};
+  let complete = true;
+  let zeroInvalid = false;
+  let positiveTotal = '0';
+  for (const row of rows) {
+    const rate = row.pct;
+    if (rate === 0) continue;
+    if (!valid(row.vat) || !Number.isInteger(rate) || rate <= 0 || rate > 100) {
+      bases[rate] = null;
+      totals[rate] = null;
+      complete = false;
+      continue;
+    }
+    const { n, s } = parts(row.vat);
+    // Exact scaled integer division, rounded half away from zero to cents.
+    const numerator = (n < 0n ? -n : n) * 10000n;
+    const denominator = BigInt(rate) * 10n ** BigInt(s);
+    let quotient = numerator / denominator;
+    if (2n * (numerator % denominator) >= denominator) quotient += 1n;
+    const base = render(n < 0n ? -quotient : quotient, 2);
+    bases[rate] = base;
+    totals[rate] = add(base, row.vat);
+    positiveTotal = add(positiveTotal, totals[rate]);
+  }
+  bases[0] = '0.00';
+  totals[0] = '0.00';
+  if (zeroRated) {
+    if (!complete || expected === null) {
+      bases[0] = null;
+      totals[0] = null;
+      complete = false;
+    } else {
+      const residual = sub(expected, positiveTotal);
+      if (compare(residual, '0') !== 0 && compare(residual, '0') !== compare(expected, '0')) {
+        // Do not conceal a mismatch by inventing negative zero-rated items.
+        bases[0] = null;
+        totals[0] = null;
+        zeroInvalid = true;
+      } else {
+        bases[0] = residual;
+        totals[0] = residual;
+      }
+    }
+  }
+  const reconstructed = complete ? add(positiveTotal, totals[0] ?? '0') : null;
+  return {
+    bases, totals, expected, reconstructed, zeroInvalid,
+    difference: reconstructed !== null && expected !== null ? sub(reconstructed, expected) : null,
+  };
+}
+
 export function masterJson(data) {
   return (
     '{' +
