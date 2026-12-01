@@ -271,6 +271,40 @@ public class ReceiptEntryAndTextLearningTests
     }
 
     [Fact]
+    public void DemoReceiptMastersUpgradeHistoricalCoverageWithoutChangingExistingConfiguration()
+    {
+        var existing = DemoData.Masters();
+        var oldDate = new DateOnly(2025, 8, 1);
+        var oldCenter = existing.Single(m => m.Kind == "costCenters" && m.Code == DemoData.Center);
+        var oldCategory = existing.Single(m => m.Kind == "expenseTypes" && m.Code == "DEMO-GENERAL");
+        var oldSupplier = existing.Single(m => m.Kind == "suppliers" && m.Code == DemoData.SupplierCui);
+        foreach (var row in new[] { oldCenter, oldCategory, oldSupplier }) row.From = oldDate;
+        var retired = existing.Single(m => m.Kind == "costCenters" && m.Code == "DEMO-SALES");
+        retired.From = oldDate;
+        retired.Active = false;
+        var custom = existing.Single(m => m.Kind == "expenseTypes" && m.Code == "DEMO-FUEL");
+        custom.From = oldDate;
+        custom.NameRo = "Custom category";
+        var missing = DemoData.MissingReceiptMasters(existing);
+        Assert.Equal(3, missing.Count);
+        foreach (var row in missing)
+        {
+            Assert.Equal(DemoData.ReceiptMasterFrom, row.From);
+            Assert.Equal(oldDate.AddDays(-1), row.To);
+            Assert.DoesNotContain(existing, m => m.Id == row.Id);
+        }
+        var combined = existing.Concat(missing).ToList();
+        foreach (var date in new[] { new DateOnly(2019, 1, 1), oldDate, new DateOnly(2026, 12, 1) })
+            foreach (var row in new[] { oldCenter, oldCategory, oldSupplier })
+                Assert.Single(combined.Where(m => m.Kind == row.Kind && m.Code == row.Code && Rules.Effective(m, date)));
+        Assert.Empty(DemoData.MissingReceiptMasters(combined));
+        Assert.False(retired.Active);
+        Assert.Equal(oldDate, oldCenter.From);
+        Assert.Equal("Custom category", custom.NameRo);
+        Assert.All(existing.Where(m => m.Kind == "vat"), m => Assert.Equal(oldDate, m.From));
+    }
+
+    [Fact]
     public async Task DemoSeedIsIdempotentAndSupportsCompleteReceiptValidationAndPosting()
     {
         await using var f = new Factory();
@@ -291,7 +325,15 @@ public class ReceiptEntryAndTextLearningTests
         Assert.True(await users.IsInRoleAsync(employee, "Employee"));
         Assert.True(await users.IsInRoleAsync(manager, "Manager"));
         Assert.True(Rules.ValidCui(DemoData.SupplierCui));
+        Assert.True(Rules.ValidCui(DemoData.NonVatSupplierCui));
         var masters = await db.Masters.ToListAsync();
+        foreach (var day in new[] { new DateOnly(2019, 1, 1), DateOnly.FromDateTime(DateTime.UtcNow) })
+        {
+            Assert.Contains(masters, m => m.Kind == "expenseTypes" && m.Code == "DEMO-GENERAL" && Rules.Effective(m, day));
+            Assert.Contains(masters, m => m.Kind == "costCenters" && m.Code == DemoData.Center && Rules.Effective(m, day));
+            Assert.Contains(masters, m => m.Kind == "suppliers" && m.Code == DemoData.SupplierCui && Rules.Effective(m, day));
+            Assert.Contains(masters, m => m.Kind == "suppliers" && m.Code == DemoData.NonVatSupplierCui && Rules.Effective(m, day));
+        }
         var data = ReceiptVatEntry.Calculate(Expense(121m, [new(Vat(masters, 21).Id, 0m, 21m)]), masters, new());
         var line = new Line { Json = Serialization.Write(data), EstimatedRon = 121m, Evidence = [new Evidence { Scan = "Clean" }] };
         var report = new Report { EmployeeId = employee.Id, EmployeeWorker = employee.Worker, ManagerId = manager.Id,
@@ -303,5 +345,15 @@ public class ReceiptEntryAndTextLearningTests
         var posting = new Posting().Build(report, employee, masters);
         Assert.NotEmpty(posting.Rows);
         Assert.Equal(0m, Assert.Single(posting.Reconciliation).DifferenceRon);
+
+        var withoutVat = data with {
+            Cui = DemoData.NonVatSupplierCui,
+            Supplier = "DEMO Atelier fără TVA (fictiv)",
+            SupplierVatRegistered = false, SupplierConfirmed = true, Taxes = [],
+            CalculateVatBases = false
+        };
+        line.Json = Serialization.Write(withoutVat);
+        Assert.DoesNotContain(Rules.Validate(report, masters, erp: true), p => p.Blocking);
+        Assert.NotEmpty(new Posting().Build(report, employee, masters).Rows);
     }
 }

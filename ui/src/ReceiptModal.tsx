@@ -674,11 +674,17 @@ export default function ReceiptModal({
   missing(vatDateReady && d.date > new Date().toISOString().slice(0, 10), 'date', 'Data bonului nu poate fi în viitor', 'The receipt date cannot be in the future');
   missing(!d.currency || !/^[A-Z]{3}$/.test(d.currency), 'currency', 'Moneda bonului: alege codul de 3 litere (ex. RON)', 'Receipt currency: choose a 3-letter code (e.g. RON)');
   missing(!grossReady, 'amount', 'Totalul bonului (diferit de zero)', 'Receipt total (nonzero)');
-  missing(!d.category, 'category', 'Tip cheltuială', 'Expense category');
-  missing(!!d.category && vatDateReady && !options('expenseTypes').some((m: Any) => m.code === d.category), 'category', 'Tipul cheltuielii nu este disponibil la data documentului; alege unul din listă.', 'The category is not available on the document date; choose one from the list.');
+  missing(!d.category && !(vatDateReady && !options('expenseTypes').length), 'category', 'Selectează tipul cheltuielii.', 'Select the expense category.');
+  missing(vatDateReady && !options('expenseTypes').length, 'category',
+    'Nu există tipuri de cheltuieli active la data ' + d.date + '. Administratorul trebuie să configureze nomenclatorul. În instalarea locală de test, inițializează datele demo.',
+    'No expense categories are active on ' + d.date + '. Ask the administrator to configure the master data. In a local test installation, initialize the demo data.');
+  missing(!!d.category && vatDateReady && options('expenseTypes').length > 0 && !options('expenseTypes').some((m: Any) => m.code === d.category), 'category', 'Tipul cheltuielii nu este disponibil la data documentului; alege unul din listă.', 'The category is not available on the document date; choose one from the list.');
   missing(!String(d.description || '').trim() || String(d.description || '').length > 1000, 'description', 'Descriere / justificare', 'Description / business justification');
-  missing(!d.costCenter, 'costCenter', 'Centru de cost al bonului', 'Receipt cost centre');
-  missing(!!d.costCenter && vatDateReady && !options('costCenters').some((m: Any) => m.code === d.costCenter), 'costCenter', 'Centrul de cost nu este disponibil la data documentului; alege unul din listă.', 'The cost centre is not available on the document date; choose one from the list.');
+  missing(!d.costCenter && !(vatDateReady && !options('costCenters').length), 'costCenter', 'Selectează centrul de cost al bonului.', 'Select the receipt cost centre.');
+  missing(vatDateReady && !options('costCenters').length, 'costCenter',
+    'Nu există centre de cost active la data ' + d.date + '. Administratorul trebuie să configureze nomenclatorul. În instalarea locală de test, inițializează datele demo.',
+    'No cost centres are active on ' + d.date + '. Ask the administrator to configure the master data. In a local test installation, initialize the demo data.');
+  missing(!!d.costCenter && vatDateReady && options('costCenters').length > 0 && !options('costCenters').some((m: Any) => m.code === d.costCenter), 'costCenter', 'Centrul de cost nu este disponibil la data documentului; alege unul din listă.', 'The cost centre is not available on the document date; choose one from the list.');
   missing(states.project === 'REQUIRED' && !d.project, 'project', 'Proiect obligatoriu', 'Required project');
   missing(!reportPayment && d.payment === 'CompanyCard' && !d.cardId, 'cardId', 'Cardul companiei', 'Company card');
   if (identifiesSupplier) {
@@ -1352,6 +1358,9 @@ export default function ReceiptModal({
                     ))}
                   </select>
                 </Field>
+                {vatDateReady && !options('expenseTypes').length && <p className="error">{t(
+                  'Lista este goală: nu există tipuri de cheltuieli active la data bonului. Verifică data sau nomenclatorul.',
+                  'The list is empty: no active expense categories on the receipt date. Check the date or master data.')}</p>}
 
               </div>
             </section>
@@ -1795,6 +1804,9 @@ export default function ReceiptModal({
                       ))}
                     </select>
                   </Field>
+                {vatDateReady && !options('costCenters').length && <p className="error">{t(
+                  'Lista este goală: nu există centre de cost active la data bonului. Verifică data sau nomenclatorul.',
+                  'The list is empty: no active cost centres on the receipt date. Check the date or master data.')}</p>}
                 {states.project !== 'NOT_APPLICABLE' && (
                   <Field
                     action={statusAction('project')}
