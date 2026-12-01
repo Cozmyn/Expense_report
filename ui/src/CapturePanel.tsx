@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { api, upload as transfer } from './api';
 import { newReceipt } from './ReceiptModal';
 type Any = Record<string, any>;
-export async function prepareReceipt(report: Any, file: Any, candidate: Any, masters: Any[], t: Any, refresh: () => Promise<any>) {
+export async function prepareReceipt(report: Any, file: Any, candidate: Any, masters: Any[], t: (ro: string, en: string) => string, refresh: () => Promise<any>) {
       const latest = await api(`/reports/${report.id}/documents/${file.id}/review`);
       const group = latest.review?.candidates?.find((g: Any) => g.id === candidate.sourceGroupId);
       if (!group || group.state === 'Verified')
