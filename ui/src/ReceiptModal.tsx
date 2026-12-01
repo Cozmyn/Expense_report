@@ -2042,21 +2042,22 @@ export default function ReceiptModal({
                   <ul>{missingFields.map((item, index) => <li key={item.key + ':' + index}><button type="button" className="text-button"
                     onClick={() => focusOcrField(item.key)}>{item.label}</button></li>)}</ul>
                 </>
-              ) : !finalBlocked && <p>{t('Datele obligatorii sunt complete. Salvează bonul; acesta va apărea în lista de cheltuieli. Trimiterea la aprobare se face din decont.',
+              ) : !finalBlocked && !draftError && <p>{t('Datele obligatorii sunt complete. Salvează bonul; acesta va apărea în lista de cheltuieli. Trimiterea la aprobare se face din decont.',
                 'Required details are complete. Save the receipt; it will appear in the expenses list. Submit for approval from the report.')}</p>}
               {!expense.id && draftStorageKey && <p className="small muted">{expense.manualEntry ? t('Anulează elimină cheltuiala nesalvată, dar păstrează documentele justificative.', 'Cancel discards the unsaved expense but keeps supporting documents.') : onDiscard ? t('Anulează elimină bonul nesalvat. Salvează ciorna sau închide cu X dacă vrei să continui mai târziu.', 'Cancel discards the unsaved receipt. Save the draft or close with X to resume later.') : t('Anulează închide editorul fără a adăuga cheltuiala.', 'Cancel closes the editor without adding the expense.')}</p>}
               {waiting.map((message, i) => <p role="status" key={i}>{message}</p>)}
               {finalBlocked && !missingFields.length && !waiting.length && <p role="alert">{t('Validarea nu este încă finalizată. Verifică valorile documentului și mesajele de mai sus.', 'Validation is not complete. Check document values and the messages above.')}</p>}
             </section>
             <div className="modal-footer receipt-save-footer">
-              <div id={footerStatusId} data-save-ready={!finalBlocked}
+              <div id={footerStatusId} data-save-ready={!finalBlocked && !draftError && !nativeError}
                 className={'receipt-save-status' + (finalBlocked || nativeError || draftError ? ' needs-attention' : '')} role="status" aria-live="polite">
                 {missingFields.length > 0 ? <>
                   <strong>{t('Salvarea este blocată: ', 'Saving is blocked: ') + missingFields.length +
                     t(' câmpuri / probleme.', ' fields / issues.')}</strong>
                   <span>{missingFields[0].label}</span>
                   <button type="button" className="text-button" aria-controls={nextStepId} onClick={showBlockedReason}>{t('Vezi toate câmpurile de corectat', 'See all fields to correct')}</button>
-                </> : waiting.length > 0 ? <span>{waiting[0]}</span> :
+                </> : draftError || nativeError ? <strong>{t('Bonul nu a fost salvat.', 'Receipt was not saved.')}</strong> :
+                  waiting.length > 0 ? <span>{waiting[0]}</span> :
                   finalBlocked ? <span>{t('Validarea nu este finalizată. Verifică documentul.', 'Validation is incomplete. Check the document.')}</span> :
                     <span>{t('Bon pregătit pentru salvare.', 'Receipt ready to save.')}</span>}
                 {nativeError && <p className="error" role="alert">{nativeError}</p>}

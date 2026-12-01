@@ -22,6 +22,9 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
             'The group changed. Refresh the report and open the existing receipt.',
           ),
         );
+      if (group.duplicateSource)
+        throw new Error(t('Bonul este deja înregistrat din același fișier. Deschide bonul existent sau renunță la copie.',
+          'This receipt is already registered from the same file. Open the existing receipt or discard the copy.'));
       candidate = { ...group, sourceGroupId: group.id };
       if (latest.review.version !== report.version) await refresh();
       const receipt = newReceipt();
@@ -109,7 +112,7 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
               : null,
         },
         ocrCandidate: candidate,
-        hasNextReceipt: latest.review.candidates.some((g: Any) => g.id !== group.id && g.state === 'ReviewRequired'),
+        hasNextReceipt: latest.review.candidates.some((g: Any) => g.id !== group.id && g.state === 'ReviewRequired' && !g.duplicateSource),
         autoNextReceipt: automatic,
         receiptPosition: latest.review.candidates.findIndex((g: Any) => g.id === group.id) + 1,
         receiptCount: latest.review.candidates.length,
@@ -510,6 +513,10 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 disabled={intakeDisabled}
                 createDisabled={manualDisabled}
                 propose={(candidate: Any, automatic = false) => { if (mode === 'Manual') EntryMode('OCR'); return propose(file, candidate, automatic); }}
+                openExisting={(id:string) => {
+                  const existing = report.lines.find((line:Any)=>line.id===id);
+                  if (existing && !intakeDisabled) edit(existing);
+                }}
                 linkExisting={(candidate: Any, line: Any) =>
                   edit({
                     ...line,

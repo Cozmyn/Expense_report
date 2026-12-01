@@ -1271,7 +1271,7 @@ function ReportDetail({
                     Editing(null);
                     if (file && result.lines.length < 50) await run(async () => {
                       const review = (await api('/reports/' + r.id + '/documents/' + file.id + '/review')).review;
-                      const next = review?.candidates?.find((g: Any) => g.state === 'ReviewRequired');
+                      const next = review?.candidates?.find((g: Any) => g.state === 'ReviewRequired' && !g.duplicateSource);
                       if (next && !next.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:') || w.startsWith('BOUNDARY_REVIEW:')))
                         Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh, true));
                       // A new expense always begins with a file selection.

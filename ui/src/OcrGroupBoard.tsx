@@ -15,6 +15,7 @@ export default function OcrGroupBoard({
   refresh,
   propose,
   linkExisting,
+  openExisting,
   autoOpen,
   activeEditingGroupId,
   requestedSplitGroupId,
@@ -115,6 +116,7 @@ export default function OcrGroupBoard({
   // Normal OCR intake directly fills the report's inline form. Grouping
   // exceptions remain explicit and never start an editor during regrouping.
   const openCandidate = (candidate: Any, automatic = false) => {
+    if (candidate.duplicateSource) return false;
     if (uncertainBoundary(candidate) || candidate.warnings?.some((w:string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:'))) {
       if (multipleMode) beginManualSplit({id:file.id,pages:candidate.pages});
       return false;
@@ -136,7 +138,7 @@ export default function OcrGroupBoard({
         !data?.available || !review || review.version !== report.version) return;
     const groups = review.candidates || [];
     const conflict = groups.some((g: Any) => uncertainBoundary(g) || g.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')));
-    const first = groups.find((g: Any) => g.state === 'ReviewRequired');
+    const first = groups.find((g: Any) => g.state === 'ReviewRequired' && !g.duplicateSource);
     if (!first || review.duplicateUpload || review.unassignedPages?.length ||
         review.pageStates?.some((p: Any) => p.error) || conflict) return;
     openCandidate(first, true);
@@ -188,7 +190,7 @@ export default function OcrGroupBoard({
     || groups.find((g: Any) => g.state !== 'Verified') || groups[0];
   const splitRequired = file.receiptMode === 'Single' && groups.some((g: Any) =>
     g.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')));
-  const singleConflict = !multipleMode && (splitRequired || groups.some(uncertainBoundary));
+  const singleConflict = !multipleMode && !groups.some(g=>g.duplicateSource) && (splitRequired || groups.some(uncertainBoundary));
   const pendingGroups = groups.filter((g: Any) => g.state === 'ReviewRequired');
   // Snap rectangle endpoints to integer millionths before sending decimal
   // geometry. Adjacent edges then remain exactly adjacent on the server.
@@ -376,11 +378,14 @@ export default function OcrGroupBoard({
           <div className="ocr-direct-list" aria-label={t('Bonuri de completat', 'Receipts to enter')}>
             {pendingGroups.map((g: Any, index: number) => (
               <div className="pending-receipt-row" key={g.id}>
-              <button type="button" className="secondary pending-receipt-button"
+              {g.duplicateSource ? <>
+                <span className="small issue warning" role="status">{t('Bon deja înregistrat din același fișier.', 'Receipt already registered from the same file.')}{multipleMode ? ' · '+t('Bonul','Receipt')+' '+(index+1) : ''}</span>
+                {g.existingReceiptId && <button type="button" className="secondary" onClick={()=>openExisting(g.existingReceiptId)}>{t('Deschide bonul existent','Open existing receipt')}</button>}
+              </> : <button type="button" className="secondary pending-receipt-button"
                 data-ocr-group-id={g.id} disabled={createDisabled || uncertainBoundary(g)}
                 onClick={() => openCandidate(g)}>
                 {uncertainBoundary(g) ? t('Verifică delimitarea', 'Check boundaries') : t('Continuă completarea', 'Resume receipt')}{multipleMode ? ' ' + (index + 1) + '/' + pendingGroups.length + ' · ' + t('Pagini', 'Pages') + ' ' + g.pages.join(', ') : ''}
-              </button>
+              </button>}
               <button type="button" className="secondary"
                 onClick={() => {
                   if (!window.confirm(t('Renunți la acest bon nesalvat?', 'Discard this unsaved receipt?'))) return;
@@ -389,7 +394,7 @@ export default function OcrGroupBoard({
                       groups: [g.id], reason: 'Receipt explicitly discarded by user'});
                     await refresh();
                   });
-                }}>{t('Renunță', 'Discard')}</button>
+                }}>{g.duplicateSource ? t('Renunță la copie','Discard copy') : t('Renunță', 'Discard')}</button>
               </div>
             ))}
           </div>
@@ -400,7 +405,7 @@ export default function OcrGroupBoard({
             {t('Gestionează paginile justificative / documentele multipagină', 'Manage supporting pages / multipage documents')}
           </button>
         )}
-        {review.duplicateUpload && (
+        {review.duplicateUpload && !pendingGroups.some(g=>g.duplicateSource) && (
           <p className="issue warning" role="status">
             {t(
               'Același fișier a mai fost încărcat. Verifică dublurile înainte de a crea bonuri; o regiune deja verificată nu poate genera încă un bon.',
@@ -763,11 +768,12 @@ export default function OcrGroupBoard({
                 <div className="actions">
                   <button
                     className="primary"
-                    disabled={g.state === 'Verified' || splitRequired || createDisabled || uncertainBoundary(g)}
+                    disabled={g.state === 'Verified' || g.duplicateSource || splitRequired || createDisabled || uncertainBoundary(g)}
                     onClick={() => openCandidate(g)}
                   >
-                    {t('Completează bonul', 'Enter receipt details')}
+                    {g.duplicateSource ? t('Bon deja înregistrat','Receipt already registered') : t('Completează bonul', 'Enter receipt details')}
                   </button>
+                  {g.duplicateSource && g.existingReceiptId && <button type="button" className="secondary" onClick={()=>openExisting(g.existingReceiptId)}>{t('Deschide bonul existent','Open existing receipt')}</button>}
                   <a
                     className="secondary"
                     href={'/api/report-attachments/' + file.id + '#page=' + g.pages[0]}
@@ -815,7 +821,7 @@ export default function OcrGroupBoard({
                     </>
                   )}
                 </div>
-                {g.state !== 'Verified' && report.lines.length > 0 && (
+                {g.state !== 'Verified' && !g.duplicateSource && report.lines.length > 0 && (
                   <div className="actions">
                     <Field name={t('Asociază unui bon existent', 'Link to an existing receipt')}>
                       <select

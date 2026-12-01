@@ -261,6 +261,60 @@ public class OcrReviewTests
     }
 
     [Fact]
+    public async Task DuplicateUploadReviewIdentifiesOnlyOverlappingReceiptBeforeSave()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 2);
+        var alice = await Login(f, "alice");
+        var review = (await View(alice, r, d)).GetProperty("review");
+        var first = review.GetProperty("candidates")[0].GetProperty("id").GetGuid();
+        Key(alice);
+        var saved = await alice.PostAsJsonAsync($"/api/reports/{r}/lines",
+            new LineEdit(review.GetProperty("version").GetInt64(), Data(), null, d, first));
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        Guid copy, lineId;
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            var original = await db.ReportAttachments.SingleAsync(x=>x.Id==d);
+            lineId = (await db.DocumentGroups.SingleAsync(g=>g.Id==first)).ExpenseId!.Value;
+            var duplicate = new ReportAttachment
+            {
+                ReportId=r, Hash=original.Hash, Name="copy.pdf", Mime=original.Mime,
+                Key=original.Key, Scan="Clean", ReceiptMode=original.ReceiptMode, Ocr=original.Ocr,
+            };
+            db.ReportAttachments.Add(duplicate);
+            await db.SaveChangesAsync();
+            copy=duplicate.Id;
+            await OcrReviews.Import(db,r,copy,Serialization.Read<OcrResult>(original.Ocr!));
+            await db.SaveChangesAsync();
+        }
+        review=(await View(alice,r,copy)).GetProperty("review");
+        Assert.True(review.GetProperty("duplicateUpload").GetBoolean());
+        var candidates=review.GetProperty("candidates").EnumerateArray().ToArray();
+        Assert.Equal(2,candidates.Length);
+        Assert.True(candidates[0].GetProperty("duplicateSource").GetBoolean());
+        Assert.Equal(lineId,candidates[0].GetProperty("existingReceiptId").GetGuid());
+        Assert.False(candidates[1].GetProperty("duplicateSource").GetBoolean());
+        Assert.Equal(JsonValueKind.Null,candidates[1].GetProperty("existingReceiptId").ValueKind);
+        Key(alice);
+        var blocked=await alice.PostAsJsonAsync($"/api/reports/{r}/lines",
+            new LineEdit(review.GetProperty("version").GetInt64(),Data(),null,copy,candidates[0].GetProperty("id").GetGuid()));
+        Assert.Equal(HttpStatusCode.Conflict,blocked.StatusCode);
+        Assert.Contains("duplicate_source",await blocked.Content.ReadAsStringAsync());
+        Key(alice);
+        var discard=await alice.PostAsJsonAsync($"/api/reports/{r}/documents/{copy}/groups",
+            new GroupCommand(review.GetProperty("version").GetInt64(),"discard",[candidates[0].GetProperty("id").GetGuid()],
+                Reason:"Discard duplicate copy"));
+        Assert.True(discard.IsSuccessStatusCode,await discard.Content.ReadAsStringAsync());
+        using var finalScope=f.Services.CreateScope();
+        var finalDb=finalScope.ServiceProvider.GetRequiredService<Db>();
+        Assert.Single(await finalDb.Lines.Where(l=>l.ReportId==r && !l.Archived).ToListAsync());
+        Assert.False((await finalDb.ReportAttachments.SingleAsync(x=>x.Id==d)).Archived);
+    }
+
+    [Fact]
     public async Task ReselectAllUnsavedRegionsCanCorrectTheCountWithoutReplacingVerifiedReceipt()
     {
         await using var f = new Factory();

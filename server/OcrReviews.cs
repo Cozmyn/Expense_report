@@ -308,6 +308,13 @@ public static class OcrReviews
         return Enumerable.Range(1, review.PageCount).Where(p => !assigned.Contains(p)).ToArray();
     }
 
+    // Use the same overlap test for early review feedback and the final write.
+    // No duplicate report, owner or receipt data is exposed across reports.
+    static Task<List<DocumentGroup>> DuplicateVerifiedGroups(Db db, ReportAttachment source) =>
+        db.DocumentGroups.Where(g => g.State == "Verified" &&
+            db.ReportAttachments.Any(a => a.Id == g.BundleId && a.Id != source.Id &&
+                a.Hash == source.Hash && !a.Archived)).ToListAsync();
+
     public static async Task<object> View(Db db, DocumentReview review)
     {
         var groups = await db.DocumentGroups.Where(g => g.BundleId == review.Id).ToListAsync();
@@ -326,6 +333,19 @@ public static class OcrReviews
         var missingCoverage = coverageRequired ? MissingReceiptCoverage(review, groups, confirmations) : [];
         var hash = attachment.Hash;
         var duplicate = await db.ReportAttachments.AnyAsync(a => a.Id != review.Id && a.Hash == hash && !a.Archived);
+        var duplicateGroups = duplicate ? await DuplicateVerifiedGroups(db, attachment) : new List<DocumentGroup>();
+        var overlaps = groups.ToDictionary(g => g.Id, g => g.State == "ReviewRequired"
+            ? duplicateGroups.Where(other => Regions(other).Any(a => Regions(g).Any(b => Overlap(a, b)))).ToList()
+            : new List<DocumentGroup>());
+        var localLineIds = duplicateGroups.Count == 0 ? new List<Guid>() : await db.Lines
+            .Where(l => l.ReportId == review.ReportId && !l.Archived).Select(l => l.Id).ToListAsync();
+        Guid? ExistingReceipt(DocumentGroup g)
+        {
+            // Offer an edit shortcut only when exactly one active receipt in
+            // this report matches. Do not disclose IDs in other reports.
+            var matches = overlaps[g.Id].Select(x => x.ExpenseId).Distinct().ToList();
+            return matches.Count == 1 && matches[0] is Guid id && localLineIds.Contains(id) ? id : null;
+        }
         return new
         {
             review.Id,
@@ -351,6 +371,8 @@ public static class OcrReviews
                     g.Id,
                     g.State,
                     g.ExpenseId,
+                    duplicateSource = overlaps[g.Id].Count > 0,
+                    existingReceiptId = ExistingReceipt(g),
                     correctedExpense = g.CorrectedExpense == null
                         ? null
                         : Serialization.Read<ExpenseData>(g.CorrectedExpense),
@@ -535,18 +557,12 @@ public static class OcrReviews
             "Regiunile se suprapun cu un bon verificat. Corectează delimitarea.",
             "Regions overlap a verified receipt. Correct the boundaries."
         );
-        var duplicateBundles = await db
-            .ReportAttachments.Where(a => a.Hash == source.Hash && a.Id != document && !a.Archived)
-            .Select(a => a.Id)
-            .ToListAsync();
-        var duplicateGroups = await db
-            .DocumentGroups.Where(g => duplicateBundles.Contains(g.BundleId) && g.State == "Verified")
-            .ToListAsync();
+        var duplicateGroups = await DuplicateVerifiedGroups(db, source);
         Guard.Require(
             !duplicateGroups.Any(g => Regions(g).Any(a => regions.Any(b => Overlap(a, b)))),
             "duplicate_source",
-            "Aceeași regiune sursă a fost deja verificată dintr-o încărcare duplicată.",
-            "This source region was already verified from a duplicate upload.",
+            "Bonul din această zonă a fost deja înregistrat din același fișier. Verifică bonul existent sau renunță la copia nesalvată.",
+            "A receipt in this region was already registered from the same file. Check the existing receipt or discard the unsaved copy.",
             409
         );
         DocumentCapture.Link(report, line, document, svc, context, reason);
