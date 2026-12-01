@@ -7,6 +7,9 @@ test.describe('Wave 1 accessibility and narrow viewport smoke checks', () => {
     await expect(page.getByRole('heading', { name: 'Autentificare' })).toBeVisible();
     const username = page.getByLabel('Utilizator', { exact: true });
     const password = page.getByLabel('Parolă', { exact: true });
+    expect(await username.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
+    expect(await password.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
+    expect(await page.getByRole('heading', { name: 'Autentificare' }).evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(28);
     await username.focus();
     await expect(username).toBeFocused();
     await page.keyboard.press('Tab');

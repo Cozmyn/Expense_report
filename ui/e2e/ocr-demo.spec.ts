@@ -284,6 +284,9 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   const companyVat = dialog.getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true });
   await expect(companyVat).toHaveValue('');
   await expect(textMapper).toBeVisible();
+  await expect.poll(async()=>textMapper.locator('.ocr-text-line').count()).toBeGreaterThan(0);
+  expect(await textMapper.locator('.ocr-text-line').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
+  expect(await dialog.getByLabel('Total bon în moneda documentului',{exact:true}).evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
   await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(4);
   await expect(dialog.getByLabel('Motiv corecție Finance', {exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Motiv corecție Finance', {exact:true})).toHaveCount(0);

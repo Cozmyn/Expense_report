@@ -268,6 +268,17 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const primaryNav = page.getByRole('navigation', { name: 'Navigare principală' });
   await expect(primaryNav.getByText('Zilnic', { exact: true })).toBeVisible();
   await expect(primaryNav.getByRole('button', { name: 'Deconturi', exact: true })).toBeVisible();
+  // Check computed sizes, not just CSS declarations; later selectors used
+  // to undo the global font size in the menu and dashboard.
+  const readableFont = async (target: import('@playwright/test').Locator, minimum: number) => {
+    await expect(target.first()).toBeVisible();
+    expect(await target.first().evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(minimum);
+  };
+  await readableFont(primaryNav.getByRole('button', {name:'Deconturi',exact:true}),18);
+  await readableFont(primaryNav.getByText('Zilnic',{exact:true}),16);
+  await readableFont(page.locator('.stat-top > span').first(),18);
+  await readableFont(page.locator('.stat > strong').first(),28);
+  await readableFont(page.locator('.stat small').first(),16);
   await expect(primaryNav.getByRole('button', { name: 'Utilizatori și acces', exact: true })).toHaveCount(0);
   if (openedMobileMenu) {
     await page.keyboard.press('Escape');
@@ -278,6 +289,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(page.getByRole('heading', {name:'Acces indisponibil'})).toBeVisible();
   await page.getByRole('button', {name:'Pagina principală', exact:true}).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  await expect.poll(async()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width+2);
   await shot(page, '02-dashboard');
   const ocrHelp = page.locator('.report-instructions .quick-help').filter({
     hasText: 'Cum citește aplicația un bon?',
@@ -574,6 +586,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await save();
   const savedRows = page.locator('.saved-expense-row');
   await expect(savedRows).toHaveCount(3);
+  await readableFont(savedRows.first().locator('td').first(),17);
+  await readableFont(page.locator('.saved-expense-table thead th').first(),16);
+  await readableFont(page.locator('.expense-total-top > strong'),28);
+  await expect.poll(async()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width+2);
   await expect(savedRows.first()).toContainText('Mixed-rate synthetic receipt');
   for (const name of ['Data','Nr. document','Tip document','Furnizor','CUI furnizor','Țară','CUI companie pe bon','Categorie','Descriere','Centru de cost','TVA document','Sumă','Acțiuni'])
     await expect(page.locator('.saved-expense-table').getByRole('columnheader',{name,exact:true})).toBeVisible();
