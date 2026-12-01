@@ -10,7 +10,7 @@ export function receiptOcrFields(domestic: boolean, withCompanyCui: boolean, sta
   return [
     ...(domestic ? ['hasCompanyCui'] : []),
     'amount', 'date',
-    ...(withCompanyCui ? ['cui', 'supplier', 'invoice'] : []),
+    ...(withCompanyCui ? ['cui', 'invoice'] : []),
     'currency',
     ...(withCompanyCui && standardVat ? ['taxVat:11', 'taxVat:21'] : []),
   ];

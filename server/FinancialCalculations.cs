@@ -288,7 +288,7 @@ public static class FinancialCalculations
         var posting = d;
         var applicability =
             d.Country != "RO" ? "FOREIGN_NO_ROMANIAN_VAT_RECOVERY"
-            : Rules.DomesticCompanyCui(d) && d.SupplierVatRegistered == false ? "NON_VAT_REGISTERED_SUPPLIER"
+            : Rules.DomesticCompanyCui(d) && d.SupplierVatRegistered == false && !Rules.DomesticVat(d) ? "NON_VAT_REGISTERED_SUPPLIER"
             : !Rules.DomesticVat(d) ? "WITHOUT_COMPANY_CUI_NO_ROMANIAN_VAT_RECOVERY"
             : "DOMESTIC_DOCUMENTED_VAT";
         decimal difference = 0;

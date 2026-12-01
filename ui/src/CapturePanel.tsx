@@ -36,7 +36,6 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
       for (const [key, f] of Object.entries(candidate.fields) as [string, Any][]) {
         if (
           [
-            'supplier',
             'cui',
             'invoice',
             'date',
@@ -51,7 +50,9 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
         // Company CUI detection is a suggestion, not a confirmed tax treatment.
         // The user explicitly classifies a new Romanian receipt before mapping.
       }
-      data.hasCompanyCui = data.country && data.country !== 'RO' ? false : null;
+      // Positive OCR evidence is already matched to the configured company CUI on the server.
+      // Missing evidence never proves absence.
+      data.hasCompanyCui = data.country && data.country !== 'RO' ? false : candidate.fields?.hasCompanyCui?.value === 'true' ? true : null;
       data.taxCurrency = data.currency;
       const totals: Any = {};
       for (const tax of candidate.taxes || []) {
@@ -87,6 +88,8 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
         data.project = candidate.defaults.project || data.project;
       }
       Object.assign(data, candidate.correctedExpense || {});
+      // An old OCR proposal is evidence, not an authoritative fiscal name.
+      if (data.supplier === candidate.fields?.supplier?.value) data.supplier = '';
       // Also handle drafts/proposals created by an older extractor. Keep
       // the original OCR evidence intact and correct only a complete CUI.
       if (typeof data.cui === 'string' && /^R0/i.test(data.cui.trim()))

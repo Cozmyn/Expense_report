@@ -307,9 +307,8 @@ public class Reports(Db db, Posting? posting = null)
                 Guard.Require(input.SupplierConfirmed, "supplier_vat_confirmation",
                     "Confirmă că furnizorul nu este înregistrat în scopuri de TVA și documentul nu conține TVA.",
                     "Confirm the supplier is not VAT registered and the document has no VAT.");
-                Guard.Require(input.Taxes.Count == 0, "supplier_vat_conflict",
-                    "Codul fără RO a fost confirmat fără TVA, dar există valori TVA. Verifică prefixul și documentul original.",
-                    "The unprefixed ID was confirmed as non-VAT, but VAT values remain. Check the prefix and original.");
+                // Retain printed paid VAT even when the printed code lacks RO.
+                // Finance receives a non-blocking fiscal-status warning.
             }
         }
         if (input.CalculateVatBases)
@@ -333,8 +332,15 @@ public class Reports(Db db, Posting? posting = null)
                 .Masters.Where(m => m.Kind == "suppliers" && m.Code == Rules.Cui(d.Cui))
                 .ToListAsync();
             var found = suppliers.SingleOrDefault(m => Rules.Effective(m, date));
-            if (found != null && (!financeSupplierCorrection || string.IsNullOrWhiteSpace(input.Supplier)))
+            if (found != null && !string.IsNullOrWhiteSpace(found.NameRo))
                 d = d with { Supplier = found.NameRo };
+            else
+            {
+                var checks=await SupplierValidation.LatestChecks(db,new[]{Rules.Cui(d.Cui)});
+                var check=checks.GetValueOrDefault((Rules.Cui(d.Cui),date));
+                if(check?.Valid==true && !string.IsNullOrWhiteSpace(check.Name))
+                    d=d with { Supplier=check.Name };
+            }
         }
         FinancialCalculations.Invalidate(l, true);
         l.Json = Serialization.Write(d);

@@ -1066,6 +1066,29 @@ function ReportDetail({
   const selfFinance = r.employeeId === me.id && finance;
   const auditFinance = (financeWorkspace && finance) || (r.employeeId !== me.id && (finance || me.roles.includes('Auditor')));
   const showFinancials = auditFinance;
+  // Finance checks registration at the receipt date independently of the name lookup.
+  // Keep the registry outside the render/save critical path and respect its rate limit.
+  const registryPairs = Array.from(new Map<string,Any>(r.lines.filter((l:Any)=>l.data.country==='RO' && l.data.hasCompanyCui && /^(RO\\s*)?\\d+$/i.test(String(l.data.cui||'')) && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(l.data.date||'')))
+    .map((l:Any)=>[String(l.data.cui).replace(/^RO\\s*/i,'')+'|'+l.data.date,{cui:l.data.cui,date:l.data.date}] as [string,Any])).values());
+  const registryKey = registryPairs.map(p=>p.cui+'|'+p.date).sort().join(';');
+  const checkedRegistry=useRef(new Set<string>());
+  useEffect(()=>{
+    if(!financeWorkspace || !finance || editing || !registryKey) return;
+    let active=true;
+    void (async()=>{
+      let changed=false;
+      for(const pair of registryPairs){
+        const key=pair.cui+'|'+pair.date;
+        if(!active) break;
+        if(checkedRegistry.current.has(key)) continue;
+        checkedRegistry.current.add(key);
+        try{await api('/suppliers/validate','POST',pair);changed=true;}catch{/* Finance retains the unresolved registry warning. */}
+        await new Promise(resolve=>setTimeout(resolve,1100));
+      }
+      if(active && changed) await refresh();
+    })().catch(()=>{});
+    return ()=>{active=false;};
+  },[financeWorkspace,finance,r.id,registryKey,!!editing]);
   const financeContextEdit = !financeWorkspace || financeEditing;
   const correctionAllowed = detail.financeCanEdit === true;
   // Own receipts may be corrected only in the audited correction revision;

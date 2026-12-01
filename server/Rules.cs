@@ -71,7 +71,7 @@ public static class Rules
         d.Country == "RO" && (d.HasCompanyCui ?? d.DocumentType == "InvoiceWithCui");
 
     public static bool DomesticVat(ExpenseData d) =>
-        DomesticCompanyCui(d) && d.SupplierVatRegistered != false;
+        DomesticCompanyCui(d) && (d.SupplierVatRegistered != false || d.Taxes.Any(t=>t.Vat!=0));
 
     public static bool SupplierVatChoiceMatches(ExpenseData d) =>
         d.SupplierVatRegistered == null || (ReceiptCui(d.Cui) is { } printed &&

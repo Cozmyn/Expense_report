@@ -246,6 +246,50 @@ public class SupplierValidator : ISupplierValidator, IDisposable
 
 public static class SupplierValidation
 {
+    // Reuse persisted fiscal checks from the audit trail without promoting an
+    // external registry result to an ERP supplier master or account.
+    public static async Task<Dictionary<(string Cui, DateOnly Date), ExternalSupplierResult>> LatestChecks(
+        Db db, IReadOnlyCollection<string> cuis)
+    {
+        var result = new Dictionary<(string Cui, DateOnly Date), ExternalSupplierResult>();
+        if (cuis.Count == 0) return result;
+        var rows = await db.Audits.AsNoTracking()
+            .Where(a=>a.Action=="SupplierExternallyChecked" && a.After!=null && cuis.Contains(a.Entity))
+            .OrderByDescending(a=>a.Id).Select(a=>new {a.Entity,a.After}).ToListAsync();
+        foreach (var row in rows)
+            try
+            {
+                var check=Serialization.Read<ExternalSupplierResult>(row.After!);
+                if (check.QueryDate is DateOnly date)
+                    result.TryAdd((row.Entity,date),check);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
+        return result;
+    }
+
+    public static async Task<List<Problem>> ReviewWarnings(Db db, Report report)
+    {
+        var lines=report.Lines.Where(l=>!l.Archived).Select(l=>(Line:l,Data:l.Data()))
+            .Where(x=>Rules.DomesticCompanyCui(x.Data) && Rules.Cui(x.Data.Cui)!="").ToList();
+        var cuis=lines.Select(x=>Rules.Cui(x.Data.Cui)).Distinct().ToList();
+        var checks=await LatestChecks(db,cuis);
+        var warnings=new List<Problem>();
+        foreach(var entry in lines)
+        {
+            if(!DateOnly.TryParse(entry.Data.Date,out var date)) continue;
+            var check=checks.GetValueOrDefault((Rules.Cui(entry.Data.Cui),date));
+            var paidVat=entry.Data.Taxes.Any(t=>t.Vat!=0);
+            if(paidVat && (check?.VatRegistered==false || entry.Data.SupplierVatRegistered==false))
+                warnings.Add(new("supplier_registry_vat","TVA calculat pentru un furnizor fără statut TVA confirmat. Verifică documentul și registrul fiscal.",
+                    "Paid VAT recorded for a supplier without confirmed VAT registration. Review the document and fiscal register.",entry.Line.Id,false));
+            if(check?.Inactive==true)
+                warnings.Add(new("supplier_registry_inactive","Registrul fiscal indică un furnizor inactiv.","Fiscal register reports an inactive supplier.",entry.Line.Id,false));
+            if(check?.Valid!=true)
+                warnings.Add(new("supplier_registry_unverified","Statutul fiscal al furnizorului nu a fost confirmat.","Supplier fiscal status was not confirmed.",entry.Line.Id,false));
+        }
+        return warnings;
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
         api.MapPost(
