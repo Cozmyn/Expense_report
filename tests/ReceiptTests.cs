@@ -412,7 +412,14 @@ public class ReceiptTests
         var earlier = await c.GetFromJsonAsync<JsonElement>("/api/suppliers/lookup?cui=18546294&date=2019-01-01");
         Assert.False(earlier.GetProperty("found").GetBoolean());
         Assert.True(earlier.GetProperty("valid").GetBoolean());
-        var invalid = await c.GetFromJsonAsync<JsonElement>("/api/suppliers/lookup?cui=12345&date=2026-01-01");
+        var bare = await c.GetFromJsonAsync<JsonElement>("/api/suppliers/lookup?cui=12345&date=2026-01-01");
+        Assert.True(bare.GetProperty("valid").GetBoolean());
+        Assert.False(bare.GetProperty("registeredPrefix").GetBoolean());
+        var longCode = await c.GetFromJsonAsync<JsonElement>("/api/suppliers/lookup?cui=RO%20123456789012345&date=2026-01-01");
+        Assert.True(longCode.GetProperty("valid").GetBoolean());
+        Assert.True(longCode.GetProperty("registeredPrefix").GetBoolean());
+        Assert.Equal("RO123456789012345", longCode.GetProperty("printedCui").GetString());
+        var invalid = await c.GetFromJsonAsync<JsonElement>("/api/suppliers/lookup?cui=RO12A&date=2026-01-01");
         Assert.False(invalid.GetProperty("valid").GetBoolean());
     }
 

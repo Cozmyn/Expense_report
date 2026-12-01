@@ -1,13 +1,11 @@
 // Client-side checks are a convenience, never a replacement for server validation.
-function cui(value) {
-  return value.trim().toUpperCase().replace(/ /g, '').replace(/^RO/, '');
+// Receipt syntax deliberately does not enforce a checksum or digit count.
+export function receiptCui(value) {
+  const match = /^(RO[ \u00a0\u202f]*)?([0-9]+)$/i.exec(String(value ?? '').trim());
+  return match ? (match[1] ? 'RO' : '') + match[2] : null;
 }
-function validCui(value) {
-  const s = cui(value);
-  if (!/^[0-9]{2,10}$/.test(s)) return false;
-  const p = s.padStart(10, '0');
-  const checksum = Array.from('753217532').reduce((sum, weight, i) => sum + Number(p[i]) * Number(weight), 0) * 10 % 11;
-  return (checksum === 10 ? 0 : checksum) === Number(p[9]);
+function cui(value) {
+  return receiptCui(value)?.replace(/^RO/, '') ?? '';
 }
 function validDate(value) {
   const text = value.replace(/\s*([./-])\s*/g, '$1');
@@ -26,16 +24,16 @@ function validDate(value) {
 }
 export function correctionIssue(field, input, companyCui = '') {
   const value = input.trim();
+  if (field === 'cui') {
+    if (!receiptCui(value)) return 'cui';
+    return companyCui && cui(value) === cui(companyCui) ? 'company' : null;
+  }
   if (!value || value.length > 1000 || /[\u0000-\u001f\u007f-\u009f]/.test(value)) return 'invalid';
   if (field === 'amount' || field.startsWith('taxVat:')) {
     return /^[+-]?(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(value) ? null : 'amount';
   }
   if (field === 'date') return validDate(value) ? null : 'date';
   if (field === 'currency') return /^[A-Z]{3}$/i.test(value) ? null : 'currency';
-  if (field === 'cui') {
-    if (!validCui(value)) return 'cui';
-    return companyCui && cui(value) === cui(companyCui) ? 'company' : null;
-  }
   if (field === 'supplier' || field === 'invoice') return value.length <= 240 ? null : 'invalid';
   return 'invalid';
 }

@@ -1913,7 +1913,8 @@ function ReportDetail({
 }
 function ReceiptAccounting({ line, masters, t }: Any) {
   const d = line.data;
-  const vat = d.country === 'RO' && (d.hasCompanyCui ?? d.documentType === 'InvoiceWithCui');
+  const identifiesSupplier = d.country === 'RO' && (d.hasCompanyCui ?? d.documentType === 'InvoiceWithCui');
+  const vat = identifiesSupplier && d.supplierVatRegistered !== false;
   return (
     <div className="receipt-accounting">
       <div>
@@ -1924,16 +1925,17 @@ function ReceiptAccounting({ line, masters, t }: Any) {
         </span>
         {d.country === 'RO' && (
           <span>
-            {vat
+            {identifiesSupplier
               ? t('Cu CUI-ul companiei', 'Company VAT ID printed')
               : t('Fără CUI-ul companiei', 'Company VAT ID not printed')}
           </span>
         )}
-        {vat && (
+        {identifiesSupplier && (
           <span>
             {t('CUI furnizor', 'Supplier VAT ID')}: {d.cui}
           </span>
         )}
+        {identifiesSupplier && d.supplierVatRegistered === false && <span>{t('Furnizor fără TVA – confirmat', 'Non-VAT supplier – confirmed')}</span>}
         <span>
           {t('Total bon', 'Receipt total')}: {formatOriginal(d.amount)} {d.currency}
         </span>

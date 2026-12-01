@@ -175,7 +175,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     [
       'TEST VENDOR',
       'INVOICE NO FIRST-' + tag,
-      'CUI 18546294',
+      'CUI RO 18546294',
       'CLIENT VAT ID RO' + companyCui,
       '15.10.2026',
       'DESCRIPTION: motorina',
@@ -457,7 +457,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(amountTarget).toContainText('Asociat');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 2);
   await screenshot('03b-field-first-text-mapping');
-  await dialog.getByLabel('CUI furnizor', { exact: true }).fill('18546294');
+  await dialog.getByLabel('CUI furnizor', { exact: true }).fill('RO 18546294');
   const confirmation = dialog.getByRole('checkbox', { name: /Am verificat CUI-ul/ });
   const merchant = dialog.getByLabel('Denumire furnizor', { exact: true });
   await expect(merchant).toBeVisible();
@@ -529,6 +529,26 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(4);
       await textMapper.getByLabel('Moneda bonului', {exact:true}).selectOption('RON');
       await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveValue('RON');
+    } else if (step === 2) {
+      // A printed code with no prefix is retained after explicit non-VAT confirmation.
+      await dialog.getByLabel('Furnizorul este din România?', {exact:true}).selectOption('yes');
+      await dialog.getByLabel('Bonul are înscris CUI-ul companiei?', {exact:true}).selectOption('yes');
+      const code = dialog.getByLabel('CUI furnizor', {exact:true});
+      await code.fill('RO 1');
+      await expect(dialog.getByText(/Format CUI incorect/)).toHaveCount(0);
+      await code.fill('RO 123456789012345');
+      await expect(dialog.getByText(/Format CUI incorect/)).toHaveCount(0);
+      await code.fill('RO 12A');
+      await expect(dialog.getByText(/Format CUI incorect/).first()).toBeVisible();
+      await code.fill('123456789012345');
+      await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveCount(0);
+      await expect(dialog.getByLabel('Tratament TVA document', {exact:true})).toHaveCount(0);
+      await dialog.getByLabel('Denumire furnizor', {exact:true}).fill('Synthetic non-VAT supplier');
+      await dialog.getByLabel('Număr bon / document', {exact:true}).fill('NONVAT-' + tag);
+      const confirmNoVat = dialog.getByRole('checkbox', {name:/Confirm că furnizorul nu este înregistrat/});
+      await expect(confirmNoVat).toBeVisible();
+      await expect(dialog.getByRole('button', {name:'Salvează bonul', exact:true})).toBeDisabled();
+      await confirmNoVat.check();
     } else await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('no');
     await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(category);
       await dialog
@@ -548,6 +568,8 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   expect(withoutCompanyCui).toBeTruthy();
   expect(withoutCompanyCui.data.cui).toBeNull();
   expect(withoutCompanyCui.data.taxes).toEqual([]);
+  const nonVat = verified.lines.find((l: any) => l.data.supplierVatRegistered === false);
+  expect(nonVat?.data).toMatchObject({cui:'123456789012345', hasCompanyCui:true, supplierConfirmed:true, taxes:[]});
   let pageCoverage = await review();
   expect(pageCoverage.coverageRequired).toBe(true);
   expect(pageCoverage.missingCoveragePages).toHaveLength(11);

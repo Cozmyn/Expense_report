@@ -8,6 +8,7 @@ import { Field } from './Fields';
 import { ocrFieldLabel } from './OcrLabels';
 import { attentionFields, fieldProvenance } from './receiptProvenance.mjs';
 import { draftVatRows, draftVatRate, UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
+import { receiptCui } from './ocrCorrection.mjs';
 import { stageEncryptedDraft, recoverEncryptedDrafts, clearOwnEncryptedDraftIfMatch,
   discardEncryptedDraft } from './encryptedDraft.mjs';
 type Any = Record<string, any>;
@@ -56,8 +57,16 @@ export default function ReceiptModal({
   onSourceSelected,
   inline = false,
 }: Any) {
+  // Older saved receipts stripped RO while keeping their VAT treatment.
+  // Preserve that historical treatment when reopening; new printed evidence
+  // is never inferred to be VAT-registered from a bare code.
+  const legacyRegistered = !!expense.id && expense.data.supplierVatRegistered == null &&
+    expense.data.country === 'RO' && (expense.data.hasCompanyCui ?? expense.data.documentType === 'InvoiceWithCui') &&
+    !!receiptCui(expense.data.cui);
+  const initialCui = receiptCui(expense.data.cui);
   const [d, D] = useState<Any>({
     ...expense.data,
+    cui: legacyRegistered && initialCui && !initialCui.startsWith('RO') ? 'RO' + initialCui : expense.data.cui,
     // Existing expense keeps its allocation; each NEW receipt defaults to the
     // employee's database assignment, independently from the header choice.
     costCenter: expense.id
@@ -334,6 +343,7 @@ export default function ReceiptModal({
               payment: d.payment,
               currency: d.currency,
               hasCompanyCui: String(d.hasCompanyCui),
+              supplierVatRegistered: String(receiptCui(d.cui)?.startsWith('RO') ?? null),
             }),
         )
           .then((result) => {
@@ -346,7 +356,7 @@ export default function ReceiptModal({
       active = false;
       clearTimeout(timer);
     };
-  }, [d.date, d.country, d.documentType, d.category, d.payment, d.currency, d.hasCompanyCui]);
+  }, [d.date, d.country, d.documentType, d.category, d.payment, d.currency, d.hasCompanyCui, d.cui]);
   useEffect(() => {
     if (reportPayment)
       D((old) => ({
@@ -391,9 +401,12 @@ export default function ReceiptModal({
   requestCloseRef.current = requestClose;
   const set = (key: string, value: any) => D((old) => ({ ...old, [key]: value }));
   const domestic = d.country === 'RO',
-    vat = domestic && d.hasCompanyCui === true;
+    identifiesSupplier = domestic && d.hasCompanyCui === true;
+  const supplierCode = receiptCui(d.cui);
+  const supplierRegistration = supplierCode === null ? null : supplierCode.startsWith('RO');
+  const vat = identifiesSupplier && supplierRegistration !== false;
   const classificationReady = !!d.country && (!domestic || d.hasCompanyCui === true || d.hasCompanyCui === false);
-  const ocrFields = receiptOcrFields(domestic, vat, !d.vatTreatment || d.vatTreatment === 'STANDARD');
+  const ocrFields = receiptOcrFields(domestic, identifiesSupplier, vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD'));
   const ocrWorkspaceReady = canMapText;
   const activeScanField = ocrFields.includes(scanField) ? scanField : ocrFields[0];
   const manualCurrencies = Array.from(new Set<string>([
@@ -410,6 +423,12 @@ export default function ReceiptModal({
   const companyPolicy = masters.find((m: Any) => m.kind === 'policies' && m.code === 'company' &&
     m.active && (!d.date || m.from <= d.date && (!m.to || m.to >= d.date)));
   const companyCui = companyPolicy ? String(JSON.parse(companyPolicy.json).cui || '').replace(/\D/g, '') : '';
+  const supplierIsCompany = !!companyCui && supplierCode?.replace(/^RO/, '') === companyCui;
+  const supplierFound = !!lookup?.found && lookup.date === d.date && supplierCode?.replace(/^RO/, '') === String(lookup.cui);
+  const needsSupplierConfirmation = identifiesSupplier && !!supplierCode && !supplierIsCompany &&
+    (supplierRegistration === false || (!looking && !supplierFound));
+  const supplierFormatRo = 'Format CUI incorect: folosește RO urmat de cifre (de exemplu RO 12345) sau numai cifre. Nu folosi alte litere, semne sau spații între cifre.';
+  const supplierFormatEn = 'Incorrect tax ID format: enter RO followed by digits (for example RO 12345) or digits only. No other letters, symbols or spaces between digits.';
   const proposedCompanyCui = expense.ocrCandidate?.fields?.hasCompanyCui?.value;
   const changeClassification = (country: string, hasCompanyCui: boolean | null) => {
     modified.current = true;
@@ -483,7 +502,7 @@ export default function ReceiptModal({
     let active = true;
     Lookup(null);
     LE('');
-    if (!vat || !d.cui) {
+    if (!identifiesSupplier || !supplierCode || supplierIsCompany || !d.date) {
       Looking(false);
       return;
     }
@@ -492,7 +511,7 @@ export default function ReceiptModal({
       api('/suppliers/lookup?' + new URLSearchParams({ cui: d.cui, date: d.date }))
         .then((result) => {
           if (!active) return;
-          Lookup(result);
+          Lookup({ ...result, date: d.date });
           // UX-05: official supplier names never overwrite the printed
           // merchant/trading name that OCR or the employee already entered.
           // The displayed identity and fiscal CUI remain separate.
@@ -501,7 +520,7 @@ export default function ReceiptModal({
               const requested = String(old.cui || '').replace(/^RO\s*/i, '').replace(/\D/g, '');
               const returned = String(result.cui || '').replace(/^RO\s*/i, '').replace(/\D/g, '');
               return !String(old.supplier || '').trim() && requested && requested === returned
-                ? { ...old, supplier: result.name, supplierConfirmed: false } : old;
+                ? { ...old, supplier: result.name } : old;
             });
         })
         .catch((e) => {
@@ -515,7 +534,7 @@ export default function ReceiptModal({
       active = false;
       clearTimeout(timer);
     };
-  }, [d.cui, d.date, vat]);
+  }, [d.cui, d.date, identifiesSupplier, supplierCode, supplierIsCompany]);
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => {
       const changed =
@@ -574,7 +593,8 @@ export default function ReceiptModal({
     base: '0', vat: String(row.vat || '0'), state: row.pct === 0 ? 2 : 3,
   }));
   const validationKey = JSON.stringify({
-    ...d, calculateVatBases: true, taxCurrency: d.currency, amount: String(d.amount),
+    ...d, supplierVatRegistered: identifiesSupplier ? supplierRegistration : null,
+    calculateVatBases: true, taxCurrency: d.currency, amount: String(d.amount),
     taxes: d.vatTreatment && d.vatTreatment !== 'STANDARD' ? [] : submittedTaxes,
   });
   useEffect(() => {
@@ -632,7 +652,8 @@ export default function ReceiptModal({
       !!vatCheckError ||
       visibleVatIssues.some((p: Any) => p.blocking));
   const supplierError =
-    vat && (looking || !lookup?.valid || (!lookup.found && !d.supplierConfirmed));
+    identifiesSupplier && (!supplierCode || supplierIsCompany || looking ||
+      (needsSupplierConfirmation && !d.supplierConfirmed));
   // Keep the entire receipt editable and explain every blocked final action.
   const missingFields: {key: string; label: string}[] = [];
   const missing = (condition: boolean, key: string, ro: string, en: string) => {
@@ -648,11 +669,18 @@ export default function ReceiptModal({
   missing(!d.costCenter || (vatDateReady && !options('costCenters').some((m: Any) => m.code === d.costCenter)), 'costCenter', 'Centru de cost al bonului', 'Receipt cost centre');
   missing(states.project === 'REQUIRED' && !d.project, 'project', 'Proiect obligatoriu', 'Required project');
   missing(!reportPayment && d.payment === 'CompanyCard' && !d.cardId, 'cardId', 'Cardul companiei', 'Company card');
-  if (vat) {
-    missing(!d.cui || (!looking && !lookup?.valid), 'cui', 'CUI furnizor valid', 'Valid supplier VAT ID');
+  if (identifiesSupplier) {
+    missing(!supplierCode, 'cui', !d.cui ? 'CUI furnizor (RO + cifre sau numai cifre)' : supplierFormatRo,
+      !d.cui ? 'Supplier tax ID (RO + digits or digits only)' : supplierFormatEn);
+    missing(supplierIsCompany, 'cui', 'CUI-ul furnizorului este identic cu cel al companiei. Alege codul furnizorului.',
+      'The supplier tax ID matches our company tax ID. Enter the supplier ID.');
     missing(!String(d.supplier || '').trim() || String(d.supplier || '').length > 256, 'supplier', 'Denumire furnizor', 'Supplier name');
     missing(!String(d.invoice || '').trim() || String(d.invoice || '').length > 128, 'invoice', 'Număr bon / document', 'Receipt / document number');
-    missing(!!lookup?.valid && !lookup.found && !d.supplierConfirmed, 'supplierConfirmed', 'Confirmă CUI-ul furnizorului', 'Confirm supplier VAT ID');
+    missing(needsSupplierConfirmation && !d.supplierConfirmed, 'supplierConfirmed',
+      supplierRegistration === false ? 'Confirmă furnizorul fără TVA' : 'Confirmă CUI-ul furnizorului',
+      supplierRegistration === false ? 'Confirm the non-VAT supplier' : 'Confirm supplier tax ID');
+  }
+  if (vat) {
     missing(!standardVat && !String(d.vatExplanation || '').trim(), 'vatExplanation', 'Justificare tratament TVA', 'VAT treatment explanation');
     if (!finance && standardVat) {
       for (const row of taxRows.filter(row => row.pct !== 0 && instantVat.bases[row.pct] === null))
@@ -676,7 +704,7 @@ export default function ReceiptModal({
     Taxes((old: Any) => ({ ...old, [pct]: { ...old[pct], [key]: value } }));
   // Suggestions are navigation aids only. The original document remains the source of truth.
   const ocrShortcuts = (['date', 'invoice', 'supplier', 'cui', 'currency', 'amount'] as const)
-    .filter((key) => vat || !['invoice', 'supplier', 'cui'].includes(key))
+    .filter((key) => identifiesSupplier || !['invoice', 'supplier', 'cui'].includes(key))
     .map((key) => ({ key, value: expense.ocrCandidate?.fields?.[key]?.value }))
     .filter((field) => field.value != null && String(field.value).trim().length > 0);
   const ocrTaxShortcuts =
@@ -731,7 +759,7 @@ export default function ReceiptModal({
         onClick={() => openTextField(key)}>
         {isMapped(key) ? t('Asociat', 'Mapped') + ' · OCR' : t('Din OCR','From OCR')}</button>
     ) : null;
-  const trackedFields = vat
+  const trackedFields = identifiesSupplier
     ? ['date', 'invoice', 'supplier', 'cui', 'currency', 'amount']
     : ['date', 'currency', 'amount'];
   const needsAttention = expense.ocrCandidate
@@ -791,7 +819,9 @@ export default function ReceiptModal({
         if (field === 'date') return old.date === value ? old : { ...old, date: value, supplierConfirmed: false };
         // Apply the same supplier-confirmation reset as editing the CUI manually.
         if (field === 'cui' && String(old.cui || '') !== value)
-          return { ...old, cui: value, supplier: changed('supplier') ? old.supplier : '', supplierConfirmed: false };
+          return { ...old, cui: value,
+            supplier: changed('supplier') || receiptCui(old.cui)?.replace(/^RO/, '') === receiptCui(value)?.replace(/^RO/, '') ? old.supplier : '',
+            supplierConfirmed: false };
         if (field === 'supplier' && String(old.supplier || '') !== value)
           return { ...old, supplier: value, supplierConfirmed: false };
         return { ...old, [field]: value };
@@ -996,9 +1026,10 @@ export default function ReceiptModal({
                           : 'InvoiceWithoutCui'
                       : d.documentType,
                     hasCompanyCui: domestic ? d.hasCompanyCui : false,
-                    cui: vat ? d.cui : null,
+                    cui: identifiesSupplier ? supplierCode : null,
+                    supplierVatRegistered: identifiesSupplier ? supplierRegistration : null,
                     supplier: String(d.supplier || '').trim(),
-                    supplierConfirmed: vat && !lookup?.found ? d.supplierConfirmed : false,
+                    supplierConfirmed: identifiesSupplier && needsSupplierConfirmation ? d.supplierConfirmed : false,
                     taxes: vat
                       ? d.vatTreatment && d.vatTreatment !== 'STANDARD'
                         ? []
@@ -1266,7 +1297,7 @@ export default function ReceiptModal({
 
               </div>
             </section>
-            {vat && (
+            {identifiesSupplier && (
               <section className="receipt-section">
                 <h3>
                   {t(
@@ -1275,20 +1306,24 @@ export default function ReceiptModal({
                   )}
                 </h3>
                 <div className="form-grid">
-                  <Field name={t('CUI furnizor', 'Supplier VAT ID')} action={statusAction('cui')}>
+                  <Field name={t('CUI furnizor', 'Supplier VAT ID')} action={statusAction('cui')}
+                    note={t('Acceptă RO12345, RO 12345 sau numai cifre; nu se impune un număr de cifre.', 'Accepts RO12345, RO 12345 or digits only; no fixed digit count.')}>
                     <input
                       data-ocr-field="cui" aria-invalid={missingFields.some(item => item.key === 'cui')}
                       required
                       value={d.cui || ''}
-                      onChange={(e) =>
-                        D((old) => ({
-                          ...old,
-                          cui: e.target.value,
-                          supplier: '',
-                          supplierConfirmed: false,
-                        }))
-                      }
+                      autoComplete="off"
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        D(old => ({ ...old, cui: value,
+                          supplier: receiptCui(old.cui)?.replace(/^RO/, '') === receiptCui(value)?.replace(/^RO/, '') ? old.supplier : '',
+                          supplierConfirmed: false }));
+                      }}
                     />
+                    {d.cui && !supplierCode && <small role="alert" className="error">{t(supplierFormatRo, supplierFormatEn)}</small>}
+                    {supplierIsCompany && <small role="alert" className="error">{t(
+                      'CUI-ul companiei nu poate fi CUI-ul furnizorului. Alege codul furnizorului din original.',
+                      'The company tax ID cannot be the supplier tax ID. Choose the supplier ID from the original.')}</small>}
                   </Field>
                   <Field name={t('Număr bon / document', 'Receipt / document number')} action={statusAction('invoice')}>
                     <input
@@ -1323,7 +1358,7 @@ export default function ReceiptModal({
                     </span>
                   </div>
                 )}
-                {d.cui && (
+                {supplierCode && !supplierIsCompany && (
                   <details className="receipt-optional">
                     <summary>
                       {t('Verificare suplimentară a furnizorului', 'Additional supplier checks')}
@@ -1403,7 +1438,8 @@ export default function ReceiptModal({
                   )}
                 {lookupError && (
                   <p className="error" role="alert">
-                    {lookupError}
+                    {t('Verificarea în baza internă nu a reușit. Poți continua după confirmarea codului de pe original. Detalii: ',
+                      'Internal lookup failed. You can continue after confirming the printed ID. Details: ')}{lookupError}
                   </p>
                 )}
                 <Field name={t('Denumire furnizor', 'Supplier name')} action={statusAction('supplier')}>
@@ -1425,7 +1461,17 @@ export default function ReceiptModal({
                     </button>
                   </div>
                 )}
-                {lookup?.valid && !lookup.found && (
+                {supplierRegistration === false && supplierCode && !supplierIsCompany && (
+                  <p className="small" role="status">{t(
+                    'Cod fără RO. Confirmă că furnizorul nu este înregistrat în scopuri de TVA și documentul nu conține TVA. Dacă documentul are TVA, verifică prefixul și statutul furnizorului.',
+                    'Unprefixed ID. Confirm the supplier is not VAT registered and the document has no VAT. If VAT is shown, check the prefix and supplier status.')}</p>
+                )}
+                {supplierRegistration === false && ((expense.ocrCandidate?.taxes || []).some((tax: Any) => Number(tax.vat) !== 0) || used.some(row => Number(row.vat) !== 0)) && (
+                  <p className="issue warning" role="status">{t(
+                    'Există valori TVA propuse sau introduse anterior. Confirmă lipsa TVA numai dacă originalul nu conține TVA; valorile TVA nu vor fi salvate.',
+                    'VAT values were proposed or entered earlier. Confirm no VAT only if the original contains no VAT; VAT values will not be saved.')}</p>
+                )}
+                {needsSupplierConfirmation && (
                   <label className="confirmation">
                     <input
                       type="checkbox"
@@ -1434,16 +1480,19 @@ export default function ReceiptModal({
                       checked={d.supplierConfirmed}
                       onChange={(e) => set('supplierConfirmed', e.target.checked)}
                     />
-                    {t(
+                    {supplierRegistration === false ? t(
+                      'Confirm că furnizorul nu este înregistrat în scopuri de TVA și documentul nu conține TVA.',
+                      'I confirm the supplier is not VAT registered and the document contains no VAT.',
+                    ) : t(
                       'Am verificat CUI-ul pe bon și confirm că este corect. Furnizorul va fi completat de Finance.',
-                      'I checked the VAT ID on the receipt and confirm it is correct. Finance will add the supplier.',
+                      'I checked the tax ID on the receipt and confirm it is correct. Finance will add the supplier.',
                     )}
                   </label>
                 )}
               </section>
             )}
             <section className="receipt-section">
-              <h3>{t('Descriere și TVA', 'Description and VAT')}</h3>
+              <h3>{vat ? t('Descriere și TVA', 'Description and VAT') : t('Descriere', 'Description')}</h3>
               <Field name={t('Descriere / justificare', 'Description / business justification')}>
                 <textarea
                   data-ocr-field="description"
@@ -1827,7 +1876,8 @@ export default function ReceiptModal({
                         cardId: d.payment === 'CompanyCard' ? d.cardId || null : null,
                         taxCurrency: d.currency,
                         calculateVatBases: true,
-                        cui: vat ? d.cui : null,
+                        cui: identifiesSupplier ? d.cui || null : null,
+                        supplierVatRegistered: identifiesSupplier ? supplierRegistration : null,
                         taxes: vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD')
                           ? draftVatRows(submittedTaxes, baseFor) : [],
                       });

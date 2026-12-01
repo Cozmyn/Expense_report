@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { draftVatRows, draftVatRate, UNMAPPED_VAT_ID } from '../src/receiptDraftTaxes.mjs';
-import { correctionIssue } from '../src/ocrCorrection.mjs';
+import { correctionIssue, receiptCui } from '../src/ocrCorrection.mjs';
 test('Incomplete OCR draft never serializes an empty GUID or loses the printed rate', () => {
   const mapped = 'e4d341e2-7637-4e31-b9f2-4c5ea890bcab';
   const rows = draftVatRows([
@@ -23,4 +23,16 @@ test('Obvious invalid OCR corrections are rejected locally without requiring a r
   assert.equal(correctionIssue('amount','1 234,50'),null);
   assert.equal(correctionIssue('taxVat:21','2.10'),null);
   assert.equal(correctionIssue('currency','lei'),null);
+});
+
+test('supplier CUI accepts printed RO prefix, spaces and arbitrary digit counts', () => {
+  for (const value of ['RO1', 'RO 123456789012345', 'ro\u00a018546295', '1', '123456789012345']) {
+    assert.equal(correctionIssue('cui', value), null);
+  }
+  assert.equal(receiptCui(' RO 123456789012345 '), 'RO123456789012345');
+  assert.equal(receiptCui('ro\u202f1'), 'RO1');
+  for (const value of ['', 'RO', 'RO 12A', '12 34', 'RO 123.45', 'DE123']) {
+    assert.equal(correctionIssue('cui', value), 'cui');
+  }
+  assert.equal(correctionIssue('cui', 'RO 9000000046', '9000000046'), 'company');
 });
