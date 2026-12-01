@@ -233,6 +233,8 @@ public class Reports(Db db, Posting? posting = null)
             "Verifică datele cardului de companie.", "Check the company card details.");
         Guard.Require(!string.IsNullOrWhiteSpace(r.CostCenter), "cost_center_required",
             "Centrul de cost al decontului este obligatoriu.", "Report cost centre is required.");
+        Guard.Require(!string.IsNullOrWhiteSpace(r.Purpose), "purpose",
+            "Scopul decontului este obligatoriu.", "Report business purpose is required.");
     }
 
     public async Task ConfigureCostCenter(Report r, string code)

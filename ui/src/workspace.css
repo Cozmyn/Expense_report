@@ -588,7 +588,7 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 .finance-report-detail .finance-compact-exception select{min-height:32px;max-width:230px;font-size:var(--font-secondary)}
 .finance-report-detail .finance-compact-exception td{padding-top:2px;padding-bottom:6px}
 .finance-report-detail.finance-receipt-editing>.report-summary,.finance-report-detail.finance-receipt-editing>.report-metadata,
-.finance-report-detail.finance-receipt-editing>.report-header-step,.finance-report-detail.finance-receipt-editing>.tabs,
+.finance-report-detail.finance-receipt-editing>.report-header-step:not(.is-editing-header):not(.awaiting-confirmation),.finance-report-detail.finance-receipt-editing>.tabs,
 .finance-report-detail.finance-receipt-editing>.expense-detail-grid,.finance-report-detail.finance-receipt-editing>.page-heading .report-page-actions{display:none}
 .finance-focused-receipt{min-width:0}
 

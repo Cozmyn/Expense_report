@@ -321,8 +321,11 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(lockedExpenses).toBeVisible();
   await paymentChoice.selectOption('Personal');
   await expect(confirmHeader).toBeDisabled();
-  await page.getByLabel('Scopul decontului').fill('Client visit ' + suffix);
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+  await expect(confirmHeader).toBeDisabled();
+  await page.getByLabel('Scopul decontului').fill('   ');
+  await expect(confirmHeader).toBeDisabled();
+  await page.getByLabel('Scopul decontului').fill('Client visit ' + suffix);
   await expect(confirmHeader).toBeEnabled();
   const buttonBox = await confirmHeader.boundingBox();
   const headerBox = await page.locator('.report-header-step').boundingBox();
@@ -424,6 +427,22 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       await route.fulfill({json:{state:'Verified',valid:true,name:'Synthetic CI supplier',provider:'ANAF v9',queryDate:input.date,vatRegistered:false,inactive:true,messageRo:'Furnizor găsit.',messageEn:'Supplier found.'}});
   });
   await begin();
+  // General details can be corrected while an OCR receipt remains open.
+  const descriptionDraft = dialog.getByLabel('Descriere / justificare', {exact:true});
+  await descriptionDraft.fill('Keep this receipt draft');
+  await dialog.getByRole('button',{name:'Editează datele generale',exact:true}).click();
+  const reportPurpose = page.getByLabel('Scopul decontului',{exact:true});
+  await expect(reportPurpose).toBeEnabled();
+  await reportPurpose.fill('Client visit revised ' + suffix);
+  const saveHeader = page.getByRole('region',{name:'Date generale',exact:true}).getByRole('button',{name:'Salvează modificările',exact:true});
+  await saveHeader.click();
+  await expect(page.getByRole('heading',{name:'Client visit revised ' + suffix,exact:true})).toBeVisible();
+  await expect(descriptionDraft).toHaveValue('Keep this receipt draft');
+  await dialog.getByRole('button',{name:'Editează datele generale',exact:true}).click();
+  await reportPurpose.fill('Client visit ' + suffix);
+  await saveHeader.click();
+  await expect(page.getByRole('heading',{name:'Client visit ' + suffix,exact:true})).toBeVisible();
+  await expect(descriptionDraft).toHaveValue('Keep this receipt draft');
   // Escape must never silently dismiss an inline, unsaved editor.
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();

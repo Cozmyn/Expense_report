@@ -173,10 +173,16 @@ public class HttpTests
     }
 
     [Fact]
-    public async Task ReportHeaderRequiresPaymentAndCostCentreBeforeConfirmationOrSubmission()
+    public async Task ReportHeaderRequiresPurposePaymentAndCostCentreBeforeConfirmationOrSubmission()
     {
         await using var factory = new Factory();
         await factory.Seed();
+        using (var setupScope = factory.Services.CreateScope())
+        {
+            var setupDb = setupScope.ServiceProvider.GetRequiredService<Db>();
+            setupDb.Masters.Add(new Master { Kind="costCenters", Code="CC", NameRo="CC", From=new(2020,1,1) });
+            await setupDb.SaveChangesAsync();
+        }
         var client = await Login(factory, "alice");
         void Key()
         {
@@ -196,13 +202,33 @@ public class HttpTests
         using var noCentre = await client.PatchAsJsonAsync(path, new { version, purpose = "Required header", payment = "Personal", costCenter = "" });
         Assert.False(noCentre.IsSuccessStatusCode);
         Key();
+        using var noPurpose = await client.PatchAsJsonAsync(path, new { version, purpose = "   ", payment = "Personal", costCenter = "CC" });
+        Assert.False(noPurpose.IsSuccessStatusCode);
+        Assert.Contains("\"purpose\"", await noPurpose.Content.ReadAsStringAsync());
+        Key();
         using var submit = await client.PostAsJsonAsync(path + "/submit", new { version });
         Assert.False(submit.IsSuccessStatusCode);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<Db>();
         var saved = await db.Reports.SingleAsync(x => x.Id == report.GetProperty("id").GetGuid());
         Assert.Null(saved.Payment);
+        Assert.Equal("Required header", saved.Purpose);
         Assert.Equal(version, saved.Version);
+        Key();
+        using var confirmed = await client.PatchAsJsonAsync(path, new { version, purpose = "Visit", payment = "Personal", costCenter = "CC" });
+        Assert.True(confirmed.IsSuccessStatusCode, await confirmed.Content.ReadAsStringAsync());
+        var valid = await confirmed.Content.ReadFromJsonAsync<JsonElement>();
+        var newVersion = valid.GetProperty("version").GetInt64();
+        Key();
+        using var clearPurpose = await client.PatchAsJsonAsync(path, new { version = newVersion, purpose = " " });
+        Assert.False(clearPurpose.IsSuccessStatusCode);
+        Key();
+        using var corrected = await client.PatchAsJsonAsync(path, new { version = newVersion, purpose = "Visit corrected" });
+        Assert.True(corrected.IsSuccessStatusCode, await corrected.Content.ReadAsStringAsync());
+        var updated = await corrected.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Visit corrected", updated.GetProperty("purpose").GetString());
+        Assert.Equal("Personal", updated.GetProperty("payment").GetString());
+        Assert.Equal("CC", updated.GetProperty("costCenter").GetString());
     }
 
     [Fact]

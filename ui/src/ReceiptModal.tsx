@@ -42,6 +42,8 @@ export default function ReceiptModal({
   reportPayment,
   reportCardId,
   reportCostCenter,
+  reportHeaderReady = true,
+  onEditReportDetails,
   employeeCostCenter,
   finance,
   financeReason = '',
@@ -705,6 +707,7 @@ export default function ReceiptModal({
   const missing = (condition: boolean, key: string, ro: string, en: string) => {
     if (condition) missingFields.push({key, label: t(ro, en)});
   };
+  missing(!reportHeaderReady, 'reportHeader', 'Completează și salvează datele generale ale decontului: scop, plată, centru de cost.', 'Complete and save the report header: purpose, payment, cost centre.');
   missing(!expense.id && (!expense.sourceOriginal || expense.sourceOriginal.scan !== 'Clean'), 'evidence',
     'Încarcă fotografia sau PDF-ul bonului și așteaptă scanarea înainte de salvare.',
     'Upload the receipt photo or PDF and wait for scanning before saving.');
@@ -792,6 +795,7 @@ export default function ReceiptModal({
         )
       : [];
   const focusOcrField = (key: string) => {
+    if (key === 'reportHeader') { onEditReportDetails?.(); return; }
     const field = key === 'evidence' ? document.querySelector<HTMLElement>('.capture-panel .capture-heading button') :
       key === 'financeReason' ? document.querySelector<HTMLElement>('[data-finance-reason]') :
       dialogRef.current?.querySelector<HTMLElement>(`[data-ocr-field="${key}"]`);
@@ -1035,6 +1039,9 @@ export default function ReceiptModal({
             </div>}
           </div>
           <div className="actions">
+            {onEditReportDetails && <button type="button" className="secondary"
+              disabled={busy || submitting || ocrSelecting}
+              onClick={onEditReportDetails}>{t('Editează datele generale','Edit general details')}</button>}
             {onSeparateReceipts && !expense.id && canMapText && <button type="button" className="primary"
               disabled={ocrSelecting || busy || submitting || !draftReady}
               onClick={() => void requestClose(onSeparateReceipts)}>

@@ -327,11 +327,12 @@ public static class Api
                                 financeCorrection: c.User.IsInRole("Finance") && r.State == States.FinanceCorrection);
                         if (i.CostCenter != null)
                             await svc.ConfigureCostCenter(r, i.CostCenter);
-                        // A purpose-only draft save is allowed, but header confirmation
-                        // must include a valid resulting payment and cost centre.
-                        if (i.Payment != null || i.CostCenter != null)
-                            Reports.RequireHeader(r);
                         r.Purpose = i.Purpose.Trim();
+                        // Drafts can exist before header confirmation. Once a payment
+                        // is configured, even a purpose-only edit must retain all
+                        // required general details. Atomic rolls back invalid edits.
+                        if (i.Payment != null || i.CostCenter != null || r.Payment != null)
+                            Reports.RequireHeader(r);
                         Reports.Touch(r);
                         await svc.Reapproval(r, c.User);
                         svc.Log(
