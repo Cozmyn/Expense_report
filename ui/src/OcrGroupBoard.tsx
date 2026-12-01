@@ -204,7 +204,7 @@ export default function OcrGroupBoard({
             'Nu salva un total combinat. Separă documentele fără să încarci din nou fișierul.',
             'Do not save a combined total. Separate the receipts without uploading again.'
           )}</p>
-          <button type="button" className="primary" disabled={changing || stale}
+          <button type="button" className="primary" disabled={controlsDisabled}
             onClick={() => perform(async () => {
               const candidate = groups.find((g: Any) => g.warnings?.some(
                 (w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')));

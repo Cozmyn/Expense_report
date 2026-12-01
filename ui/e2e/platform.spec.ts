@@ -436,6 +436,17 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await mp.goForward();
     await expect(mp).toHaveURL(new RegExp('/reports/' + report.id + '$'));
     await mp.reload();
+    const sharedUrl = '/reports/' + report.id + '/history';
+    const shared = await browser.newContext();
+    const sharedPage = await shared.newPage();
+    await sharedPage.goto(sharedUrl);
+    await expect(sharedPage.getByRole('heading', {name:'Autentificare'})).toBeVisible();
+    await sharedPage.getByLabel('Utilizator', {exact:true}).fill('manager-' + suffix);
+    await sharedPage.getByLabel('Parolă', {exact:true}).fill(changed);
+    await sharedPage.getByRole('button', {name:'Autentificare', exact:true}).click();
+    await expect(sharedPage).toHaveURL(new RegExp(sharedUrl+'$'));
+    await expect(sharedPage.getByRole('button', {name:'Istoric și aprobări', exact:true})).toHaveClass(/active/);
+    await shared.close();
     const managerEvidence = mp.getByRole('region', { name: 'Verificare bonuri și OCR' });
     await expect(managerEvidence).toBeVisible();
     await expect(managerEvidence.getByText('câmpuri OCR identice cu cele salvate')).toBeVisible();

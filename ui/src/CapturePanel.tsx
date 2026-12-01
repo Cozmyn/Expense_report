@@ -405,6 +405,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                     : t('Extrage / reîncearcă OCR', 'Extract / retry OCR')}
                 </button>
               </div>
+              {ocr?.text && <details className="ocr-transcript"><summary>{t('Text OCR complet', 'Full OCR text')}</summary><pre className="ocr-text">{ocr.text}</pre></details>}
               </details>
             )}
             {ocr?.state === 'Failed' && (
@@ -436,7 +437,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 t={t}
                 run={run}
                 refresh={refresh}
-                autoOpen={autoReviewId === file.id && !editing && !working && !manualDisabled && !['Pending','Processing','Failed'].includes(ocr?.state)}
+                autoOpen={autoReviewId === file.id && !editing && !working && !manualDisabled && !!ocr && !['Pending','Processing','Failed'].includes(ocr.state)}
                 onAutoOpenDeclined={() => AutoReviewId(old => old === file.id ? null : old)}
                 disabled={working || !!editing || manualDisabled}
                 propose={(candidate: Any) => propose(file, candidate)}

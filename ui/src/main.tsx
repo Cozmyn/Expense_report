@@ -926,7 +926,7 @@ function App() {
               onTab={(tab: string) => navigate({page:'detail', reportId:detail.report.id, tab})}
               back={() => {
                 const target = {page:window.history.state?.returnPage || 'reports'};
-                P(canVisit(target, me.roles) && target.page !== 'detail' ? target.page : 'reports');
+                P(canVisit(target, me.roles) && !['detail','not-found'].includes(target.page) ? target.page : 'reports');
               }}
             />
           )}
@@ -1471,10 +1471,11 @@ function ReportDetail({
                     // not a blank manual form. The save above is already final.
                     const file = result.attachments?.find((a: Any) => a.id === editing.sourceAttachmentId && !a.archived);
                     Editing(null);
-                    if (file) await run(async () => {
+                    if (file && result.lines.length < 50) await run(async () => {
                       const review = (await api('/reports/' + r.id + '/documents/' + file.id + '/review')).review;
                       const next = review?.candidates?.find((g: Any) => g.state === 'ReviewRequired');
-                      if (next) Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh));
+                      if (next && !next.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')))
+                        Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh));
                     });
                   } else {
                     Editing(openNext ? (nextReceipt || newReceipt()) : null);
