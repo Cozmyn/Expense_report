@@ -329,3 +329,10 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 .ocr-inline-values button{min-height:34px;padding:4px 9px;border:1px solid #91b6a8;background:#edf7f2;color:#075e50}
 .ocr-inline-values button:hover:not(:disabled){background:#d7efe5;border-color:#08725e}
 .ocr-source-only[aria-busy="true"] .ocr-mapping-feedback{color:var(--muted)}
+
+/* External registry information stays within the receipt column, including mobile. */
+.external-supplier-result{flex:1 0 100%;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.external-supplier-result .external-supplier-status{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:6px 12px;margin:8px 0}
+.external-supplier-status dt,.external-supplier-status dd{min-width:0;margin:0;overflow-wrap:anywhere}
+.external-supplier-status dd{font-weight:600;text-align:end}
+.external-supplier-result .issue{white-space:normal;overflow-wrap:anywhere}
