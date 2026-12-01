@@ -388,7 +388,11 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   page.on('request', countInvalidSelection);
   await manualValue.fill(companyCui);
   await textMapper.getByRole('button', { name: 'Aplică valoarea corectată', exact: true }).click();
-  await expect(textMapper.getByRole('alert')).toContainText('CUI-ul companiei nu poate fi CUI-ul furnizorului.');
+  // The incomplete-save summary and the OCR correction error are independent
+  // accessible alerts. Verify the correction in its own region.
+  const sourceAlert = textMapper.getByRole('region', {name:'Text extras OCR'}).getByRole('alert');
+  await expect(sourceAlert).toHaveText('CUI-ul companiei nu poate fi CUI-ul furnizorului.');
+  await expect(blockedSummary.getByRole('alert').filter({hasText:'Bonul nu a fost salvat.'})).toBeVisible();
   expect(invalidSelectionRequests).toBe(0);
   page.off('request', countInvalidSelection);
   // Field first, then choose from the original OCR text. A unique match is
