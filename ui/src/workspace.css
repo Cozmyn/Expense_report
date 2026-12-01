@@ -554,3 +554,26 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
   .internal-login .section-heading{align-items:flex-start;gap:8px;margin-bottom:16px}
   .internal-login-panel .language{max-width:100%;white-space:normal}
 }
+
+/* Finance ledger: one readable workspace and three filter dimensions. */
+.finance-workspace-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px 16px}
+.finance-approval-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:10px;margin:14px 0}
+.finance-approval-totals>div{border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0;background:#f7faf9}
+.finance-approval-totals small{display:block;color:var(--muted)}
+.finance-approval-totals strong{display:block;font-size:1.55rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--text)}
+.finance-ledger-section{margin-top:20px;min-width:0}
+.finance-ledger-scroll{overflow:auto;max-width:100%;border:1px solid var(--border);border-radius:8px}
+.finance-ledger{min-width:1050px}
+.finance-ledger thead th{background:#edf2f5;border-bottom:1px solid var(--border)}
+.finance-ledger td,.finance-ledger th{padding:10px;border-bottom:1px solid var(--border)}
+.finance-ledger tbody tr:nth-child(even){background:#f8fafb}
+.finance-ledger tfoot{background:#e8f0ed;font-weight:650}
+.finance-ledger .report-link{max-width:240px;text-align:left;overflow-wrap:anywhere}
+.finance-ledger .report-link small{margin-top:3px}
+.finance-correction-panel{min-width:0;margin-bottom:12px}
+.finance-routing-editor{border-top:1px solid var(--border);padding:12px 0;margin-top:12px}
+.finance-approval-plan-table{min-width:650px}
+.finance-approval-plan-table td select{min-width:180px}
+.finance-inline-preview{border:1px solid var(--border);border-radius:8px;padding:12px;margin-top:14px;scroll-margin-top:12px;min-width:0}
+.finance-inline-preview .document-image-scroll{max-height:70vh}
+.finance-receipt-fx{background:#f2f7f5;border:1px solid var(--border);border-radius:8px;padding:10px}

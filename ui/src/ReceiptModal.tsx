@@ -83,6 +83,11 @@ export default function ReceiptModal({
           : null),
   });
   const [draftError, DraftError] = useState('');
+  const [financeFxMode, FinanceFxMode] = useState<'none'|'rate'|'ron'>('none');
+  const [financeFxValue, FinanceFxValue] = useState('');
+  const receiptFx = finance && d.currency !== 'RON' && financeFxMode !== 'none'
+    ? {rate:financeFxMode==='rate'?financeFxValue:null,ronAmount:financeFxMode==='ron'?financeFxValue:null}
+    : null;
   const [original, Original] = useState<any | null>(expense.sourceOriginal || null);
   const [focusedSource, FS] = useState<any | null>(null),
     [focusedPage, FP] = useState(expense.ocrCandidate?.pages?.[0] || 1),
@@ -796,6 +801,8 @@ export default function ReceiptModal({
       'Verificarea TVA nu a reușit: ' + vatCheckError, 'VAT validation failed: ' + vatCheckError);
   }
   missing(!financeReasonReady, 'financeReason', 'Motivul corecției Finance (în antet)', 'Finance correction reason (in header)');
+  missing(!!receiptFx && !/^-?\d+(?:\.\d+)?$/.test(financeFxValue.trim()),
+    'financeFx', 'Cursul sau suma finală RON', 'Exchange rate or final RON amount');
   missing(!!finance && !!expense.ocrCandidate && !ocrVerified, 'ocrVerified', 'Verificarea documentului original', 'Original document verification');
   missing(!!finance && !!d.accounting && !String(d.accounting?.mainAccount || '').trim(), 'accounting:mainAccount', 'Cont GL', 'GL account');
   missing(!!finance && !!d.accounting && !String(d.accounting?.localAccount || '').trim(), 'accounting:localAccount', 'Cont local', 'Local account');
@@ -1196,6 +1203,7 @@ export default function ReceiptModal({
                   },
                   [],
                   openNext,
+                  receiptFx,
                 );
                 if (!expense.id && localDraftScope) {
                   void clearOwnEncryptedDraftIfMatch(localDraftScope, savedSnapshot).catch(() => {});
@@ -1411,6 +1419,26 @@ export default function ReceiptModal({
                 </Field>
               </div>
             </section>
+            {finance && d.currency && d.currency !== 'RON' && <section className="receipt-section finance-receipt-fx" aria-label={t('Curs valutar bon','Receipt exchange rate')}>
+              <h3>{t('Curs valutar / sumă finală RON','Exchange rate / final RON amount')}</h3>
+              <p>{t('Estimare RON','RON estimate')}: <strong>{expense.estimatedRon ?? '—'}</strong>
+                {' · '}{t('Ultima sumă Finance','Last Finance amount')}: <strong>{expense.financeRon ?? '—'}</strong></p>
+              <div className="form-grid">
+                <Field name={t('Ajustare FX','FX adjustment')}>
+                  <select value={financeFxMode} onChange={e=>{FinanceFxMode(e.target.value as 'none'|'rate'|'ron');FinanceFxValue('');}}>
+                    <option value="none">{t('Nu stabilesc acum o valoare nouă','Do not set a new amount now')}</option>
+                    <option value="rate">{t('Curs RON pentru 1 unitate de valută','RON rate per currency unit')}</option>
+                    <option value="ron">{t('Sumă finală în RON','Final amount in RON')}</option>
+                  </select>
+                </Field>
+                {financeFxMode !== 'none' && <Field name={financeFxMode==='rate'?t('Curs FX nou','New FX rate'):t('Sumă finală RON','Final RON amount')}>
+                  <input data-ocr-field="financeFx" required type="number" step="any"
+                    value={financeFxValue} onChange={e=>FinanceFxValue(e.target.value)} />
+                </Field>}
+              </div>
+              <p className="small">{t('Noua valoare se salvează împreună cu bonul și motivul Finance. Dacă modifici documentul fără FX nou, suma finală anterioară trebuie reconfirmată.',
+                'The new value is saved together with the receipt and Finance reason. If you change the document without new FX, the previous final amount must be reconfirmed.')}</p>
+            </section>}
             <section className="receipt-section">
               <h3>{t('Tipul cheltuielii', 'Expense category')}</h3>
               {expense.ocrCandidate?.categorySuggestions?.length > 0 && (
@@ -1638,6 +1666,17 @@ export default function ReceiptModal({
                 )}
               </section>
             )}
+            {finance && !identifiesSupplier && <section className="receipt-section">
+              <h3>{t('Furnizor și document', 'Supplier and document')}</h3>
+              <div className="form-grid">
+                <Field name={t('Denumire furnizor', 'Supplier name')}>
+                  <input value={d.supplier || ''} maxLength={256} onChange={e=>set('supplier',e.target.value)}/>
+                </Field>
+                <Field name={t('Număr bon / document', 'Receipt / document number')}>
+                  <input value={d.invoice || ''} maxLength={128} onChange={e=>set('invoice',e.target.value)}/>
+                </Field>
+              </div>
+            </section>}
             <section className="receipt-section">
               <h3>{vat ? t('Descriere și TVA', 'Description and VAT') : t('Descriere', 'Description')}</h3>
               <Field name={t('Descriere / justificare', 'Description / business justification')}>

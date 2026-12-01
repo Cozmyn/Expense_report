@@ -21,6 +21,7 @@ import {
 } from './PlatformPages';
 import CapturePanel, { prepareReceipt } from './CapturePanel';
 import ReceiptAuditReview from './ReceiptAuditReview';
+import FinanceOriginalPreview from './FinanceOriginalPreview';
 import ExpenseModal from './ReceiptModal';
 import { Field } from './Fields';
 import React, { useEffect, useRef, useState } from 'react';
@@ -884,7 +885,7 @@ function App() {
                             'Open a report to review documents and decision history.')}
                   </p>
                 </div>
-                {role('Employee') && (
+                {role('Employee') && page !== 'finance' && (
                   <button
                     className="primary"
                     onClick={() =>
@@ -900,17 +901,9 @@ function App() {
                   </button>
                 )}
               </div>
-              <section className="panel">
-                {list(
-                  reports.filter((r) =>
-                    page === 'approvals'
-                      ? r.canApprove
-                      : page === 'finance'
-                        ? r.state !== 'DRAFT'
-                        : true,
-                  ),
-                )}
-              </section>
+              {page !== 'finance' && <section className="panel">
+                {list(reports.filter((r)=>page==='approvals'?r.canApprove:true))}
+              </section>}
               {page === 'finance' && (
                 <>
                   <FinanceWorklist t={t} run={run} open={open} masters={masters} label={label} />
@@ -1040,7 +1033,10 @@ function ReportDetail({
     [reason, Reason] = useState(''),
     [headerEditing, HeaderEditing] = useState(false);
   const [splitRequest, SplitRequest] = useState<{fileId:string;groupId:string}|null>(null);
-  useEffect(() => SplitRequest(null), [r.id]);
+  const [financePreview, FinancePreview] = useState<Any|null>(null);
+  const [routingDirty, RoutingDirty] = useState(false);
+  useEffect(()=>{if(financePreview)document.getElementById('finance-inline-preview')?.scrollIntoView({block:'start'});},[financePreview?.id]);
+  useEffect(() => {SplitRequest(null); FinancePreview(null);}, [r.id]);
   const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || 'Personal'),
     [headerCard, HC] = useState(r.cardId || r.lines[0]?.data.cardId || ''),
     [headerCostCenter, HCC] = useState(r.costCenter || '');
@@ -1062,12 +1058,13 @@ function ReportDetail({
   // A role is not a workflow context. Finance staff entering their own
   // expenses act as employees, not as reviewers of those expenses.
   const financeReview = auditFinance && finance &&
-    ['FINANCE_REVIEW', 'READY_FOR_ERP', 'PENDING_VENDOR', 'PENDING_CARD_MATCH'].includes(r.state);
+    ['FINANCE_REVIEW', 'FINANCE_CORRECTION', 'READY_FOR_ERP', 'PENDING_VENDOR', 'PENDING_CARD_MATCH'].includes(r.state);
+  const financeCorrection = auditFinance && finance && r.state === 'FINANCE_CORRECTION';
+  const canStartFinanceCorrection = auditFinance && finance && !['ERP_EXPORTED','POSTED','CLOSED','FINANCE_CORRECTION'].includes(r.state);
+  const approvalAssignments: Any[] = detail.approvalAssignments || [];
+  const myApprovalAssignments = approvalAssignments.filter((assignment:Any)=>assignment.canApprove);
   const editable = own || financeReview;
-  const decision =
-    me.roles.includes('Manager') &&
-    ['MANAGER_REVIEW', 'REAPPROVAL_REQUIRED'].includes(r.state) &&
-    r.employeeId !== me.id;
+  const decision = myApprovalAssignments.length > 0;
   // A prefilled payment choice is not yet a persisted report header.
   const needsHeader = editable && !r.payment;
   // Do not conceal historical receipts or restrict read-only reviewers.
@@ -1075,11 +1072,15 @@ function ReportDetail({
   const headerChanged = purpose !== r.purpose || headerPayment !== r.payment ||
     (headerPayment === 'CompanyCard' ? headerCard || null : null) !== (r.cardId || null) ||
     headerCostCenter !== (r.costCenter || '');
-  const headerSaveDisabled = busy || !!editing || !headerChanged || (headerPayment === 'CompanyCard' && !headerCard);
+  const headerSaveDisabled = busy || !!editing || !headerChanged || (financeReview && reason.trim().length<3) || (headerPayment === 'CompanyCard' && !headerCard);
   const version = { version: r.version, reason: own ? '' : reason };
-  const action = (a: string) => change('/reports/' + r.id + '/actions/' + a, version);
+  const action = (a: string, managerId?: string) => change('/reports/' + r.id + '/actions/' + a,
+    {...version,approvalManagerId:managerId || null});
   const saveHeader = async () => {
     if (headerSaveDisabled) return;
+    if (financeCorrection && r.lines.length && (headerPayment!==r.payment || (headerCard||null)!==(r.cardId||null))
+      && !window.confirm(t('Schimbi plata/cardul pentru toate bonurile active? Reconfirmă FX după modificare.',
+        'Change payment/card for all active receipts? Reconfirm FX after the change.'))) return;
     if (needsHeader) {
       continueAfterHeader.current = true;
       T('expenses');
@@ -1138,7 +1139,8 @@ function ReportDetail({
   const paymentKinds = new Set(r.lines.map((l:Any) => l.data.payment + '|' + (l.data.cardId || '')));
   const mixedExpensePayments = paymentKinds.size > 1;
   const hasProject = r.lines.some((l:Any) => !!l.data.project);
-  const expenseColumns = 14 + Number(mixedExpensePayments) + Number(hasProject);
+  const showLineApprovers = approvalAssignments.length > 1 || r.lines.some((l:Any)=>!!l.approvalManagerId);
+  const expenseColumns = 14 + Number(mixedExpensePayments) + Number(hasProject) + Number(showLineApprovers);
   const commonPayment = !mixedExpensePayments && r.lines.length > 0
     ? expensePaymentLabel(r.lines[0].data) : null;
   const expenseDocumentLabel = (d: Any) => {
@@ -1215,7 +1217,7 @@ function ReportDetail({
                     }
                   : undefined
               }
-              save={async (data: Any, files: File[], openNext = false) => {
+              save={async (data: Any, files: File[], openNext = false, financeFx: { rate: string | null; ronAmount: string | null } | null = null) => {
                 const currentIndex = r.lines.findIndex((l: Any) => l.id === editing.id);
                 const nextReceipt = currentIndex >= 0 ? r.lines[currentIndex + 1] : null;
                 const existingIds = new Set(r.lines.map((l: Any) => l.id));
@@ -1227,6 +1229,7 @@ function ReportDetail({
                     sourceAttachmentId: editing.sourceAttachmentId || null,
                     sourceGroupId: editing.sourceGroupId || null,
                     requireOriginal: !editing.id,
+                    financeFx: financeReview ? financeFx : null,
                   },
                   editing.id ? 'PATCH' : 'POST',
                   true,
@@ -1387,8 +1390,12 @@ function ReportDetail({
               }
             />
           </Field>
-          <Field name={t('Manager de aprobare (calculat automat)', 'Approval manager (calculated automatically)')}
-            note={detail.approvalRouting?.routingMode === 'Fixed'
+          <Field name={detail.approvalRouting?.routingMode === 'FinanceManual'
+            ? t('Aprobator implicit al decontului', 'Default report approver')
+            : t('Manager de aprobare (calculat automat)', 'Approval manager (calculated automatically)')}
+            note={detail.approvalRouting?.routingMode === 'FinanceManual'
+              ? t('Desemnat de Finance pentru acest decont.', 'Assigned by Finance for this report.')
+              : detail.approvalRouting?.routingMode === 'Fixed'
               ? t('Excepție aprobată în Admin: manager fix pentru acest angajat.',
                   'Admin-configured exception: this employee has a named approver.')
               : t('Centrul cu cel mai mare total în RON.', 'Highest-total cost centre in RON.')}>
@@ -1454,7 +1461,7 @@ function ReportDetail({
             </Field>
             <Field name={t('Metoda de plată a decontului', 'Report payment method')}>
               <select
-                disabled={!!editing || r.lines.length > 0}
+                disabled={!!editing || (r.lines.length > 0 && !financeCorrection)}
                 value={headerPayment}
                 onChange={(e) => {
                   HP(e.target.value);
@@ -1468,7 +1475,7 @@ function ReportDetail({
             {headerPayment === 'CompanyCard' && (
               <Field name={t('Cardul decontului', 'Report company card')}>
                 <select
-                  disabled={!!editing || r.lines.length > 0}
+                  disabled={!!editing || (r.lines.length > 0 && !financeCorrection)}
                   value={headerCard}
                   onChange={(e) => HC(e.target.value)}
                 >
@@ -1543,9 +1550,37 @@ function ReportDetail({
         </section>
       )}
       {!headerSetup && <>
-      {financeReview && !editing && (
-        <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} />
-      )}
+      {auditFinance && finance && !editing && <section className="panel finance-correction-panel">
+        <h2>{t('Corecții și aprobări Finance','Finance corrections and approvals')}</h2>
+        <Field name={t('Motiv corecție / reaprobare','Correction / reapproval reason')}>
+          <input value={reason} onChange={e=>Reason(e.target.value)} data-finance-reason/>
+        </Field>
+        {financeCorrection && <p role="status">{t('Decontul este deschis pentru corecții. Deciziile vechi rămân în istoric; retrimite la aprobare după finalizarea modificărilor.',
+          'The report is open for corrections. Old decisions remain in history; resubmit once changes are complete.')}</p>}
+        {canStartFinanceCorrection && <button className="primary" disabled={busy || reason.trim().length<3}
+          onClick={()=>change('/finance/reports/'+r.id+'/start-correction',{version:r.version,reason})}>
+          {t('Deschide pentru corecții Finance','Open for Finance corrections')}</button>}
+        {['ERP_EXPORTED','POSTED','CLOSED'].includes(r.state) && <p>{t('Pentru corecții, deschide ERP și anulează exportul nepostat sau înregistrează reversarea ERP înainte de redeschidere.',
+          'To correct, open ERP and void the unposted export or record the ERP reversal before reopening.')}
+          {' '}<button className="secondary" onClick={()=>T('erp')}>{t('Deschide ERP','Open ERP')}</button></p>}
+        {financeCorrection && <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} onDirty={RoutingDirty} />}
+        {['FINANCE_CORRECTION','FINANCE_REVIEW','READY_FOR_ERP','PENDING_VENDOR','PENDING_CARD_MATCH','MANAGER_REVIEW','REAPPROVAL_REQUIRED'].includes(r.state) &&
+          <button type="button" className="primary" disabled={busy || routingDirty || reason.trim().length<3}
+            onClick={()=>{if(window.confirm(t('Trimiți o revizie nouă tuturor aprobatorilor desemnați?','Send a new revision to all assigned approvers?')))
+              change('/finance/reports/'+r.id+'/resubmit',{version:r.version,reason});}}>
+            {t('Retrimite la aprobare','Resubmit for approval')}
+          </button>}
+      </section>}
+      {!editing && approvalAssignments.length > 1 && <section className="panel" aria-label={t('Aprobatori pe cheltuială','Receipt approval assignments')}>
+        <h2>{t('Aprobatori pe cheltuială','Receipt approval assignments')}</h2>
+        <div className="table-wrap"><table><thead><tr>
+          <th>{t('Aprobator','Approver')}</th><th>{t('Bonuri','Receipts')}</th>
+          <th>{t('Sumă RON','RON amount')}</th><th>{t('Decizie','Decision')}</th>
+        </tr></thead><tbody>{approvalAssignments.map(a=><tr key={a.managerId}>
+          <td>{a.managerName}</td><td>{a.positions.join(', ')}</td><td>{money(a.total)}</td>
+          <td>{a.approved?t('Aprobat','Approved'):t('În așteptare','Pending')}</td>
+        </tr>)}</tbody></table></div>
+      </section>}
       <div className="tabs">
         {[
           ['expenses', t('Cheltuieli', 'Expenses')],
@@ -1634,6 +1669,7 @@ function ReportDetail({
                 <th scope="col">{t('Centru de cost', 'Cost centre')}</th>
                 {hasProject && <th scope="col">{t('Proiect', 'Project')}</th>}
                 {mixedExpensePayments && <th scope="col">{t('Plată', 'Payment')}</th>}
+                {showLineApprovers && <th scope="col">{t('Aprobator','Approver')}</th>}
                 <th scope="col" className="expense-number">{t('TVA document', 'Document VAT')}</th>
                 <th scope="col" className="expense-number">{t('Sumă', 'Amount')}</th>
                 <th scope="col">{t('Acțiuni', 'Actions')}</th>
@@ -1670,6 +1706,7 @@ function ReportDetail({
                 <td>{d.costCenter || '—'}</td>
                 {hasProject && <td title={d.project || ''}>{d.project || '—'}</td>}
                 {mixedExpensePayments && <td>{expensePaymentLabel(d)}</td>}
+                {showLineApprovers && <td>{approvalAssignments.find(a=>a.managerId===(l.approvalManagerId || r.managerId))?.managerName || '—'}</td>}
                 <td className="expense-number">{printedVat}</td>
                 <td className="expense-number"><strong>{formatOriginal(d.amount)} {d.currency}</strong>
                   {showFinancials && d.currency !== 'RON' && <small>{finalRon != null
@@ -1679,6 +1716,9 @@ function ReportDetail({
                     <small>{t('Final', 'Final')}: {money(finalRon)} RON</small>}
                 </td>
                 <td><div className="expense-row-actions">
+                  {auditFinance && originals.some((o:Any)=>o.scan==='Clean') && <button type="button" className="secondary"
+                    onClick={()=>FinancePreview({...l,originals:originals.filter((o:Any)=>o.scan==='Clean')})}>
+                    {t('Previzualizează','Preview')}</button>}
                   {originals.filter((o: Any) => o.scan === 'Clean').map((o: Any, index: number) =>
                     <a key={o.id} href={o.url} target="_blank" rel="noreferrer" className="secondary"
                       title={o.name}>{t('Original', 'Original')}{originals.filter((x:Any)=>x.scan==='Clean').length > 1 ? ' ' + (index + 1) : ''}</a>)}
@@ -1759,6 +1799,12 @@ function ReportDetail({
               </tr></tfoot>
             </table>
             </div>}
+            {financePreview && auditFinance && <section id="finance-inline-preview" className="finance-inline-preview" aria-label={t('Previzualizare bon','Receipt preview')}>
+              <div className="section-heading"><h3>{t('Bon','Receipt')} {financePreview.position} · {financePreview.data.supplier || financePreview.data.description}</h3>
+                <button className="secondary" onClick={()=>FinancePreview(null)}>{t('Închide previzualizarea','Close preview')}</button></div>
+              <FinanceOriginalPreview key={financePreview.id} line={financePreview} report={r} detail={detail} t={t}/>
+              {financeReview && !editing && <button className="primary" onClick={()=>{Editing(financePreview);FinancePreview(null);}}>{t('Editează bonul previzualizat','Edit previewed receipt')}</button>}
+            </section>}
             {r.lines.length > 0 && Object.keys(expenseCurrencyTotals(r.lines)).some(c=>c !== 'RON') && <div className="expense-currency-totals" aria-label={t('Totaluri în moneda documentelor', 'Totals by document currency')}>
               <span>{t('Sume originale:', 'Original amounts:')}</span>
               {Object.entries(expenseCurrencyTotals(r.lines)).map(([currency,value])=><strong key={currency}>{formatOriginal(value)} {currency}</strong>)}
@@ -1901,21 +1947,18 @@ function ReportDetail({
             />
           </Field>
           <div className="actions">
-            {decision && (
-              <>
-                <button className="primary" disabled={busy} onClick={() => action('approve')}>
+            {decision && myApprovalAssignments.map(a=>(
+              <div className="actions" key={a.managerId}>
+                {approvalAssignments.length>1 && <strong>{a.managerName} · {t('Bonuri','Receipts')} {a.positions.join(', ')} · {money(a.total)} RON</strong>}
+                <button className="primary" disabled={busy} onClick={() => action('approve',a.managerId)}>
                   <CheckCheck size={18} />
-                  {t('Aprobă revizia', 'Approve revision')}
+                  {approvalAssignments.length===1?t('Aprobă revizia','Approve revision'):t('Aprobă bonurile alocate','Approve assigned receipts')}
                 </button>
-                <button
-                  className="secondary danger"
-                  disabled={busy || reason.trim().length < 3}
-                  onClick={() => action('reject')}
-                >
-                  {t('Respinge', 'Reject')}
+                <button className="secondary danger" disabled={busy || reason.trim().length<3} onClick={()=>action('reject',a.managerId)}>
+                  {t('Respinge','Reject')}
                 </button>
-              </>
-            )}
+              </div>
+            ))}
             {finance && ['FINANCE_REVIEW', 'READY_FOR_ERP'].includes(r.state) && (
               <>
                 <button className="primary" disabled={busy} onClick={() => action('complete')}>

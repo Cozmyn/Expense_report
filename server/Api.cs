@@ -21,6 +21,7 @@ public static class Api
             r.Payment,
             r.CardId,
             r.ManagerId,
+            r.ApprovalOverrideManagerId,
             r.State,
             r.Version,
             r.Revision,
@@ -38,6 +39,7 @@ public static class Api
                 {
                     l.Id,
                     l.Position,
+                    l.ApprovalManagerId,
                     data = l.Data(),
                     l.EstimatedRon,
                     l.SettledRon,
@@ -185,6 +187,7 @@ public static class Api
         OcrTextSelection.Map(api);
         ReceiptFiles.Map(api);
         FinanceRouting.Map(api);
+        FinanceApprovalPlan.Map(api);
         DocumentPreviews.Map(api);
         DocumentCapture.Map(api);
         PlatformFeatures.Map(api);
@@ -203,7 +206,8 @@ public static class Api
                     .Include(r => r.Lines)
                     .ToListAsync();
                 // Only the employee/manager names displayed by this response are needed.
-                var userIds = rows.SelectMany(r => new[] { r.EmployeeId, r.ManagerId }).Distinct().ToList();
+                var userIds = rows.SelectMany(r => new[] { r.EmployeeId, r.ManagerId }
+                    .Concat(r.Lines.Where(l=>!l.Archived && l.ApprovalManagerId != null).Select(l=>l.ApprovalManagerId!))).Distinct().ToList();
                 var users = await db.Users
                     .Where(u => userIds.Contains(u.Id))
                     .ToDictionaryAsync(u => u.Id, u => u.Name);
@@ -213,17 +217,25 @@ public static class Api
                     .Delegations.Where(d => d.DelegateId == actor && d.From <= day && d.To >= day)
                     .Select(d => d.ManagerId)
                     .ToListAsync();
+                var reportIds = rows.Select(r=>r.Id).ToList();
+                var approvals = (await db.Decisions.AsNoTracking().Where(d=>reportIds.Contains(d.ReportId) && d.Action == "approve").ToListAsync()).ToLookup(d=>d.ReportId);
                 return rows.OrderByDescending(r => r.Updated)
                     .Select(r =>
                     {
                         var view = Serialization.Read<Dictionary<string, object?>>(Serialization.Write(View(r)));
                         view["employeeName"] = users.GetValueOrDefault(r.EmployeeId);
                         view["managerName"] = users.GetValueOrDefault(r.ManagerId);
+                        var required = FinanceApprovalPlan.Required(r);
+                        var approved = FinanceApprovalPlan.Approved(r, approvals[r.Id]);
+                        view["approvalManagers"] = required.Select(managerId => new {
+                            id = managerId, name = users.GetValueOrDefault(managerId),
+                            approved = approved.Contains(managerId)
+                        });
                         view["canApprove"] =
-                            c.User.IsInRole("Manager")
-                            && r.EmployeeId != actor
-                            && (r.ManagerId == actor || delegated.Contains(r.ManagerId))
-                            && (r.State is States.Manager or States.Reapproval);
+                            c.User.IsInRole("Manager") && r.EmployeeId != actor
+                            && (r.State is States.Manager or States.Reapproval)
+                            && required.Any(managerId => !approved.Contains(managerId)
+                                && (managerId == actor || delegated.Contains(managerId)));
                         view["ageDays"] = (int)(DateTime.UtcNow - r.Created).TotalDays;
                         return view;
                     });
@@ -250,6 +262,7 @@ public static class Api
                             .Select(u => u.Name).FirstOrDefaultAsync(),
                         employeeCostCenter = await svc.EmployeeCostCenter(r),
                         approvalRouting = await CostCenterRouting.Preview(db, r),
+                        approvalAssignments = await FinanceApprovalPlan.Assignments(db, r, c.User),
                         sourceGroups = await db
                             .DocumentGroups.Where(g => g.ExpenseId != null && lineIds.Contains(g.ExpenseId.Value))
                             .Select(g => new
@@ -304,7 +317,8 @@ public static class Api
                             r.CostCenter,
                         };
                         if (i.Payment != null)
-                            await svc.ConfigureHeader(r, i.Payment, i.CardId);
+                            await svc.ConfigureHeader(r, i.Payment, i.CardId,
+                                financeCorrection: c.User.IsInRole("Finance") && r.State == States.FinanceCorrection);
                         if (i.CostCenter != null)
                             await svc.ConfigureCostCenter(r, i.CostCenter);
                         r.Purpose = i.Purpose.Trim();
@@ -392,7 +406,10 @@ public static class Api
                             "Maximum 50 expenses."
                         );
                         var l = new Line { ReportId = id, Position = r.Lines.Count + 1 };
-                        await svc.Apply(l, i.Data);
+                        await svc.Apply(l, i.Data, financeSupplierCorrection: c.User.IsInRole("Finance")
+                            && r.EmployeeId != Reports.Actor(c.User) && States.FinanceEdit(r.State));
+                        if (i.FinanceFx != null)
+                            await FinancialCalculations.ApplyReceiptFx(db,svc,r,l,c.User,i.FinanceFx,i.Reason);
                         r.Lines.Add(l);
                         db.Lines.Add(l);
                         if (i.SourceGroupId != null)
@@ -437,7 +454,10 @@ public static class Api
                         var l = r.Lines.Single(l => l.Id == lineId && !l.Archived);
                         PlatformFeatures.AccountingPermission(c.User, i.Data, i.Reason, l.Data().Accounting, States.FinanceEdit(r.State));
                         var before = l.Json;
-                        await svc.Apply(l, i.Data);
+                        await svc.Apply(l, i.Data, financeSupplierCorrection: c.User.IsInRole("Finance")
+                            && r.EmployeeId != Reports.Actor(c.User) && States.FinanceEdit(r.State));
+                        if (i.FinanceFx != null)
+                            await FinancialCalculations.ApplyReceiptFx(db,svc,r,l,c.User,i.FinanceFx,i.Reason);
                         if (i.SourceGroupId != null)
                         {
                             Guard.Require(
@@ -585,7 +605,7 @@ public static class Api
                     async () =>
                     {
                         var r = await svc.Version(id, i.Version, c.User);
-                        await svc.Action(r, c.User, action, i.Reason);
+                        await svc.Action(r, c.User, action, i.Reason, i.ApprovalManagerId);
                         return View(r);
                     }
                 )
@@ -756,7 +776,8 @@ public record LineEdit(
     string? Reason,
     Guid? SourceAttachmentId = null,
     Guid? SourceGroupId = null,
-    bool RequireOriginal = false
+    bool RequireOriginal = false,
+    ReceiptFxAdjustment? FinanceFx = null
 );
 
-public record VersionRequest(long Version, string? Reason);
+public record VersionRequest(long Version, string? Reason, string? ApprovalManagerId = null);

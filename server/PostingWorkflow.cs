@@ -97,7 +97,7 @@ public static class PostingWorkflow
             "Complete the Finance review first."
         );
         Guard.Require(
-            await db.Decisions.AnyAsync(d => d.ReportId == id && d.Revision == report.Revision && d.Action == "approve")
+            await FinanceApprovalPlan.AllApproved(db, report)
                 && await db.Reviews.AnyAsync(x => x.ReportId == id && x.Revision == report.Revision),
             "review",
             "Lipsește aprobarea sau verificarea Finance pentru revizia curentă.",
@@ -322,7 +322,7 @@ public static class PostingWorkflow
                         if (i.Action == "REJECT")
                         {
                             db.PostingReviews.Add(record);
-                            r.State = States.Finance;
+                            if (r.State != States.FinanceCorrection) r.State = States.Finance;
                         }
                         Reports.Touch(r);
                         svc.Log(

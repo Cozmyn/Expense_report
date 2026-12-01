@@ -22,6 +22,7 @@ public class Report
     public string Number { get; set; } = "ER-" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
     public string EmployeeId { get; set; } = "";
     public string ManagerId { get; set; } = "";
+    public string? ApprovalOverrideManagerId { get; set; }
     public string Purpose { get; set; } = "";
     public string EmployeeName { get; set; } = "";
     public string EmployeeWorker { get; set; } = "";
@@ -46,6 +47,7 @@ public class Line
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid ReportId { get; set; }
     public int Position { get; set; }
+    public string? ApprovalManagerId { get; set; }
     public bool Archived { get; set; }
     public string Json { get; set; } = "{}";
     public decimal EstimatedRon { get; set; }
@@ -180,6 +182,9 @@ public class Snapshot
 
 public class Decision
 {
+    // Actor records the actual decision maker (possibly a delegate).
+    // ApprovalManagerId records the assignment on whose behalf they decided.
+    public string? ApprovalManagerId { get; set; }
     public string RevisionHash { get; set; } = "";
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid ReportId { get; set; }
@@ -341,6 +346,7 @@ public static class States
         Rejected = "REJECTED",
         Returned = "EMPLOYEE_CORRECTION",
         Finance = "FINANCE_REVIEW",
+        FinanceCorrection = "FINANCE_CORRECTION",
         Reapproval = "REAPPROVAL_REQUIRED",
         Ready = "READY_FOR_ERP",
         Exported = "ERP_EXPORTED",
@@ -349,7 +355,9 @@ public static class States
 
     public static bool EmployeeEdit(string s) => s is Draft or Rejected or Returned;
 
-    public static bool FinanceEdit(string s) => s is Finance or Ready or "PENDING_VENDOR" or "PENDING_CARD_MATCH";
+    public static bool FinanceEdit(string s) => s is Finance or FinanceCorrection or Ready or "PENDING_VENDOR" or "PENDING_CARD_MATCH";
+
+    public static bool FinanceCanCorrect(string s) => FinanceEdit(s) || EmployeeEdit(s) || s is Manager or Reapproval;
 }
 
 public static class Serialization

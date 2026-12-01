@@ -6,12 +6,13 @@
 
 ## 1. DB-01 — migrații explicite, versionate și reversibilitate operațională
 
-Schema țintă este release **14**. Scripturile verificate sunt stocate în `server/Migrations/` și incluse în assembly, cu SHA-256 fixat în `SchemaUpgrades.cs`. Generatorul EF (`--schema`) este disponibil numai pentru **compararea modelului**, nu pentru a construi upgrade-ul la runtime. `SchemaUpgrades` nu mai extrage DDL prin expresii regulate.
+Schema țintă este release **15**; baseline-ul SQL din release 14 rămâne imuabil. Scripturile verificate sunt stocate în `server/Migrations/` și incluse în assembly, cu SHA-256 fixat în `SchemaUpgrades.cs`. Generatorul EF (`--schema`) este disponibil numai pentru **compararea modelului**, nu pentru a construi upgrade-ul la runtime. `SchemaUpgrades` nu mai extrage DDL prin expresii regulate.
 
 - `001-baseline.postgres.sql` / `.sqlite.sql`: instalare nouă într-o bază **goală**, în tranzacție.
 - `013a-legacy-tables.*` + coloanele enumerate explicit + `013b-legacy-indexes.*`: traseu aditiv pentru instalațiile istorice fără baseline-ul 13. Scripturile sunt statice și verifică ulterior întregul model.
 - Release **13 → 14**: numai verificare read-only a schemei existente și înregistrarea contractului de migrație; niciun DDL ascuns.
-- Release **14 → 14**: read-only și idempotent; o schemă modificată, un index/trigger lipsă sau o versiune viitoare duc la oprire.
+- Release **13/14 → 15**: migrarea `015-finance-approval-plan.*.sql` adaugă trei coloane nullable în Reports, Lines și Decisions, după verificarea schemei istorice. Se verifică din nou modelul și abia apoi se înregistrează release 15.
+- Release **15 → 15**: read-only și idempotent; o schemă incompletă, un index/trigger obligatoriu lipsă sau o versiune viitoare duc la oprire.
 - Triggerele imutabile sunt introduse în tranzacția migrației, iar versiunea se înregistrează **numai după** verificare.
 
 `--migrate` este singura comandă pentru DDL în Production. Folosiți un cont PostgreSQL separat, cu drepturi de migrare, într-un job one-shot; nu păstrați acea identitate în aplicația web.
@@ -31,7 +32,7 @@ docker run --rm --network decont-private --env-file /secure/migrator.env \
 
 **Verificări obligatorii pe o copie de bază 3–12/13:** fotografiați numărul de deconturi, linii, utilizatori, snapshots, audits, batches, hashurile obiectelor și ID-urile cheie înainte de upgrade; rulați migrația de două ori; comparați rândurile și constrângerile fizice (coloane, chei străine, indecși, checks, triggere) cu fresh install. Includeți teste de întrerupere și două joburi concurente. CI verifică automat instalarea nouă, un scenariu legacy cu tabel/coloană/index lipsă și respingerea unei scheme incomplete pe SQLite și PostgreSQL. **Nu presupuneți că testul sintetic reprezintă fiecare schemă istorică reală:** arhivele bazelor folosite efectiv trebuie testate separat.
 
-**Rollback:** nu implementați `DROP COLUMN` ca strategie standard. O migrație aditivă trebuie să permită revenirea la digestul anterior al **aplicației**; testați aceeași bază 14 cu imaginea anterioară și păstrarea tuturor datelor. Dacă incompatibilitatea este observată, opriți promovarea și folosiți un roll-forward de compatibilitate. Recuperarea DB la un punct anterior se face numai prin procedura OPS-03 și aprobarea Finance.
+**Rollback:** nu implementați `DROP COLUMN` ca strategie standard. Imaginea release 14 refuză explicit o bază release 15, chiar dacă migrarea este aditivă. Nu promovați automat digestul anterior pe schema 15. Înainte de lansare, validați un digest de recuperare compatibil cu release 15 sau un roll-forward; recuperarea coordonată la un snapshot release 14 se face numai prin OPS-03, cu aprobarea Finance și evaluarea tranzacțiilor ulterioare snapshotului.
 
 ## 2. OPS-03 — restore coordonat PostgreSQL / obiecte / chei
 
@@ -104,7 +105,7 @@ Continuați cu aplicația Production-mode pe baza restaurată și **exact acela�
 
 ## 3. OPS-01 și OPS-02 — UAT Production cu ingress și trafic real
 
-Folosiți infrastructură izolată cu `ASPNETCORE_ENVIRONMENT=Production`, PostgreSQL `SSL Mode=VerifyFull`, bucket S3 privat+criptat+versionat, ClamAV pe rețea privată, serviciul OCR efectiv, SMTP de test cu STARTTLS și chei Data Protection persistente criptate prin mecanismul platformei. Aplicația verifică la startup release 14 și schema fizică, **fără a executa DDL**.
+Folosiți infrastructură izolată cu `ASPNETCORE_ENVIRONMENT=Production`, PostgreSQL `SSL Mode=VerifyFull`, bucket S3 privat+criptat+versionat, ClamAV pe rețea privată, serviciul OCR efectiv, SMTP de test cu STARTTLS și chei Data Protection persistente criptate prin mecanismul platformei. Aplicația verifică la startup release 15 și schema fizică, **fără a executa DDL**.
 
 Folosiți `deploy/nginx/expense-uat.conf.example` drept referință: certificate HTTPS reale, două instanțe web, `X-Forwarded-For $remote_addr` (nu `$proxy_add_x_forwarded_for`), `ReverseProxy__KnownProxies` cu IP-urile reale ale ingressului și limitarea comună de autentificare/API. Dacă sunt mai multe noduri ingress, aplicați controlul global și la WAF/LB. Testați `nginx -t` cu certificatele reale și demonstrați că trimiterile directe de `X-Forwarded-For/Proto` nu pot falsifica IP/schemă.
 

@@ -10,7 +10,9 @@ Node 22 builds the frontend. .NET 10 builds/publishes the backend. Runtime image
 
 **Release 14:** schema nouă și actualizările legacy sunt bazate pe SQL **explicit și versionat** (fișierele `server/Migrations/`), cu SHA-256 fixat, tranzacție și lock advisory PostgreSQL. Nu se extrage DDL cu regex și nu se rulează `EnsureCreated` în migrator. VerifyModel controlează structura fizică; baza cu release 13 nu este modificată în tăcere.
 
-**Development:** `--init` / `--bootstrap` pot aplica schema locală, pentru compatibilitatea Docker Compose. **Production:** rulați separat `--migrate` într-un job one-shot, cu identitate PostgreSQL de migrare și backup înainte, apoi `--bootstrap` cu contul runtime numai după succes; startup-ul aplicației face doar verificarea read-only a release-ului 14. `--init` este refuzat în Production.
+**Release 15:** migrare aditivă, tranzacțională, cu trei coloane nullable pentru aprobatorul implicit Finance, aprobatorul fiecărui bon și identitatea aprobării. Păstrează deciziile și deconturile istorice; aprobările anterioare cu un singur manager rămân valabile conform planului vechi. Verificarea read-only a startup-ului impune release 15. Faceți backup înainte de migrare; nu porniți imaginea release 14 pe o bază release 15.
+
+**Development:** `--init` / `--bootstrap` pot aplica schema locală, pentru compatibilitatea Docker Compose. **Production:** rulați separat `--migrate` într-un job one-shot, cu identitate PostgreSQL de migrare și backup înainte, apoi `--bootstrap` cu contul runtime numai după succes; startup-ul aplicației face doar verificarea read-only a release-ului 15. `--init` este refuzat în Production.
 
 Rehearsal-ul trebuie executat pe **copii restaurate ale tuturor versiunilor istorice efectiv folosite**, inclusiv baza release 13, cu dovezi de păstrare a rândurilor financiare, checks, FK, indecși și triggere. Scriptul de upgrade 013 este aditiv și nu reprezintă o permisiune pentru downgrade-uri distructive.
 
