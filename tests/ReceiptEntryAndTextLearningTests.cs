@@ -83,6 +83,25 @@ public class ReceiptEntryAndTextLearningTests
             [new OcrCandidate(Guid.NewGuid(), [1], fields, [], [])]);
     }
 
+    [Theory]
+    [InlineData("amount", "121,5", "121.50")]
+    [InlineData("amount", "1 234,50", "1234.50")]
+    [InlineData("amount", "121", "121.00")]
+    [InlineData("taxVat:21", "-21,00", "-21.00")]
+    [InlineData("amount", "TOTAL 121,00", null)]
+    [InlineData("amount", "121,005", null)]
+    [InlineData("amount", "1.234,50", null)]
+    [InlineData("date", "1/2/2026", "2026-02-01")]
+    [InlineData("date", "31.02.2026", null)]
+    [InlineData("currency", "lei", "RON")]
+    [InlineData("currency", "X1Y", null)]
+    [InlineData("cui", "RO18546294", "18546294")]
+    [InlineData("cui", "RO18546295", null)]
+    [InlineData("invoice", "AB 012/26", "AB 012/26")]
+    [InlineData("supplier", "  DEMO Market SRL ", "DEMO Market SRL")]
+    public void ManualOcrCorrectionValidatesWholeValue(string field, string input, string? expected)
+        => Assert.Equal(expected, OcrTextSelection.NormalizeCorrection(field, input));
+
     [Fact]
     public void TextSelectionLearnsFreshValuesEvenWhenParserWasWrong()
     {

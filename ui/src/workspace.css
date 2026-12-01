@@ -201,3 +201,15 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 .capture-panel{scroll-margin-top:16px}
 .capture-panel:focus{outline:2px solid #177b70;outline-offset:3px}
 @media(max-width:760px){.report-header-step{padding:12px}.report-header-actions{align-items:flex-start;gap:8px;flex-direction:column}.report-header-actions>.primary{width:100%;justify-content:space-between}.receipt-step-locked h2{font-size:16px}}
+
+/* Unrestricted source-row selection, with a safe explicit value correction. */
+.ocr-reselection-note{margin:4px 0 8px;line-height:1.4}
+.ocr-field-first .ocr-line-needs-value:not(:disabled){background:#f9fafb;color:var(--text);border-color:#dbe2e8}
+.ocr-field-first .ocr-line-needs-value:not(:disabled):hover{background:#edf7f2;border-color:var(--green)}
+.ocr-line-needs-value .ocr-line-choice-count{color:var(--muted)}
+.ocr-value-options .ocr-correct-value{font-size:13px;font-weight:500;min-height:36px}
+.ocr-manual-value{flex:1 1 100%;min-width:0;display:grid;gap:6px;align-items:start}
+.ocr-manual-value .field{margin:0}
+.ocr-manual-value>button{justify-self:start}
+.ocr-target-state.mapped{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:760px){.ocr-manual-value>button{width:100%}.ocr-value-options .ocr-correct-value{width:100%}}

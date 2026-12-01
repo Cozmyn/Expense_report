@@ -286,7 +286,14 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   // Selecting supplier CUI must never offer the known company CUI.
   await textMapper.locator('[data-ocr-target="cui"]').click();
   await textMapper.getByRole('searchbox').fill(companyCui);
-  await expect(textMapper.locator('.ocr-text-line').first()).toBeDisabled();
+  const companyLine = textMapper.locator('.ocr-text-line').first();
+  await expect(companyLine).toBeEnabled();
+  await companyLine.click();
+  const manualValue = textMapper.getByLabel('Valoare corectată', { exact: true });
+  await expect(manualValue).toBeVisible();
+  await manualValue.fill(companyCui);
+  await textMapper.getByRole('button', { name: 'Aplică valoarea corectată', exact: true }).click();
+  await expect(textMapper.getByRole('alert')).toContainText('CUI-ul companiei nu poate fi CUI-ul furnizorului.');
   // Field first, then choose from the original OCR text. A unique match is
   // applied immediately; ambiguous amounts require an explicit value choice.
   const amountTarget = textMapper.locator('[data-ocr-target="amount"]');
@@ -297,6 +304,30 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await totalLine.click();
   await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue(/^121(\.0+)?$/);
   await expect(amountTarget).toContainText('Asociat');
+  await expect.poll(async () => (await review()).candidates.find((g: any) => g.pages.includes(1)).fields.amount.source).toBe('HumanTextSelected');
+  // Re-enter the SAME associated field. Search and match-only filtering
+  // reset, previously ineligible rows remain selectable, and there is no quota.
+  await textMapper.getByRole('button', { name: /Doar potriviri/ }).click();
+  await amountTarget.click();
+  await expect(textMapper.getByRole('searchbox')).toHaveValue('');
+  await expect(textMapper.getByRole('button', { name: /Doar potriviri/ })).toHaveAttribute('aria-pressed', 'false');
+  await textMapper.getByRole('searchbox').fill('DESCRIPTION');
+  const unparsed = textMapper.locator('.ocr-text-line').first();
+  await expect(unparsed).toBeEnabled();
+  await unparsed.click();
+  await manualValue.fill('120,50');
+  await textMapper.getByRole('button', { name: 'Aplică valoarea corectată', exact: true }).click();
+  await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue(/^120\.50$/);
+  await expect.poll(async () => {
+    const field = (await review()).candidates.find((g: any) => g.pages.includes(1)).fields.amount;
+    return { source: field.source, anchor: field.textAnchor ?? null };
+  }).toEqual({source: 'HumanTextCorrected', anchor: null});
+  // Remap to the original printed total. A new exact association replaces
+  // the manual correction and retains the normal learning provenance.
+  await amountTarget.click();
+  await textMapper.getByRole('searchbox').fill('TOTAL');
+  await totalLine.click();
+  await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue(/^121(\.0+)?$/);
   await expect.poll(async () => (await review()).candidates.find((g: any) => g.pages.includes(1)).fields.amount.source).toBe('HumanTextSelected');
   const vatTarget = textMapper.locator('[data-ocr-target="taxVat:21"]');
   await vatTarget.click();
