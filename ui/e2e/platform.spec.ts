@@ -1109,6 +1109,74 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await dialog.getByRole('button', {name:'Închide', exact:true}).click();
   await expect(dialog).not.toBeVisible();
   await expect(compact.locator('.ocr-review-layout')).toHaveCount(0);
+  // Three receipts on one raster, not three pages. Exercise the real OCR worker,
+  // isolated preview, ordinary Save advancing the queue, and explicit Cancel.
+  const multiPhotoReport = await mutation(employee, '/api/reports', { purpose: 'Three fiscal crops ' + suffix });
+  await page.goto('/reports/' + multiPhotoReport.id);
+  await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+  await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
+  const threeTotals = ['6.50', '4.58', '16.52'];
+  const multiPhoto = await page.evaluate((totals) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1500; canvas.height = 850;
+    const c = canvas.getContext('2d')!;
+    for (let i=0; i<3; i++) {
+      const x = i * 500;
+      c.fillStyle = i === 1 ? '#e1e1e1' : '#ffffff';
+      c.fillRect(x, 0, 500, canvas.height);
+      c.fillStyle = '#111111'; c.font = 'bold 35px monospace';
+      const lines = [
+        ['VENDOR ALFA','VENDOR BETA','VENDOR GAMA'][i],
+        '15.10.2026', 'ITEM 1', 'TOTAL ' + totals[i] + ' RON', 'BON FISCAL'
+      ];
+      lines.forEach((line,j) => c.fillText(line, x+14, j === 0 ? 34 : 34+j*150));
+    }
+    return canvas.toDataURL('image/png').split(',')[1];
+  }, threeTotals);
+  await page.getByLabel('Adaugă PDF sau fotografie', {exact:true}).setInputFiles({
+    name: 'three-fiscal-' + suffix + '.png', mimeType:'image/png', buffer:Buffer.from(multiPhoto,'base64')
+  });
+  await expect(dialog).toBeVisible({timeout:150000});
+  const photoReport = (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report;
+  const photoSource = photoReport.attachments[0];
+  const photoReview = (await (await employee.get('/api/reports/' + multiPhotoReport.id + '/documents/' + photoSource.id + '/review')).json()).review;
+  expect(photoReview.candidates).toHaveLength(3);
+  for (let n=0; n<3; n++) {
+    await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue(threeTotals[n]);
+    await expect(dialog.locator('.receipt-position')).toHaveText('Bonul ' + (n+1) + ' din 3');
+    const original = dialog.locator('.receipt-source-workspace .receipt-original');
+    await expect(original.getByText('Extrasul bonului curent', {exact:true})).toBeVisible();
+    if (n === 0) {
+      await original.getByRole('button', {name:'Mărește', exact:true}).click();
+      await expect(original.locator('output')).toHaveText('125%');
+      await original.getByRole('button', {name:'Vezi pagina întreagă', exact:true}).click();
+      await original.getByRole('button', {name:'Înapoi la bon', exact:true}).click();
+    }
+    await dialog.getByLabel('Furnizorul este din România?', {exact:true}).selectOption('no');
+    await dialog.getByLabel('Tip cheltuială', {exact:true}).selectOption(cat);
+    await dialog.getByLabel('Descriere / justificare', {exact:true}).fill('Verified fiscal crop ' + (n+1));
+    await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
+    await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
+    await expect.poll(async () => (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report.lines.length).toBe(n+1);
+  }
+  await expect(dialog).not.toBeVisible();
+  const threeSaved = (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report;
+  expect(threeSaved.lines).toHaveLength(3);
+  await page.getByLabel('Adaugă PDF sau fotografie', {exact:true}).setInputFiles({
+    name: 'cancel-fiscal-' + suffix + '.pdf', mimeType:'application/pdf',
+    buffer:pdf([['CANCEL TEST', '15.10.2026', 'TOTAL 99.10 RON', 'BON FISCAL']])
+  });
+  await expect(dialog).toBeVisible({timeout:90000});
+  await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('99.10');
+  await dialog.getByLabel('Descriere / justificare', {exact:true}).fill('Abandoned receipt');
+  page.once('dialog', prompt => prompt.accept());
+  await dialog.getByRole('button', {name:'Anulează', exact:true}).click();
+  await expect(dialog).not.toBeVisible();
+  await expect.poll(async () => {
+    const r = (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report;
+    return r.attachments.filter((a:any) => !a.archived).length;
+  }).toBe(1);
+  expect((await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report.lines.length).toBe(3);
   // Self-service profile and password change must work on desktop and mobile.
   await page.getByRole('button', { name: 'Profilul meu', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: 'Profilul meu', exact: true })).toBeVisible();

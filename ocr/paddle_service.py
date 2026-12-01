@@ -122,7 +122,16 @@ def text_gutters(words):
 
 
 def fiscal_evidence(words):
-    text = "\n".join(word["text"] for word in words)
+    # Recognizers may emit TOTAL and its amount as separate text boxes.
+    # Combine only horizontally aligned boxes within this one paper region.
+    rows = []
+    for word in sorted(words, key=lambda w: (w["y"] + w["height"]/2, w["x"])):
+        center = word["y"] + word["height"]/2
+        if rows and abs(center - rows[-1][0]) <= min(word["height"], rows[-1][1]) * .55:
+            rows[-1][2].append(word)
+        else:
+            rows.append((center, word["height"], [word]))
+    text = "\n".join(" ".join(w["text"] for w in sorted(row[2], key=lambda w: w["x"])) for row in rows)
     total = re.search(r"(?im)^\s*(?:TOTAL(?:\s+(?:DE\s+PLAT[ĂA]|GENERAL))?|GRAND\s+TOTAL|AMOUNT\s+DUE|SUMA\s+ACHITAT[ĂA])\s*[:=]?\s*(?:RON\s+|LEI\s+|EUR\s+)?[-+]?\d", text)
     heading_or_footer = re.search(r"(?i)\b(?:BON\s+FISCAL|FACTUR[ĂA]|INVOICE)\b", text)
     identity = re.search(r"(?i)\b(?:C\s*\.?\s*[UI]\s*\.?\s*[IF]\s*\.?|COD\s+FISCAL|VAT\s+ID|RO\s*\d{2,})", text)

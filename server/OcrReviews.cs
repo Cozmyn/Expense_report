@@ -194,7 +194,7 @@ public static class OcrReviews
                 if (
                     existing.Any(g => g.SourceKey == c.Id.ToString())
                     || regions.Any(r => supporting.Contains(r.Page))
-                    || existing.Where(Active).Any(g => Regions(g).Any(a => regions.Any(b => Overlap(a, b))))
+                    || existing.Where(g => Active(g) || g.State == "Deleted").Any(g => Regions(g).Any(a => regions.Any(b => Overlap(a, b))))
                 )
                     continue;
                 var group = new DocumentGroup

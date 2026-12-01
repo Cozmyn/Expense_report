@@ -265,7 +265,7 @@ export default function OcrGroupBoard({
                 onClick={() => openCandidate(g)}>
                 {t('Continuă completarea', 'Resume receipt')} {index + 1}/{pendingGroups.length} · {t('Pagini', 'Pages')} {g.pages.join(', ')}
               </button>
-              <button type="button" className="secondary" disabled={createDisabled}
+              <button type="button" className="secondary"
                 onClick={() => {
                   if (!window.confirm(t('Renunți la acest bon nesalvat?', 'Discard this unsaved receipt?'))) return;
                   void perform(async () => {

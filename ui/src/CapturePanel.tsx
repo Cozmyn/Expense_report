@@ -353,7 +353,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
             <div className="section-heading">
               <h3>{file.name}</h3>
               {!JSON.parse(file.coveredLines || '[]').length && <button type="button" className="secondary"
-                disabled={intakeDisabled || manualDisabled} onClick={() => {
+                disabled={intakeDisabled} onClick={() => {
                   if (!window.confirm(t('Renunți la acest document și toate bonurile nesalvate din el?', 'Discard this document and all its unsaved receipts?'))) return;
                   void run(async () => {
                     AutoFillIds([]);

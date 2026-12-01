@@ -108,6 +108,56 @@ public class OcrReviewTests
         await c.GetFromJsonAsync<JsonElement>($"/api/reports/{report}/documents/{source}/review");
 
     [Fact]
+    public async Task DiscardOnlyReceiptArchivesSourceAndClearsPendingGroup()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 1);
+        var alice = await Login(f, "alice");
+        var review = (await View(alice, r, d)).GetProperty("review");
+        var group = Assert.Single(review.GetProperty("candidates").EnumerateArray());
+        Key(alice);
+        var discarded = await alice.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/groups",
+            new GroupCommand(review.GetProperty("version").GetInt64(), "discard",
+                [group.GetProperty("id").GetGuid()], Reason: "Explicitly cancelled unsaved receipt"));
+        Assert.True(discarded.IsSuccessStatusCode, await discarded.Content.ReadAsStringAsync());
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        Assert.True((await db.ReportAttachments.SingleAsync(a => a.Id == d)).Archived);
+        Assert.Equal("Deleted", (await db.DocumentGroups.SingleAsync(g => g.BundleId == d)).State);
+    }
+
+    [Fact]
+    public async Task DiscardOneReceiptPreservesOtherVerifiedReceiptAndOriginal()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 2);
+        var alice = await Login(f, "alice");
+        var review = (await View(alice, r, d)).GetProperty("review");
+        var groups = review.GetProperty("candidates").EnumerateArray().ToArray();
+        Assert.Equal(2, groups.Length);
+        var first = groups[0].GetProperty("id").GetGuid();
+        var second = groups[1].GetProperty("id").GetGuid();
+        Key(alice);
+        var saved = await alice.PostAsJsonAsync($"/api/reports/{r}/lines",
+            new LineEdit(review.GetProperty("version").GetInt64(), Data(), null, d, first));
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        review = (await View(alice, r, d)).GetProperty("review");
+        Key(alice);
+        var discarded = await alice.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/groups",
+            new GroupCommand(review.GetProperty("version").GetInt64(), "discard", [second],
+                Reason: "Explicitly cancelled second receipt"));
+        Assert.True(discarded.IsSuccessStatusCode, await discarded.Content.ReadAsStringAsync());
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var source = await db.ReportAttachments.SingleAsync(a => a.Id == d);
+        Assert.False(source.Archived);
+        Assert.Equal("Verified", (await db.DocumentGroups.SingleAsync(g => g.Id == first)).State);
+        Assert.Equal("Deleted", (await db.DocumentGroups.SingleAsync(g => g.Id == second)).State);
+    }
+
+    [Fact]
     public async Task SingleUploadWithTwoReceiptsRequiresSeparationAndPreservesCandidates()
     {
         await using var f = new Factory();

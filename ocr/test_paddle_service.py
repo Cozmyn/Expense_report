@@ -1,6 +1,6 @@
 """Unit tests run without installing model weights or transferring real documents."""
 import unittest
-from paddle_service import normalize_result, prepare_image, paper_seams, recognize_image
+from paddle_service import normalize_result, prepare_image, paper_seams, recognize_image, fiscal_evidence
 
 
 class AdapterTests(unittest.TestCase):
@@ -56,6 +56,15 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(all(any(w["text"] == "TOTAL " + total for w in words)
                             for total in ["6.50","4.58","16.52"]))
         self.assertAlmostEqual(sum(p["width"] for p in panels), 1)
+
+    def test_separate_total_and_amount_boxes_on_same_receipt(self):
+        def word(text, x, y):
+            return {"text": text, "x": x, "y": y, "width": .20, "height": .035}
+        self.assertTrue(fiscal_evidence([
+            word("TOTAL", .05, .50), word("16.52", .70, .505),
+            word("BON FISCAL", .1, .80),
+        ]))
+        self.assertFalse(fiscal_evidence([word("TOTAL", .05, .50), word("BON FISCAL", .1, .80)]))
 
     def test_bad_or_missing_boxes_cannot_be_used(self):
         self.assertEqual([], normalize_result({"rec_texts": [""], "rec_scores": [.4],

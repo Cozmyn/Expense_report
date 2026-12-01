@@ -101,6 +101,10 @@ export default function DocumentViewer({
       '/preview' +
       (viewer ? '?viewer=' + encodeURIComponent(viewer) : '')
     : doc.previewUrl || doc.url;
+  const groupPages = Array.from(new Set(regions.map(r => r.page))).sort((a,b) => a-b);
+  const scopedPages = isolateReceipt && !fullPage && groupPages.length > 0;
+  const navigablePages = scopedPages ? groupPages : Array.from({length: pages}, (_, n) => n + 1);
+  const pageIndex = navigablePages.indexOf(page);
   const pageRegions = regions.filter(r => r.page === page);
   const targetRegion = isolateReceipt && pageRegions.length === 1 &&
     (pageRegions[0].width < 1 || pageRegions[0].height < 1) ? pageRegions[0] : null;
@@ -152,20 +156,21 @@ export default function DocumentViewer({
         <span className="small muted" title={doc.name}>{doc.name}</span>
         <a href={doc.url} target="_blank" rel="noopener noreferrer">{t('Deschide originalul', 'Open original')}</a>
       </div>
-      {targetRegion && <div className="document-toolbar">
-        <strong>{isolated ? t('Extrasul bonului curent', 'Current receipt crop') : t('Pagina originală', 'Original page')}</strong>
+      {isolateReceipt && (targetRegion || (paged && groupPages.length > 0 && groupPages.length < pages)) && <div className="document-toolbar">
+        <strong>{fullPage ? t('Pagina originală', 'Original page') : t('Extrasul bonului curent', 'Current receipt crop')}</strong>
         <button type="button" className="secondary" aria-pressed={fullPage} onClick={() => {
+          if (fullPage && groupPages.length && !groupPages.includes(page)) pageChange(groupPages[0]);
           FullPage(n => !n); Z(100); R(0); Crop(false);
           scrollRef.current?.scrollTo(0,0);
-        }}>{isolated ? t('Vezi pagina întreagă', 'View full page') : t('Înapoi la bon', 'Back to receipt')}</button>
+        }}>{fullPage ? t('Înapoi la bon', 'Back to receipt') : t('Vezi pagina întreagă', 'View full page')}</button>
       </div>}
       {paged && (
         <div className="document-toolbar">
           <button
             type="button"
             className="secondary"
-            disabled={page <= 1}
-            onClick={() => pageChange(page - 1)}
+            disabled={pageIndex <= 0}
+            onClick={() => pageChange(navigablePages[pageIndex - 1])}
             aria-label={t('Pagina anterioară', 'Previous page')} title={t('Pagina anterioară', 'Previous page')}
           >
             ‹
@@ -177,9 +182,9 @@ export default function DocumentViewer({
               value={page}
               onChange={(e) => pageChange(Number(e.target.value))}
             >
-              {Array.from({ length: pages }, (_, n) => (
-                <option key={n} value={n + 1}>
-                  {n + 1}
+              {navigablePages.map(n => (
+                <option key={n} value={n}>
+                  {n}
                 </option>
               ))}
             </select>{' '}
@@ -188,8 +193,8 @@ export default function DocumentViewer({
           <button
             type="button"
             className="secondary"
-            disabled={page >= pages}
-            onClick={() => pageChange(page + 1)}
+            disabled={pageIndex < 0 || pageIndex >= navigablePages.length - 1}
+            onClick={() => pageChange(navigablePages[pageIndex + 1])}
             aria-label={t('Pagina următoare', 'Next page')} title={t('Pagina următoare', 'Next page')}
           >
             ›
@@ -237,6 +242,7 @@ export default function DocumentViewer({
             className="secondary"
             onClick={() => {
               Z(100);
+              if (groupPages.length && !groupPages.includes(page)) pageChange(groupPages[0]);
               FullPage(false);
               R(0);
               Crop(false);
