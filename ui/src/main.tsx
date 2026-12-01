@@ -1913,7 +1913,7 @@ function ReportDetail({
       {(!financeWorkspace || tab === 'history') && ((detail.comments || []).length > 0 || decision || finance) && <Comments detail={detail} t={t} run={run} refresh={refresh} allowed={decision || (finance && financeContextEdit)} />}
       {tab === 'history' && <RevisionComparison detail={detail} t={t} run={run} />}{' '}
       {tab === 'history' && <ReportJobs report={r} t={t} run={run} />}{' '}
-      {financeWorkspace && finance && !selfFinance && tab === 'history' && <section className="panel compact"><Field name={t('Motiv blocare legală','Legal hold reason')}><input value={reason} onChange={e=>Reason(e.target.value)}/></Field><button className="secondary" disabled={busy||reason.trim().length<3} onClick={()=>change('/finance/reports/'+r.id+'/legal-hold',{...version,hold:!r.legalHold})}>{r.legalHold?t('Ridică blocarea legală','Release legal hold'):t('Aplică blocare legală','Apply legal hold')}</button></section>}
+      {financeWorkspace && finance && !selfFinance && tab === 'history' && <section className="panel compact">{(!financeEditing || !correctionAllowed) && <Field name={t('Motiv blocare legală','Legal hold reason')}><input value={reason} onChange={e=>Reason(e.target.value)}/></Field>}<button className="secondary" disabled={busy||reason.trim().length<3} onClick={()=>change('/finance/reports/'+r.id+'/legal-hold',{...version,hold:!r.legalHold})}>{r.legalHold?t('Ridică blocarea legală','Release legal hold'):t('Aplică blocare legală','Apply legal hold')}</button></section>}
       {tab === 'history' && (
         <section className="panel">
           <h2>{t('Istoric decont', 'Report history')}</h2>
@@ -1977,7 +1977,7 @@ function ReportDetail({
           {financeWorkspace && finance && !selfFinance && r.state === 'POSTED' && <button className="primary" disabled={busy} onClick={()=>action('close')}>{t('Închide decontul','Close report')}</button>}
         </section>
       )}
-      {!editing && (decision || financeDecisions) && (!financeWorkspace || tab === 'expenses') && (
+      {!editing && (decision || financeDecisions) && (!financeWorkspace || (tab === 'expenses' && ['FINANCE_REVIEW','READY_FOR_ERP'].includes(r.state))) && (
         <section className="panel decision-panel">
           {(!financeWorkspace || decision) && <Field name={t('Motiv / observații', 'Reason / comments')}>
             <textarea
