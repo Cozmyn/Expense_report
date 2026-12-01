@@ -334,7 +334,14 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByRole('region',{name:'Următorul pas'})).toBeFocused();
   await missingDescription.click();
   await expect(dialog.getByLabel('Descriere / justificare', {exact:true})).toBeFocused();
-  await expect(dialog.getByRole('button', { name: 'Salvează bonul', exact: true })).toBeDisabled();
+  const countBeforeBlockedSave = (await detail()).lines.length;
+  const incompleteSave = dialog.getByRole('button', {name:'Salvează bonul', exact:true});
+  await expect(incompleteSave).toBeEnabled();
+  await incompleteSave.click();
+  const blockedSummary = dialog.getByRole('region', {name:'Următorul pas'});
+  await expect(blockedSummary).toBeFocused();
+  await expect(blockedSummary.getByRole('alert').filter({hasText:'Bonul nu a fost salvat.'})).toBeVisible();
+  expect((await detail()).lines.length).toBe(countBeforeBlockedSave);
   // A supplier CUI is not the company's CUI. Without company CUI, only
   // the four basic OCR targets remain; no supplier identity or VAT inputs.
   await companyVat.selectOption('no');
@@ -504,6 +511,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect.poll(async () => (await confirmation.isVisible()) || (await dialog.locator('.supplier-result').count()) > 0).toBeTruthy();
   if (await confirmation.isVisible()) await confirmation.check();
   await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
+  await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   // Reopen the ordinary employee's existing saved receipt.
@@ -519,6 +527,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   const recheck = dialog.getByRole('checkbox', {name:/Am verificat CUI-ul/});
   if (await recheck.isVisible()) await recheck.check();
   await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
+  await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
   await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
   await expect(dialog).not.toBeVisible();
   for (let step = 1; step < 9; step++) {
@@ -551,7 +560,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       await dialog.getByLabel('Număr bon / document', {exact:true}).fill('NONVAT-' + tag);
       const confirmNoVat = dialog.getByRole('checkbox', {name:/Confirm că furnizorul nu este înregistrat/});
       await expect(confirmNoVat).toBeVisible();
-      await expect(dialog.getByRole('button', {name:'Salvează bonul', exact:true})).toBeDisabled();
+      await expect(dialog.getByRole('button', {name:'Salvează bonul', exact:true})).toBeEnabled();
+      await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
+      await expect(dialog.getByRole('region', {name:'Următorul pas'})).toContainText('Confirmă furnizorul fără TVA');
+      await expect(dialog).toBeVisible();
       await confirmNoVat.check();
     } else await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('no');
     await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(category);
@@ -559,7 +571,8 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       .getByLabel('Descriere / justificare', { exact: true })
       .fill('Verified synthetic source group ' + step);
     await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
+    await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
+  await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
     await expect(dialog).not.toBeVisible();
   }
   const verified = await detail();
