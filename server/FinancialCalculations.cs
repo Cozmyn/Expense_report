@@ -266,14 +266,32 @@ public static class FinancialCalculations
                 var rate = masters.SingleOrDefault(m =>
                     m.Id == tax.RateId && m.Kind == "vat" && Rules.Effective(m, DateOnly.Parse(d.Date))
                 );
+                decimal percentage;
                 if (rate == null)
                 {
-                    Add("vat_rate", "Cota TVA nu este valabilă.", "VAT rate is not effective.");
-                    continue;
+                    var printed = Rules.PrintedVatRate(tax, masters);
+                    // A stored rate with a retired mapping is also still
+                    // printed evidence, but an arbitrary unknown ID is invalid.
+                    var known = tax.RateId == Guid.Empty || masters.Any(m => m.Id == tax.RateId && m.Kind == "vat");
+                    if (!known || printed is not (0m or 11m or 21m))
+                    {
+                        Add("vat_rate", "Cota TVA nu este valabilă.", "VAT rate is not effective.");
+                        continue;
+                    }
+                    percentage = printed.Value;
+                    Add("vat_mapping",
+                        $"TVA {percentage}%: Finance trebuie să aleagă o mapare contabilă valabilă la data bonului.",
+                        $"VAT {percentage}%: Finance must select an accounting mapping effective on the receipt date.");
+                }
+                else
+                {
+                    percentage = Rules.Number(rate, "rate");
+                    if (tax.PrintedRate.HasValue && tax.PrintedRate.Value != percentage)
+                        Add("vat_rate", "Cota tipărită nu corespunde mapării TVA.", "Printed VAT rate does not match the mapping.");
                 }
                 components.Add(
                     new(
-                        (int)(Rules.Number(rate, "rate") * 100),
+                        (int)(percentage * 100),
                         tax.Vat.ToString(CultureInfo.InvariantCulture),
                         tax.Base.ToString(CultureInfo.InvariantCulture),
                         tax.State ?? (tax.Vat == 0 ? VatEvidenceState.ExplicitZero : VatEvidenceState.PrintedAmount),
@@ -789,12 +807,16 @@ public static class FinancialCalculations
                 var r = await svc.Get(id, c.User);
                 var rows = new List<object>();
                 foreach (var l in r.Lines.Where(l => !l.Archived))
+                {
+                    var preview = await Preview(db, l);
+                    if (!Rules.ShowFinanceVatMapping(r.State))
+                        preview.Issues.RemoveAll(i => i.Code == "vat_mapping");
                     rows.Add(
                         new
                         {
                             l.Id,
                             l.Position,
-                            preview = await Preview(db, l),
+                            preview,
                             l.CalculationId,
                             l.FxDecisionId,
                             bankMatches = await db
@@ -827,6 +849,7 @@ public static class FinancialCalculations
                                 .ToListAsync(),
                         }
                     );
+                }
                 return rows;
             }
         );

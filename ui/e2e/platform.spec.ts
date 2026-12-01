@@ -304,7 +304,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   };
   const save = async () => {
     const confirmed = dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ });
-    if (await confirmed.count()) await confirmed.check();
+    await expect(confirmed).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
     await expect(dialog).not.toBeVisible();
   };
@@ -313,6 +313,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'Adaugă un bon / document' })).toBeVisible();
+  await expect(dialog.getByRole('button', {name:'Salvează ciorna', exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button', {name:'Salvează și adaugă altă cheltuială', exact:true})).toBeVisible();
   await dialog
     .getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true })
     .selectOption('yes');
@@ -350,10 +352,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.locator('.vat-reconstruction')).toContainText('232,00 RON');
   await expect(dialog.getByRole('button', { name: 'Salvează bonul' })).toBeDisabled();
-  // Date outside the configured VAT periods: both bases and comparison
-  // remain available immediately, but the official save is still blocked.
+  // Date outside configured VAT periods: show the printed arithmetic,
+  // but no Finance-only mapping issue to the employee.
   await receiptDate.fill('2019-01-01');
-  await expect(dialog.getByText(/lipsește configurarea contabilă valabilă/)).toHaveCount(2);
+  await expect(dialog.getByText(/lipsește configurarea contabilă valabilă|lipsește maparea contabilă|Finance trebuie să aleagă o mapare contabilă/)).toHaveCount(0);
   await expect(dialog.getByLabel('Bază 11%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.locator('.vat-reconstruction')).toContainText('232,00 RON');
@@ -786,7 +788,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       .fill('Confirmed OCR page ' + (n + 1));
     const verifiedBefore = (await (await employee.get('/api/reports/' + ocrReport.id)).json()).report.lines.length;
     const confirmed = dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ });
-    if (await confirmed.count()) await confirmed.check();
+    await expect(confirmed).toHaveCount(0);
     await dialog.getByRole('button', { name: n === 0 ? 'Salvează și următorul' : 'Salvează bonul', exact: true }).click();
     // Verify each receipt was saved, including automatic next-group entry.
     await expect.poll(async () =>

@@ -157,6 +157,12 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   });
   const page = await context.newPage();
   page.on('dialog', (dialog) => dialog.accept());
+  await page.route('**/api/masters', async route => {
+    const response = await route.fetch();
+    const catalogue = await response.json();
+    await route.fulfill({response, json: catalogue.filter((m: any) =>
+      m.kind !== 'vat' || Number(JSON.parse(m.json).rate) !== 21)});
+  });
   await page.goto('/');
   await page.getByRole('button', { name: report.purpose }).click();
   const invoice = (id: string, total = '10.00') => [
@@ -301,6 +307,12 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByLabel('Descriere / justificare', {exact:true})).toBeEditable();
   await firstAmount.click();
   await textMapper.getByRole('searchbox').fill('TOTAL');
+  // Compare against the configured physical test viewport, not innerWidth:
+  // Chromium mobile can enlarge innerWidth to accommodate overflowing content.
+  // Check while another OCR selection is pending and the missing-field summary
+  // has both its warning and synchronization text rendered.
+  const layoutWidth = page.viewportSize()!.width;
+  await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(layoutWidth + 2);
   await textMapper.locator('.ocr-text-line').filter({hasText:/TOTAL\s+121[.,]00/i}).first().click();
   releaseSelection();
   await expect(firstDate).toContainText('Asociat');
@@ -310,6 +322,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(companyVat).toHaveValue('');
   await expect(textMapper.locator('[data-ocr-target="hasCompanyCui"]')).toBeVisible();
   await expect(dialog.getByLabel('Descriere / justificare', { exact: true })).toHaveValue('');
+  const missingDescription = dialog.getByRole('region', {name:'Următorul pas'}).getByRole('button', {name:'Descriere / justificare', exact:true});
+  await expect(missingDescription).toBeVisible();
+  await missingDescription.click();
+  await expect(dialog.getByLabel('Descriere / justificare', {exact:true})).toBeFocused();
   await expect(dialog.getByRole('button', { name: 'Salvează bonul', exact: true })).toBeDisabled();
   // A supplier CUI is not the company's CUI. Without company CUI, only
   // the four basic OCR targets remain; no supplier identity or VAT inputs.
@@ -435,7 +451,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await textMapper.getByRole('searchbox').fill('TOTAL');
   await totalLine.click();
   await expect(amountTarget).toContainText('Asociat');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 2);
   await screenshot('03b-field-first-text-mapping');
   await dialog.getByLabel('CUI furnizor', { exact: true }).fill('18546294');
   const confirmation = dialog.getByRole('checkbox', { name: /Am verificat CUI-ul/ });
@@ -461,7 +477,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue(/^10(\.0+)?$/);
   const [savedDraft] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/fields') && response.request().method() === 'PATCH'),
-    dialog.getByRole('button', { name: 'Salvează ciorna pentru verificare', exact: true }).click(),
+    dialog.getByRole('button', { name: 'Salvează ciorna', exact: true }).click(),
   ]);
   expect(savedDraft.ok(), await savedDraft.text()).toBeTruthy();
   await expect(dialog).not.toBeVisible();
@@ -473,11 +489,12 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue('12.10');
   await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveValue(/^2\.10$/);
   await dateInput.fill('2026-10-15');
+  await expect(dialog.getByText(/lipsește maparea contabilă|Finance trebuie să aleagă o mapare contabilă/)).toHaveCount(0);
   // The incomplete draft deliberately invalidates the date-specific
   // supplier confirmation. Restore it after the lookup.
   await expect.poll(async () => (await confirmation.isVisible()) || (await dialog.locator('.supplier-result').count()) > 0).toBeTruthy();
   if (await confirmation.isVisible()) await confirmation.check();
-  await dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ }).check();
+  await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   // Reopen the ordinary employee's existing saved receipt.
@@ -492,7 +509,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect.poll(async () => (await review()).candidates.find((g: any) => g.pages.includes(1)).fields.date.source).toBe('HumanTextSelected');
   const recheck = dialog.getByRole('checkbox', {name:/Am verificat CUI-ul/});
   if (await recheck.isVisible()) await recheck.check();
-  await dialog.getByRole('checkbox', {name:/Am verificat gruparea paginilor/}).check();
+  await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
   await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
   await expect(dialog).not.toBeVisible();
   for (let step = 1; step < 9; step++) {
@@ -513,12 +530,16 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       await dialog
       .getByLabel('Descriere / justificare', { exact: true })
       .fill('Verified synthetic source group ' + step);
-    await dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ }).check();
+    await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
     await expect(dialog).not.toBeVisible();
   }
   const verified = await detail();
   expect(verified.lines).toHaveLength(9);
+  const pendingMapping = verified.lines.flatMap((l: any) => l.data.taxes).find((tax: any) => Number(tax.printedRate) === 21);
+  expect(pendingMapping).toMatchObject({rateId:'00000000-0000-0000-0000-000000000000'});
+  expect(Number(pendingMapping.vat)).toBe(2.1);
+  expect(Number(pendingMapping.base)).toBe(10);
   const withoutCompanyCui = verified.lines.find((l: any) => l.data.country === 'RO' && l.data.hasCompanyCui === false);
   expect(withoutCompanyCui).toBeTruthy();
   expect(withoutCompanyCui.data.cui).toBeNull();

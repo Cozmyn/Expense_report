@@ -132,12 +132,12 @@ public static class ReceiptAccountingExport
                             line.Position,
                             line.Id.ToString(),
                             d.Cui,
-                            mapping == null ? null : Rules.Number(mapping, "rate"),
+                            tax.PrintedRate ?? (mapping == null ? (decimal?)null : Rules.Number(mapping, "rate")),
                             d.TaxCurrency,
                             tax.Base,
                             tax.Vat,
                             Rules.Money(tax.Base + tax.Vat),
-                            tax.RateId.ToString(),
+                            tax.RateId == Guid.Empty ? "" : tax.RateId.ToString(),
                         ]
                     );
                 }

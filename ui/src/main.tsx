@@ -1401,7 +1401,7 @@ function ReportDetail({
               <span className="muted">{r.number} · {r.lines.length} {t('bonuri salvate', 'saved receipts')}</span>
             </div>
             {financeReview && <Field name={t('Motiv corecție Finance', 'Finance correction reason')}>
-              <input value={reason} onChange={(e) => Reason(e.target.value)}
+              <input data-finance-reason value={reason} onChange={(e) => Reason(e.target.value)}
                 placeholder={t('Motivul modificărilor în review', 'Reason for changes during review')} required />
             </Field>}
             {r.lines.length > 0 && <details className="workbench-receipts">
@@ -1491,9 +1491,11 @@ function ReportDetail({
                       const next = review?.candidates?.find((g: Any) => g.state === 'ReviewRequired');
                       if (next && !next.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')))
                         Editing(await prepareReceipt(result, file, {...next, sourceGroupId:next.id}, masters, t, refresh));
+                      else if (!next && own && result.lines.length < 50)
+                        Editing(newReceipt());
                     });
                   } else {
-                    Editing(openNext ? (nextReceipt || newReceipt()) : null);
+                    Editing(openNext ? (nextReceipt || (own && result.lines.length < 50 ? newReceipt() : null)) : null);
                   }
                   return;
                 }
@@ -1513,7 +1515,7 @@ function ReportDetail({
                       );
                       currentVersion = uploaded.version;
                     }
-                    Editing(openNext ? (nextReceipt || newReceipt()) : null);
+                    Editing(openNext ? (nextReceipt || (own && result.lines.length < 50 ? newReceipt() : null)) : null);
                   } finally {
                     await refresh();
                   }
@@ -1960,15 +1962,15 @@ function ReceiptAccounting({ line, masters, t }: Any) {
                   21,
                   ...d.taxes.map((tax: Any) =>
                     Number(
-                      JSON.parse(masters.find((m: Any) => m.id === tax.rateId)?.json || '{}')
-                        .rate || 0,
+                      tax.printedRate ?? JSON.parse(masters.find((m: Any) => m.id === tax.rateId)?.json || '{}')
+                        .rate ?? 0,
                     ),
                   ),
                 ]),
               ).map((pct) => {
                 const row = d.taxes.find((tax: Any) => {
                   const master = masters.find((m: Any) => m.id === tax.rateId);
-                  return master && Number(JSON.parse(master.json).rate) === pct;
+                  return Number(tax.printedRate ?? (master ? JSON.parse(master.json).rate : -1)) === pct;
                 });
                 return (
                   <tr key={pct}>

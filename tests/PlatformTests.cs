@@ -133,8 +133,9 @@ public class PlatformTests
         Assert.Throws<DomainException>(() =>
             PlatformFeatures.AccountingPermission(Principal("Employee"), d, "Approved")
         );
-        Assert.Throws<DomainException>(() => PlatformFeatures.AccountingPermission(Principal("Finance"), d, null));
-        PlatformFeatures.AccountingPermission(Principal("Finance"), d, "Verified mapping");
+        Assert.Throws<DomainException>(() => PlatformFeatures.AccountingPermission(Principal("Finance"), d, null, financeReview: true));
+        Assert.Throws<DomainException>(() => PlatformFeatures.AccountingPermission(Principal("Finance"), d, "Not a review"));
+        PlatformFeatures.AccountingPermission(Principal("Finance"), d, "Verified mapping", financeReview: true);
     }
 
     [Fact]

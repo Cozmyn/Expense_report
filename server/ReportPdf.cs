@@ -90,7 +90,7 @@ public static class ReportPdf
             foreach (var tax in d.Taxes)
             {
                 var mapping = masters?.FirstOrDefault(m => m.Id == tax.RateId);
-                var rate = mapping == null ? tax.RateId.ToString() : Rules.Number(mapping, "rate") + "%";
+                var rate = tax.PrintedRate is { } printed ? printed + "%" : mapping == null ? tax.RateId.ToString() : Rules.Number(mapping, "rate") + "%";
                 Text(
                     $"Cotă / Rate: {rate} · Bază / Base: {tax.Base:0.00} · TVA plătit / VAT paid: {tax.Vat:0.00} {d.TaxCurrency}"
                 );

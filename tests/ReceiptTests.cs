@@ -333,6 +333,68 @@ public class ReceiptTests
     }
 
     [Fact]
+    public async Task UnmappedPrintedVatCanPassEmployeeAndManagerButCannotPassFinance()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var alice = await db.Users.SingleAsync(u => u.UserName == "alice");
+        var manager = await db.Users.SingleAsync(u => u.UserName == "manager");
+        var finance = await db.Users.SingleAsync(u => u.UserName == "finance");
+        var (report, masters) = Fixture();
+        report.EmployeeId = alice.Id;
+        report.ManagerId = manager.Id;
+        var mapping = masters.Single(m => m.Kind == "vat" && Rules.Number(m, "rate") == 21m);
+        masters.Remove(mapping);
+        foreach (var old in await db.Masters.Where(m => m.Kind == "vat").ToListAsync())
+            if (Rules.Number(old, "rate") == 21m) old.Active = false;
+        db.Reports.Add(report);
+        db.Masters.AddRange(masters);
+        await db.SaveChangesAsync();
+
+        System.Security.Claims.ClaimsPrincipal Principal(User user, string role) => new(
+            new System.Security.Claims.ClaimsIdentity(
+                [new(System.Security.Claims.ClaimTypes.NameIdentifier, user.Id),
+                 new(System.Security.Claims.ClaimTypes.Role, role)], "test"));
+        var svc = new Reports(db);
+        var line = Assert.Single(report.Lines);
+        var source = line.Data();
+        var taxes = source.Taxes.Select(t => t.RateId == mapping.Id
+            ? t with { RateId = Guid.Empty, PrintedRate = 21m, State = VatEvidenceState.PrintedAmount }
+            : t.Vat == 0 ? t with { State = VatEvidenceState.ExplicitZero } : t).ToList();
+        await svc.Apply(line, source with { Taxes = taxes, CalculateVatBases = true });
+        await db.SaveChangesAsync();
+        Assert.Equal(21m, Assert.Single(line.Data().Taxes.Where(t => t.RateId == Guid.Empty)).PrintedRate);
+        Assert.DoesNotContain(await svc.Validate(report), p => p.Blocking);
+        await svc.Submit(report, Principal(alice, "Employee"));
+        await db.SaveChangesAsync();
+        Assert.Equal(States.Manager, report.State);
+        await svc.Action(report, Principal(manager, "Manager"), "approve", null);
+        await db.SaveChangesAsync();
+        Assert.Equal(States.Finance, report.State);
+        Assert.Contains(await svc.Validate(report), p => p.Code == "vat_mapping" && p.Blocking);
+        var error = await Assert.ThrowsAsync<DomainException>(() =>
+            FinancialCalculations.Accept(db, svc, report, line, Principal(finance, "Finance"), "Review original receipt"));
+        Assert.Equal("financial_validation", error.Code);
+        Assert.Contains("vat_mapping", error.Message);
+        // The mapping is configured and the same printed evidence is saved
+        // by Finance with no invented tax ID or altered receipt amount.
+        db.Masters.Add(mapping);
+        await db.SaveChangesAsync();
+        await svc.Apply(line, line.Data() with
+        {
+            Taxes = line.Data().Taxes.Select(t => t.RateId == Guid.Empty
+                ? t with { RateId = mapping.Id } : t).ToList(),
+            CalculateVatBases = true,
+        });
+        await db.SaveChangesAsync();
+        Assert.DoesNotContain((await FinancialCalculations.Preview(db, line)).Issues, p => p.Code == "vat_mapping");
+        Assert.Equal(332m, Rules.TaxTotal(line.Data()));
+        Assert.Equal(21m, line.Data().Taxes.Single(t => t.RateId == mapping.Id).Vat);
+    }
+
+    [Fact]
     public async Task SupplierLookupNormalizesCuiAndUsesReceiptDate()
     {
         await using var f = new Factory();

@@ -103,8 +103,8 @@ public record TaxData(
     VatEvidenceState? State = null,
     string? EvidenceReference = null,
     int? EvidencePage = null,
-    // Draft-only evidence when no accounting mapping is available yet.
-    // The final receipt still requires a valid effective RateId.
+    // Printed evidence can be recorded before Finance resolves the ERP mapping.
+    // Guid.Empty means unresolved, never an accounting code.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     decimal? PrintedRate = null
 );

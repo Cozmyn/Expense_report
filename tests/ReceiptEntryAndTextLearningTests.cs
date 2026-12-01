@@ -86,7 +86,35 @@ public class ReceiptEntryAndTextLearningTests
         Assert.Equal(21m, row.PrintedRate);
         Assert.Equal(21m, row.Vat);
         Assert.Equal(100m, row.Base);
-        Assert.Throws<DomainException>(() => ReceiptVatEntry.Calculate(restored, masters, new()));
+        var result = ReceiptVatEntry.Calculate(restored, masters, new());
+        Assert.False(result.CalculateVatBases);
+        Assert.Equal(21m, Assert.Single(result.Taxes).PrintedRate);
+        Assert.Equal(100m, Assert.Single(result.Taxes).Base);
+        var line = new Line { Json = Serialization.Write(result), EstimatedRon = 121m };
+        var issues = Rules.VatIssues(line, masters);
+        Assert.Contains(issues, p => p.Blocking && p.Code == "vat_mapping");
+        Assert.DoesNotContain(issues, p => p.Blocking && p.Code != "vat_mapping");
+        var report = new Report { Lines = [line], State = States.Draft };
+        Assert.DoesNotContain(Rules.Validate(report, masters), p => p.Code == "vat_mapping");
+        report.State = States.Manager;
+        Assert.DoesNotContain(Rules.Validate(report, masters), p => p.Code == "vat_mapping");
+        report.State = States.Reapproval;
+        Assert.DoesNotContain(Rules.Validate(report, masters), p => p.Code == "vat_mapping");
+        report.State = States.Finance;
+        Assert.Contains(Rules.Validate(report, masters), p => p.Code == "vat_mapping" && p.Blocking);
+        report.State = States.Draft;
+        Assert.Contains(Rules.Validate(report, masters, erp: true), p => p.Code == "vat_mapping" && p.Blocking);
+        var mismatched = new Line { Json = Serialization.Write(result with { Amount = 130m }), EstimatedRon = 130m };
+        Assert.Contains(Rules.VatIssues(mismatched, masters), p => p.Code == "vat_total" && p.Blocking);
+        var resolved = ReceiptVatEntry.Calculate(Expense(121m,
+            [new(Vat(masters, 21).Id, 0m, 21m, PrintedRate: 21m)]), masters, new());
+        Assert.Null(Assert.Single(resolved.Taxes).PrintedRate);
+        Assert.DoesNotContain(Rules.VatIssues(new Line { Json = Serialization.Write(resolved), EstimatedRon = 121m }, masters),
+            p => p.Code == "vat_mapping");
+        Assert.Throws<DomainException>(() => ReceiptVatEntry.Calculate(
+            Expense(121m, [new(Guid.Empty, 0m, 21m, PrintedRate: 19m)]), masters, new()));
+        Assert.Throws<DomainException>(() => ReceiptVatEntry.Calculate(
+            Expense(121m, [new(Guid.NewGuid(), 0m, 21m, PrintedRate: 21m)]), masters, new()));
     }
 
     [Fact]

@@ -384,7 +384,8 @@ public class Reports(Db db, Posting? posting = null)
         {
             var defaults = Rules.VatIssues(l, masters);
             problems.RemoveAll(p => p.LineId == l.Id && defaults.Any(x => x.Code == p.Code));
-            problems.AddRange((await FinancialCalculations.Preview(db, l)).Issues);
+            problems.AddRange((await FinancialCalculations.Preview(db, l)).Issues
+                .Where(p => p.Code != "vat_mapping" || Rules.ShowFinanceVatMapping(r.State, erp)));
         }
         problems.AddRange(await OcrReviews.Problems(db, r));
         var otherLines = await db.Lines.Where(l => !l.Archived).ToListAsync();
