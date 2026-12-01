@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import DocumentViewer from './DocumentViewer';
+import { api } from './api';
 import { ocrFieldLabel } from './OcrLabels';
 
 type Any = Record<string, any>;
@@ -26,6 +27,8 @@ export default function ReceiptAuditReview({
   const [selectedId, Selected] = useState<string | null>(null);
   const [focused, Focus] = useState<Region | null>(null);
   const [focusToken, Token] = useState(0);
+  const [history, History] = useState<Any | null>(null);
+  const [historyBusy, HistoryBusy] = useState(false);
   const lines: Any[] = report.lines || [];
   if (!lines.length) return null;
   const current = lines.find((l) => l.id === selectedId) || lines[0];
@@ -73,6 +76,7 @@ export default function ReceiptAuditReview({
   } : null;
   const choose = (line: Any) => {
     Selected(line.id);
+    History(null);
     Focus(null);
     Token((n) => n + 1);
   };
@@ -205,6 +209,22 @@ export default function ReceiptAuditReview({
               </div>
             </section>
           )}
+          {finance && group && <section className="receipt-section">
+            <button type="button" className="secondary" disabled={historyBusy} onClick={async () => {
+              const id = group.bundleId;
+              HistoryBusy(true);
+              try { History({id, entries:await api(`/reports/${report.id}/documents/${id}/feedback`)}); }
+              catch (e) { History({id, error:(e as Error).message}); }
+              finally { HistoryBusy(false); }
+            }}>{t('Istoric valori corectate', 'Correction history')}</button>
+            {history?.id === group.bundleId && (history.error
+              ? <p role="alert" className="error">{history.error}</p>
+              : (history.entries || []).map((entry: Any, index: number) => <div key={index} className="receipt-history-entry">
+                <strong>{new Date(entry.at).toLocaleString()} · {entry.actor}</strong>
+                {(entry.fields || []).map((field: Any, n: number) => <p key={n}>{ocrFieldLabel(field.field, t)}: {field.raw ?? '—'} → {field.verified ?? '—'}</p>)}
+                {!entry.fields?.length && <p>{t('Confirmat fără corecții.', 'Confirmed without corrections.')}</p>}
+              </div>))}
+          </section>}
           {editable && (
             <button type="button" className="primary"
               onClick={() => onEdit(current)}>

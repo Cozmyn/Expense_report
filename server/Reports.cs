@@ -394,7 +394,7 @@ public class Reports(Db db, Posting? posting = null)
         );
     }
 
-    public async Task<List<Problem>> Validate(Report r, bool erp = false)
+    public async Task<List<Problem>> Validate(Report r, bool erp = false, ISet<Guid>? pendingIntake = null)
     {
         var masters = await db.Masters.ToListAsync();
         var problems = Rules.Validate(r, masters, erp, await db.SupplierAccounts.ToListAsync());
@@ -411,7 +411,7 @@ public class Reports(Db db, Posting? posting = null)
             problems.AddRange((await FinancialCalculations.Preview(db, l)).Issues
                 .Where(p => p.Code != "vat_mapping" || Rules.ShowFinanceVatMapping(r.State, erp)));
         }
-        problems.AddRange(await OcrReviews.Problems(db, r));
+        problems.AddRange(await OcrReviews.Problems(db, r, pendingIntake));
         var otherLines = await db.Lines.Where(l => !l.Archived).ToListAsync();
         var hashes = (await db.Evidence.Where(e => !e.Archived).ToListAsync())
             .GroupBy(e => e.Hash)

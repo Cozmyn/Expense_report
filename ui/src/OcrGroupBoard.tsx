@@ -18,10 +18,10 @@ export default function OcrGroupBoard({
   disabled,
   createDisabled,
 }: Any) {
-  const advancedRef = React.useRef<HTMLDetailsElement>(null);
-  // Preserve advanced controls while the user works: resolving the final
-  // unassigned page must not suddenly collapse the in-progress editor.
-  const [advancedOpen, AdvancedOpen] = useState(false);
+  const advancedRef = React.useRef<HTMLElement>(null);
+  // Only unresolved grouping needs its own controls; ordinary single-file
+  // intake goes directly to the editor. Keep an exception session open until
+  // the user enters a receipt rather than hiding controls after each mutation.
   const [technicalOpen, TechnicalOpen] = useState(false);
   const [activeGroupId, ActiveGroup] = useState<string | null>(null);
   const [focus, Focus] = useState<Region | null>(null),
@@ -37,10 +37,7 @@ export default function OcrGroupBoard({
     [splitPages, SP] = useState(''),
     [regionGroup, RG] = useState<Any | null>(null),
     [regions, Regions] = useState<Region[]>([]),
-    [history, H] = useState<Any[] | null>(null),
-    [feedback, Feedback] = useState<Any[] | null>(null),
-    [events, Events] = useState<Any[] | null>(null),
-    [existing, X] = useState<Any>({}),
+     [existing, X] = useState<Any>({}),
     [visibleCounts, VisibleCounts] = useState<Record<number, number>>({});
   const base = '/reports/' + report.id + '/documents/' + file.id;
   useEffect(() => {
@@ -89,10 +86,14 @@ export default function OcrGroupBoard({
     const accepted = propose({...candidate, sourceGroupId: candidate.id});
     if (accepted) {
       TechnicalOpen(false);
-      AdvancedOpen(false);
-    }
+     }
     return accepted;
   };
+  useEffect(() => {
+    const review = data?.review;
+    if (review && !disabled && (review.unassignedPages?.length || review.pageStates?.some((p: Any) => p.error)))
+      TechnicalOpen(true);
+  }, [data, disabled]);
   useEffect(() => {
     const review = data?.review;
     if (!autoOpen || technicalOpen || disabled || changing || error ||
@@ -153,7 +154,9 @@ export default function OcrGroupBoard({
     g.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')));
   const pendingGroups = groups.filter((g: Any) => g.state === 'ReviewRequired');
   const controlsDisabled = changing || stale || !!disabled;
-  const openTechnical = () => { TechnicalOpen(true); AdvancedOpen(true); };
+  const openTechnical = () => { TechnicalOpen(true); };
+  const automaticEntry = autoOpen && !technicalOpen && !splitRequired && !review.duplicateUpload &&
+    !review.unassignedPages?.length && !review.pageStates?.some((p: Any) => p.error);
   const select = (id: string, checked: boolean) =>
     S((old) => (checked ? [...old, id] : old.filter((x) => x !== id)));
   const warning = (value: string) => {
@@ -196,7 +199,7 @@ export default function OcrGroupBoard({
     >
       <div className="ocr-review-summary-heading">
         <h3>{pendingGroups.length ? t('Bonuri extrase', 'Extracted receipts') : t('Bonuri salvate', 'Saved receipts')}</h3>
-        <span className="small muted">{groups.length - pendingGroups.length}/{groups.length}</span>
+        <span className="small muted">{pendingGroups.length ? pendingGroups.length + ' ' + t('de completat', 'to enter') : t('Verificare pagini', 'Page verification')}</span>
       </div>
       {file.receiptMode === 'Single' && groups.some((g: Any) =>
         g.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:'))
@@ -224,14 +227,6 @@ export default function OcrGroupBoard({
           </button>
         </div>
       )}
-      {technicalOpen && <details className="quick-help">
-        <summary>{t('Mai multe bonuri într-un PDF?', 'Multiple receipts in one PDF?')}</summary>
-        <ol>
-          <li>{t('Deschide delimitarea și configurează paginile/regiunile fiecărui bon.', 'Open boundaries and configure pages/regions for each receipt.')}</li>
-          <li>{t('Creează câte un grup separat și verifică datele extrase.', 'Create one document group per receipt and review the extracted fields.')}</li>
-          <li>{t('Confirmă fiecare grup pentru a crea cheltuieli separate.', 'Confirm each group to create separate expenses.')}</li>
-        </ol>
-      </details>}
       {technicalOpen && (file.receiptMode !== 'Single' || review.tombstones?.some(
         (g: Any) => g.state === 'Split'
       )) && (
@@ -260,36 +255,21 @@ export default function OcrGroupBoard({
         </p>
       )}
       <fieldset className="ocr-review-controls" disabled={controlsDisabled}>
-        {!technicalOpen && !splitRequired && (
-          <div className="ocr-direct-list" aria-label={t('Bonuri extrase din document', 'Receipts extracted from document')}>
-            {groups.map((g: Any, index: number) => {
-              const active = activeEditingGroupId === g.id;
-              const title = groups.length > 1 ? t('Bon', 'Receipt') + ' ' + (index + 1) : t('Bon detectat', 'Detected receipt');
-              const info = t('Pagini', 'Pages') + ' ' + g.pages.join(', ') +
-                (g.fields?.amount?.value ? ' · ' + g.fields.amount.value + ' ' + (g.fields.currency?.value || '') : '');
-              return g.state === 'Verified' ? (
-                <div className="ocr-direct-row" key={g.id}>
-                  <div><strong>{title}</strong><small>{info}</small></div>
-                  <span className="small muted">{t('Salvat', 'Saved')}</span>
-                </div>
-              ) : (
-                <button key={g.id} type="button" className={'ocr-direct-row ocr-group-choice' + (active ? ' active' : '')}
-                  data-ocr-group-id={g.id} aria-current={active ? 'true' : undefined}
-                  disabled={createDisabled || g.state !== 'ReviewRequired'}
-                  onClick={() => openCandidate(g)}>
-                  <span><strong>{title}</strong><small>{info}</small></span>
-                  <span className="small">{active ? t('În completare', 'Being entered') :
-                    t('Completează', 'Enter details')}</span>
-                </button>
-              );
-            })}
+        {!technicalOpen && !splitRequired && pendingGroups.length > 0 && (
+          automaticEntry ? <p role="status">{t('Se deschide formularul bonului…', 'Opening receipt entry…')}</p> :
+          <div className="ocr-direct-list" aria-label={t('Bonuri de completat', 'Receipts to enter')}>
+            {pendingGroups.map((g: Any) => (
+              <button key={g.id} type="button" className="secondary pending-receipt-button"
+                data-ocr-group-id={g.id} disabled={createDisabled}
+                onClick={() => openCandidate(g)}>
+                {t('Continuă completarea', 'Resume receipt')} · {t('Pagini', 'Pages')} {g.pages.join(', ')}
+              </button>
+            ))}
           </div>
         )}
-        <button type="button" className="text-button ocr-technical-toggle" aria-expanded={technicalOpen}
-          onClick={() => technicalOpen ? TechnicalOpen(false) : openTechnical()}>
-          {technicalOpen ? t('Ascunde verificarea avansată', 'Hide advanced review') :
-            t('Verificare avansată: pagini și grupare', 'Advanced review: pages and grouping')}
-        </button>
+        {!technicalOpen && !automaticEntry && !splitRequired && file.receiptMode !== 'Single' && pendingGroups.length > 0 && (
+          <button type="button" className="text-button" onClick={openTechnical}>{t('Corectează delimitarea bonurilor', 'Correct receipt boundaries')}</button>
+        )}
         {review.duplicateUpload && (
           <p className="issue warning" role="status">
             {t(
@@ -337,7 +317,7 @@ export default function OcrGroupBoard({
             </button>
           </div>
         )}
-        {review.coverageRequired && (technicalOpen || pendingGroups.length === 0) && (
+        {review.coverageRequired && review.missingCoveragePages?.length > 0 && (technicalOpen || pendingGroups.length === 0) && (
           <section className="panel" aria-label={t('Confirmarea tuturor bonurilor', 'Confirm all visible receipts')}>
             <h4>{t('Confirmă fiecare bon vizibil pe pagină', 'Account for every visible receipt on each page')}</h4>
             <p className="small">
@@ -392,15 +372,8 @@ export default function OcrGroupBoard({
           </section>
         )}
         {technicalOpen && <>
-        <details className="ocr-group-tools" ref={advancedRef}
-          open={advancedOpen || review.unassignedPages.length > 0}
-          onToggle={(event) => AdvancedOpen(event.currentTarget.open)}>
-          <summary className="ocr-advanced-toggle">
-            {t('Instrumente avansate: pagini, unire și separare', 'Advanced tools: pages, merge and split')}
-            {review.unassignedPages.length > 0
-              ? ' · ' + review.unassignedPages.length + ' ' + t('pagini neatribuite', 'unassigned pages')
-              : ''}
-          </summary>
+        <section className="ocr-group-tools" ref={advancedRef}>
+          <h4>{t('Corectează paginile și delimitarea', 'Correct pages and boundaries')}</h4>
           <p className="small muted">
             {t('Folosește aceste instrumente numai dacă OCR a grupat greșit bonurile sau există pagini neatribuite. Bonurile verificate și originalele rămân disponibile.',
               'Use these tools when OCR has grouped receipts incorrectly or pages remain unassigned. Verified receipts and originals stay available.')}
@@ -514,7 +487,7 @@ export default function OcrGroupBoard({
             {t('Separă paginile', 'Split pages')}
           </button>
         </div>
-        </details>
+        </section>
         {groups.length > 1 && (
           <div className="receipt-group-switcher" role="group" aria-label={t('Selectează bonul pentru verificare', 'Choose receipt to review')}>
             {groups.map((g: Any, index: number) => (
@@ -861,117 +834,6 @@ export default function OcrGroupBoard({
           ))}
         </section>
         </>}
-        {technicalOpen && <button
-          className="text-button"
-          onClick={() => perform(async () => Events(await api(base + '/events')))}
-        >
-          {t('Evenimente de procesare', 'Processing events')}
-        </button>}
-        {events && (
-          <ol>
-            {events.map((event: Any) => (
-              <li key={event.id}>
-                {t(
-                  (
-                    {
-                      DocumentUploaded: 'Document încărcat',
-                      ProcessingStarted: 'Procesare începută',
-                      DocumentNormalized: 'Pagini pregătite',
-                      DocumentSegmented: 'Grupuri identificate',
-                      ExtractionCompleted: 'Extragere finalizată',
-                      HumanCorrectionApplied: 'Valori corectate',
-                      DocumentVerified: 'Document verificat',
-                      OcrJobFailed: 'Extragere eșuată',
-                    } as Any
-                  )[event.type] || event.type,
-                  event.type,
-                )}{' '}
-                · {new Date(event.created).toLocaleString(t('ro-RO', 'en-GB'))} ·{' '}
-                {t(
-                  (
-                    {
-                      Pending: 'În așteptare',
-                      Processing: 'În livrare',
-                      Completed: 'Publicat',
-                      Failed: 'Livrare eșuată',
-                    } as Any
-                  )[event.delivery] || event.delivery,
-                  event.delivery,
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-        <button
-          className="text-button"
-          onClick={() => perform(async () => Feedback(await api(base + '/feedback')))}
-        >
-          {t('Istoric valori corectate', 'Correction history')}
-        </button>
-        {feedback?.map((entry: Any, index: number) => (
-          <section key={index}>
-            <h4>
-              {new Date(entry.at).toLocaleString(t('ro-RO', 'en-GB'))} · {entry.actor}
-            </h4>
-            {entry.fields.length === 0 ? (
-              <p>
-                {t(
-                  'Valorile au fost confirmate fără corecții.',
-                  'Values were confirmed without corrections.',
-                )}
-              </p>
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>{t('Câmp', 'Field')}</th>
-                      <th>OCR</th>
-                      <th>{t('Anterior', 'Previous')}</th>
-                      <th>{t('Verificat', 'Verified')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {entry.fields.map((f: Any) => (
-                      <tr key={f.field}>
-                        <td>
-                          {f.field.startsWith('vat.')
-                            ? t(
-                                (f.field.endsWith('.vat') ? 'TVA ' : 'Bază ') +
-                                  f.field.split('.')[1] +
-                                  '%',
-                                (f.field.endsWith('.vat') ? 'VAT ' : 'Base ') +
-                                  f.field.split('.')[1] +
-                                  '%',
-                              )
-                            : ocrFieldLabel(f.field, t)}
-                        </td>
-                        <td>{f.raw ?? '—'}</td>
-                        <td>{f.previous ?? '—'}</td>
-                        <td>{f.verified ?? '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        ))}
-        {technicalOpen && <button
-          className="text-button"
-          onClick={() => perform(async () => H(await api(base + '/extractions')))}
-        >
-          {t('Istoric extrageri originale', 'Original extraction history')}
-        </button>}
-        {history?.map((a) => (
-          <section key={a.id}>
-            <h4>
-              {new Date(a.created).toLocaleString(t('ro-RO', 'en-GB'))} ·{' '}
-              {a.fingerprint.slice(0, 12)}
-            </h4>
-            <pre className="ocr-text">{JSON.parse(a.json).text}</pre>
-          </section>
-        ))}
       </fieldset>
     </section>
   );

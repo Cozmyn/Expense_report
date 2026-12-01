@@ -703,6 +703,9 @@ export default function ReceiptModal({
   const missing = (condition: boolean, key: string, ro: string, en: string) => {
     if (condition) missingFields.push({key, label: t(ro, en)});
   };
+  missing(!expense.id && (!expense.sourceOriginal || expense.sourceOriginal.scan !== 'Clean'), 'evidence',
+    'Încarcă fotografia sau PDF-ul bonului și așteaptă scanarea înainte de salvare.',
+    'Upload the receipt photo or PDF and wait for scanning before saving.');
   missing(!d.country, 'country', 'Țara furnizorului', 'Supplier country');
   missing(domestic && !classificationReady, 'hasCompanyCui', 'Precizează dacă bonul are CUI-ul companiei', 'Specify whether the company VAT ID is printed');
   missing(!vatDateReady, 'date', 'Completează data bonului / documentului', 'Enter receipt / document date');
@@ -788,7 +791,8 @@ export default function ReceiptModal({
         )
       : [];
   const focusOcrField = (key: string) => {
-    const field = key === 'financeReason' ? document.querySelector<HTMLElement>('[data-finance-reason]') :
+    const field = key === 'evidence' ? document.querySelector<HTMLElement>('.capture-panel .capture-heading button') :
+      key === 'financeReason' ? document.querySelector<HTMLElement>('[data-finance-reason]') :
       dialogRef.current?.querySelector<HTMLElement>(`[data-ocr-field="${key}"]`);
     field?.scrollIntoView({ block: 'center' });
     field?.focus();
@@ -1937,8 +1941,8 @@ export default function ReceiptModal({
                   <ul>{missingFields.map((item, index) => <li key={item.key + ':' + index}><button type="button" className="text-button"
                     onClick={() => focusOcrField(item.key)}>{item.label}</button></li>)}</ul>
                 </>
-              ) : !finalBlocked && <p>{t('Datele obligatorii sunt complete. Salvează bonul sau salvează și continuă cu următorul. Trimiterea la aprobare se face din decont.',
-                'Required details are complete. Save the receipt or save and continue with the next one. Submit for approval from the report.')}</p>}
+              ) : !finalBlocked && <p>{t('Datele obligatorii sunt complete. Salvează bonul; acesta va apărea în lista de cheltuieli. Trimiterea la aprobare se face din decont.',
+                'Required details are complete. Save the receipt; it will appear in the expenses list. Submit for approval from the report.')}</p>}
               {!expense.id && draftStorageKey && <p className="small muted">{t('Anulează închide editorul fără a adăuga cheltuiala; ciorna recuperabilă rămâne disponibilă.', 'Cancel closes the editor without adding the expense; the recoverable draft remains available.')}</p>}
               {waiting.map((message, i) => <p role="status" key={i}>{message}</p>)}
               {finalBlocked && !missingFields.length && !waiting.length && <p role="alert">{t('Validarea nu este încă finalizată. Verifică valorile documentului și mesajele de mai sus.', 'Validation is not complete. Check document values and the messages above.')}</p>}
@@ -2014,14 +2018,12 @@ export default function ReceiptModal({
               >
                 {submitting ? t('Se salvează…', 'Saving…') : t('Salvează bonul', 'Save receipt')}
               </button>
-              <button
+              {!expense.id && expense.hasNextReceipt && <button
                 type="submit" className="secondary"
                 onClick={() => { saveNextRequested.current = true; }}
                 disabled={submitting}
                 aria-describedby={footerStatusId}
-              >
-                {expense.sourceGroupId || expense.id || finance ? t('Salvează și următorul', 'Save and next') : t('Salvează și adaugă altă cheltuială', 'Save and add another expense')}
-              </button>
+              >{t('Salvează și următorul', 'Save and next')}</button>}
             </div>
           </form>
           {canMapText && <aside className={'receipt-source-workspace' + (original ? ' has-original' : '')}

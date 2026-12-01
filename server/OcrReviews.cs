@@ -404,7 +404,7 @@ public static class OcrReviews
         };
     }
 
-    public static async Task<List<Problem>> Problems(Db db, Report report)
+    public static async Task<List<Problem>> Problems(Db db, Report report, ISet<Guid>? pendingIntake = null)
     {
         var ids = report.Attachments.Where(a => !a.Archived).Select(a => a.Id).ToList();
         var reviews = await db.DocumentReviews.Where(r => ids.Contains(r.Id)).ToListAsync();
@@ -412,6 +412,8 @@ public static class OcrReviews
         foreach (
             var source in report.Attachments.Where(a => !a.Archived && a.Capture && !reviews.Any(v => v.Id == a.Id))
         )
+        {
+            pendingIntake?.Add(source.Id);
             issues.Add(
                 new(
                     "ocr_review_required",
@@ -419,6 +421,7 @@ public static class OcrReviews
                     "Uploaded document requires page review before submission."
                 )
             );
+        }
         foreach (var review in reviews)
         {
             var groups = await db.DocumentGroups.Where(g => g.BundleId == review.Id).ToListAsync();
@@ -428,12 +431,17 @@ public static class OcrReviews
                 var events = await db.DocumentEvents.AsNoTracking()
                     .Where(e => e.DocumentId == review.Id && e.Type == "ReceiptCoverageConfirmed").ToListAsync();
                 if (MissingReceiptCoverage(review, groups, events).Length > 0)
+                {
+                    pendingIntake?.Add(review.Id);
                     issues.Add(new(
                         "ocr_receipt_coverage",
                         "Confirmă explicit câte bonuri sunt vizibile pe fiecare pagină, după verificarea delimitării.",
                         "Confirm the number of visible receipts on every page after checking boundaries."));
+                }
             }
             if (Unassigned(review, groups).Length > 0)
+            {
+                pendingIntake?.Add(review.Id);
                 issues.Add(
                     new(
                         "ocr_unassigned_pages",
@@ -441,6 +449,7 @@ public static class OcrReviews
                         "Review unassigned pages in uploaded documents."
                     )
                 );
+            }
             if (
                 groups
                     .Where(Active)
@@ -450,6 +459,8 @@ public static class OcrReviews
                         || !report.Lines.Any(l => !l.Archived && l.Id == g.ExpenseId)
                     )
             )
+            {
+                pendingIntake?.Add(review.Id);
                 issues.Add(
                     new(
                         "ocr_unverified_groups",
@@ -457,6 +468,7 @@ public static class OcrReviews
                         "Verify each OCR document or mark it as supporting evidence with a reason."
                     )
                 );
+            }
         }
         return issues;
     }
