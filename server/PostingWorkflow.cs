@@ -41,6 +41,8 @@ public static class PostingWorkflow
 
     public static PostingReview Accept(Db db, Report r, PostingResult result, ClaimsPrincipal actor, string reason)
     {
+        Guard.Require(r.EmployeeId != Reports.Actor(actor), "forbidden",
+            "Confirmarea contabilă trebuie făcută de alt utilizator.", "Posting acceptance must be performed by another user.", 403);
         var record = new PostingReview
         {
             ReportId = r.Id,

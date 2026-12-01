@@ -22,3 +22,18 @@ test('Restricted workspace and report ERP tabs require the appropriate roles', (
   assert.equal(canVisit(readRoute('/reports/'+id+'/erp'),['Employee']),false);
   assert.equal(canVisit(readRoute('/reports/'+id+'/erp'),['Auditor']),true);
 });
+
+test('Finance report view/edit paths preserve workspace across tabs and require Finance', () => {
+  for (const suffix of ['', '/financials', '/approvals', '/history', '/erp', '/edit', '/edit/financials', '/edit/approvals', '/edit/history', '/edit/erp']) {
+    const path='/finance/reports/'+id+suffix;
+    const route=readRoute(path);
+    assert.equal(routePath(route),path);
+    assert.equal(route.workspace,'finance');
+    assert.equal(route.edit,suffix.startsWith('/edit'));
+    assert.equal(canVisit(route,['Employee']),false);
+    assert.equal(canVisit(route,['Admin','Auditor']),false);
+    assert.equal(canVisit(route,['Employee','Finance']),true);
+  }
+  assert.equal(readRoute('/finance/reports/'+id+'/edit/invalid').page,'not-found');
+  assert.equal(readRoute('/reports/'+id+'/approvals').page,'not-found');
+});
