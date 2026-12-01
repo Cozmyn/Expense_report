@@ -428,8 +428,10 @@ public static class ReceiptParser
                 foreach (var line in lines)
                 {
                     var rate = Regex.Match(line, @"(?<!\d)(\d{1,2}(?:[.,]\d+)?)\s*%");
-                    if (!rate.Success)
+                    var tillRate = OcrTextSelection.VatLabel(line);
+                    if (!rate.Success && !tillRate.Success)
                         continue;
+                    if (tillRate.Success) rate = tillRate;
                     if (!Regex.IsMatch(line, @"(?i)\b(?:TVA|VAT|TAX)\b"))
                     {
                         warnings.Add(
@@ -437,7 +439,7 @@ public static class ReceiptParser
                         );
                         continue;
                     }
-                    var pct = Number(rate.Groups[1].Value);
+                    var pct = Number(tillRate.Success ? tillRate.Groups["rate"].Value : rate.Groups[1].Value);
                     if (pct == null)
                         continue;
                     if (pct is 5 or 19)

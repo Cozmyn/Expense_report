@@ -14,6 +14,20 @@ public static class OcrTextSelection
     public static readonly string[] Fields = ["supplier", "cui", "invoice", "date", "currency", "amount", "hasCompanyCui", "taxVat:11", "taxVat:21"];
     public static bool Learnable(string field) => Fields.Contains(field) && field != "hasCompanyCui";
     static readonly Regex Money = new(@"(?<!\d)[-+]?\d+(?:[ .,]\d{3})*[.,]\d{2}(?!\d)");
+    // Explicit percentages or a till VAT class followed by a printed
+    // rate such as TVA A 21.00. A plain "TVA 21,00" is an amount, not a rate.
+    static readonly Regex VatPrefix = new(
+        @"^\s*(?:TVA|VAT|TAX)\s+(?:(?<letter>[A-Z])\s+)?(?<rate>\d{1,2}(?:[.,]\d+)?)(?:\s*(?<percent>%))?(?=\s|[:=]|$)",
+        RegexOptions.IgnoreCase);
+    public static Match VatLabel(string text)
+    {
+        var match = VatPrefix.Match(text);
+        if (!match.Success) return match;
+        if (match.Groups["percent"].Success ||
+            (match.Groups["letter"].Success && Regex.IsMatch(match.Groups["rate"].Value, @"^\d{1,2}[.,]00$")))
+            return match;
+        return Match.Empty;
+    }
     static readonly Regex Currency = new(@"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK)\b", RegexOptions.IgnoreCase);
     // Receipt dates are commonly printed without leading zeroes, with a
     // short year or with spaces inserted by OCR. Never interpret a timestamp

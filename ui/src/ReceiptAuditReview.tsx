@@ -217,7 +217,7 @@ export default function ReceiptAuditReview({
               catch (e) { History({id, error:(e as Error).message}); }
               finally { HistoryBusy(false); }
             }}>{t('Istoric valori corectate', 'Correction history')}</button>
-            {history?.id === group.bundleId && (history.error
+            {history && history.id === group.bundleId && (history.error
               ? <p role="alert" className="error">{history.error}</p>
               : (history.entries || []).map((entry: Any, index: number) => <div key={index} className="receipt-history-entry">
                 <strong>{new Date(entry.at).toLocaleString()} · {entry.actor}</strong>

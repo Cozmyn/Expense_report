@@ -1034,6 +1034,12 @@ export default function ReceiptModal({
             <X />
           </button>
         </div>
+        {!expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
+          f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (
+          <p className="receipt-hint" role="status">{t(
+            'OCR a folosit poziții și etichete învățate din bonuri confirmate ale acestui furnizor. Verifică valorile citite din documentul actual.',
+            'OCR used positions and labels learned from confirmed receipts from this supplier. Check the values read from the current document.')}</p>
+        )}
         <div className={'receipt-editor-layout' + (original ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor' : '')}
           role={canMapText ? 'region' : undefined}
           aria-label={canMapText ? t('Completare din text OCR', 'Fill from OCR text') : undefined}>
