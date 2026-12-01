@@ -713,7 +713,18 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const financeMenu = financePage.getByRole('button', { name: 'Deschide meniul', exact: true });
   if (await financeMenu.isVisible()) await financeMenu.click();
   await financePage.getByRole('button', { name: 'Finance', exact: true }).click();
+  await expect(financePage.getByLabel('Angajat',{exact:true})).toBeVisible();
+  await expect(financePage.getByLabel('Tip plată / card',{exact:true})).toBeVisible();
+  await expect(financePage.getByLabel('Perioada de la',{exact:true})).toBeVisible();
+  await expect(financePage.getByLabel('Perioada până la',{exact:true})).toBeVisible();
+  await expect(financePage.getByRole('heading',{name:/Deconturi active/})).toBeVisible();
+  await expect(financePage.getByRole('heading',{name:/Deconturi închise în perioadă/})).toBeVisible();
   await financePage.locator('.report-link:visible').filter({ hasText: report.purpose }).first().click();
+  await financePage.locator('.saved-expense-row').first().getByRole('button',{name:'Previzualizează',exact:true}).click();
+  const inlinePreview = financePage.getByRole('region',{name:'Previzualizare bon',exact:true});
+  await expect(inlinePreview).toBeVisible();
+  await inlinePreview.getByRole('button',{name:'Închide previzualizarea',exact:true}).click();
+  await expect(inlinePreview).toHaveCount(0);
   const financeEvidence = financePage.getByRole('region', { name: 'Verificare bonuri și OCR' });
   await expect(financeEvidence).toBeVisible();
   await expect(financeEvidence.getByRole('button',{name:'Istoric valori corectate',exact:true})).toBeVisible();

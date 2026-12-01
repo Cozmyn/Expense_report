@@ -59,6 +59,106 @@ public class FinancialWorkflowTests
     static ClaimsPrincipal FinanceUser() =>
         new(new ClaimsIdentity([new(ClaimTypes.NameIdentifier, "finance"), new(ClaimTypes.Role, "Finance")], "test"));
 
+    [Fact]
+    public async Task FinanceCorrectionRequiresEveryAssignedManagerAndSavesFxAtomically()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        Guid id, first, second;
+        string employeeId, managerId, otherManagerId;
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<User>>();
+            employeeId = (await users.FindByNameAsync("alice"))!.Id;
+            managerId = (await users.FindByNameAsync("manager"))!.Id;
+            var other = new User { UserName = "secondmanager", Name = "Second manager", Worker = "M2", ChangePassword = false };
+            Assert.True((await users.CreateAsync(other, "Valid-test-Password1!")).Succeeded);
+            Assert.True((await users.AddToRoleAsync(other, "Manager")).Succeeded);
+            otherManagerId = other.Id;
+            db.Masters.AddRange(
+                new Master { Kind="expenseTypes", Code="GENERAL", NameRo="General", From=new(2020,1,1) },
+                new Master { Kind="costCenters", Code="CC", NameRo="CC", From=new(2020,1,1) },
+                new Master { Kind="fx", Code="EUR", NameRo="EUR", Json=Serialization.Write(new { rate=5m }), From=new(2020,1,1) });
+            var r = new Report { EmployeeId=employeeId, ManagerId=managerId, Purpose="Finance approval plan",
+                Payment="Personal", CostCenter="CC", State=States.Manager, Revision=1,
+                Lines=[
+                    new Line { Position=1, EstimatedRon=50m, FxVersion="estimate", Json=Serialization.Write(Data(10m)),
+                        Evidence=[new Evidence { Hash=Guid.NewGuid().ToString(), Name="receipt-1.pdf", Mime="application/pdf", Scan="Clean", Size=100 }] },
+                    new Line { Position=2, EstimatedRon=20m, Json=Serialization.Write(Data(20m) with { Currency="RON", TaxCurrency="RON", Supplier="Other shop", Invoice="FX-2" }),
+                        Evidence=[new Evidence { Hash=Guid.NewGuid().ToString(), Name="receipt-2.pdf", Mime="application/pdf", Scan="Clean", Size=100 }] }
+                ] };
+            db.Reports.Add(r);
+            await db.SaveChangesAsync();
+            id=r.Id; first=r.Lines[0].Id; second=r.Lines[1].Id;
+        }
+        var finance = await Login(f,"finance");
+        var employee = await Login(f,"alice");
+        var manager = await Login(f,"manager");
+        var otherManager = await Login(f,"secondmanager");
+        var path = $"/api/finance/reports/{id}";
+        var reportPath = $"/api/reports/{id}";
+        var reason = "Verified Finance correction";
+        async Task<JsonElement> Post(HttpClient client,string url,object body)
+        {
+            Key(client);
+            using var response = await client.PostAsJsonAsync(url,body);
+            Assert.True(response.IsSuccessStatusCode,await response.Content.ReadAsStringAsync());
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        long Version(JsonElement view) => view.GetProperty("version").GetInt64();
+        Key(employee);
+        Assert.Equal(HttpStatusCode.Forbidden,(await employee.PostAsJsonAsync(path+"/start-correction",new VersionRequest(1,reason))).StatusCode);
+        var view = await Post(finance,path+"/start-correction",new VersionRequest(1,reason));
+        Assert.Equal(States.FinanceCorrection,view.GetProperty("state").GetString());
+        Key(manager);
+        Assert.False((await manager.PostAsJsonAsync(reportPath+"/actions/approve",new VersionRequest(Version(view),null))).IsSuccessStatusCode);
+        Key(finance);
+        Assert.False((await finance.PostAsJsonAsync(path+"/approval-plan",
+            new ApprovalPlanInput(Version(view),employeeId,employeeId,[new(first,null),new(second,otherManagerId)],reason))).IsSuccessStatusCode);
+        view=await Post(finance,path+"/approval-plan",new ApprovalPlanInput(Version(view),employeeId,managerId,
+            [new(first,null),new(second,otherManagerId)],reason));
+        var corrected = Data(10m) with { Supplier="Verified shop" };
+        Key(finance);
+        using(var invalid=await finance.PatchAsJsonAsync(reportPath+"/lines/"+first,
+            new LineEdit(Version(view),corrected,reason,FinanceFx:new("-5.25",null))))
+            Assert.False(invalid.IsSuccessStatusCode);
+        Key(finance);
+        using(var saved=await finance.PatchAsJsonAsync(reportPath+"/lines/"+first,
+            new LineEdit(Version(view),corrected,reason,FinanceFx:new("5.25",null))))
+        {
+            Assert.True(saved.IsSuccessStatusCode,await saved.Content.ReadAsStringAsync());
+            view=await saved.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        var line=view.GetProperty("lines").EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==first);
+        Assert.Equal(52.50m,line.GetProperty("finalRon").ValueKind==JsonValueKind.String
+            ? decimal.Parse(line.GetProperty("finalRon").GetString()!,System.Globalization.CultureInfo.InvariantCulture)
+            : line.GetProperty("finalRon").GetDecimal());
+        view=await Post(finance,path+"/resubmit",new VersionRequest(Version(view),reason));
+        Assert.Equal(States.Reapproval,view.GetProperty("state").GetString());
+        Key(manager);
+        Assert.Equal(HttpStatusCode.Forbidden,(await manager.PostAsJsonAsync(reportPath+"/actions/approve",
+            new VersionRequest(Version(view),null,otherManagerId))).StatusCode);
+        view=await Post(manager,reportPath+"/actions/approve",new VersionRequest(Version(view),null,managerId));
+        Assert.Equal(States.Reapproval,view.GetProperty("state").GetString());
+        var ledger=await finance.GetFromJsonAsync<JsonElement>("/api/finance/workspace");
+        var row=ledger.EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==id);
+        Assert.Equal(20m,row.GetProperty("pendingPersonal").GetDecimal());
+        Key(finance);
+        Assert.False((await finance.PostAsJsonAsync(reportPath+"/actions/complete",new VersionRequest(Version(view),reason))).IsSuccessStatusCode);
+        Key(manager);
+        Assert.Equal(HttpStatusCode.Forbidden,(await manager.PostAsJsonAsync(reportPath+"/actions/approve",
+            new VersionRequest(Version(view),null,managerId))).StatusCode);
+        view=await Post(otherManager,reportPath+"/actions/approve",new VersionRequest(Version(view),null,otherManagerId));
+        Assert.Equal(States.Finance,view.GetProperty("state").GetString());
+        view=await Post(finance,path+"/start-correction",new VersionRequest(Version(view),reason));
+        using var check=f.Services.CreateScope();
+        var verify=check.ServiceProvider.GetRequiredService<Db>();
+        Assert.Single(await verify.FxDecisions.Where(x=>x.LineId==first).ToListAsync());
+        var persisted=await verify.Reports.Include(x=>x.Lines).SingleAsync(x=>x.Id==id);
+        Assert.False(await FinanceApprovalPlan.AllApproved(verify,persisted));
+    }
+
     [Theory]
     [InlineData(InvoiceRounding.HalfAwayFromZero, 512.35)]
     [InlineData(InvoiceRounding.HalfToEven, 512.34)]

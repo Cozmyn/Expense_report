@@ -322,7 +322,7 @@ public static class PostingWorkflow
                         if (i.Action == "REJECT")
                         {
                             db.PostingReviews.Add(record);
-                            r.State = States.Finance;
+                            if (r.State != States.FinanceCorrection) r.State = States.Finance;
                         }
                         Reports.Touch(r);
                         svc.Log(

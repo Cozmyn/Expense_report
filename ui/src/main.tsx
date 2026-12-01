@@ -1390,7 +1390,9 @@ function ReportDetail({
               }
             />
           </Field>
-          <Field name={t('Aprobator implicit al decontului', 'Default report approver')}
+          <Field name={detail.approvalRouting?.routingMode === 'FinanceManual'
+            ? t('Aprobator implicit al decontului', 'Default report approver')
+            : t('Manager de aprobare (calculat automat)', 'Approval manager (calculated automatically)')}
             note={detail.approvalRouting?.routingMode === 'FinanceManual'
               ? t('Desemnat de Finance pentru acest decont.', 'Assigned by Finance for this report.')
               : detail.approvalRouting?.routingMode === 'Fixed'

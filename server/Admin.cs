@@ -223,7 +223,7 @@ public static class Admin
                             svc.Log(c.User, report.Id, "Report", "ApprovalOwnerRouted",
                                 new { managerId = oldManager },
                                 new { report.ManagerId, route.RoutingMode }, i.Reason);
-                            await svc.Notify(report, report.ManagerId, "ReapprovalRequired");
+                            await FinanceApprovalPlan.Notify(db,svc,report,"ReapprovalRequired");
                         }
                         svc.Log(
                             c.User,

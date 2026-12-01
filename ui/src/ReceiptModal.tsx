@@ -1666,6 +1666,17 @@ export default function ReceiptModal({
                 )}
               </section>
             )}
+            {finance && !identifiesSupplier && <section className="receipt-section">
+              <h3>{t('Furnizor și document', 'Supplier and document')}</h3>
+              <div className="form-grid">
+                <Field name={t('Denumire furnizor', 'Supplier name')}>
+                  <input value={d.supplier || ''} maxLength={256} onChange={e=>set('supplier',e.target.value)}/>
+                </Field>
+                <Field name={t('Număr bon / document', 'Receipt / document number')}>
+                  <input value={d.invoice || ''} maxLength={128} onChange={e=>set('invoice',e.target.value)}/>
+                </Field>
+              </div>
+            </section>}
             <section className="receipt-section">
               <h3>{vat ? t('Descriere și TVA', 'Description and VAT') : t('Descriere', 'Description')}</h3>
               <Field name={t('Descriere / justificare', 'Description / business justification')}>

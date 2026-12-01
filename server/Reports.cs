@@ -240,7 +240,7 @@ public class Reports(Db db, Posting? posting = null)
         r.CostCenter = value;
     }
 
-    public async Task Apply(Line l, ExpenseData input)
+    public async Task Apply(Line l, ExpenseData input, bool financeSupplierCorrection = false)
     {
         var header = await db.Reports.FindAsync(l.ReportId);
         if (header?.Payment != null)
@@ -320,7 +320,7 @@ public class Reports(Db db, Posting? posting = null)
                 .Masters.Where(m => m.Kind == "suppliers" && m.Code == Rules.Cui(d.Cui))
                 .ToListAsync();
             var found = suppliers.SingleOrDefault(m => Rules.Effective(m, date));
-            if (found != null)
+            if (found != null && (!financeSupplierCorrection || string.IsNullOrWhiteSpace(input.Supplier)))
                 d = d with { Supplier = found.NameRo };
         }
         FinancialCalculations.Invalidate(l, true);

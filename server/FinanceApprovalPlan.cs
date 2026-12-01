@@ -22,10 +22,12 @@ public static class FinanceApprovalPlan
     public static HashSet<string> Approved(Report report, IEnumerable<Decision> decisions)
     {
         var required = Required(report);
+        var legacyPlan = report.ApprovalOverrideManagerId == null
+            && !report.Lines.Any(l => !l.Archived && l.ApprovalManagerId != null);
         // Old decisions had no explicit assignment. They are valid only for
         // the legacy single-manager plan, never as approval of multiple owners.
         return decisions.Where(d => d.ReportId == report.Id && d.Revision == report.Revision && d.Action == "approve")
-            .Select(d => d.ApprovalManagerId ?? (required.Count == 1 ? required[0] : ""))
+            .Select(d => d.ApprovalManagerId ?? (legacyPlan && required.Count == 1 ? required[0] : ""))
             .Where(id => required.Contains(id)).ToHashSet(StringComparer.Ordinal);
     }
 
@@ -47,7 +49,8 @@ public static class FinanceApprovalPlan
     {
         if (string.IsNullOrWhiteSpace(id) || id == employeeId) return null;
         var manager = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id && u.Active);
-        if (manager == null || !await db.UserRoles.Join(db.Roles, ur=>ur.RoleId, role=>role.Id,
+        if (manager == null || !await PlatformFeatures.Active(db,manager,DateOnly.FromDateTime(DateTime.UtcNow))
+            || !await db.UserRoles.Join(db.Roles, ur=>ur.RoleId, role=>role.Id,
             (ur, role)=>new { ur.UserId, role.Name }).AnyAsync(x=>x.UserId == id && x.Name == "Manager")) return null;
         return manager;
     }
