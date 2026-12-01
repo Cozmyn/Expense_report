@@ -294,11 +294,17 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a16kAAAAASUVORK5CYII=',
     'base64',
   );
+  const reportUrl = page.url();
   const begin = async () => {
     await page.getByRole('button', { name: 'Adaugă bon / document', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Adaugă un bon / document' })).toBeVisible();
-    await expect(page.locator('.report-detail')).toHaveClass(/is-editing/);
-    await expect(page.locator('.capture-panel')).not.toBeVisible();
+    await expect(page.locator('.report-detail')).toHaveClass(/has-receipt-editor/);
+    await expect(page.locator('.capture-panel')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Datele decontului', exact:true })).toBeVisible();
+    await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+    await expect(page.getByRole('button', {name:'Trimite la aprobare', exact:true})).toBeDisabled();
+    await expect(page.getByLabel('Adaugă PDF sau fotografie', {exact:true})).toBeDisabled();
+    await expect(page).toHaveURL(reportUrl);
     await expect(dialog.getByLabel('Metoda de plată', { exact: true })).toHaveCount(0);
     await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(cat);
   };
@@ -765,9 +771,13 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     });
   const board = page.getByRole('region', { name: 'Verificarea documentelor', exact: true });
   await expect(dialog).toBeVisible({timeout:90000});
-  await expect(board).not.toBeVisible();
-  // Clean extraction opens the first receipt directly. The second follows
-  // via Save and next, without revisiting the technical preview.
+  await expect(board).toBeVisible();
+  await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+  await expect(page.getByRole('heading', {name:'Datele decontului', exact:true})).toBeVisible();
+  await expect(page).toHaveURL(new RegExp('/reports/' + ocrReport.id + '$'));
+  await expect(board.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
+  // Clean extraction fills the first receipt in the report. The second
+  // follows via Save and next without a separate review page.
   await page.screenshot({ path: 'test-results/' + suffix + '-ocr-review.png', fullPage: true });
   for (let n = 0; n < 2; n++) {
     const reviewJson = await employee.get('/api/reports/' + ocrReport.id + '/documents/'
@@ -858,7 +868,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog).toBeVisible({timeout:90000});
   await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('10.00');
   await expect(dialog.locator('.receipt-source-workspace .receipt-original')).toBeVisible();
-  await expect(page.getByRole('region', {name:'Verificarea documentelor', exact:true})).not.toBeVisible();
+  await expect(page.getByRole('region', {name:'Verificarea documentelor', exact:true})).toBeVisible();
+  await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp('/reports/' + scannedReport.id + '$'));
   const scanSaved = (await (await employee.get('/api/reports/' + scannedReport.id)).json()).report;
   const scanResult = JSON.parse(scanSaved.attachments[0].ocr);
   const scannedTotal = scanResult.candidates[0].fields.amount;
@@ -933,7 +945,12 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await dialog.getByRole('button', {name:'Închide', exact:true}).click();
   await expect(dialog).not.toBeVisible();
   const compact = page.getByRole('region', {name:'Verificarea documentelor', exact:true});
-  await expect(compact.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toBeVisible();
+  await expect(compact.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
+  await expect(compact.locator('[data-ocr-group-id]')).toBeVisible();
+  await compact.locator('[data-ocr-group-id]').click();
+  await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+  await dialog.getByRole('button', {name:'Închide', exact:true}).click();
+  await expect(dialog).not.toBeVisible();
   await expect(compact.locator('.ocr-review-layout')).toHaveCount(0);
   // Self-service profile and password change must work on desktop and mobile.
   await page.getByRole('button', { name: 'Profilul meu', exact: true }).last().click();

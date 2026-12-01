@@ -14,7 +14,7 @@ export default function OcrGroupBoard({
   propose,
   linkExisting,
   autoOpen,
-  onAutoOpenDeclined,
+  activeEditingGroupId,
   disabled,
   createDisabled,
 }: Any) {
@@ -23,7 +23,6 @@ export default function OcrGroupBoard({
   // unassigned page must not suddenly collapse the in-progress editor.
   const [advancedOpen, AdvancedOpen] = useState(false);
   const [technicalOpen, TechnicalOpen] = useState(false);
-  const autoAttempted = React.useRef(false);
   const [activeGroupId, ActiveGroup] = useState<string | null>(null);
   const [focus, Focus] = useState<Region | null>(null),
     [focusPage, FP] = useState(1),
@@ -84,24 +83,27 @@ export default function OcrGroupBoard({
       RG(null);
       await refresh();
     });
-  // A confident newly uploaded document can go straight to the editor.
-  // The explicit human check in that editor is still required. Never skip
-  // duplicate, unassigned-page, incomplete extraction or split warnings.
+  // Normal OCR intake directly fills the report's inline form. Grouping
+  // exceptions remain explicit and never start an editor during regrouping.
+  const openCandidate = (candidate: Any) => {
+    const accepted = propose({...candidate, sourceGroupId: candidate.id});
+    if (accepted) {
+      TechnicalOpen(false);
+      AdvancedOpen(false);
+    }
+    return accepted;
+  };
   useEffect(() => {
     const review = data?.review;
-    if (!autoOpen || autoAttempted.current || disabled || changing || error ||
+    if (!autoOpen || technicalOpen || disabled || changing || error ||
         !data?.available || !review || review.version !== report.version) return;
     const groups = review.candidates || [];
     const conflict = groups.some((g: Any) => g.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:')));
     const first = groups.find((g: Any) => g.state === 'ReviewRequired');
-    autoAttempted.current = true;
     if (!first || review.duplicateUpload || review.unassignedPages?.length ||
-        review.pageStates?.some((p: Any) => p.error) || conflict) {
-      onAutoOpenDeclined?.();
-      return;
-    }
-    void propose({...first, sourceGroupId:first.id});
-  }, [autoOpen, data, report.version, disabled, changing, error]);
+        review.pageStates?.some((p: Any) => p.error) || conflict) return;
+    openCandidate(first);
+  }, [autoOpen, technicalOpen, data, report.version, disabled, changing, error]);
   if (error)
     return (
       <div role="alert">
@@ -193,7 +195,7 @@ export default function OcrGroupBoard({
       aria-label={t('Verificarea documentelor', 'Document review')}
     >
       <div className="ocr-review-summary-heading">
-        <h3>{pendingGroups.length ? t('Bonuri de verificat', 'Receipts to review') : t('Bonuri verificate', 'Verified receipts')}</h3>
+        <h3>{pendingGroups.length ? t('Bonuri extrase', 'Extracted receipts') : t('Bonuri salvate', 'Saved receipts')}</h3>
         <span className="small muted">{groups.length - pendingGroups.length}/{groups.length}</span>
       </div>
       {file.receiptMode === 'Single' && groups.some((g: Any) =>
@@ -259,21 +261,28 @@ export default function OcrGroupBoard({
       )}
       <fieldset className="ocr-review-controls" disabled={controlsDisabled}>
         {!technicalOpen && !splitRequired && (
-          <div className="ocr-direct-list">
-            {groups.map((g: Any, index: number) => (
-              <div className="ocr-direct-row" key={g.id}>
-                <div>
-                  <strong>{groups.length > 1 ? t('Bon', 'Receipt') + ' ' + (index + 1) : t('Bon detectat', 'Detected receipt')}</strong>
-                  <small>{t('Pagini', 'Pages')} {g.pages.join(', ')}
-                    {g.fields?.amount?.value ? ' · ' + g.fields.amount.value + ' ' + (g.fields.currency?.value || '') : ''}
-                  </small>
+          <div className="ocr-direct-list" aria-label={t('Bonuri extrase din document', 'Receipts extracted from document')}>
+            {groups.map((g: Any, index: number) => {
+              const active = activeEditingGroupId === g.id;
+              const title = groups.length > 1 ? t('Bon', 'Receipt') + ' ' + (index + 1) : t('Bon detectat', 'Detected receipt');
+              const info = t('Pagini', 'Pages') + ' ' + g.pages.join(', ') +
+                (g.fields?.amount?.value ? ' · ' + g.fields.amount.value + ' ' + (g.fields.currency?.value || '') : '');
+              return g.state === 'Verified' ? (
+                <div className="ocr-direct-row" key={g.id}>
+                  <div><strong>{title}</strong><small>{info}</small></div>
+                  <span className="small muted">{t('Salvat', 'Saved')}</span>
                 </div>
-                {g.state === 'Verified' ? <span className="small muted">{t('Salvat', 'Saved')}</span> :
-                  <button type="button" className="primary" disabled={createDisabled} onClick={() => propose({...g, sourceGroupId:g.id})}>
-                    {t('Revizuiește și creează bonul', 'Review and create receipt')}
-                  </button>}
-              </div>
-            ))}
+              ) : (
+                <button key={g.id} type="button" className={'ocr-direct-row ocr-group-choice' + (active ? ' active' : '')}
+                  data-ocr-group-id={g.id} aria-current={active ? 'true' : undefined}
+                  disabled={createDisabled || g.state !== 'ReviewRequired'}
+                  onClick={() => openCandidate(g)}>
+                  <span><strong>{title}</strong><small>{info}</small></span>
+                  <span className="small">{active ? t('În completare', 'Being entered') :
+                    t('Completează', 'Enter details')}</span>
+                </button>
+              );
+            })}
           </div>
         )}
         <button type="button" className="text-button ocr-technical-toggle" aria-expanded={technicalOpen}
@@ -650,9 +659,9 @@ export default function OcrGroupBoard({
                   <button
                     className="primary"
                     disabled={g.state === 'Verified' || splitRequired || createDisabled}
-                    onClick={() => propose({ ...g, sourceGroupId: g.id })}
+                    onClick={() => openCandidate(g)}
                   >
-                    {t('Revizuiește și creează bonul', 'Review and create receipt')}
+                    {t('Completează bonul', 'Enter receipt details')}
                   </button>
                   <a
                     className="secondary"

@@ -233,10 +233,14 @@ export default function ReceiptModal({
       ? document.activeElement
       : null;
     if (inline) {
-      // Inline review is not a modal, but keyboard users still need a
-      // predictable starting point after choosing a receipt.
-      titleRef.current?.focus();
-      return () => previouslyFocused?.focus();
+      // Keep the report visible and scroll the embedded form into view.
+      // Never restore focus to a removed/disabled button after saving.
+      titleRef.current?.focus({preventScroll: true});
+      titleRef.current?.scrollIntoView({block:'start'});
+      return () => {
+        if (previouslyFocused?.isConnected && !previouslyFocused.matches(':disabled'))
+          previouslyFocused.focus({preventScroll:true});
+      };
     }
     // Only the active dialog may be reached by sequential keyboard navigation.
     // Inert siblings prevent background controls from leaking into the focus order.

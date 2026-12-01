@@ -275,7 +275,11 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await screenshot('03-field-source-highlight');
   const sourceGroups = await review();
   await picker.getByRole('button').nth(sourceGroups.candidates.findIndex((g: any) => g.pages.includes(1))).click();
-  await board.getByRole('button', { name: 'Revizuiește și creează bonul' }).click();
+  await board.getByRole('button', { name: 'Completează bonul', exact:true }).click();
+  await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+  await expect(page.getByRole('heading', {name:'Datele decontului', exact:true})).toBeVisible();
+  await expect(page).toHaveURL(new RegExp('/reports/' + report.id + '$'));
+  await expect(board.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
   const textMapper = dialog.getByRole('region', { name: 'Completare din text OCR' });
   await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('yes');
   const companyVat = dialog.getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true });
@@ -485,7 +489,8 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   expect(draft.taxes.find((tax: any) => Number(tax.printedRate) === 21)).toMatchObject({
     rateId:'00000000-0000-0000-0000-000000000000',
   });
-  await board.getByRole('button', { name: 'Revizuiește și creează bonul' }).first().click();
+  const firstGroup = (await review()).candidates.find((g: any) => g.pages.includes(1));
+  await board.locator('[data-ocr-group-id="' + firstGroup.id + '"]').click();
   await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue('12.10');
   await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveValue(/^2\.10$/);
   await dateInput.fill('2026-10-15');
@@ -514,9 +519,8 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog).not.toBeVisible();
   for (let step = 1; step < 9; step++) {
     const state = await review();
-    const index = state.candidates.findIndex((g: any) => g.state !== 'Verified');
-    await picker.getByRole('button').nth(index).click();
-    await board.getByRole('button', { name: 'Revizuiește și creează bonul' }).click();
+    const next = state.candidates.find((g: any) => g.state === 'ReviewRequired');
+    await board.locator('[data-ocr-group-id="' + next.id + '"]').click();
     if (step === 1) {
       // Complete a real domestic receipt WITHOUT company CUI, proving that
       // supplier name, invoice number, CUI and VAT are not prerequisites.
