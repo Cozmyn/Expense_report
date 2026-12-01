@@ -279,12 +279,15 @@ public static class SupplierValidation
             if(!DateOnly.TryParse(entry.Data.Date,out var date)) continue;
             var check=checks.GetValueOrDefault((Rules.Cui(entry.Data.Cui),date));
             var paidVat=entry.Data.Taxes.Any(t=>t.Vat!=0);
-            if(paidVat && (check?.VatRegistered==false || entry.Data.SupplierVatRegistered==false))
-                warnings.Add(new("supplier_registry_vat","TVA calculat pentru un furnizor fără statut TVA confirmat. Verifică documentul și registrul fiscal.",
-                    "Paid VAT recorded for a supplier without confirmed VAT registration. Review the document and fiscal register.",entry.Line.Id,false));
+            if(paidVat && check?.VatRegistered==false)
+                warnings.Add(new("supplier_registry_vat","Registrul fiscal indică un furnizor neînregistrat în scopuri de TVA, dar bonul conține TVA. Verifică documentul.",
+                    "Fiscal register reports a non-VAT-registered supplier, but the receipt contains paid VAT. Review the document.",entry.Line.Id,false));
+            else if(paidVat && check?.VatRegistered!=true && entry.Data.SupplierVatRegistered==false)
+                warnings.Add(new("supplier_registry_vat","Bonul conține TVA, dar statutul TVA al furnizorului nu este confirmat.",
+                    "Receipt contains paid VAT but supplier VAT registration is unconfirmed.",entry.Line.Id,false));
             if(check?.Inactive==true)
                 warnings.Add(new("supplier_registry_inactive","Registrul fiscal indică un furnizor inactiv.","Fiscal register reports an inactive supplier.",entry.Line.Id,false));
-            if(check?.Valid!=true)
+            if(check?.Valid!=true || check.VatRegistered==null)
                 warnings.Add(new("supplier_registry_unverified","Statutul fiscal al furnizorului nu a fost confirmat.","Supplier fiscal status was not confirmed.",entry.Line.Id,false));
         }
         return warnings;

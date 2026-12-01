@@ -16,6 +16,24 @@ public class ReceiptEntryAndTextLearningTests
         DemoData.Center, "DEMO-PROJECT", gross, "RON", taxes, true, true, CalculateVatBases: true);
 
     [Fact]
+    public async Task PaidVatForNonRegisteredSupplierIsAFinanceWarning()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var masters = DemoData.Masters();
+        var data = Expense(121m, [new(Vat(masters,21).Id,100m,21m)]) with
+        { Cui = "RO18546294", HasCompanyCui = true, SupplierVatRegistered = true };
+        var line = new Line { Json = Serialization.Write(data) };
+        var report = new Report { Lines = [line] };
+        db.Audits.Add(new Audit { Entity=Rules.Cui(data.Cui), Action="SupplierExternallyChecked", Actor="test",
+            After=Serialization.Write(new ExternalSupplierResult("Verified",true,"Registry name","ro","en","ANAF v9",DateOnly.Parse(data.Date),VatRegistered:false)) });
+        await db.SaveChangesAsync();
+        Assert.Contains(await SupplierValidation.ReviewWarnings(db,report), p=>p.Code=="supplier_registry_vat" && !p.Blocking);
+    }
+
+    [Fact]
     public void ReceiptParserSeparatesCompanyCuiFromSupplierCui()
     {
         const string company = "9000000046";

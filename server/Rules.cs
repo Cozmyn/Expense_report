@@ -293,7 +293,7 @@ public static class Rules
             if (DomesticCompanyCui(d) && !SupplierVatChoiceMatches(d))
                 Add("supplier_vat_status", "Prefixul RO nu corespunde statutului TVA selectat. Verifică documentul.", "The RO prefix does not match the selected VAT status. Check the original.");
             if (DomesticCompanyCui(d) && d.SupplierVatRegistered == false && !d.SupplierConfirmed)
-                Add("supplier_vat_confirmation", "Confirmă că furnizorul cu CUI fără RO nu este înregistrat în scopuri de TVA și că documentul nu conține TVA.", "Confirm that the supplier with an unprefixed ID is not VAT registered and that the document contains no VAT.");
+                Add("supplier_vat_confirmation", "Confirmă CUI-ul furnizorului de pe document.", "Confirm the supplier tax ID printed on the document.");
             if (
                 !erp
                 && requireCard

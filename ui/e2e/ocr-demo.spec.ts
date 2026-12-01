@@ -156,6 +156,11 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     },
   });
   const page = await context.newPage();
+  await page.route('**/api/suppliers/validate', async route => {
+    const input = route.request().postDataJSON();
+    const found = String(input.cui).replace(/\D/g,'') === '18546294';
+    await route.fulfill({json:{state:found?'Verified':'Unavailable',valid:found?true:null,name:found?'Synthetic vendor':null,queryDate:input.date,vatRegistered:found?true:null,messageRo:'Verificare test.',messageEn:'Test check.'}});
+  });
   page.on('dialog', (dialog) => dialog.accept());
   await page.route('**/api/masters', async route => {
     const response = await route.fetch();
@@ -282,7 +287,8 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   const textMapper = dialog.getByRole('region', { name: 'Completare din text OCR' });
   await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('yes');
   const companyVat = dialog.getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true });
-  await expect(companyVat).toHaveValue('');
+  await expect(companyVat).toHaveValue('yes');
+  await companyVat.selectOption('');
   await expect(textMapper).toBeVisible();
   await expect.poll(async()=>textMapper.locator('.ocr-text-line').count()).toBeGreaterThan(0);
   expect(await textMapper.locator('.ocr-text-line').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
@@ -380,7 +386,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     const field = (await review()).candidates.find((g: any) => g.pages.includes(1)).fields.hasCompanyCui;
     return {value: field.value, source: field.source, anchor: field.textAnchor ?? null};
   }).toEqual({value:'true',source:'HumanTextSelected',anchor:null});
-  await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(9);
+  await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(8);
   await expect(textMapper.locator('[data-ocr-target="description"]')).toHaveCount(0);
   // Currency can be chosen without selecting a source row.
   const manualCurrency = textMapper.getByLabel('Moneda bonului', {exact:true});
@@ -502,13 +508,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 2);
   await screenshot('03b-field-first-text-mapping');
   await dialog.getByLabel('CUI furnizor', { exact: true }).fill('RO 18546294');
-  const confirmation = dialog.getByRole('checkbox', { name: /Am verificat CUI-ul/ });
-  const merchant = dialog.getByLabel('Denumire furnizor', { exact: true });
-  await expect(merchant).toBeVisible();
-  await expect(merchant).not.toHaveAttribute('readonly', '');
-  await merchant.fill('Synthetic vendor');
-  await expect.poll(async () => (await confirmation.isVisible()) || (await dialog.locator('.supplier-result').count()) > 0).toBeTruthy();
-  if (await confirmation.isVisible()) await confirmation.check();
+  const merchant = dialog.getByLabel('Denumire furnizor', {exact:true});
+  await expect(merchant).not.toHaveValue('', {timeout:30000});
+  await expect(merchant).toHaveAttribute('readonly','');
+  await expect(dialog.getByRole('checkbox', {name:/Am verificat CUI-ul/})).toHaveCount(0);
   await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(category);
   await dialog
     .getByLabel('Descriere / justificare', { exact: true })
@@ -539,10 +542,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveValue(/^2\.10$/);
   await dateInput.fill('2026-10-15');
   await expect(dialog.getByText(/lipsește configurarea contabilă|lipsește maparea contabilă|Finance trebuie să aleagă o mapare contabilă/)).toHaveCount(0);
-  // The incomplete draft deliberately invalidates the date-specific
-  // supplier confirmation. Restore it after the lookup.
-  await expect.poll(async () => (await confirmation.isVisible()) || (await dialog.locator('.supplier-result').count()) > 0).toBeTruthy();
-  if (await confirmation.isVisible()) await confirmation.check();
+  await expect(merchant).not.toHaveValue('', {timeout:30000});
   await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
   await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
@@ -591,13 +591,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       await expect(dialog.getByLabel('Tratament TVA document', {exact:true})).toHaveCount(0);
       await dialog.getByLabel('Denumire furnizor', {exact:true}).fill('Synthetic non-VAT supplier');
       await dialog.getByLabel('Număr bon / document', {exact:true}).fill('NONVAT-' + tag);
-      const confirmNoVat = dialog.getByRole('checkbox', {name:/Confirm că furnizorul nu este înregistrat/});
-      await expect(confirmNoVat).toBeVisible();
-      await expect(dialog.getByRole('button', {name:'Salvează bonul', exact:true})).toBeEnabled();
-      await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
-      await expect(dialog.getByRole('region', {name:'Următorul pas'})).toContainText('Confirmă furnizorul fără TVA');
-      await expect(dialog).toBeVisible();
-      await confirmNoVat.check();
+      await expect(dialog.getByRole('checkbox', {name:/Confirm că furnizorul nu este înregistrat/})).toHaveCount(0);
     } else await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('no');
     await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(category);
       await dialog

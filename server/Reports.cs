@@ -305,8 +305,8 @@ public class Reports(Db db, Posting? posting = null)
             if (input.SupplierVatRegistered == false)
             {
                 Guard.Require(input.SupplierConfirmed, "supplier_vat_confirmation",
-                    "Confirmă că furnizorul nu este înregistrat în scopuri de TVA și documentul nu conține TVA.",
-                    "Confirm the supplier is not VAT registered and the document has no VAT.");
+                    "Confirmă CUI-ul furnizorului de pe document.",
+                    "Confirm the supplier tax ID printed on the document.");
                 // Retain printed paid VAT even when the printed code lacks RO.
                 // Finance receives a non-blocking fiscal-status warning.
             }

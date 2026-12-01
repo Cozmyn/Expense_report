@@ -415,6 +415,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
     await expect(dialog).not.toBeVisible();
   };
+  const registryRoute = '**/api/suppliers/validate';
+  await page.route(registryRoute, async route => {
+    const input = route.request().postDataJSON();
+    if (input.date === '2019-01-01')
+      await route.fulfill({ status:503, json:{code:'test_registry_unavailable',ro:'Serviciul de test nu răspunde.',en:'Test registry unavailable.'} });
+    else
+      await route.fulfill({json:{state:'Verified',valid:true,name:'Synthetic CI supplier',provider:'ANAF v9',queryDate:input.date,vatRegistered:false,inactive:true,messageRo:'Furnizor găsit.',messageEn:'Supplier found.'}});
+  });
   await begin();
   // Escape must never silently dismiss an inline, unsaved editor.
   await page.keyboard.press('Escape');
@@ -428,23 +436,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     .selectOption('yes');
   await dialog.getByLabel('CUI furnizor', { exact: true }).fill('RO18546294');
   await dialog.getByLabel('Număr bon / document', { exact: true }).fill('B-' + suffix);
-  if (suffix === 'chromium') {
-    const confirm = dialog.getByRole('checkbox', { name: /Am verificat CUI-ul/ });
-    await expect(confirm).toBeVisible();
-    await dialog.getByLabel('Denumire furnizor', { exact: true }).fill('Synthetic CI supplier');
-    await assertBlocked();
-    await confirm.check();
-  } else {
-    await expect(dialog.getByLabel('Denumire furnizor', { exact: true })).toHaveValue(
-      'Synthetic CI supplier',
-    );
-    // The printed merchant stays editable; the fiscal registry cannot
-    // silently overwrite the user's supplier name (UX-05).
-    await expect(dialog.getByLabel('Denumire furnizor', { exact: true })).not.toHaveAttribute(
-      'readonly',
-      '',
-    );
-  }
+  await expect(dialog.getByLabel('Denumire furnizor', {exact:true})).toHaveValue('Synthetic CI supplier', {timeout:30000});
+  await expect(dialog.getByLabel('Denumire furnizor', {exact:true})).toHaveAttribute('readonly','');
+  await expect(dialog.getByRole('checkbox', {name:/Am verificat CUI-ul/})).toHaveCount(0);
   await dialog
     .getByLabel('Descriere / justificare', { exact: true })
     .fill('Mixed-rate synthetic receipt');
@@ -453,38 +447,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await dialog.getByLabel('TVA 21%', { exact: true }).fill('21');
   const receiptDate = dialog.getByLabel('Data bonului / documentului', { exact: true });
   const originalDate = await receiptDate.inputValue();
-  // The actual ANAF HTTP contract is tested with a synthetic handler in
-  // backend tests. Here exercise the receipt interaction without network.
-  const registryRoute = '**/api/suppliers/validate';
-  const registryRequests: any[] = [];
-  await page.route(registryRoute, async route => {
-    registryRequests.push(route.request().postDataJSON());
-    if (registryRequests.length === 1)
-      await route.fulfill({ json: {
-        state:'Verified', valid:true, name:'Synthetic registry name',
-        provider:'ANAF v9', queryDate:originalDate, vatRegistered:false,
-        vatOnCash:false, inactive:true, splitVat:null, eInvoice:true,
-        messageRo:'Furnizor găsit în registrul ANAF la data bonului.',
-        messageEn:'Supplier found on receipt date.',
-      } });
-    else
-      await route.fulfill({ status:503, json:{
-        code:'test_registry_unavailable', ro:'Serviciul de test ANAF nu răspunde.', en:'Test registry unavailable.',
-      } });
-  });
-  await expect(dialog.getByText('Verificare suplimentară a furnizorului', {exact:true})).toBeVisible();
-  const registryButton = dialog.getByRole('button', {name:'Verifică prin serviciul extern (opțional)', exact:true});
-  const registryResult = dialog.getByRole('region', {name:'Rezultat verificare externă'});
-  const printedName = await dialog.getByLabel('Denumire furnizor', {exact:true}).inputValue();
-  expect(registryRequests).toHaveLength(0);
-  await registryButton.click();
-  await expect(registryResult).toContainText('Synthetic registry name');
-  await expect(registryResult).toContainText('ANAF v9 · ' + originalDate);
-  await expect(registryResult).toContainText('Necomunicat');
-  await expect(registryResult).toContainText('ANAF indică un contribuabil inactiv');
-  await expect(registryResult).toContainText('Statutul TVA din ANAF diferă');
-  expect(registryRequests).toEqual([{cui:'RO18546294', date:originalDate}]);
-  await expect(dialog.getByLabel('Denumire furnizor', {exact:true})).toHaveValue(printedName);
+  await expect(dialog.getByRole('region', {name:'Rezultat verificare externă'})).toHaveCount(0);
+  await expect(dialog.getByRole('button', {name:'Verifică prin serviciul extern (opțional)', exact:true})).toHaveCount(0);
   await expect(dialog.getByLabel('CUI furnizor', {exact:true})).toHaveValue('RO18546294');
   await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveValue('21');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 2);
@@ -495,8 +459,6 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('Tip cheltuială', {exact:true}).locator('option[value="' + cat + '"]')).toHaveCount(1);
   const receiptCenter = dialog.getByLabel('Centru de cost al bonului', {exact:true});
   expect(await receiptCenter.locator('option').count()).toBeGreaterThan(1);
-  await expect(registryResult).toHaveCount(0);
-  await expect(registryButton).toBeDisabled();
   await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toBeVisible();
   await expect(dialog.getByText(/lipsește configurarea contabilă valabilă/)).toHaveCount(0);
   await expect(dialog.getByLabel('Bază 11%', {exact:true})).toHaveValue('100.00');
@@ -513,13 +475,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await assertBlocked();
   await receiptDate.fill(originalDate);
   await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toHaveCount(0);
-  // Changing the document date invalidates the supplier confirmation. Restore
-  // the required manual confirmation after the date-specific lookup completes.
-  if (suffix === 'chromium') {
-    const confirmSupplier = dialog.getByRole('checkbox', { name: /Am verificat CUI-ul/ });
-    await expect(confirmSupplier).toBeVisible();
-    await confirmSupplier.check();
-  }
+  await expect(dialog.getByLabel('Denumire furnizor', {exact:true})).toHaveValue('Synthetic CI supplier');
   await expect(dialog.getByLabel('Bază 11%', { exact: true })).toHaveAttribute('readonly', '');
   await assertBlocked();
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('332');
@@ -537,15 +493,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   // close the editor or silently lose the entered data.
   const saveButton = dialog.getByRole('button', {name:'Salvează bonul', exact:true});
   await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
-  // External failure is independent from the internal supplier lookup and
-  // must not change the ready-to-save state or reset the selected tax ID.
-  await expect(registryResult).toHaveCount(0);
-  await registryButton.click();
-  await expect(dialog.getByText(/Verificarea externă nu a reușit:/)).toContainText('Serviciul de test ANAF nu răspunde.');
-  await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
   await expect(dialog.getByLabel('CUI furnizor', {exact:true})).toHaveValue('RO18546294');
-  expect(registryRequests).toHaveLength(2);
-  await page.unroute(registryRoute);
+  await expect(dialog.getByRole('region', {name:'Rezultat verificare externă'})).toHaveCount(0);
   await expect(saveButton).toBeEnabled();
   const receiptRoute = '**/api/reports/*/lines';
   await page.route(receiptRoute, async route => {
