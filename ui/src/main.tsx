@@ -214,13 +214,14 @@ function App() {
   }, []);
   const role = (r: string) => me?.roles.includes(r);
   const label = (m: Any) => (lang === 'ro' ? m.nameRo : m.nameEn || m.nameRo);
-  async function run(work: () => Promise<any>) {
+  async function run(work: () => Promise<any>, rethrow = false) {
     B(true);
     E('');
     try {
       return await work();
     } catch (e) {
       E((e as Error).message);
+      if (rethrow) throw e;
     } finally {
       B(false);
     }
@@ -259,13 +260,13 @@ function App() {
           ? current : updated);
     }
   }
-  async function change(path: string, body: any, method = 'POST') {
+  async function change(path: string, body: any, method = 'POST', rethrow = false) {
     return run(async () => {
       const result = await api(path, method, body);
       await refresh(detail?.report.id);
       N(t('Modificările au fost salvate.', 'Changes saved.'));
       return result;
-    });
+    }, rethrow);
   }
   const [username, U] = useState(''),
     [password, Password] = useState(''),
@@ -1174,6 +1175,7 @@ function ReportDetail({
                     sourceGroupId: editing.sourceGroupId || null,
                   },
                   editing.id ? 'PATCH' : 'POST',
+                  true,
                 );
                 if (!result) throw new Error(t(
                   'Bonul nu a fost salvat. Păstrează formularul și reîncearcă.',
@@ -1516,6 +1518,7 @@ function ReportDetail({
           manualDisabled={r.lines.length >= 50 || !r.payment}
         />
       )}
+      {tab === 'expenses' && editing && editable && !r.payment && receiptEditor}
       {tab === 'expenses' && !own && !editing && (
         <ReceiptAuditReview report={r} detail={detail} masters={masters} t={t}
           editable={editable} finance={financeReview} onEdit={Editing} />
@@ -1646,7 +1649,7 @@ function ReportDetail({
                       </button>
                     </>
                   )}
-                  {financeReview && (
+                  {financeReview && !editing && (
                     <>
                       <button
                         className="text-button"

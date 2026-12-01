@@ -281,7 +281,12 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 /* The next-step summary is a section, not a single-line .issue message.
    .issue uses flex and otherwise places every paragraph, heading and list
    side by side, expanding the mobile layout viewport and misaligning taps. */
-.receipt-single-form .receipt-next-step{display:block;min-width:0;overflow-wrap:anywhere}
+.receipt-modal-inline .receipt-next-step,.receipt-modal .receipt-next-step{display:block;min-width:0;overflow-wrap:anywhere}
+.receipt-save-footer .receipt-save-status{flex:1 0 100%;min-width:0;max-width:100%;display:grid;gap:3px;padding:5px 0;font-size:13px;overflow-wrap:anywhere}
+.receipt-save-status.needs-attention{color:#8e3820}
+.receipt-save-status .text-button{justify-self:start;max-width:100%;white-space:normal;text-align:start;padding:2px 0}
+.receipt-save-status p{white-space:pre-line;overflow-wrap:anywhere;margin:3px 0}
+.receipt-modal [aria-invalid="true"]:not(:disabled){border-color:#b44b40;outline-color:#b44b40}
 .receipt-next-step ul{padding-inline-start:24px}
 .receipt-next-step .text-button{white-space:normal;text-align:start;max-width:100%;overflow-wrap:anywhere}
 .ocr-view-original{display:none}

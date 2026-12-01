@@ -328,6 +328,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByLabel('Descriere / justificare', { exact: true })).toHaveValue('');
   const missingDescription = dialog.getByRole('region', {name:'Următorul pas'}).getByRole('button', {name:'Descriere / justificare', exact:true});
   await expect(missingDescription).toBeVisible();
+  const saveFooter = dialog.locator('.receipt-save-footer');
+  await expect(saveFooter.getByRole('status')).toContainText('Salvarea este blocată:');
+  await saveFooter.getByRole('button', {name:'Vezi toate câmpurile de corectat', exact:true}).click();
+  await expect(dialog.getByRole('region',{name:'Următorul pas'})).toBeFocused();
   await missingDescription.click();
   await expect(dialog.getByLabel('Descriere / justificare', {exact:true})).toBeFocused();
   await expect(dialog.getByRole('button', { name: 'Salvează bonul', exact: true })).toBeDisabled();

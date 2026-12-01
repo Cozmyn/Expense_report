@@ -169,6 +169,11 @@ export default function ReceiptModal({
   const saveNextRequested = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const receiptFormId = React.useId();
+  const nextStepId = React.useId();
+  const footerStatusId = React.useId();
+  const nextStepRef = useRef<HTMLElement>(null);
+  const [submitting, Submitting] = useState(false);
+  const [nativeError, NativeError] = useState('');
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const draftQueue = useRef<Promise<any>>(Promise.resolve());
@@ -607,7 +612,7 @@ export default function ReceiptModal({
     }
     VatPending(true);
     const timer = setTimeout(() => {
-      api('/vat-validation', 'POST', JSON.parse(validationKey))
+      api('/vat-validation' + (finance ? '' : '?entry=true'), 'POST', JSON.parse(validationKey))
         .then((result) => {
           if (active) VatCheck({ ...result, key: validationKey });
         })
@@ -622,7 +627,7 @@ export default function ReceiptModal({
       active = false;
       clearTimeout(timer);
     };
-  }, [validationKey, canValidateVat, vatRetry]);
+  }, [validationKey, canValidateVat, vatRetry, finance]);
   const validationCurrent = canValidateVat && vatCheck?.key === validationKey;
   const calculatedTaxes: Any[] = validationCurrent ? vatCheck?.taxes || [] : [];
   // Even with no effective mapping, show the bases and gross comparison.
@@ -661,12 +666,15 @@ export default function ReceiptModal({
   };
   missing(!d.country, 'country', 'Țara furnizorului', 'Supplier country');
   missing(domestic && !classificationReady, 'hasCompanyCui', 'Precizează dacă bonul are CUI-ul companiei', 'Specify whether the company VAT ID is printed');
-  missing(!vatDateReady || d.date > new Date().toISOString().slice(0, 10), 'date', 'Data bonului / documentului', 'Receipt / document date');
-  missing(!d.currency || !/^[A-Z]{3}$/.test(d.currency), 'currency', 'Moneda bonului', 'Receipt currency');
+  missing(!vatDateReady, 'date', 'Completează data bonului / documentului', 'Enter receipt / document date');
+  missing(vatDateReady && d.date > new Date().toISOString().slice(0, 10), 'date', 'Data bonului nu poate fi în viitor', 'The receipt date cannot be in the future');
+  missing(!d.currency || !/^[A-Z]{3}$/.test(d.currency), 'currency', 'Moneda bonului: alege codul de 3 litere (ex. RON)', 'Receipt currency: choose a 3-letter code (e.g. RON)');
   missing(!grossReady, 'amount', 'Totalul bonului (diferit de zero)', 'Receipt total (nonzero)');
-  missing(!d.category || (vatDateReady && !options('expenseTypes').some((m: Any) => m.code === d.category)), 'category', 'Tip cheltuială', 'Expense category');
+  missing(!d.category, 'category', 'Tip cheltuială', 'Expense category');
+  missing(!!d.category && vatDateReady && !options('expenseTypes').some((m: Any) => m.code === d.category), 'category', 'Tipul cheltuielii nu este disponibil la data documentului; alege unul din listă.', 'The category is not available on the document date; choose one from the list.');
   missing(!String(d.description || '').trim() || String(d.description || '').length > 1000, 'description', 'Descriere / justificare', 'Description / business justification');
-  missing(!d.costCenter || (vatDateReady && !options('costCenters').some((m: Any) => m.code === d.costCenter)), 'costCenter', 'Centru de cost al bonului', 'Receipt cost centre');
+  missing(!d.costCenter, 'costCenter', 'Centru de cost al bonului', 'Receipt cost centre');
+  missing(!!d.costCenter && vatDateReady && !options('costCenters').some((m: Any) => m.code === d.costCenter), 'costCenter', 'Centrul de cost nu este disponibil la data documentului; alege unul din listă.', 'The cost centre is not available on the document date; choose one from the list.');
   missing(states.project === 'REQUIRED' && !d.project, 'project', 'Proiect obligatoriu', 'Required project');
   missing(!reportPayment && d.payment === 'CompanyCard' && !d.cardId, 'cardId', 'Cardul companiei', 'Company card');
   if (identifiesSupplier) {
@@ -674,8 +682,10 @@ export default function ReceiptModal({
       !d.cui ? 'Supplier tax ID (RO + digits or digits only)' : supplierFormatEn);
     missing(supplierIsCompany, 'cui', 'CUI-ul furnizorului este identic cu cel al companiei. Alege codul furnizorului.',
       'The supplier tax ID matches our company tax ID. Enter the supplier ID.');
-    missing(!String(d.supplier || '').trim() || String(d.supplier || '').length > 256, 'supplier', 'Denumire furnizor', 'Supplier name');
-    missing(!String(d.invoice || '').trim() || String(d.invoice || '').length > 128, 'invoice', 'Număr bon / document', 'Receipt / document number');
+    missing(!String(d.supplier || '').trim(), 'supplier', 'Denumire furnizor', 'Supplier name');
+    missing(String(d.supplier || '').length > 256, 'supplier', 'Denumirea furnizorului depășește 256 de caractere', 'Supplier name exceeds 256 characters');
+    missing(!String(d.invoice || '').trim(), 'invoice', 'Număr bon / document', 'Receipt / document number');
+    missing(String(d.invoice || '').length > 128, 'invoice', 'Numărul documentului depășește 128 de caractere', 'Document number exceeds 128 characters');
     missing(needsSupplierConfirmation && !d.supplierConfirmed, 'supplierConfirmed',
       supplierRegistration === false ? 'Confirmă furnizorul fără TVA' : 'Confirmă CUI-ul furnizorului',
       supplierRegistration === false ? 'Confirm the non-VAT supplier' : 'Confirm supplier tax ID');
@@ -684,22 +694,42 @@ export default function ReceiptModal({
     missing(!standardVat && !String(d.vatExplanation || '').trim(), 'vatExplanation', 'Justificare tratament TVA', 'VAT treatment explanation');
     if (!finance && standardVat) {
       for (const row of taxRows.filter(row => row.pct !== 0 && instantVat.bases[row.pct] === null))
-        missing(true, 'tax:' + row.pct, 'TVA ' + row.pct + '%', 'VAT ' + row.pct + '%');
-      missing(!blankTax && (used.length === 0 || instantVat.zeroInvalid ||
-        !!(validationCurrent && visibleVatIssues.some(p => p.blocking))), 'tax:21',
-        'Verifică TVA-ul pe cote și diferența față de total', 'Check VAT by rate and the difference from total');
+        missing(true, 'tax:' + row.pct, 'TVA ' + row.pct + '%: introdu suma TVA tipărită sau 0 dacă nu există această cotă.', 'VAT ' + row.pct + '%: enter the printed VAT amount or 0 if this rate is absent.');
+      missing(!blankTax && used.length === 0, 'tax:21',
+        'Nu este introdusă nicio sumă TVA. Completează TVA-ul tipărit sau marchează pozițiile reale la 0%.', 'No VAT amount entered. Enter printed VAT or mark actual zero-rated items.');
+      missing(instantVat.zeroInvalid, 'amount',
+        'Totalul este mai mic decât bazele și TVA-ul introduse. Verifică totalul și TVA-ul.', 'Gross is smaller than the entered bases and VAT. Check total and VAT.');
     }
-    missing(!finance && !standardVat && !!(validationCurrent && visibleVatIssues.some(p => p.blocking)),
-      'vatExplanation', 'Verifică tratamentul TVA', 'Check VAT treatment');
+    if (!finance && validationCurrent) {
+      for (const issue of visibleVatIssues.filter(p => p.blocking)) {
+        const key = !standardVat ? 'vatExplanation' :
+          issue.code === 'vat_currency' ? 'currency' :
+          issue.code === 'vat_total' ? 'amount' : 'tax:21';
+        missing(true, key, issue.ro, issue.en);
+      }
+    }
     missing(!finance && !!vatCheckError, standardVat ? 'tax:21' : 'vatExplanation',
-      'Validarea TVA nu a reușit; reîncearcă', 'VAT validation failed; retry');
+      'Verificarea TVA nu a reușit: ' + vatCheckError, 'VAT validation failed: ' + vatCheckError);
   }
   missing(!financeReasonReady, 'financeReason', 'Motivul corecției Finance (în antet)', 'Finance correction reason (in header)');
   missing(!!finance && !!expense.ocrCandidate && !ocrVerified, 'ocrVerified', 'Verificarea documentului original', 'Original document verification');
   missing(!!finance && !!d.accounting && !String(d.accounting?.mainAccount || '').trim(), 'accounting:mainAccount', 'Cont GL', 'GL account');
   missing(!!finance && !!d.accounting && !String(d.accounting?.localAccount || '').trim(), 'accounting:localAccount', 'Cont local', 'Local account');
-  const finalBlocked = !!(busy || ocrSelecting || !draftReady || !classificationReady || !financeReasonReady ||
+  const waiting: string[] = [];
+  if (submitting || busy) waiting.push(t('Salvarea / actualizarea decontului este în curs.', 'Saving / updating the report.'));
+  if (ocrSelecting) waiting.push(t('Se aplică selecția OCR. Câmpurile rămân editabile.', 'Applying the OCR selection. Fields remain editable.'));
+  if (!draftReady) waiting.push(t('Se încarcă ciorna salvată.', 'Loading the saved draft.'));
+  if (looking) waiting.push(t('Se caută furnizorul în baza internă.', 'Looking up the supplier in the internal database.'));
+  if (!finance && vat && canValidateVat && !validationCurrent && !vatCheckError)
+    waiting.push(t('Se verifică sumele și TVA-ul documentului.', 'Checking document amounts and VAT.'));
+  const finalBlocked = !!(submitting || busy || ocrSelecting || !draftReady || !classificationReady || !financeReasonReady ||
     (!finance && taxError) || supplierError || missingFields.length);
+  const showBlockedReason = () => {
+    if (missingFields.length) {
+      nextStepRef.current?.scrollIntoView({block:'center'});
+      nextStepRef.current?.focus({preventScroll:true});
+    }
+  };
   const updateTax = (pct: number, key: string, value: any) =>
     Taxes((old: Any) => ({ ...old, [pct]: { ...old[pct], [key]: value } }));
   // Suggestions are navigation aids only. The original document remains the source of truth.
@@ -715,7 +745,7 @@ export default function ReceiptModal({
       : [];
   const focusOcrField = (key: string) => {
     const field = key === 'financeReason' ? document.querySelector<HTMLElement>('[data-finance-reason]') :
-      formRef.current?.querySelector<HTMLElement>(`[data-ocr-field="${key}"]`);
+      dialogRef.current?.querySelector<HTMLElement>(`[data-ocr-field="${key}"]`);
     field?.scrollIntoView({ block: 'center' });
     field?.focus();
   };
@@ -969,7 +999,18 @@ export default function ReceiptModal({
             id={receiptFormId}
             ref={formRef}
             className={canMapText ? 'receipt-single-form' : undefined}
+            onInvalidCapture={(event) => {
+              const field = event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+              const name = field.labels?.[0]?.textContent?.trim() || field.dataset.ocrField || t('Câmp obligatoriu', 'Required field');
+              const reason = field.validity.valueMissing ? t('Câmp obligatoriu necompletat.', 'Required field is empty.') :
+                field.validity.badInput ? t('Valoarea nu are formatul cerut.', 'Value has the wrong format.') :
+                field.validity.rangeOverflow ? t('Valoarea depășește maximul permis.', 'Value exceeds the allowed maximum.') :
+                field.validity.patternMismatch ? t('Verifică formatul indicat lângă câmp.', 'Check the format shown next to the field.') : field.validationMessage;
+              NativeError(name + ': ' + reason);
+              field.setAttribute('aria-invalid', 'true');
+            }}
             onChangeCapture={(event) => {
+              NativeError('');
               modified.current = true;
               OcrVerified(false);
               const key = (event.target as HTMLElement).dataset.ocrField;
@@ -1000,8 +1041,11 @@ export default function ReceiptModal({
             }}
             onSubmit={async (e) => {
               e.preventDefault();
-              if (finalBlocked || saving.current) return;
+              if (finalBlocked || saving.current) { showBlockedReason(); return; }
+              NativeError('');
+              DraftError('');
               saving.current = true;
+              Submitting(true);
               if (draftTimer.current) clearTimeout(draftTimer.current);
               await draftQueue.current.catch(() => {});
               try {
@@ -1061,6 +1105,7 @@ export default function ReceiptModal({
                 DraftSaveFailed(true);
               } finally {
                 saving.current = false;
+                Submitting(false);
               }
             }}
           >
@@ -1320,11 +1365,11 @@ export default function ReceiptModal({
                           supplierConfirmed: false }));
                       }}
                     />
-                    {d.cui && !supplierCode && <small role="alert" className="error">{t(supplierFormatRo, supplierFormatEn)}</small>}
-                    {supplierIsCompany && <small role="alert" className="error">{t(
-                      'CUI-ul companiei nu poate fi CUI-ul furnizorului. Alege codul furnizorului din original.',
-                      'The company tax ID cannot be the supplier tax ID. Choose the supplier ID from the original.')}</small>}
                   </Field>
+                  {d.cui && !supplierCode && <p role="alert" className="error">{t(supplierFormatRo, supplierFormatEn)}</p>}
+                  {supplierIsCompany && <p role="alert" className="error">{t(
+                    'CUI-ul companiei nu poate fi CUI-ul furnizorului. Alege codul furnizorului din original.',
+                    'The company tax ID cannot be the supplier tax ID. Choose the supplier ID from the original.')}</p>
                   <Field name={t('Număr bon / document', 'Receipt / document number')} action={statusAction('invoice')}>
                     <input
                       data-ocr-field="invoice" aria-invalid={missingFields.some(item => item.key === 'invoice')}
@@ -1829,7 +1874,8 @@ export default function ReceiptModal({
                 )}
               </label>
             )}
-            <section className={'receipt-section receipt-next-step' + (missingFields.length ? ' issue warning' : '')}
+            <section ref={nextStepRef} id={nextStepId} tabIndex={-1}
+              className={'receipt-section receipt-next-step' + (missingFields.length ? ' issue warning' : '')}
               aria-label={t('Următorul pas', 'Next step')}>
               <h3>{missingFields.length ? t('De completat înainte de salvare', 'Complete before saving') :
                 t('Următorul pas', 'Next step')}</h3>
@@ -1839,13 +1885,25 @@ export default function ReceiptModal({
                   <ul>{missingFields.map((item, index) => <li key={item.key + ':' + index}><button type="button" className="text-button"
                     onClick={() => focusOcrField(item.key)}>{item.label}</button></li>)}</ul>
                 </>
-              ) : <p>{t('Salvează bonul pentru a reveni la decont sau salvează și continuă cu următorul bon. Trimiterea la aprobare se face din decont.',
-                'Save the receipt to return to the report, or save and continue with the next receipt. Submit for approval from the report.')}</p>}
+              ) : !finalBlocked && <p>{t('Datele obligatorii sunt complete. Salvează bonul sau salvează și continuă cu următorul. Trimiterea la aprobare se face din decont.',
+                'Required details are complete. Save the receipt or save and continue with the next one. Submit for approval from the report.')}</p>}
               {!expense.id && draftStorageKey && <p className="small muted">{t('Anulează închide editorul fără a adăuga cheltuiala; ciorna recuperabilă rămâne disponibilă.', 'Cancel closes the editor without adding the expense; the recoverable draft remains available.')}</p>}
-              {(vatPending || looking || ocrSelecting || !draftReady || busy) && <p role="status">{t('Se sincronizează datele; poți continua completarea câmpurilor.', 'Synchronizing data; you can continue filling the fields.')}</p>}
-              {draftError && <p className="error" role="alert">{draftError}</p>}
+              {waiting.map((message, i) => <p role="status" key={i}>{message}</p>)}
+              {finalBlocked && !missingFields.length && !waiting.length && <p role="alert">{t('Validarea nu este încă finalizată. Verifică valorile documentului și mesajele de mai sus.', 'Validation is not complete. Check document values and the messages above.')}</p>}
             </section>
-            <div className="modal-footer">
+            <div className="modal-footer receipt-save-footer">
+              <div id={footerStatusId} className={'receipt-save-status' + (finalBlocked || nativeError || draftError ? ' needs-attention' : '')} role="status" aria-live="polite">
+                {missingFields.length > 0 ? <>
+                  <strong>{t('Salvarea este blocată: ', 'Saving is blocked: ') + missingFields.length +
+                    t(' câmpuri / probleme.', ' fields / issues.')}</strong>
+                  <span>{missingFields[0].label}</span>
+                  <button type="button" className="text-button" aria-controls={nextStepId} onClick={showBlockedReason}>{t('Vezi toate câmpurile de corectat', 'See all fields to correct')}</button>
+                </> : waiting.length > 0 ? <span>{waiting[0]}</span> :
+                  finalBlocked ? <span>{t('Validarea nu este finalizată. Verifică documentul.', 'Validation is incomplete. Check the document.')}</span> :
+                    <span>{t('Bon pregătit pentru salvare.', 'Receipt ready to save.')}</span>}
+                {nativeError && <p className="error" role="alert">{nativeError}</p>}
+                {draftError && <p className="error" role="alert">{draftError}</p>}
+              </div>
               {!saveDraft && !expense.id && draftStorageKey && (
                 <button type="button" className="secondary" disabled={busy || ocrSelecting || !draftReady}
                   onClick={async () => {
@@ -1899,13 +1957,15 @@ export default function ReceiptModal({
                 type="submit"
                 onClick={() => { saveNextRequested.current = false; }}
                 disabled={finalBlocked}
+                aria-describedby={footerStatusId}
               >
-                {busy ? t('Se salvează…', 'Saving…') : t('Salvează bonul', 'Save receipt')}
+                {submitting || busy ? t('Se salvează…', 'Saving…') : t('Salvează bonul', 'Save receipt')}
               </button>
               <button
                 type="submit" className="secondary"
                 onClick={() => { saveNextRequested.current = true; }}
                 disabled={finalBlocked}
+                aria-describedby={footerStatusId}
               >
                 {expense.sourceGroupId || expense.id || finance ? t('Salvează și următorul', 'Save and next') : t('Salvează și adaugă altă cheltuială', 'Save and add another expense')}
               </button>
