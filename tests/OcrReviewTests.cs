@@ -778,6 +778,8 @@ public class OcrReviewTests
                 EmployeeId = alice.Id,
                 ManagerId = manager.Id,
                 Purpose = "Capture review gate",
+                Payment = "Personal",
+                CostCenter = "CC",
                 Lines = [line],
             };
             report.Attachments.Add(

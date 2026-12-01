@@ -304,6 +304,8 @@ public class ReceiptTests
         var (r, m) = Fixture();
         r.EmployeeId = alice.Id;
         r.ManagerId = manager.Id;
+        r.Payment = "Personal";
+        r.CostCenter = "CC";
         r.Lines.Add(
             new()
             {
@@ -345,6 +347,8 @@ public class ReceiptTests
         var (report, masters) = Fixture();
         report.EmployeeId = alice.Id;
         report.ManagerId = manager.Id;
+        report.Payment = "Personal";
+        report.CostCenter = "CC";
         var mapping = masters.Single(m => m.Kind == "vat" && Rules.Number(m, "rate") == 21m);
         masters.Remove(mapping);
         foreach (var old in await db.Masters.Where(m => m.Kind == "vat").ToListAsync())
@@ -441,6 +445,8 @@ public class ReceiptTests
                 EmployeeId = alice.Id,
                 ManagerId = manager.Id,
                 Purpose = "Two receipts",
+                Payment = "Personal",
+                CostCenter = "CC",
             };
             var data = new ExpenseData(
                 "",

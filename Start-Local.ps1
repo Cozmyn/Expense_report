@@ -26,6 +26,11 @@ if (-not $env:DEMO_PASSWORD -and -not (Select-String -Path '.env' -Pattern '^\s*
   $demoPassword = 'Aa1!' + [Convert]::ToBase64String($demoBytes)
   [System.IO.File]::AppendAllText((Join-Path $PSScriptRoot '.env'), "`nDEMO_PASSWORD=$demoPassword`n", (New-Object System.Text.UTF8Encoding $false))
 }
+# Build all local application images from this checkout before starting them.
+# Keep Docker's cache and all existing data/model volumes.
+Write-Host 'Construire versiune locala / Building local application images...'
+docker compose --parallel 1 --profile setup build web init ocr
+if ($LASTEXITCODE -ne 0) { throw 'Build-ul a esuat. Versiunea noua nu a fost pornita / Build failed. The new version was not started.' }
 docker compose up -d db scanner
 if ($LASTEXITCODE -ne 0) { throw 'Pornirea serviciilor a eșuat / Service startup failed.' }
 # Override demo mode only for the initialization command. Keep .env and
@@ -38,6 +43,8 @@ try {
 } finally {
   $env:DEMO_DATA = $previousDemoData
 }
-docker compose up -d web
+docker compose up -d --no-build web
 if ($LASTEXITCODE -ne 0) { throw 'Pornirea aplicației a eșuat / Application startup failed.' }
+docker compose ps
+if ($LASTEXITCODE -ne 0) { throw 'Verificarea serviciilor a esuat / Service status check failed.' }
 Write-Host 'Deschide / Open http://localhost:5080. Datele contului sunt în / Credentials are in .env.'

@@ -54,12 +54,15 @@ Necesită Docker Desktop cu Linux containers sau Docker Engine + Compose. Script
 - Alternativ: copiază `.env.example` în `.env`, înlocuiește parolele și datele de admin, apoi rulează:
 
 ```sh
+docker compose --parallel 1 --profile setup build web init ocr
 docker compose up -d db scanner
 docker compose --profile setup run --rm init
-docker compose up -d web
+docker compose up -d --no-build web
 ```
 
 Deschide **http://localhost:5080** după finalizarea build-ului. Folosește contul configurat în `.env`; prima autentificare cere schimbarea parolei. Administratorul creează utilizatorii, configurează rolurile și managerii. Un cont care trebuie să creeze deconturi are și rolul Employee. La o pornire repetată, bootstrap-ul păstrează contul administrativ existent și nu schimbă parola.
+
+**Actualizare locală / Local update:** din directorul repository-ului, rulează `git pull --ff-only origin main` (pe branch-ul main), apoi scriptul de pornire corespunzător. Scripturile reconstruiesc imaginile din sursele actuale, reutilizând cache-ul Docker și păstrând volumele bazei de date, documentelor și modelelor OCR. Un build eșuat oprește scriptul înainte de pornirea versiunii noi; nu presupune că aplicația a fost actualizată dacă browserul continuă să afișeze versiunea anterioară. Nu folosi `docker compose down -v` pentru actualizare. / From the main branch, pull with `git pull --ff-only origin main`, then run the appropriate startup script. A failed build stops the update; the previous application may still be running. Do not remove volumes.
 
 The container build runs backend tests before publishing. GitHub Actions builds and starts the container, verifies health/static assets and requires HTTP 401 for anonymous report access. Scanner definition download may delay attachment scanning on first launch. Failed jobs are visible to Admin; files stay quarantined until a definitive clean verdict.
 
