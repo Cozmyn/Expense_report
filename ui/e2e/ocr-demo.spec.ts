@@ -307,6 +307,12 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByLabel('Descriere / justificare', {exact:true})).toBeEditable();
   await firstAmount.click();
   await textMapper.getByRole('searchbox').fill('TOTAL');
+  // Compare against the configured physical test viewport, not innerWidth:
+  // Chromium mobile can enlarge innerWidth to accommodate overflowing content.
+  // Check while another OCR selection is pending and the missing-field summary
+  // has both its warning and synchronization text rendered.
+  const layoutWidth = page.viewportSize()!.width;
+  await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(layoutWidth + 2);
   await textMapper.locator('.ocr-text-line').filter({hasText:/TOTAL\s+121[.,]00/i}).first().click();
   releaseSelection();
   await expect(firstDate).toContainText('Asociat');
@@ -445,7 +451,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await textMapper.getByRole('searchbox').fill('TOTAL');
   await totalLine.click();
   await expect(amountTarget).toContainText('Asociat');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 2);
   await screenshot('03b-field-first-text-mapping');
   await dialog.getByLabel('CUI furnizor', { exact: true }).fill('18546294');
   const confirmation = dialog.getByRole('checkbox', { name: /Am verificat CUI-ul/ });

@@ -271,23 +271,19 @@ nav button{font-size:14px;min-height:42px;padding:9px 10px}
 .receipt-single-form .vat-row-total{grid-column:2/-1;min-height:25px;flex-direction:row;align-items:center;justify-content:space-between}
 .receipt-single-form .vat-reconstruction{flex-wrap:wrap;gap:8px}
 .receipt-single-form .modal-footer{justify-content:flex-start}
+/* The next-step summary is a section, not a single-line .issue message.
+   .issue uses flex and otherwise places every paragraph, heading and list
+   side by side, expanding the mobile layout viewport and misaligning taps. */
+.receipt-single-form .receipt-next-step{display:block;min-width:0;overflow-wrap:anywhere}
+.receipt-next-step ul{padding-inline-start:24px}
+.receipt-next-step .text-button{white-space:normal;text-align:start;max-width:100%;overflow-wrap:anywhere}
 .ocr-view-original{display:none}
 @media(min-width:1500px){.receipt-single-form .form-grid,.receipt-single-form .receipt-identity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:980px){
   .receipt-editor-layout.unified-ocr-editor,.receipt-modal-inline .receipt-editor-layout.unified-ocr-editor.with-original,.receipt-editor-layout.unified-ocr-editor:not(.with-original){grid-template-columns:minmax(0,1fr)}
   .receipt-source-workspace,.receipt-source-workspace.has-original{position:static;grid-template-columns:minmax(0,1fr);max-height:none;gap:10px}
   .receipt-source-workspace .ocr-source-only{max-height:none;overflow:visible}
-  /* Mobile uses the page's scroll container for OCR rows. A nested,
-     height-limited list can shift underneath a tap as field/search results
-     change while another selection is still being saved. Keep every row in
-     normal document flow; search and the match filter still narrow the list. */
-  .receipt-source-workspace .ocr-source-only .ocr-text-lines{
-    display:flex;flex-direction:column;align-items:stretch;max-height:none;
-    overflow:visible;overscroll-behavior:auto;overflow-anchor:none
-  }
-  .receipt-source-workspace .ocr-source-only .ocr-text-lines>div{flex:0 0 auto;min-width:0}
-  .receipt-source-workspace .ocr-source-only .ocr-text-line{scroll-margin-block:16px;touch-action:manipulation}
-  .receipt-source-workspace .ocr-source-pane{overflow-anchor:none}
+  .receipt-source-workspace .ocr-source-only .ocr-text-lines{max-height:300px}
   .receipt-modal-inline .receipt-source-workspace .receipt-original,.receipt-source-workspace .receipt-original{max-height:none;overflow:visible}
   .receipt-source-workspace .receipt-original .document-image-scroll{max-height:65vh}
   .ocr-view-original{display:inline-flex}
