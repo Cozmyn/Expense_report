@@ -148,7 +148,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const manager = await create('manager-' + suffix, ['Manager']);
   const employeeRoles = suffix === 'chromium' ? ['Employee','Manager'] : ['Employee'];
   const employeeUser = await create('employee-' + suffix, employeeRoles, manager.id);
-  await create('finance-' + suffix, ['Finance']);
+  await create('finance-' + suffix, ['Finance','Employee'], manager.id);
   const master = async (kind: string, code: string, data: any) =>
     mutation(admin, '/api/configuration/masters', {
       kind,
@@ -719,12 +719,20 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(financePage.getByLabel('Perioada până la',{exact:true})).toBeVisible();
   await expect(financePage.getByRole('heading',{name:/Deconturi active/})).toBeVisible();
   await expect(financePage.getByRole('heading',{name:/Deconturi închise în perioadă/})).toBeVisible();
-  await financePage.locator('.report-link:visible').filter({ hasText: report.purpose }).first().click();
+  const financeRow=financePage.locator('.finance-ledger tbody tr').filter({hasText:report.purpose}).first();
+  await financeRow.locator('.report-link').click();
+  await expect(financePage).toHaveURL(new RegExp('/finance/reports/' + report.id + '$'));
+  await expect(financePage.locator('.saved-expense-row').first().getByRole('button',{name:'Editează',exact:true})).toHaveCount(0);
+  await financePage.getByRole('button',{name:'Înapoi la Finance',exact:true}).click();
+  await financeRow.getByRole('button',{name:/Editează decontul /}).click();
+  await expect(financePage).toHaveURL(new RegExp('/finance/reports/' + report.id + '/edit$'));
   await financePage.locator('.saved-expense-row').first().getByRole('button',{name:'Previzualizează',exact:true}).click();
   const inlinePreview = financePage.getByRole('region',{name:'Previzualizare bon',exact:true});
   await expect(inlinePreview).toBeVisible();
   await inlinePreview.getByRole('button',{name:'Închide previzualizarea',exact:true}).click();
   await expect(inlinePreview).toHaveCount(0);
+  await expect(financePage.getByRole('region', { name: 'Verificare bonuri și OCR' })).toHaveCount(0);
+  await financePage.getByRole('button',{name:'Istoric și aprobări',exact:true}).click();
   const financeEvidence = financePage.getByRole('region', { name: 'Verificare bonuri și OCR' });
   await expect(financeEvidence).toBeVisible();
   await expect(financeEvidence.getByRole('button',{name:'Istoric valori corectate',exact:true})).toBeVisible();
@@ -740,7 +748,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await financeEditor.getByRole('button', {name:'Închide', exact:true}).click();
   await expect(financeEditor).not.toBeVisible();
   await financePage.getByRole('button', { name: 'Calcul și FX', exact: true }).click();
-  await expect(financePage).toHaveURL(new RegExp('/reports/' + report.id + '/financials$'));
+  await expect(financePage).toHaveURL(new RegExp('/finance/reports/' + report.id + '/edit/financials$'));
   await financePage.reload();
   await expect(financePage.getByRole('button', { name: 'Calcul și FX', exact: true })).toHaveClass(/active/);
   await expect(
@@ -779,6 +787,25 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     .poll(() => financePage.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(financePage.viewportSize()!.width);
   await shot(financePage, '07b-finance-calculations-' + suffix);
+  // Dual-role regression: opening an employee's own report from Finance
+  // must not fall through to the employee workspace or its edit permissions.
+  const ownReport = await mutation(fin, '/api/reports', {purpose:'Own Finance correction '+suffix});
+  await financePage.getByRole('button',{name:'Înapoi la Finance',exact:true}).click();
+  const ownRow=financePage.locator('.finance-ledger tbody tr').filter({hasText:ownReport.purpose}).first();
+  await ownRow.locator('.report-link').click();
+  await expect(financePage).toHaveURL(new RegExp('/finance/reports/'+ownReport.id+'$'));
+  await expect(financePage.getByRole('button',{name:'Calcul și FX',exact:true})).toBeVisible();
+  await expect(financePage.getByRole('button',{name:'Decont nou',exact:true})).toHaveCount(0);
+  await financePage.getByRole('button',{name:'Înapoi la Finance',exact:true}).click();
+  await ownRow.getByRole('button',{name:/Editează decontul /}).click();
+  await expect(financePage).toHaveURL(new RegExp('/finance/reports/'+ownReport.id+'/edit$'));
+  await financePage.getByLabel('Motiv corecție / reaprobare',{exact:true}).fill('Finance correction of own report');
+  await financePage.getByRole('button',{name:'Deschide pentru corecții Finance',exact:true}).click();
+  await expect.poll(async()=> (await (await fin.get('/api/reports/'+ownReport.id)).json()).report.state).toBe('FINANCE_CORRECTION');
+  await expect(financePage.getByRole('button',{name:'Finalizează verificarea',exact:true})).toHaveCount(0);
+  await financePage.reload();
+  await expect(financePage.getByRole('button',{name:'Aprobatori',exact:true})).toBeVisible();
+  await expect(financePage).toHaveURL(new RegExp('/finance/reports/'+ownReport.id+'/edit$'));
   await financeContext.close();
   detail = (await (await fin.get('/api/reports/' + report.id)).json()).report;
   expect(detail.revision).toBe(saved.revision);

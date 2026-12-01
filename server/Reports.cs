@@ -86,12 +86,16 @@ public class Reports(Db db, Posting? posting = null)
         r.Updated = DateTime.UtcNow;
     }
 
+    public static bool CanFinanceEdit(Report r, ClaimsPrincipal u) =>
+        u.IsInRole("Finance") && States.FinanceEdit(r.State)
+        && (r.EmployeeId != Actor(u) || r.State == States.FinanceCorrection);
+
     public void Edit(Report r, ClaimsPrincipal u, string? reason)
     {
         if (u.IsInRole("Employee") && r.EmployeeId == Actor(u) && States.EmployeeEdit(r.State))
             return;
         Guard.Require(
-            u.IsInRole("Finance") && r.EmployeeId != Actor(u) && States.FinanceEdit(r.State),
+            CanFinanceEdit(r, u),
             "forbidden",
             "Nu poți modifica acest decont.",
             "You cannot edit this report.",
@@ -736,6 +740,8 @@ public class Reports(Db db, Posting? posting = null)
             }
             else if (action == "complete")
             {
+                Guard.Require(r.EmployeeId != Actor(u), "forbidden",
+                    "Verificarea finală Finance trebuie făcută de alt utilizator.", "Final Finance review must be completed by another user.", 403);
                 Guard.Require(
                     States.FinanceEdit(r.State) && r.State != States.FinanceCorrection,
                     "state",

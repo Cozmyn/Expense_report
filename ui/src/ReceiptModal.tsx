@@ -1232,7 +1232,7 @@ export default function ReceiptModal({
           >
             {canMapText && <section className="receipt-classification" aria-label={t('Tipul bonului', 'Receipt classification')}>
               <h3>{t('Datele bonului', 'Receipt details')}</h3>
-              <p className="small muted">{t('Scrie direct în câmp sau alege Din OCR. Nu trebuie completat de două ori.', 'Type into a field or choose From OCR. Enter each value only once.')}</p>
+              {!finance && <p className="small muted">{t('Scrie direct în câmp sau alege Din OCR. Nu trebuie completat de două ori.', 'Type into a field or choose From OCR. Enter each value only once.')}</p>}
               {receiptIdentity}
               {domestic && !classificationReady && proposedCompanyCui != null && (
                 <p className="small muted">{String(proposedCompanyCui) === 'true'
@@ -1436,8 +1436,8 @@ export default function ReceiptModal({
                     value={financeFxValue} onChange={e=>FinanceFxValue(e.target.value)} />
                 </Field>}
               </div>
-              <p className="small">{t('Noua valoare se salvează împreună cu bonul și motivul Finance. Dacă modifici documentul fără FX nou, suma finală anterioară trebuie reconfirmată.',
-                'The new value is saved together with the receipt and Finance reason. If you change the document without new FX, the previous final amount must be reconfirmed.')}</p>
+              <p className="small">{t('Dacă modifici bonul fără un curs nou, reconfirmă suma RON.',
+                'If you change the receipt without a new FX value, reconfirm the RON amount.')}</p>
             </section>}
             <section className="receipt-section">
               <h3>{t('Tipul cheltuielii', 'Expense category')}</h3>
@@ -1985,8 +1985,8 @@ export default function ReceiptModal({
                     }
                   />
                   {t(
-                    'Înlocuiește maparea categoriei; motivul este obligatoriu în decont',
-                    'Override category mapping; report change reason is required',
+                    'Conturi contabile personalizate',
+                    'Custom accounting accounts',
                   )}
                 </label>
                 {d.accounting && (

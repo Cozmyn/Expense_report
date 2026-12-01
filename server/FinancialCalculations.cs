@@ -109,10 +109,9 @@ public static class FinancialCalculations
     public static async Task ApplyReceiptFx(Db db, Reports svc, Report report, Line line,
         ClaimsPrincipal actor, ReceiptFxAdjustment adjustment, string? reason)
     {
-        Guard.Require(actor.IsInRole("Finance") && report.EmployeeId != Reports.Actor(actor)
-            && States.FinanceEdit(report.State),"forbidden",
-            "Cursul poate fi corectat doar de Finance pentru alt angajat.",
-            "Only Finance can adjust FX for another employee.",403);
+        Guard.Require(Reports.CanFinanceEdit(report, actor),"forbidden",
+            "Cursul poate fi corectat doar în modul de editare Finance.",
+            "FX can only be adjusted in Finance edit mode.",403);
         Guard.Reason(reason);
         var data = line.Data();
         Guard.Require(data.Currency != "RON","fx_source","Documentul în RON nu necesită curs.","RON receipts do not need FX.");

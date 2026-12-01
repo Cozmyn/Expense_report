@@ -418,7 +418,7 @@ const financeToday=()=>{
   return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
 };
 const financeAmount=(value:any,t:(ro:string,en:string)=>string)=>formatMoney(value??'0',t('ro-RO','en-GB'))+' RON';
-export function FinanceWorklist({ t, run, open, masters = [], label = (m: Any) => m.nameRo }: Any) {
+export function FinanceWorklist({ t, run, open, edit, masters = [], label = (m: Any) => m.nameRo }: Any) {
   const [rows,R]=useState<Any[]>([]);
   const [employee,Employee]=useState('');
   const [payment,Payment]=useState('');
@@ -453,7 +453,7 @@ export function FinanceWorklist({ t, run, open, masters = [], label = (m: Any) =
         <th>{isClosed?t('Închis la','Closed on'):t('Creat la','Created on')}</th>
         <th>{t('Stare','Status')}</th><th>{t('Bonuri','Receipts')}</th>
         <th className="right">{t('Personal RON','Personal RON')}</th>
-        <th className="right">{t('Card RON','Card RON')}</th><th className="right">{t('Total RON','Total RON')}</th>
+        <th className="right">{t('Card RON','Card RON')}</th><th className="right">{t('Total RON','Total RON')}</th><th>{t('Acțiuni','Actions')}</th>
       </tr></thead>
       <tbody>{set.map(r=><tr key={r.id}>
         <td><button className="report-link" onClick={()=>open(r.id)}><strong>{r.number}</strong><small>{r.purpose||'—'}</small></button></td>
@@ -465,9 +465,12 @@ export function FinanceWorklist({ t, run, open, masters = [], label = (m: Any) =
         <td className="right amount">{financeAmount(r.personal,t)}</td>
         <td className="right amount">{financeAmount(r.card,t)}</td>
         <td className="right amount">{financeAmount(r.total,t)}</td>
+        <td><button type="button" className="secondary finance-ledger-edit" disabled={!r.canEdit}
+          aria-label={t('Editează decontul ','Edit report ')+r.number} title={!r.canEdit?t('Decont blocat de starea ERP','Report locked by ERP status'):undefined}
+          onClick={()=>edit(r.id)}>{t('Editează','Edit')}</button></td>
       </tr>)}</tbody>
       <tfoot><tr><th colSpan={7}>{t('TOTAL','TOTAL')}</th>
-        {['personal','card','total'].map(field=><td className="right amount" key={field}>{financeAmount(total(set,field),t)}</td>)}
+        {['personal','card','total'].map(field=><td className="right amount" key={field}>{financeAmount(total(set,field),t)}</td>)}<td/>
       </tr></tfoot>
     </table></div>}
   </section>;
@@ -491,8 +494,8 @@ export function FinanceWorklist({ t, run, open, masters = [], label = (m: Any) =
       <div><small>{t('Card de aprobat','Card awaiting approval')}</small><strong>{financeAmount(total(active,'pendingCard'),t)}</strong></div>
       <div><small>{t('Total de aprobat','Total awaiting approval')}</small><strong>{financeAmount(sum([total(active,'pendingPersonal'),total(active,'pendingCard')]),t)}</strong></div>
     </div>
-    <p className="small muted">{t('Active: deconturi încă deschise, create până la sfârșitul perioadei, inclusiv restanțele. Închise: data efectivă a închiderii în perioada aleasă. Sumele de aprobat includ doar bonurile care așteaptă decizia managerului.',
-      'Active: still-open reports created by the end date, including backlog. Closed: actual closure date in the selected period. Approval totals include only receipts awaiting a manager decision.')}</p>
+    <p className="small muted">{t('Active până la data finală, inclusiv restanțe; închise în perioada selectată.',
+      'Active through the end date, including backlog; closed within the selected period.')}</p>
     {table(t('Deconturi active','Active reports'),active)}
     {table(t('Deconturi închise în perioadă','Reports closed in period'),closed,true)}
     {unknown.length>0&&table(t('Închise fără dată de închidere în istoric','Closed without a recorded closure date'),unknown,true)}
@@ -964,8 +967,7 @@ export function FinanceRouting({ report, t, run, refresh, reason, onDirty }: Any
           <option value="">{t('Aprobator implicit','Default approver')}</option>{choices(lineManagers[l.id]||'')}
         </select></td>
       </tr>)}</tbody></table></div>}
-    <p className="small">{t('Alege alt aprobator numai pentru bonurile care trebuie verificate separat. Toate aprobările trebuie finalizate înainte de export.',
-      'Choose a different approver only for receipts that need separate review. All approvals must finish before export.')}</p>
+
     <button className="primary" disabled={!dirty||reason.trim().length<3}
       onClick={()=>run(async()=>{await api('/finance/reports/'+report.id+'/approval-plan','POST',{
         version:report.version,employeeId:employee,managerId:manager||null,

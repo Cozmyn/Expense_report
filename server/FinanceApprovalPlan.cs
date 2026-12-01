@@ -113,8 +113,10 @@ public static class FinanceApprovalPlan
 
     private static void FinanceActor(Report report, ClaimsPrincipal actor)
     {
-        Guard.Require(actor.IsInRole("Finance") && report.EmployeeId != Reports.Actor(actor),
-            "forbidden", "Finance nu își verifică propriul decont.", "Finance cannot review their own report.", 403);
+        // Corrections create an auditable revision and require fresh approval.
+        // Final Finance verification of the owner's own report remains forbidden.
+        Guard.Require(actor.IsInRole("Finance"),
+            "forbidden", "Rolul Finance este necesar.", "Finance role required.", 403);
     }
 
     public static void Map(RouteGroupBuilder api)
@@ -125,6 +127,8 @@ public static class FinanceApprovalPlan
         {
             var reports=await svc.Scope(c.User).AsNoTracking().Include(r=>r.Lines).ToListAsync();
             var ids=reports.Select(r=>r.Id).ToList();
+            var activeBatches=(await db.Batches.AsNoTracking().Where(b=>ids.Contains(b.ReportId) && (b.State=="Exported" || b.State=="Posted"))
+                .Select(b=>b.ReportId).ToListAsync()).ToHashSet();
             var users=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.Name);
             var approvals=(await db.Decisions.AsNoTracking().Where(d=>ids.Contains(d.ReportId) && d.Action=="approve")
                 .ToListAsync()).ToLookup(d=>d.ReportId);
@@ -143,6 +147,7 @@ public static class FinanceApprovalPlan
                     r.Id,r.Number,r.Purpose,r.EmployeeId,
                     employeeName=users.GetValueOrDefault(r.EmployeeId)??r.EmployeeName,
                     r.State,r.Created,r.Updated,closedAt,
+                    canEdit=States.FinanceCanCorrect(r.State) && !activeBatches.Contains(r.Id),
                     r.Payment,r.CardId,
                     payments=lines.Select(l=>l.Data().Payment).Append(r.Payment).Where(p=>!string.IsNullOrEmpty(p)).Distinct(),
                     cardIds=lines.Select(l=>l.Data().CardId).Append(r.CardId).Where(card=>card!=null).Distinct(),
@@ -183,10 +188,10 @@ public static class FinanceApprovalPlan
                 Guard.Require(report.State == States.FinanceCorrection,"state",
                     "Deschide decontul pentru corecție Finance.","Open the report for Finance correction.",409);
                 var employee = await users.FindByIdAsync(input.EmployeeId);
-                Guard.Require(employee != null && employee.Id != Reports.Actor(c.User)
+                Guard.Require(employee != null && (employee.Id != Reports.Actor(c.User) || employee.Id == report.EmployeeId)
                     && await PlatformFeatures.Active(db,employee,DateOnly.FromDateTime(DateTime.UtcNow))
                     && await users.IsInRoleAsync(employee,"Employee"),"employee",
-                    "Alege un alt angajat activ.","Choose another active employee.");
+                    "Alege un angajat activ; nu transfera decontul altcuiva către tine.","Choose an active employee; do not transfer someone else's report to yourself.");
                 var lines = report.Lines.Where(l=>!l.Archived).ToList();
                 Guard.Require(input.Lines != null && input.Lines.Count == lines.Count
                     && input.Lines.Select(x=>x.LineId).Distinct().Count()==lines.Count
@@ -239,6 +244,8 @@ public static class FinanceApprovalPlan
                 var report=await svc.Version(id,input.Version,c.User);
                 FinanceActor(report,c.User);
                 Guard.Reason(input.Reason);
+                Guard.Require(report.EmployeeId != Reports.Actor(c.User) || report.State == States.FinanceCorrection,
+                    "forbidden", "Deschide propriul decont pentru corecții înainte de retrimitere.", "Open your own report for correction before resubmitting.", 403);
                 Guard.Require(report.State==States.FinanceCorrection || States.FinanceEdit(report.State)
                     || report.State is States.Manager or States.Reapproval,"state",
                     "Decontul nu poate fi retrimis în această stare.","Cannot resubmit this report in its current state.");

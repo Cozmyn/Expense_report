@@ -116,7 +116,7 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
       };
 }
 
-export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, manualDisabled, sectionRef, editor, activeGroupId, autoFill, pendingIntake, busy, splitRequest, onSplitRequestHandled }: Any) {
+export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, manualDisabled, sectionRef, editor, activeGroupId, autoFill, pendingIntake, busy, splitRequest, onSplitRequestHandled, compactFinance = false }: Any) {
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [working, W] = useState(false),
     [progress, Progress] = useState(0),
@@ -299,6 +299,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   };
   const intakeDisabled = !!editing || working || openingCandidate || busy;
   const uploadMode: IntakeMode = mode === 'Manual' ? 'Manual' : receiptMode;
+  if (compactFinance && editing) return <section className="capture-panel finance-focused-receipt" ref={sectionRef}>{editor}</section>;
   return (
     <section className="panel capture-panel" ref={sectionRef} tabIndex={-1}
       aria-label={t('Documente și bonuri', 'Documents & receipts')}>
