@@ -47,7 +47,7 @@ public static class OcrTextSelection
                 .Where(n => n != null).Select(n => n!.Value.ToString("0.00", CultureInfo.InvariantCulture)).ToArray();
         }
         if (field is "cui" or "hasCompanyCui")
-            return Regex.Matches(text, @"(?i)(?<![\p{L}\d.,/-])(?:RO[ \u00a0\u202f]*)?[0-9]+(?![\p{L}\d.,/-])")
+            return Regex.Matches(text, @"(?i)(?<![\p{L}\d.,/:-])(?:RO[ \u00a0\u202f]*)?[0-9]+(?![\p{L}\d.,/:-])")
                 .Cast<System.Text.RegularExpressions.Match>()
                 .Select(m => Rules.ReceiptCui(m.Value)).OfType<string>()
                 .Select(v => field == "hasCompanyCui" ? Rules.Cui(v) : v).Distinct().ToArray();

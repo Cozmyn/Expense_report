@@ -429,9 +429,12 @@ export default function ReceiptModal({
     m.active && (!d.date || m.from <= d.date && (!m.to || m.to >= d.date)));
   const companyCui = companyPolicy ? String(JSON.parse(companyPolicy.json).cui || '').replace(/\D/g, '') : '';
   const supplierIsCompany = !!companyCui && supplierCode?.replace(/^RO/, '') === companyCui;
-  const supplierFound = !!lookup?.found && lookup.date === d.date && supplierCode?.replace(/^RO/, '') === String(lookup.cui);
+  const supplierLookupComplete = !!supplierCode && (
+    (lookup?.date === d.date && supplierCode?.replace(/^RO/, '') === String(lookup?.cui)) ||
+    !!lookupError);
+  const supplierFound = supplierLookupComplete && !!lookup?.found;
   const needsSupplierConfirmation = identifiesSupplier && !!supplierCode && !supplierIsCompany &&
-    (supplierRegistration === false || (!looking && !supplierFound));
+    (supplierRegistration === false || (supplierLookupComplete && !supplierFound));
   const supplierFormatRo = 'Format CUI incorect: folosește RO urmat de cifre (de exemplu RO 12345) sau numai cifre. Nu folosi alte litere, semne sau spații între cifre.';
   const supplierFormatEn = 'Incorrect tax ID format: enter RO followed by digits (for example RO 12345) or digits only. No other letters, symbols or spaces between digits.';
   const proposedCompanyCui = expense.ocrCandidate?.fields?.hasCompanyCui?.value;
@@ -658,7 +661,7 @@ export default function ReceiptModal({
       visibleVatIssues.some((p: Any) => p.blocking));
   const supplierError =
     identifiesSupplier && (!supplierCode || supplierIsCompany || looking ||
-      (needsSupplierConfirmation && !d.supplierConfirmed));
+      (!!d.date && !supplierLookupComplete) || (needsSupplierConfirmation && !d.supplierConfirmed));
   // Keep the entire receipt editable and explain every blocked final action.
   const missingFields: {key: string; label: string}[] = [];
   const missing = (condition: boolean, key: string, ro: string, en: string) => {
@@ -719,7 +722,8 @@ export default function ReceiptModal({
   if (submitting || busy) waiting.push(t('Salvarea / actualizarea decontului este în curs.', 'Saving / updating the report.'));
   if (ocrSelecting) waiting.push(t('Se aplică selecția OCR. Câmpurile rămân editabile.', 'Applying the OCR selection. Fields remain editable.'));
   if (!draftReady) waiting.push(t('Se încarcă ciorna salvată.', 'Loading the saved draft.'));
-  if (looking) waiting.push(t('Se caută furnizorul în baza internă.', 'Looking up the supplier in the internal database.'));
+  if (identifiesSupplier && supplierCode && !supplierIsCompany && d.date && (looking || !supplierLookupComplete))
+    waiting.push(t('Se caută furnizorul în baza internă.', 'Looking up the supplier in the internal database.'));
   if (!finance && vat && canValidateVat && !validationCurrent && !vatCheckError)
     waiting.push(t('Se verifică sumele și TVA-ul documentului.', 'Checking document amounts and VAT.'));
   const finalBlocked = !!(submitting || busy || ocrSelecting || !draftReady || !classificationReady || !financeReasonReady ||

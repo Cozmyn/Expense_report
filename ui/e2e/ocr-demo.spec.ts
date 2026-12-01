@@ -277,7 +277,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await picker.getByRole('button').nth(sourceGroups.candidates.findIndex((g: any) => g.pages.includes(1))).click();
   await board.getByRole('button', { name: 'Completează bonul', exact:true }).click();
   await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
-  await expect(page.getByRole('heading', {name:'Datele decontului', exact:true})).toBeVisible();
+  await expect(page.getByRole('heading', {name:'Date generale', exact:true})).toBeVisible();
   await expect(page).toHaveURL(new RegExp('/reports/' + report.id + '$'));
   await expect(board.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
   const textMapper = dialog.getByRole('region', { name: 'Completare din text OCR' });
@@ -498,7 +498,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue('12.10');
   await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveValue(/^2\.10$/);
   await dateInput.fill('2026-10-15');
-  await expect(dialog.getByText(/lipsește maparea contabilă|Finance trebuie să aleagă o mapare contabilă/)).toHaveCount(0);
+  await expect(dialog.getByText(/lipsește configurarea contabilă|lipsește maparea contabilă|Finance trebuie să aleagă o mapare contabilă/)).toHaveCount(0);
   // The incomplete draft deliberately invalidates the date-specific
   // supplier confirmation. Restore it after the lookup.
   await expect.poll(async () => (await confirmation.isVisible()) || (await dialog.locator('.supplier-result').count()) > 0).toBeTruthy();

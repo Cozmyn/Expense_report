@@ -447,7 +447,7 @@ public static class FinancialCalculations
                         l.Id
                     )
                 );
-            if (rule.InputVatRequired && data.Taxes.Count == 0)
+            if (rule.InputVatRequired && data.SupplierVatRegistered != false && data.Taxes.Count == 0)
                 issues.Add(
                     new(
                         "vat_missing",

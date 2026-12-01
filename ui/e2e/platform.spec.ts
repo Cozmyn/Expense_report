@@ -300,7 +300,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await expect(dialog.getByRole('heading', { name: 'Adaugă un bon / document' })).toBeVisible();
     await expect(page.locator('.report-detail')).toHaveClass(/has-receipt-editor/);
     await expect(page.locator('.capture-panel')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Datele decontului', exact:true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Date generale', exact:true })).toBeVisible();
     await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
     await expect(page.getByRole('button', {name:'Trimite la aprobare', exact:true})).toBeDisabled();
     await expect(page.getByLabel('Adaugă PDF sau fotografie', {exact:true})).toBeDisabled();
@@ -773,7 +773,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog).toBeVisible({timeout:90000});
   await expect(board).toBeVisible();
   await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
-  await expect(page.getByRole('heading', {name:'Datele decontului', exact:true})).toBeVisible();
+  await expect(page.getByRole('heading', {name:'Date generale', exact:true})).toBeVisible();
   await expect(page).toHaveURL(new RegExp('/reports/' + ocrReport.id + '$'));
   await expect(board.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
   // Clean extraction fills the first receipt in the report. The second

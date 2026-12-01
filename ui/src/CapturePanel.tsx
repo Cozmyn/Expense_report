@@ -144,6 +144,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         reason,
       });
       await refresh();
+      AutoFillIds([file.id]);
     });
   const upload = (selected: Array<{ file: File; mode: 'Single' | 'Multiple' }>) =>
     run(async () => {
@@ -217,6 +218,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         // Do not automatically register the same attachment twice when the server
         // has already issued a document ID. The user can complete it from the
         // document list (or review its status before choosing to upload again).
+        if (completedIds.length) AutoFillIds(completedIds);
         Queued(selected.slice(succeeded + (pendingRegistration ? 1 : 0)));
         if (pendingRegistration) {
           UploadWarning(t(

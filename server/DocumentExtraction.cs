@@ -298,7 +298,7 @@ public static class ReceiptParser
                         ? printedCompany.Value
                         : cuiMatches.First(m => Rules.Cui(m.Groups[2].Value) == company).Value);
                 var supplier =
-                    cui.FirstOrDefault(x => x != company && Rules.ValidCui(x)) ?? cui.FirstOrDefault(x => x != company);
+                    cui.FirstOrDefault(x => x != company);
                 if (supplier != null)
                 {
                     var match = cuiMatches.First(m => Rules.Cui(m.Groups[2].Value) == supplier);
