@@ -567,6 +567,38 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
     public Task<OcrResult> Extract(byte[] bytes, string name, string mime, string? companyCui, CancellationToken ct) =>
         ExtractProgress(bytes, name, mime, companyCui, _ => Task.CompletedTask, ct);
 
+    // A PDF may contain native text (for example a title or a partial
+    // hidden text layer) AND photographs of receipts. Do not treat any text
+    // layer as proof that all visible documents have been read.
+    public static HashSet<int> RasterReceiptPages(string inventory)
+    {
+        var pages = new HashSet<int>();
+        foreach (Match image in Regex.Matches(inventory, @"(?m)^\s*(\d+)\s+\d+\s+image\s+(\d+)\s+(\d+)\b"))
+            if (int.TryParse(image.Groups[1].Value, out var page)
+                && int.TryParse(image.Groups[2].Value, out var width)
+                && int.TryParse(image.Groups[3].Value, out var height)
+                && page > 0 && Math.Min(width,height) >= 100 && (long)width * height >= 50000)
+                pages.Add(page);
+        return pages;
+    }
+
+    public static OcrPage PreferCompletePage(OcrPage native, OcrPage raster, string? companyCui)
+    {
+        var textCandidates = ReceiptParser.Parse([native], companyCui).Candidates;
+        var imageCandidates = ReceiptParser.Parse([raster], companyCui).Candidates;
+        int Strength(List<OcrCandidate> items) => items.Sum(c => c.Fields.Count);
+        bool separated = raster.DetectedRegions is { Count: > 1 } && imageCandidates.Count > 1;
+        bool useRaster = imageCandidates.Count > textCandidates.Count
+            || (separated && imageCandidates.Count == textCandidates.Count)
+            || (imageCandidates.Count == textCandidates.Count && Strength(imageCandidates) > Strength(textCandidates));
+        // A disagreement not explained by independently checked regions
+        // is exposed for visual review instead of merging unrelated totals.
+        bool uncertain = raster.BoundaryReview || native.BoundaryReview
+            || (textCandidates.Count != imageCandidates.Count && !separated && textCandidates.Count > 0)
+            || (textCandidates.Count > imageCandidates.Count);
+        return (useRaster ? raster : native) with { BoundaryReview = uncertain };
+    }
+
     public async Task<OcrResult> ExtractProgress(
         byte[] bytes,
         string name,
@@ -584,6 +616,7 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
             await File.WriteAllBytesAsync(input, bytes, ct);
             await progress(new("Normalizing", 0, 0, 0));
             Dictionary<int, int> rotations = [];
+            HashSet<int> rasterPages = [];
             List<string> images = [];
             if (mime == "application/pdf")
             {
@@ -607,6 +640,14 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                     )
                 )
                     rotations[int.Parse(rotation.Groups[1].Value)] = int.Parse(rotation.Groups[2].Value);
+                try
+                {
+                    rasterPages = RasterReceiptPages(await Run(config["Ocr:PdfImages"] ?? "pdfimages", ["-list", input], ct));
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    // Text-only extraction still works if this optional Poppler tool is unavailable.
+                }
                 await progress(new("Rendering", 0, int.Parse(count.Groups[1].Value), 0));
                 images = Enumerable
                     .Range(1, int.Parse(count.Groups[1].Value))
@@ -652,8 +693,11 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                             page = null;
                         }
                     }
-                    if (page == null)
+                    if (page == null || rasterPages.Contains(i + 1))
                     {
+                        var native = page;
+                        try
+                        {
                         if (mime == "application/pdf")
                         {
                             await progress(new("Rendering", i, images.Count, pages.Count(p => p.Error != null)));
@@ -675,12 +719,20 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                             );
                             await progress(new("Extracting", i, images.Count, pages.Count(p => p.Error != null)));
                         }
-                        page = await DocumentOrientation.Recover(
+                        var raster = await DocumentOrientation.Recover(
                             await PaddleOcrClient.Recognize(config, images[i], i + 1, ct),
                             images[i],
                             config,
                             ct
                         );
+                        page = native == null ? raster : PreferCompletePage(native, raster, companyCui);
+                        }
+                        catch (Exception) when (native != null && !ct.IsCancellationRequested)
+                        {
+                            // Some visible raster evidence could not be verified.
+                            // Preserve the text layer and require manual review.
+                            page = native with { BoundaryReview = true };
+                        }
                     }
                     Guard.Require(
                         page.Text.Length <= 200000,

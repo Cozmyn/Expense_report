@@ -266,7 +266,6 @@ public static class OcrReviews
         attachment.Capture &&
         (attachment.ReceiptMode != "Single" || groups.Any(g => g.State == "Split") || groups.Count(Active) > 1
             || groups.Any(g => Serialization.Read<List<string>>(g.Warnings).Any(w => w.StartsWith("BOUNDARY_REVIEW:") || w.StartsWith("BOUNDARY_CONFIRMED:")))
-            || groups.Any(g => Active(g) && Regions(g).Any(r => r.Width < 1 || r.Height < 1))
             || groups.Any(g => g.State == "Deleted" && Regions(g).Any(r => r.Width < 1 || r.Height < 1)));
 
     public static int VisibleGroupsOnPage(IEnumerable<DocumentGroup> groups, int page) =>

@@ -126,6 +126,22 @@ public class DocumentSpatialTests
     }
 
     [Fact]
+    public void MixedNativeAndRasterPdfPagesAreNotSilentlySkipped()
+    {
+        var inventory = "page num type width height color\n"
+            + "  1  0 image 90 40 rgb\n"
+            + "  2  1 image 600 1300 rgb\n"
+            + "  3  2 smask 700 1200 gray\n"
+            + "  4  3 image 1200 800 rgb\n";
+        Assert.Equal(new[]{2,4}, LocalDocumentExtractor.RasterReceiptPages(inventory).Order());
+        var native = new OcrPage(2, "TITLE OF SCANNED DOCUMENTS", Method:"TextLayer");
+        var raster = new OcrPage(2, "BON FISCAL\nTOTAL 6.50 RON", Method:"ImageOcr");
+        Assert.Equal("ImageOcr", LocalDocumentExtractor.PreferCompletePage(native,raster,null).Method);
+        var uncertain = raster with { BoundaryReview = true };
+        Assert.True(LocalDocumentExtractor.PreferCompletePage(native,uncertain,null).BoundaryReview);
+    }
+
+    [Fact]
     public void ATaxOrPaymentColumnIsNeverInventedAsASecondReceipt()
     {
         Assert.Single(DocumentSegmentation.Panels(TwoColumns(false)));

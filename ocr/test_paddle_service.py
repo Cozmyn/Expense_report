@@ -84,6 +84,29 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual({w["text"] for w in words if w["text"].startswith("TOTAL ")},
                          {"TOTAL 6.50","TOTAL 4.58","TOTAL 16.52"})
 
+    def test_mixed_arrangement_discovers_local_seams_recursively(self):
+        from PIL import Image, ImageDraw
+        from types import SimpleNamespace
+        import numpy as np
+        image=Image.new("RGB",(640,600),(245,245,245))
+        draw=ImageDraw.Draw(image)
+        # One full-height receipt on the left; two differently sized receipts
+        # on the right, with a seam that only exists locally.
+        draw.rectangle((251,0,639,212),fill=(160,160,160))
+        draw.rectangle((251,213,639,599),fill=(204,204,204))
+        def predict(pixels):
+            middle=pixels[24:-24,24:-24,0]
+            levels=[245,160,204]
+            i=int(np.argmax([np.count_nonzero(middle==v) for v in levels]))
+            texts=["VENDOR "+str(i+1),"TOTAL "+["6.50","4.58","16.52"][i],"BON FISCAL"]
+            return [SimpleNamespace(json={"rec_texts":texts,"rec_scores":[.99]*3,
+                "rec_boxes":[[25,25,100,40],[25,70,100,85],[25,110,100,125]]})]
+        words,panels,review=recognize_image(image,predict,include_review=True)
+        self.assertEqual(len(panels),3)
+        self.assertAlmostEqual(sum(p["width"]*p["height"] for p in panels),1)
+        self.assertEqual({w["text"] for w in words if w["text"].startswith("TOTAL ")},
+                         {"TOTAL 6.50","TOTAL 4.58","TOTAL 16.52"})
+
     def test_uncertain_paper_boundaries_keep_original_for_manual_review(self):
         from PIL import Image, ImageDraw
         from types import SimpleNamespace

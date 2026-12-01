@@ -260,10 +260,10 @@ def recognize_image(image, predict, *, single_region=False, include_review=False
             if not all(valid):
                 # If paper evidence shows separate sheets but OCR could not
                 # confirm each one, never present the surviving total as certain.
-                if paper_count and (any(valid) and len(boxes)>1) and (
-                    len(cuts)>1 or multiple_fiscal_signals(local)
+                if paper_count >= 2 or (paper_count and any(valid) and len(boxes)>1 and (
+                    multiple_fiscal_signals(local)
                     or sum(1 for w in local if w[axis]<cuts[0])>=2
-                    and sum(1 for w in local if w[axis]>cuts[-1])>=2):
+                    and sum(1 for w in local if w[axis]>cuts[-1])>=2)):
                     uncertain=True
                 continue
             size="width" if axis=="x" else "height"
@@ -293,6 +293,12 @@ def recognize_image(image, predict, *, single_region=False, include_review=False
             if (word["x"] >= x-1e-8 and word["x"]+word["width"] <= x+span_x+1e-8
                 and word["y"] >= y-1e-8 and word["y"]+word["height"] <= y+span_y+1e-8):
                 if not any(overlap_fraction(word, existing)>=.35 for existing in projected):
+                    # The independently validated crop owns the fiscal total.
+                    # Do not import a competing total from the full-page pass.
+                    if _TOTAL.search(word["text"]) and any(_TOTAL.search(w["text"]) for w in projected):
+                        if not any(w["text"] == word["text"] for w in projected):
+                            review = True
+                        continue
                     projected.append(word)
         merged.extend(sorted(projected,key=lambda w:(round(w["y"],4),w["x"])))
         panels.append({"x":x,"y":y,"width":span_x,"height":span_y})
