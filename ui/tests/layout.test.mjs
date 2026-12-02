@@ -17,6 +17,10 @@ test('layout slots are presentational and retain the original app-owned navigati
   assert.match(app, /id="primary-navigation"/);
   assert.match(app, /aria-controls="primary-navigation"/);
   assert.match(app, /ref=\{mobileMenuClose\}/);
+  assert.match(app, /ref=\{mobileMenuOpen\}/);
+  assert.match(app, /mobileMenuRestoreFocus\.current = mobileMenuOpen\.current/);
+  assert.match(app, /window\.requestAnimationFrame\(\(\) => \{\s*mobileMenuClose\.current\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(app, /window\.cancelAnimationFrame\(frame\)/);
   assert.match(app, /previousFocus\?\.focus\(\)/);
 });
 

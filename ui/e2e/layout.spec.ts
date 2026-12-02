@@ -56,7 +56,26 @@ test('workspace shell preserves role navigation, mobile focus, local icons and p
     await page.keyboard.press('Escape');
     await expect(openMenu).toBeFocused();
     await expect(nav).toBeHidden();
+    await expect(openMenu).toHaveAttribute('aria-expanded', 'false');
     await openMenu.click();
+    await expect(closeMenu).toBeFocused();
+    await closeMenu.click();
+    await expect(openMenu).toBeFocused();
+    await expect(nav).toBeHidden();
+    await expect(openMenu).toHaveAttribute('aria-expanded', 'false');
+
+    // A real touch activation must have the same focus behavior as a click.
+    // Check both the reduced-motion and normal-motion presentation paths.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openMenu.tap();
+    await expect(closeMenu).toBeFocused();
+    await expect(openMenu).toHaveAttribute('aria-expanded', 'true');
+    await closeMenu.tap();
+    await expect(openMenu).toBeFocused();
+    await expect(nav).toBeHidden();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openMenu.click();
+    await expect(closeMenu).toBeFocused();
   }
   await nav.getByRole('button', { name: 'Deconturi', exact: true }).click();
   await expect(page).toHaveURL(/\/reports$/);

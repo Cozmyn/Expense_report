@@ -214,18 +214,36 @@ function App() {
     if (window.location.pathname !== canonical)
       window.history.replaceState(window.history.state, '', canonical);
   }, [me?.id, me?.changePassword, route, page]);
+  const mobileMenuOpen = useRef<HTMLButtonElement>(null);
   const mobileMenuClose = useRef<HTMLButtonElement>(null);
+  const mobileMenuRestoreFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (!mobile) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    mobileMenuClose.current?.focus();
+    if (!mobile) {
+      const previousFocus = mobileMenuRestoreFocus.current;
+      if (!previousFocus) return;
+      mobileMenuRestoreFocus.current = null;
+      // Restore focus after the closing render and the browser's click/tap processing.
+      const frame = window.requestAnimationFrame(() => {
+        if (previousFocus.isConnected) previousFocus?.focus();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+    // A touch activation need not focus its trigger. Retain the actual opener,
+    // rather than relying on document.activeElement during the opening click.
+    mobileMenuRestoreFocus.current = mobileMenuOpen.current ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    // Wait for the committed visible sidebar before focusing its close control.
+    // Cancel stale work when the user closes or reopens the menu.
+    const frame = window.requestAnimationFrame(() => {
+      mobileMenuClose.current?.focus({ preventScroll: true });
+    });
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') Mobile(false);
     };
     document.addEventListener('keydown', escape);
     return () => {
+      window.cancelAnimationFrame(frame);
       document.removeEventListener('keydown', escape);
-      previousFocus?.focus();
     };
   }, [mobile]);
   useEffect(() => {
@@ -577,6 +595,7 @@ function App() {
           <Breadcrumbs>
             <button
               className="icon mobile-only"
+              ref={mobileMenuOpen}
               aria-label={t('Deschide meniul', 'Open menu')}
               aria-expanded={mobile}
               aria-controls="primary-navigation"
