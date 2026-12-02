@@ -1,3 +1,4 @@
+import { Input } from './components/ui/input';
 import React, { useState } from 'react';
 import { Upload, X } from 'lucide-react';
 import { api } from './api';
@@ -19,8 +20,8 @@ export default function ReportAttachments({
     [pickerVersion, PV] = useState(0);
   const docs = r.attachments || [];
   return (
-    <section className="panel combined-documents">
-      <h2>{t('Fișier comun pentru bonuri', 'Combined receipt file')}</h2>
+    <section data-ui-workflow="attachments" className="panel combined-documents">
+      <h2><Upload className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Fișier comun pentru bonuri', 'Combined receipt file')}</h2>
       <p>
         {t(
           'Dacă ai toate bonurile într-un singur fișier, încarcă-l aici după ce ai introdus fiecare bon separat. Valorile și TVA-ul se completează pentru fiecare bon; fișierul comun nu înlocuiește aceste date.',
@@ -103,7 +104,7 @@ export default function ReportAttachments({
             )}
           </p>
           <Field name={t('Motivul arhivării', 'Archive reason')}>
-            <input value={archiveReason} onChange={(e) => AR(e.target.value)} />
+            <Input value={archiveReason} onChange={(e) => AR(e.target.value)} />
           </Field>
           <div className="actions">
             <button

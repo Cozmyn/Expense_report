@@ -1,3 +1,4 @@
+import { Input } from './components/ui/input';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
 
@@ -71,7 +72,7 @@ export default function SupplierTemplates({ t, run }: Any) {
   };
 
   return (
-    <section className="panel supplier-template-manager">
+    <section data-ui-workflow="supplier-templates" className="panel supplier-template-manager">
       <h2>{t('Șabloane OCR versionate ale furnizorilor', 'Versioned supplier OCR layouts')}</h2>
       <p className="small muted">{t(
         'Un furnizor poate avea șabloane diferite pentru filiale, facturi sau case de marcat. Fiecare versiune necesită două documente verificate manual. Dezactivarea nu șterge istoricul.',
@@ -80,7 +81,7 @@ export default function SupplierTemplates({ t, run }: Any) {
       {error && <p role="alert" className="error">{error}</p>}
       <div className="form-grid">
         <label>{t('CUI furnizor', 'Supplier VAT ID')}
-          <input value={cui} onChange={e => C(e.target.value)} placeholder="18546294"
+          <Input value={cui} onChange={e => C(e.target.value)} placeholder="18546294"
             aria-label={t('CUI furnizor', 'Supplier VAT ID')} />
         </label>
         <button type="button" className="secondary" disabled={loading}
@@ -104,16 +105,16 @@ export default function SupplierTemplates({ t, run }: Any) {
       )}
       <div className="form-grid">
         <label>{t('Cod șablon/filială', 'Layout/branch ID')}
-          <input value={layoutId} onChange={e => Layout(e.target.value)}
+          <Input value={layoutId} onChange={e => Layout(e.target.value)}
             pattern="[A-Za-z0-9_-]{2,40}" maxLength={40}
             placeholder="factura-filiala-2" />
         </label>
         <label>{t('Denumire șablon', 'Layout name')}
-          <input value={name} onChange={e => Name(e.target.value)} maxLength={100}
+          <Input value={name} onChange={e => Name(e.target.value)} maxLength={100}
             placeholder={t('Factură / casă nouă', 'Invoice / new till')} />
         </label>
         <label>{t('Motiv audit (obligatoriu)', 'Audit reason (required)')}
-          <input value={reason} onChange={e => Reason(e.target.value)} minLength={3}
+          <Input value={reason} onChange={e => Reason(e.target.value)} minLength={3}
             placeholder={t('De ce actualizezi șablonul?', 'Why change this layout?')} />
         </label>
       </div>

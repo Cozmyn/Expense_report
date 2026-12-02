@@ -1,3 +1,4 @@
+import { NativeSelect } from './components/ui/select';
 import { useState } from 'react';
 import { Field } from './Fields';
 import DocumentViewer from './DocumentViewer';
@@ -13,11 +14,11 @@ export default function FinanceOriginalPreview({line,report,detail,t}:Any){
   try{regions=normalizeRegions(JSON.parse(group?.regions || '[]'));}catch{}
   const isAttachment=report.attachments?.some((a:Any)=>a.id===source.id);
   const url=source.url.split('#')[0];
-  return <div>
+  return <div data-ui-workflow="finance-original">
     {line.originals.length>1 && <Field name={t('Document justificativ','Supporting document')}>
-      <select value={source.id} onChange={e=>SourceId(e.target.value)}>
+      <NativeSelect value={source.id} onChange={e=>SourceId(e.target.value)}>
         {line.originals.map((o:Any)=><option key={o.id} value={o.id}>{o.name}</option>)}
-      </select>
+      </NativeSelect>
     </Field>}
     <DocumentViewer key={source.id} document={{...source,url,id:source.id,reportId:isAttachment?report.id:undefined,
       initialPage:regions[0]?.page || 1,

@@ -168,7 +168,7 @@ function CostCenterOwnerImport({ t, run, refresh }: Any) {
   const [preview, Preview] = useState<Any | null>(null);
   const [reason, Reason] = useState('');
   return (
-    <section className="cost-centre-owner-import" aria-label={t('Import responsabil manager', 'Manager owner import')}>
+    <section data-ui-workflow="owner-import" className="cost-centre-owner-import" aria-label={t('Import responsabil manager', 'Manager owner import')}>
       <h3>{t('Importă responsabilii centrelor de cost', 'Import cost-centre owners')}</h3>
       <p className="small muted">{t(
         'Folosește coduri de centre de cost existente și username-uri de manageri activi. Importul este verificat integral înainte de confirmare.',
@@ -949,7 +949,7 @@ export function FinanceRouting({ report, t, run, refresh, reason, onDirty }: Any
     {selected&&!managers.some(u=>u.id===selected)&&<option value={selected}>{names(selected)} · {t('indisponibil','unavailable')}</option>}
     {managers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
   </>;
-  return <section className="finance-routing-editor">
+  return <section data-ui-workflow="finance-routing" className="finance-routing-editor">
     <h3>{t('Angajat și aprobatori','Employee and approvers')}</h3>
     <div className="form-grid">
       <Field name={t('Angajat','Employee')}><select value={employee} onChange={e=>E(e.target.value)}>

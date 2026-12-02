@@ -1,3 +1,6 @@
+import { NativeSelect } from './components/ui/select';
+import { Button } from './components/ui/button';
+import { Upload, Receipt } from 'lucide-react';
 import { add } from './decimal.mjs';
 import { UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
 import OcrGroupBoard from './OcrGroupBoard';
@@ -302,15 +305,16 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   };
   const intakeDisabled = !!editing || working || openingCandidate || busy;
   const uploadMode: IntakeMode = mode === 'Manual' ? 'Manual' : receiptMode;
-  if (compactFinance && editing) return <section className="capture-panel finance-focused-receipt" ref={sectionRef}>{editor}</section>;
+  if (compactFinance && editing) return <section data-ui-workflow="capture" className="capture-panel finance-focused-receipt" ref={sectionRef}>{editor}</section>;
   return (
-    <section className="panel capture-panel" ref={sectionRef} tabIndex={-1}
+    <section data-ui-workflow="capture" className="panel capture-panel" ref={sectionRef} tabIndex={-1}
       aria-label={t('Documente și bonuri', 'Documents & receipts')}>
       <div className="section-heading capture-heading">
-        <h2>{t('Documente și bonuri', 'Documents & receipts')}</h2>
-        <button type="button" className="primary" disabled={intakeDisabled || (manualDisabled && mode === 'OCR')} onClick={() => fileInput.current?.click()}>
+        <h2><Receipt className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Documente și bonuri', 'Documents & receipts')}</h2>
+        <Button type="button" className="primary" disabled={intakeDisabled || (manualDisabled && mode === 'OCR')} onClick={() => fileInput.current?.click()}>
+          <Upload size={20} aria-hidden="true" />
           {mode === 'Manual' ? t('Adaugă documente justificative', 'Add supporting documents') : t('Adaugă bon / document', 'Add receipt / document')}
-        </button>
+        </Button>
       </div>
       <fieldset className="entry-mode-choice" disabled={intakeDisabled || queued.length > 0}>
         <legend>{t('Cum completezi cheltuielile?', 'How will you enter expenses?')}</legend>
@@ -320,10 +324,10 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       {!editing && <div className="receipt-intake-grid receipt-intake-compact">
         {mode === 'OCR' && <label className="field">
           <span>{t('Ce conține documentul?', 'What does the document contain?')}</span>
-          <select aria-label={t('Ce conține documentul?', 'What does the document contain?')} value={receiptMode} disabled={intakeDisabled || manualDisabled} onChange={(e) => ReceiptMode(e.target.value as 'Single' | 'Multiple')}>
+          <NativeSelect aria-label={t('Ce conține documentul?', 'What does the document contain?')} value={receiptMode} disabled={intakeDisabled || manualDisabled} onChange={(e) => ReceiptMode(e.target.value as 'Single' | 'Multiple')}>
             <option value="Single">{t('Un singur bon / o factură', 'One receipt / one invoice')}</option>
             <option value="Multiple">{t('Mai multe bonuri', 'Multiple receipts')}</option>
-          </select>
+          </NativeSelect>
         </label>}
         <label className="field receipt-upload">
           <span>{t('Adaugă PDF sau fotografie', 'Add a PDF or photo')}</span>
@@ -353,12 +357,12 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
               <span className="capture-file-name">{item.file.name}</span>
               {item.mode !== 'Manual' && <label>
                 <span className="small">{t('Conținut fișier', 'File content')}</span>
-                <select value={item.mode} onChange={(event) =>
+                <NativeSelect value={item.mode} onChange={(event) =>
                   Queued((old) => old.map((entry, i) => i === index
                     ? { ...entry, mode: event.target.value as 'Single' | 'Multiple' } : entry))}>
                   <option value="Single">{t('Un bon sau o factură', 'One receipt or invoice')}</option>
                   <option value="Multiple">{t('Mai multe bonuri', 'Multiple receipts')}</option>
-                </select>
+                </NativeSelect>
               </label>}
               <button className="text-button" type="button" onClick={() =>
                 Queued((old) => old.filter((_, i) => i !== index))}>
@@ -412,12 +416,12 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         </div>
         <aside className="manual-original-pane" aria-label={t('Documente justificative în previzualizare', 'Supporting document previews')}>
           <label className="field"><span>{t('Document justificativ al cheltuielii', 'Expense supporting document')}</span>
-            <select aria-label={t('Document justificativ al cheltuielii', 'Expense supporting document')}
+            <NativeSelect aria-label={t('Document justificativ al cheltuielii', 'Expense supporting document')}
               disabled={!cleanManualFiles.length || busy || working} value={manualSource?.id || ''}
               onChange={e => chooseManualSource(e.target.value)}>
               {!cleanManualFiles.length && <option value="">{t('Încarcă și așteaptă scanarea', 'Upload and wait for scanning')}</option>}
               {cleanManualFiles.map((f: Any) => <option key={f.id} value={f.id}>{f.name}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           {manualSource && <DocumentViewer key={manualSource.id} document={manualOriginal(manualSource, report.id) as any} t={t} />}
         </aside>

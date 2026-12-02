@@ -1,3 +1,5 @@
+import { NativeSelect } from './components/ui/select';
+import { Textarea } from './components/ui/textarea';
 import { VehicleSettings, PostingPreview, PostingDashboard } from './PostingPanels';
 import { TaxPolicyPanel, FinanceAcceptancePanel } from './FinanceControls';
 import { CurrencySettings } from './FinancialWorkspace';
@@ -75,6 +77,7 @@ import './style.css';
 import './workspace.css';
 import './styles/layout.css';
 import './styles/dashboard.css';
+import './styles/workflows.css';
 import { roleLabel } from './UiLabels';
 import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals } from './expenseOverview.mjs';
@@ -1407,7 +1410,7 @@ function ReportDetail({
         </section>
       ) : null;
   return (
-    <div className={'report-detail' + (editing ? ' has-receipt-editor' : '') + (financeWorkspace ? ' finance-report-detail' : '') + (financeWorkspace && editing ? ' finance-receipt-editing' : '')}>
+    <div data-ui-workflow="report" className={'report-detail' + (editing ? ' has-receipt-editor' : '') + (financeWorkspace ? ' finance-report-detail' : '') + (financeWorkspace && editing ? ' finance-receipt-editing' : '')}>
       <button className="text-button back" disabled={!!editing} onClick={back}>
         <ChevronLeft size={17} />
         {financeWorkspace ? t('Înapoi la Finance','Back to Finance') : t('Înapoi la deconturi', 'Back to reports')}
@@ -1499,8 +1502,8 @@ function ReportDetail({
           {money(sum(r.lines.filter((l: Any) => l.reconciled).map((l: Any) => l.settledRon)))} RON
         </span>
       </div>}
-      <section className="panel compact report-metadata">
-        <h2>{t('Datele decontului', 'Report details')}</h2>
+      <section className="panel compact report-metadata" data-ui-section="report-facts">
+        <h2><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Datele decontului', 'Report details')}</h2>
         <div className="form-grid report-facts-grid">
           <Field name={t('Nume angajat', 'Employee name')}>
             <input
@@ -1567,21 +1570,21 @@ function ReportDetail({
         )}
       </section>
       {editable && (!financeWorkspace || tab === 'expenses') && (needsHeader || !r.lines.length || headerEditing) && (
-        <section ref={headerRef} className={'panel compact report-header-step' + (needsHeader ? ' awaiting-confirmation' : '') + (headerEditing ? ' is-editing-header' : '')} aria-label={t('Date generale', 'General details')}>
+        <section ref={headerRef} data-ui-section="report-header" className={'panel compact report-header-step' + (needsHeader ? ' awaiting-confirmation' : '') + (headerEditing ? ' is-editing-header' : '')} aria-label={t('Date generale', 'General details')}>
           <h2>{needsHeader ? t('1. Date generale', '1. General details') : t('Date generale', 'General details')}</h2>
           <div className="form-grid">
             <Field name={t('Centru de cost al decontului', 'Report cost centre')}
               note={t('Schimbarea nu modifică alocarea bonurilor.', 'Changing this does not change receipt allocations.')}>
-              <select required disabled={busy} value={headerCostCenter} onChange={(e) => HCC(e.target.value)}>
+              <NativeSelect required disabled={busy} value={headerCostCenter} onChange={(e) => HCC(e.target.value)}>
                 <option value="">{t('Selectează centrul de cost', 'Select cost centre')}</option>
                 {masters.filter((m: Any) => m.kind === 'costCenters' && m.active
                     && m.from <= today() && (!m.to || m.to >= today())).map((m: Any) => (
                   <option key={m.id} value={m.code}>{label(m)}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field name={t('Metoda de plată a decontului', 'Report payment method')}>
-              <select required
+              <NativeSelect required
                 disabled={busy || (r.lines.length > 0 && (!!editing || (!!r.payment && !financeCorrection)))}
                 value={headerPayment}
                 onChange={(e) => {
@@ -1592,11 +1595,11 @@ function ReportDetail({
                 <option value="">{t('Selectează metoda de plată', 'Select payment method')}</option>
                 <option value="Personal">{t('Plată personală', 'Personal payment')}</option>
                 <option value="CompanyCard">{t('Card companie', 'Company card')}</option>
-              </select>
+              </NativeSelect>
             </Field>
             {headerPayment === 'CompanyCard' && (
               <Field name={t('Cardul decontului', 'Report company card')}>
-                <select required
+                <NativeSelect required
                   disabled={busy || (r.lines.length > 0 && (!!editing || (!!r.cardId && !financeCorrection)))}
                   value={headerCard}
                   onChange={(e) => HC(e.target.value)}
@@ -1615,7 +1618,7 @@ function ReportDetail({
                         {label(m)}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </Field>
             )}
           </div>
@@ -1626,7 +1629,7 @@ function ReportDetail({
           </p>
           <div className="header-edit">
             <Field name={t('Scopul decontului', 'Business purpose')}>
-              <input required data-report-purpose
+              <Input required data-report-purpose
                 disabled={busy}
                 aria-invalid={!String(purpose || '').trim()}
                 value={purpose}
@@ -1666,7 +1669,7 @@ function ReportDetail({
         </div>
       )}
       {headerSetup && (
-        <section className="panel receipt-step-locked" aria-label={t('Cheltuieli blocate', 'Expenses locked')}>
+        <section data-ui-section="locked" className="panel receipt-step-locked" aria-label={t('Cheltuieli blocate', 'Expenses locked')}>
           <Lock size={21} aria-hidden="true" />
           <div>
             <h2>{t('2. Cheltuieli și documente', '2. Expenses and documents')}</h2>
@@ -1757,7 +1760,7 @@ function ReportDetail({
       )}
        {tab === 'expenses' && (
         <div className="detail-grid expense-detail-grid">
-          <section className="panel expense-table-panel">
+          <section data-ui-section="expenses" className="panel expense-table-panel">
             <div className="expense-table-heading">
               <h2>{t('Cheltuieli salvate', 'Saved expenses')} <span className="count">{r.lines.length}/50</span></h2>
               <div className="expense-total-top" aria-label={t('Total cheltuieli', 'Expense total')}>
@@ -1874,14 +1877,14 @@ function ReportDetail({
                 </div></td>
               </tr>
               {financeReview && !editing && financeWorkspace && <tr className="expense-finance-row finance-compact-exception"><td colSpan={expenseColumns}>
-                <select aria-label={t('Excepții bon ','Receipt exceptions ')+l.position} value="" disabled={busy || reason.trim().length<3}
+                <NativeSelect aria-label={t('Excepții bon ','Receipt exceptions ')+l.position} value="" disabled={busy || reason.trim().length<3}
                   onChange={e=>{const kind=e.target.value;if(kind && window.confirm(t('Confirmi această excepție pentru bon?','Confirm this receipt exception?'))) change(`/finance/reports/${r.id}/lines/${l.id}/disposition`,{...version,kind});}}>
                   <option value="">{t('Excepții Finance','Finance exceptions')}</option>
                   <option value="notDuplicate">{t('Nu este duplicat','Not a duplicate')}</option>
                   <option value="duplicate">{t('Confirmă duplicat și arhivează','Confirm duplicate and archive')}</option>
                   <option value="duplicateAllowed">{t('Justifică duplicatul','Resolve duplicate')}</option>
                   {l.data.payment==='CompanyCard' && <option value="cardOverride">{t('Excepție reconciliere','Reconciliation exception')}</option>}
-                </select></td></tr>}
+                </NativeSelect></td></tr>}
               {financeReview && !financeWorkspace && !editing && <tr className="expense-finance-row"><td colSpan={expenseColumns}>
                 <div className="saved-expense-finance-actions">
                   {financeReview && !editing && (
@@ -1961,7 +1964,7 @@ function ReportDetail({
               {Object.entries(expenseCurrencyTotals(r.lines)).map(([currency,value])=><strong key={currency}>{formatOriginal(value)} {currency}</strong>)}
             </div>}
           </section>
-          <aside className="review-panel panel">
+          <aside data-ui-section="review" className="review-panel panel">
              <h2>{financeWorkspace ? t('Verificări','Checks') + ' · ' + visibleIssues.length : t('Verificare înainte de trimitere', 'Submission checklist')}</h2>
             {visibleIssues.length ? (
               visibleIssues.map((p: Any, i: number) => (
@@ -2089,9 +2092,9 @@ function ReportDetail({
         </section>
       )}
       {!editing && (decision || financeDecisions) && (!financeWorkspace || (tab === 'expenses' && ['FINANCE_REVIEW','READY_FOR_ERP'].includes(r.state))) && (
-        <section className="panel decision-panel">
+        <section data-ui-section="decision" className="panel decision-panel">
           {(!financeWorkspace || decision) && <Field name={t('Motiv / observații', 'Reason / comments')}>
-            <textarea
+            <Textarea
               value={reason}
               onChange={(e) => Reason(e.target.value)}
               placeholder={t(

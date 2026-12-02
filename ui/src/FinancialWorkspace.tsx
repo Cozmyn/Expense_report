@@ -1,3 +1,5 @@
+import { NativeSelect } from './components/ui/select';
+import { WalletCards } from 'lucide-react';
 import { CalculationVersions } from './FinanceControls';
 import { formatMoney } from './decimal.mjs';
 import React, { useEffect, useState } from 'react';
@@ -21,8 +23,8 @@ export default function FinancialWorkspace({
     run(load);
   }, [report.id, report.version]);
   return (
-    <section className="panel">
-      <h2>{t('Calcul și curs valutar', 'Calculations & exchange rates')}</h2>
+    <section className="panel" data-ui-workflow="finance-calculation">
+      <h2><WalletCards className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Calcul și curs valutar', 'Calculations & exchange rates')}</h2>
       {!compact && <p className="muted">
         {t(
           'Finance verifică sumele finale. Pentru RON nu este necesar un curs valutar. Pentru valută, estimarea în RON este folosită la aprobare; înainte de închiderea decontului Finance confirmă estimarea, suma din bancă (dacă există reconciliere) sau un curs / o sumă justificată. Diferențele de rotunjire nu devin bază TVA 0%.',
@@ -197,10 +199,10 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
             >
               <div className="form-grid">
                 <Field name={t('Mod ajustare', 'Adjustment method')}>
-                  <select value={mode} onChange={(e) => M(e.target.value)}>
+                  <NativeSelect value={mode} onChange={(e) => M(e.target.value)}>
                     <option value="rate">{t('Curs RON', 'RON rate')}</option>
                     <option value="ron">{t('Sumă finală RON', 'Final RON amount')}</option>
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field
                   name={
@@ -364,10 +366,10 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Metodă rotunjire', 'Rounding method')}>
-            <select value={form.rounding} onChange={(e) => set('rounding', e.target.value)}>
+            <NativeSelect value={form.rounding} onChange={(e) => set('rounding', e.target.value)}>
               <option value="0">{t('Jumătate: departe de zero', 'Half away from zero')}</option>
               <option value="1">{t('Jumătate: către par', 'Half to even')}</option>
-            </select>
+            </NativeSelect>
           </Field>
           <Field name={t('Toleranță RON', 'RON tolerance')}>
             <input

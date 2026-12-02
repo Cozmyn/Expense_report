@@ -1,3 +1,4 @@
+import { NativeSelect } from './components/ui/select';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
@@ -30,7 +31,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
   }, []);
   const set = (key: string, value: any) => F({ ...form, [key]: value });
   return (
-    <section>
+    <section data-ui-workflow="finance-policy">
       <h4>{t('Politici TVA și aprobare', 'VAT policies & approval')}</h4>
       <p>
         {t(
@@ -55,7 +56,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
             <input required value={form.company} onChange={(e) => set('company', e.target.value)} />
           </Field>
           <Field name={t('Tip document', 'Document kind')}>
-            <select value={form.documentKind} onChange={(e) => set('documentKind', e.target.value)}>
+            <NativeSelect value={form.documentKind} onChange={(e) => set('documentKind', e.target.value)}>
               <option value="*">{t('Orice tip', 'Any kind')}</option>
               <option value="Receipt">{t('Bon fiscal', 'Receipt')}</option>
               <option value="InvoiceWithCui">{t('Factură cu CUI', 'Invoice with VAT ID')}</option>
@@ -73,10 +74,10 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
                     {t(m.nameRo, m.nameEn)}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field name={t('Categorie', 'Category')}>
-            <select value={form.category} onChange={(e) => set('category', e.target.value)}>
+            <NativeSelect value={form.category} onChange={(e) => set('category', e.target.value)}>
               <option value="*">{t('Orice categorie', 'Any category')}</option>
               {masters
                 .filter((m: Any) => m.kind === 'expenseTypes')
@@ -85,21 +86,21 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
                     {t(m.nameRo, m.nameEn)}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field name={t('Țara documentului', 'Document country')}>
-            <select value={form.countryGroup} onChange={(e) => set('countryGroup', e.target.value)}>
+            <NativeSelect value={form.countryGroup} onChange={(e) => set('countryGroup', e.target.value)}>
               <option value="RO">{t('România', 'Romania')}</option>
               <option value="FOREIGN">{t('Străinătate', 'Foreign')}</option>
               <option value="*">{t('Oricare', 'Any')}</option>
-            </select>
+            </NativeSelect>
           </Field>
           <Field name={t('CUI companie pe bon', 'Company VAT ID printed')}>
-            <select value={form.companyCui} onChange={(e) => set('companyCui', e.target.value)}>
+            <NativeSelect value={form.companyCui} onChange={(e) => set('companyCui', e.target.value)}>
               <option value="PRESENT">{t('Prezent', 'Present')}</option>
               <option value="ABSENT">{t('Absent', 'Absent')}</option>
               <option value="*">{t('Oricare', 'Any')}</option>
-            </select>
+            </NativeSelect>
           </Field>
           {[
             ['from', t('Valabil din', 'Effective from')],
@@ -124,7 +125,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
             />
           </Field>
           <Field name={t('Tratament TVA', 'VAT treatment')}>
-            <select
+            <NativeSelect
               value={form.treatment}
               onChange={(e) =>
                 F({
@@ -144,25 +145,25 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field name={t('TVA tipărit obligatoriu', 'Printed VAT required')}>
-            <select
+            <NativeSelect
               value={String(form.inputVatRequired)}
               onChange={(e) => set('inputVatRequired', e.target.value === 'true')}
             >
               <option value="true">{t('Da', 'Yes')}</option>
               <option value="false">{t('Nu', 'No')}</option>
-            </select>
+            </NativeSelect>
           </Field>
           <Field name={t('Permite bază 0%', 'Allow zero-rated base')}>
-            <select
+            <NativeSelect
               value={String(form.allowZeroBase)}
               onChange={(e) => set('allowZeroBase', e.target.value === 'true')}
             >
               <option value="true">{t('Da, documentată', 'Yes, documented')}</option>
               <option value="false">{t('Nu', 'No')}</option>
-            </select>
+            </NativeSelect>
           </Field>
           <Field name={t('Referință autoritate', 'Authority reference')}>
             <input
@@ -399,7 +400,7 @@ export function FinanceAcceptancePanel({ t, run, masters }: Any) {
     run(load);
   }, []);
   return (
-    <section>
+    <section data-ui-workflow="finance-acceptance">
       <h4>{t('Acceptanță Finance și ERP', 'Finance & ERP acceptance')}</h4>
       <p>
         {t(

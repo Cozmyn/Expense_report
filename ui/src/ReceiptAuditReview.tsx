@@ -1,3 +1,4 @@
+import { ShieldCheck } from 'lucide-react';
 import React, { useState } from 'react';
 import DocumentViewer from './DocumentViewer';
 import { api } from './api';
@@ -82,11 +83,11 @@ export default function ReceiptAuditReview({
   };
 
   return (
-    <section className="panel receipt-audit-review"
+    <section data-ui-workflow="audit-receipt" className="panel receipt-audit-review"
       aria-label={t('Verificare bonuri și OCR', 'Receipt and OCR review')}>
       <div className="section-heading">
         <div>
-          <h2>{t('Verifică bonul în original', 'Review receipt against original')}</h2>
+          <h2><ShieldCheck className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Verifică bonul în original', 'Review receipt against original')}</h2>
           <p className="small muted">{t(
             'Compară datele OCR cu cheltuiala salvată. Apasă pe un câmp pentru a vedea textul din care a fost citit.',
             'Compare OCR suggestions with the saved expense. Select a field to locate its source text.'

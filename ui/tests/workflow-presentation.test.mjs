@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+
+test('workflow styling uses the shared theme and preserves original document geometry', () => {
+  const css = read('src/styles/workflows.css');
+  assert.match(read('src/main.tsx'), /import '\.\/styles\/workflows.css'/);
+  assert.match(css, /--lm-success-surface/);
+  assert.match(css, /--lm-info-surface/);
+  assert.match(css, /--lm-warning-surface/);
+  assert.match(css, /--lm-danger-surface/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.doesNotMatch(css, /\b(?:filter|transform|object-fit|grid-template-columns|position|z-index)\s*:/);
+  assert.doesNotMatch(css, /\.document-image-stage\s*\{/);
+  assert.doesNotMatch(css, /\bfont-size\s*:\s*(?:[0-9]|1[0-5])px\b/);
+  assert.match(read('src/DocumentViewer.tsx'), /data-ui-workflow="document"/);
+});
+
+test('native form semantics and receipt readiness are retained by the visual adapters', () => {
+  const receipt = read('src/ReceiptModal.tsx');
+  assert.match(receipt, /<Input\s+data-ocr-field="date"/);
+  assert.match(receipt, /<Input\s+data-ocr-field="amount"/);
+  assert.match(receipt, /<NativeSelect\s+data-ocr-field="category"/);
+  assert.match(receipt, /data-save-ready=\{!finalBlocked && !draftError && !nativeError\}/);
+  assert.match(receipt, /onInvalidCapture=\{/);
+  assert.match(receipt, /onChangeCapture=\{/);
+  assert.match(receipt, /onFocusCapture=\{/);
+  assert.match(receipt, /type="submit"\s+onClick=\{\(\) => \{ saveNextRequested.current = false; \}\}\s+disabled=\{submitting\}/);
+  assert.match(read('src/CapturePanel.tsx'), /ref=\{fileInput\} type="file" multiple/);
+  assert.match(read('src/CapturePanel.tsx'), /<input type="radio" name="entry-mode"/);
+  assert.match(read('src/OcrTextPicker.tsx'), /<Input type="search"/);
+  assert.match(read('src/Fields.tsx'), /React\.cloneElement/);
+  assert.match(read('src/Fields.tsx'), /'aria-describedby': note \? id \+ '-note' : undefined/);
+  assert.match(read('src/components/ui/select.tsx'), /<select ref=\{ref\}/);
+  assert.match(read('src/components/ui/input.tsx'), /forwardRef<HTMLInputElement,/);
+  assert.match(read('src/components/ui/textarea.tsx'), /forwardRef<HTMLTextAreaElement,/);
+});

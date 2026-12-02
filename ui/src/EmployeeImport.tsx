@@ -1,3 +1,6 @@
+import { Input } from './components/ui/input';
+import { Button } from './components/ui/button';
+import { Upload } from 'lucide-react';
 import React, { useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
@@ -6,8 +9,8 @@ export default function EmployeeImport({ t, run, refresh }: any) {
     [reason, R] = useState(''),
     [password, Pass] = useState('');
   return (
-    <section className="panel">
-      <h2>{t('Import angajați CSV / XLSX', 'Import employees CSV / XLSX')}</h2>
+    <section data-ui-workflow="employee-import" className="panel">
+      <h2><Upload className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Import angajați CSV / XLSX', 'Import employees CSV / XLSX')}</h2>
       <div className="import-template-actions">
         <a className="text-button" href="/api/admin/employee-import/template/employees">
           {t('Exemplu angajați CSV', 'Employee CSV example')}
@@ -88,7 +91,7 @@ export default function EmployeeImport({ t, run, refresh }: any) {
               'Change is mandatory at first sign-in. Communicate through your authorized internal channel.',
             )}
           >
-            <input
+            <Input
               type="password"
               autoComplete="new-password"
               minLength={12}
@@ -97,9 +100,9 @@ export default function EmployeeImport({ t, run, refresh }: any) {
             />
           </Field>
           <Field name={t('Motiv import', 'Import reason')}>
-            <input minLength={3} value={reason} onChange={(e) => R(e.target.value)} />
+            <Input minLength={3} value={reason} onChange={(e) => R(e.target.value)} />
           </Field>
-          <button
+          <Button
             className="primary"
             disabled={
               !preview.count ||
@@ -121,7 +124,7 @@ export default function EmployeeImport({ t, run, refresh }: any) {
             }
           >
             {t('Confirmă importul', 'Confirm import')}
-          </button>
+          </Button>
         </>
       )}
     </section>

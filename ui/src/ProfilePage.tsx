@@ -75,7 +75,7 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
       <PageHeader>
         <h1>{c.title}</h1>
       </PageHeader>
-      <div className="profile-layout lm-profile-layout">
+      <div data-ui-workflow="profile" className="profile-layout lm-profile-layout">
       <Card asChild className="tw:block tw:gap-0">
       <section className="panel profile-panel">
         <div className="lm-profile-identity" aria-hidden="true"><span className="avatar">{me.name?.slice(0, 2).toUpperCase()}</span></div>

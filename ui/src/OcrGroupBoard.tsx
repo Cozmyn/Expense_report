@@ -1,3 +1,4 @@
+import { FileText } from 'lucide-react';
 import DocumentViewer from './DocumentViewer';
 import { normalizeRegions } from './documentGeometry.mjs';
 import React, { useEffect, useState } from 'react';
@@ -284,11 +285,11 @@ export default function OcrGroupBoard({
   };
   return (
     <section
-      className="ocr-group-board"
+      className="ocr-group-board" data-ui-workflow="ocr-groups"
       aria-label={t('Verificarea documentelor', 'Document review')}
     >
       <div className="ocr-review-summary-heading">
-        <h3>{multipleMode ? t('Bonuri detectate', 'Detected receipts') + ': ' + groups.length : t('Bon / factură', 'Receipt / invoice')}</h3>
+        <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{multipleMode ? t('Bonuri detectate', 'Detected receipts') + ': ' + groups.length : t('Bon / factură', 'Receipt / invoice')}</h3>
         {multipleMode && <span className="small muted">{pendingGroups.length} {t('de completat', 'to enter')}</span>}
       </div>
       {splitNotice && <p role="status" className="small">{splitNotice}</p>}
