@@ -30,6 +30,13 @@ import { Card } from './components/ui/card';
 import { Alert } from './components/ui/alert';
 import { Skeleton } from './components/ui/skeleton';
 import { Separator } from './components/ui/separator';
+import { AppLayout } from './components/layout/AppLayout';
+import { Sidebar } from './components/layout/Sidebar';
+import { Topbar } from './components/layout/Topbar';
+import { Breadcrumbs } from './components/layout/Breadcrumbs';
+import { PageHeader } from './components/layout/PageHeader';
+import { AuthLayout } from './components/layout/AuthLayout';
+import { Icon as LayoutIcon } from './components/ui/Icon';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -66,6 +73,7 @@ import './styles/tailwind.css';
 import { ThemeProvider, ThemeModeButton } from './components/theme/ThemeProvider';
 import './style.css';
 import './workspace.css';
+import './styles/layout.css';
 import { roleLabel } from './UiLabels';
 import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals } from './expenseOverview.mjs';
@@ -294,7 +302,7 @@ function App() {
     );
   if (!me)
     return (
-      <div className="internal-login tw:bg-background">
+      <AuthLayout t={t}>
         <Card asChild className="tw:block tw:gap-0">
         <section className="internal-login-panel panel">
           <div className="section-heading">
@@ -368,7 +376,7 @@ function App() {
           </p>
         </section>
         </Card>
-      </div>
+      </AuthLayout>
     );
   if (me.changePassword)
     return (
@@ -492,10 +500,12 @@ function App() {
   const unfinishedReport = unfinishedReports[0] || null;
   const approvals = approvalCounts(reports, me.id);
   return (
-    <div className="shell">
-      <aside className={mobile ? 'sidebar open' : 'sidebar'}>
+    <AppLayout
+      sidebar={
+      <Sidebar open={mobile} onClose={() => Mobile(false)}>
         <div className="brand">
-          <span className="brand-symbol">d.</span> decont
+          <span className="brand-symbol">d.</span>
+          <span className="lm-brand-copy"><strong>decont</strong><small>{t('Spațiu de lucru', 'Workspace')}</small></span>
           <button
             className="mobile-only icon"
             ref={mobileMenuClose}
@@ -515,6 +525,7 @@ function App() {
                 {items.map(([id, Icon, text]: any) => (
                   <button
                     key={id}
+                    data-nav-id={id}
                     className={page === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'active' : ''}
                     aria-current={page === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'page' : undefined}
                     onClick={() => {
@@ -523,15 +534,14 @@ function App() {
                       SN(false);
                     }}
                   >
-                    <Icon size={19} aria-hidden="true" />
-                    {text}
+                    <span className="lm-nav-icon" aria-hidden="true"><LayoutIcon name={id} fallback={Icon} /></span>
+                    <span className="lm-nav-label">{text}</span>
                   </button>
                 ))}
               </div>
             );
           })}
         </nav>
-        <ThemeModeButton t={t} />
 
         <div className="user">
           <span className="avatar">{me.name?.slice(0, 2).toUpperCase()}</span>
@@ -558,10 +568,11 @@ function App() {
             <LogOut size={18} />
           </button>
         </div>
-      </aside>
-      <div className="workspace">
-        <header>
-          <div className="breadcrumb">
+      </Sidebar>
+      }
+      topbar={
+        <Topbar>
+          <Breadcrumbs>
             <button
               className="icon mobile-only"
               aria-label={t('Deschide meniul', 'Open menu')}
@@ -578,8 +589,9 @@ function App() {
                 ? (route.workspace === 'finance' ? 'Finance / ' : '') + (detail?.report.number || '')
                 : (nav.find((n) => n[0] === page)?.[2] as string)}
             </strong>
-          </div>
+          </Breadcrumbs>
           <div className="header-actions">
+            <ThemeModeButton t={t} compact />
             <button className="language" onClick={() => L(lang === 'ro' ? 'en' : 'ro')}>
               <Globe size={16} />
               {lang === 'ro' ? 'RO' : 'EN'}
@@ -602,8 +614,9 @@ function App() {
               {me.name?.slice(0, 2).toUpperCase()}
             </button>
           </div>
-        </header>
-        {showNotices && (
+        </Topbar>
+      }
+      notifications={showNotices && (
           <section className="notifications panel" id="notification-list" aria-label={t('Notificări', 'Notifications')}>
             <div className="section-heading">
               <h3>{t('Notificări', 'Notifications')}</h3>
@@ -642,8 +655,8 @@ function App() {
               </button>
             ))}
           </section>
-        )}
-        <main>
+      )}
+    >
           {sessionExpired && (
             <section className="session-expired-banner" role="alert">
               <AlertCircle size={22} aria-hidden="true" />
@@ -700,7 +713,7 @@ function App() {
           )}
           {page === 'finance-settings' && role('Finance') && (
             <>
-              <div className="page-heading">
+              <PageHeader>
                 <div>
                   <h1>{t('Configurare Finance', 'Finance settings')}</h1>
                   <p>
@@ -710,7 +723,7 @@ function App() {
                     )}
                   </p>
                 </div>
-              </div>
+              </PageHeader>
               <section className="panel">
                 <CurrencySettings t={t} run={run} refresh={load} />
                 <VehicleSettings t={t} run={run} refresh={load} />
@@ -721,7 +734,7 @@ function App() {
           )}
           {page === 'dashboard' && (
             <>
-              <div className="page-heading">
+              <PageHeader>
                 <div>
                   <span className="eyebrow">{t('DECONTURI', 'EXPENSE REPORTS')}</span>
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
@@ -748,7 +761,7 @@ function App() {
                     {t('Decont nou', 'New report')}
                   </button>
                 )}
-              </div>
+              </PageHeader>
               {unfinishedReport && (
                 <section className="panel dashboard-next-step">
                   <div>
@@ -881,7 +894,7 @@ function App() {
           )}
           {['reports', 'approvals', 'finance'].includes(page) && (
             <>
-              <div className="page-heading">
+              <PageHeader>
                 <div>
                   <span className="eyebrow">{t('LISTĂ DECONTURI', 'REPORT LIST')}</span>
                   <h1>
@@ -917,7 +930,7 @@ function App() {
                     {t('Decont nou', 'New report')}
                   </button>
                 )}
-              </div>
+              </PageHeader>
               {page !== 'finance' && <section className="panel">
                 {list(reports.filter((r)=>page==='approvals'?r.canApprove:true))}
               </section>}
@@ -982,9 +995,7 @@ function App() {
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
           {page === 'jobs' && <JobsPage t={t} run={run} />}
 
-        </main>
-      </div>
-    </div>
+    </AppLayout>
   );
 }
 function receiptWithSource(editing: Any, r: Any, detail: Any) {
@@ -1372,7 +1383,7 @@ function ReportDetail({
         <ChevronLeft size={17} />
         {financeWorkspace ? t('Înapoi la Finance','Back to Finance') : t('Înapoi la deconturi', 'Back to reports')}
       </button>
-      <div className="page-heading">
+      <PageHeader>
         <div>
           <span className="eyebrow">
             {financeWorkspace ? 'FINANCE · ' : ''}{r.number} · {t('REVIZIA', 'REVISION')} {r.revision}
@@ -1405,7 +1416,7 @@ function ReportDetail({
             </a>
           )}
         </div>}
-      </div>
+      </PageHeader>
       {nextStep && !headerSetup && !financeWorkspace && (
         <section className="report-next-step" aria-label={t('Următorul pas', 'Next step')}>
           <strong>{t('Următorul pas', 'Next step')}</strong>

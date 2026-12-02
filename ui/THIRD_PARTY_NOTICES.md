@@ -105,3 +105,41 @@ from the npm-generated lockfile at the following pinned revision:
 https://github.com/ciphera-dev/deploy-hub/blob/c5ad42184638a2e2b686548055c06cd56820503d/web/package-lock.json
 Existing package records are unchanged; actual installation, npm audit,
 type checking, build, and browser validation remain required in CI.
+
+## Iconify and Tabler Icons
+
+The layout follows the approved React Tailwind Admin shell reference, but
+retains this application's router, role-filtered navigation, callbacks and
+focus-management behavior. Iconify React 6.0.2 and Iconify Types 2.0.0 are
+pinned to the official npm packages recorded in the upstream template's
+npm lockfile. No other dependency records have been changed.
+
+The local navigation icon data are derived from the Tabler Icons outline
+SVG source at revision 61253b1946364dd4bb187b423eb43ff5b52ed8fd:
+https://github.com/tabler/tabler-icons/tree/61253b1946364dd4bb187b423eb43ff5b52ed8fd/icons/outline
+Iconify receives inline icon objects, not remote collection identifiers;
+no external icon service or asset request is needed. Lucide remains
+available and is not removed or upgraded. The existing decont wordmark
+is retained; no proprietary Lantmännen logo or font is included.
+
+MIT License
+
+Copyright (c) 2020-2026 Paweł Kuna
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

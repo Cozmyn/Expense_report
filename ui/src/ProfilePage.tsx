@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
+import { Card } from './components/ui/card';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
+import { NativeSelect } from './components/ui/select';
+import { PageHeader } from './components/layout/PageHeader';
 
 type Profile = {
   id: string;
@@ -67,11 +72,13 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
     [saved, Saved] = useState(false);
   return (
     <>
-      <div className="page-heading">
+      <PageHeader>
         <h1>{c.title}</h1>
-      </div>
-      <div className="profile-layout">
+      </PageHeader>
+      <div className="profile-layout lm-profile-layout">
+      <Card asChild className="tw:block tw:gap-0">
       <section className="panel profile-panel">
+        <div className="lm-profile-identity" aria-hidden="true"><span className="avatar">{me.name?.slice(0, 2).toUpperCase()}</span></div>
         <dl className="profile-facts">
           {[
             [c.name, me.name],
@@ -88,12 +95,14 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
         </dl>
         <p className="muted">{c.help}</p>
         <Field name={c.language}>
-          <select value={lang} onChange={(e) => setLanguage(e.target.value)}>
+          <NativeSelect value={lang} onChange={(e) => setLanguage(e.target.value)}>
             <option value="ro">Română</option>
             <option value="en">English</option>
-          </select>
+          </NativeSelect>
         </Field>
       </section>
+      </Card>
+      <Card asChild className="tw:block tw:gap-0">
       <section className="panel profile-panel">
         <h2>{c.password}</h2>
         <form
@@ -120,7 +129,7 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
           }}
         >
           <Field name={c.current}>
-            <input
+            <Input
               type="password"
               autoComplete="current-password"
               required
@@ -129,7 +138,7 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
             />
           </Field>
           <Field name={c.next} note={c.hint}>
-            <input
+            <Input
               type="password"
               autoComplete="new-password"
               minLength={12}
@@ -139,7 +148,7 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
             />
           </Field>
           <Field name={c.confirm}>
-            <input
+            <Input
               type="password"
               autoComplete="new-password"
               minLength={12}
@@ -158,11 +167,12 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
               {c.saved}
             </p>
           )}
-          <button className="primary" disabled={busy}>
+          <Button className="primary" disabled={busy}>
             {busy ? c.saving : c.password}
-          </button>
+          </Button>
         </form>
       </section>
+      </Card>
       </div>
     </>
   );
