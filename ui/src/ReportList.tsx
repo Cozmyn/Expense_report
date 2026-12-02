@@ -95,7 +95,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {
               <TableHead>{t('Stare', 'Status')}</TableHead>
               <TableHead>{t('Actualizat', 'Updated')}</TableHead>
               <TableHead className="right">{t('Total', 'Total')}</TableHead>
-              <TableHead />
+              <TableHead aria-label={t('Acțiuni', 'Actions')} />
             </TableRow>
           </TableHeader>
           <TableBody>

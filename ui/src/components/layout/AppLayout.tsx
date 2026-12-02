@@ -1,19 +1,24 @@
 import type { ReactNode } from 'react';
 
 // Presentational slots only. App continues to own all routing, state, and requests.
-export function AppLayout({ sidebar, topbar, notifications, children }: {
+export function AppLayout({ sidebar, topbar, notifications, children, skipLabel }: {
   sidebar: ReactNode;
   topbar: ReactNode;
   notifications: ReactNode;
   children: ReactNode;
+  skipLabel: string;
 }) {
   return (
     <div className="shell lm-shell tw:min-h-screen">
+      <a className="lm-skip-link" href="#lm-main-content" onClick={event => {
+        event.preventDefault();
+        document.getElementById('lm-main-content')?.focus();
+      }}>{skipLabel}</a>
       {sidebar}
       <div className="workspace lm-workspace tw:min-w-0">
         {topbar}
         {notifications}
-        <main className="lm-main tw:min-w-0">{children}</main>
+        <main id="lm-main-content" tabIndex={-1} className="lm-main tw:min-w-0">{children}</main>
       </div>
     </div>
   );

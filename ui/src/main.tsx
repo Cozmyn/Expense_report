@@ -41,6 +41,7 @@ import { AuthLayout } from './components/layout/AuthLayout';
 import { Icon as LayoutIcon } from './components/ui/Icon';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import {
   LayoutDashboard,
   Receipt,
@@ -78,6 +79,7 @@ import './workspace.css';
 import './styles/layout.css';
 import './styles/dashboard.css';
 import './styles/workflows.css';
+import './styles/polish.css';
 import { roleLabel } from './UiLabels';
 import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals } from './expenseOverview.mjs';
@@ -220,6 +222,13 @@ function App() {
   const mobileMenuOpen = useRef<HTMLButtonElement>(null);
   const mobileMenuClose = useRef<HTMLButtonElement>(null);
   const mobileMenuRestoreFocus = useRef<HTMLElement | null>(null);
+  const openMobileMenu = () => {
+    // Commit visibility before requesting focus in the actual click/tap event.
+    // The effect below also covers restoration and keyboard navigation.
+    mobileMenuRestoreFocus.current = mobileMenuOpen.current;
+    flushSync(() => Mobile(true));
+    mobileMenuClose.current?.focus({ preventScroll: true });
+  };
   useEffect(() => {
     if (!mobile) {
       const previousFocus = mobileMenuRestoreFocus.current;
@@ -241,7 +250,24 @@ function App() {
       mobileMenuClose.current?.focus({ preventScroll: true });
     });
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') Mobile(false);
+      if (event.key === 'Escape') {
+        Mobile(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !window.matchMedia('(max-width: 760px)').matches) return;
+      const sidebar = mobileMenuClose.current?.closest('aside');
+      if (!sidebar) return;
+      const controls = Array.from(sidebar.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+      )).filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible');
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (!sidebar.contains(active) || (event.shiftKey ? active === first : active === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus({ preventScroll: true });
+      }
     };
     document.addEventListener('keydown', escape);
     return () => {
@@ -524,6 +550,7 @@ function App() {
   const approvals = approvalCounts(reports, me.id);
   return (
     <AppLayout
+      skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
       sidebar={
       <Sidebar open={mobile} onClose={() => Mobile(false)}>
         <div className="brand">
@@ -531,6 +558,7 @@ function App() {
           <span className="lm-brand-copy"><strong>decont</strong><small>{t('Spațiu de lucru', 'Workspace')}</small></span>
           <button
             className="mobile-only icon"
+            type="button"
             ref={mobileMenuClose}
             aria-label={t('Închide meniul', 'Close menu')}
             onClick={() => Mobile(false)}
@@ -598,11 +626,12 @@ function App() {
           <Breadcrumbs>
             <button
               className="icon mobile-only"
+              type="button"
               ref={mobileMenuOpen}
               aria-label={t('Deschide meniul', 'Open menu')}
               aria-expanded={mobile}
               aria-controls="primary-navigation"
-              onClick={() => Mobile(true)}
+              onClick={openMobileMenu}
             >
               <Menu />
             </button>

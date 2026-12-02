@@ -172,7 +172,7 @@ export function ChartCard({ kind, title, description, seriesLabel, empty, unavai
             </div>
             <div className={kind === 'donut' ? 'lm-donut-breakdown' : undefined}>
             {kind === 'donut' && (
-              <div className="lm-donut-summary">
+              <div className="lm-donut-summary" aria-live="polite" aria-atomic="true">
                 <span>{activeIndex >= 0 ? points[activeIndex].label : seriesLabel}</span>
                 <strong data-donut-summary>{number.format(activeIndex >= 0 ? points[activeIndex].value : total)}</strong>
                 <span>{percent.format(total > 0 ? (activeIndex >= 0 ? points[activeIndex].value / total : 1) : 0)}</span>

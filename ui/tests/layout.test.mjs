@@ -11,7 +11,11 @@ test('layout slots are presentational and retain the original app-owned navigati
     assert.doesNotMatch(source, /\b(?:useState|useEffect|fetch|localStorage|history|api)\s*\(/, component);
     assert.ok(app.includes(component), component);
   }
-  assert.match(layout, /<main className="lm-main tw:min-w-0">\{children\}<\/main>/);
+  assert.match(layout, /<main id="lm-main-content" tabIndex=\{\-1\} className="lm-main tw:min-w-0">\{children\}<\/main>/);
+  assert.match(layout, /href="#lm-main-content"/);
+  assert.match(layout, /document\.getElementById\('lm-main-content'\)\?\.focus\(\)/);
+  assert.match(app, /flushSync\(\(\) => Mobile\(true\)\)/);
+  assert.match(app, /event\.key !== 'Tab'/);
   assert.match(app, /nav\.filter\(\(\[id\]: any\) => group\.ids\.includes\(id\)\)/);
   assert.match(app, /canVisit\(route, me\.roles\)/);
   assert.match(app, /id="primary-navigation"/);
