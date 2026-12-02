@@ -3,6 +3,10 @@ import { stateText } from './ReportDisplay';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
+import { DataTable } from './components/ui/DataTable';
+import { TableHeader, TableBody, TableRow, TableHead, TableCell } from './components/ui/table';
+import { NativeSelect } from './components/ui/select';
+import { Input } from './components/ui/input';
 type Any = Record<string, any>;
 export function Comments({ detail, t, run, refresh, allowed }: Any) {
   const [text, T] = useState(''),
@@ -250,7 +254,7 @@ export function Assignments({ t, run }: Any) {
     run(load);
   }, []);
   return (
-    <section className="panel">
+    <section className="panel lm-data-view">
       <h1>
         {t('Alocări și responsabili pe centre de cost', 'Assignments and cost-centre owners')}
       </h1>
@@ -474,7 +478,7 @@ export function FinanceWorklist({ t, run, open, edit, masters = [], label = (m: 
       </tr></tfoot>
     </table></div>}
   </section>;
-  return <section className="panel finance-workspace">
+  return <section className="panel finance-workspace lm-data-view">
     <div className="form-grid finance-workspace-filters" aria-label={t('Filtre Finance','Finance filters')}>
       <Field name={t('Angajat','Employee')}><select value={employee} onChange={e=>Employee(e.target.value)}>
         <option value="">{t('Toți angajații','All employees')}</option>
@@ -569,11 +573,11 @@ export function Reporting({ t, run, open }: Any) {
     URL.revokeObjectURL(url);
   };
   return (
-    <section className="panel">
+    <section className="panel lm-data-view lm-reporting-view">
       <h1>{t('Raportare cheltuieli', 'Expense reporting')}</h1>
       <div className="form-grid">
         <Field name={t('Grupează după', 'Group by')}>
-          <select value={group} onChange={(e) => G(e.target.value)}>
+          <NativeSelect value={group} onChange={(e) => G(e.target.value)}>
             {[
               'month',
               'employee',
@@ -604,10 +608,10 @@ export function Reporting({ t, run, open }: Any) {
                 )}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <Field name={t('Filtrează rezultatele', 'Filter results')}>
-          <input value={q} onChange={(e) => Q(e.target.value)} />
+          <Input value={q} onChange={(e) => Q(e.target.value)} />
         </Field>
       </div>
       <div className="actions reporting-preferences">
@@ -635,24 +639,22 @@ export function Reporting({ t, run, open }: Any) {
         {scoped.length} {t('bonuri afișate', 'receipts shown')}
         {filterFeedback ? ' · ' + filterFeedback : ''}
       </p>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{t('Grup', 'Group')}</th>
-              <th>Total RON</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(totals).map(([key, value]: [string, any]) => (
-              <tr key={key}>
-                <td>{key}</td>
-                <td>{formatMoney(value)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t('Grup', 'Group')}</TableHead>
+            <TableHead className="right">Total RON</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {Object.entries(totals).map(([key, value]: [string, any]) => (
+            <TableRow key={key}>
+              <TableCell>{key}</TableCell>
+              <TableCell className="right amount">{formatMoney(value)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </DataTable>
       <section>
         <h4>{t('Detalii bonuri', 'Receipt details')}</h4>
         {scoped.map((r) => (
@@ -815,7 +817,7 @@ export function AuditSearch({ t, run }: Any) {
     run(load);
   }, []);
   return (
-    <section className="panel">
+    <section className="panel lm-data-view">
       <h1>{t('Jurnal de audit', 'Audit log')}</h1>
       <form
         onSubmit={(e) => {
@@ -918,7 +920,7 @@ export function FinanceDashboard({ t, run, openQueue }: Any) {
   const [rows,R]=useState<Any[]>([]);
   useEffect(()=>{run(async()=>R(await api('/finance/workspace')));},[]);
   const active=rows.filter(r=>r.state!=='CLOSED');
-  return <section className="panel">
+  return <section className="panel lm-data-view lm-finance-overview">
     <div className="section-heading"><h2>{t('Situația Finance','Finance overview')}</h2>
       <button className="secondary" onClick={openQueue}>{t('Deschide Finance','Open Finance')}</button></div>
     <div className="finance-approval-totals">

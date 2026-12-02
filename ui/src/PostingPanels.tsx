@@ -479,7 +479,7 @@ export function PostingDashboard({ t, run, open }: Any) {
     run(() => load());
   }, []);
   return (
-    <section className="panel">
+    <section className="panel lm-data-view">
       <h1>{t('Situație contabilă', 'Accounting overview')}</h1>
       <p>
         {t(

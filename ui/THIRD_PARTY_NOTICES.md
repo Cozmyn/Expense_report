@@ -143,3 +143,21 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## ApexCharts
+
+Dashboard charts use the official npm packages apexcharts 5.3.6 and
+react-apexcharts 1.8.0 as pinned in the approved React template's npm
+lockfile. Existing dependency records are preserved. ApexCharts is not
+covered by the template's MIT license. Its applicable Community,
+Commercial or OEM/redistribution terms must be satisfied separately.
+See https://apexcharts.com/license/ and https://apexcharts.com/legal/terms/.
+The project owner approved integrating ApexCharts; this is not evidence
+of license entitlement. Confirm the applicable entitlement before use
+or distribution requiring a paid license. Do not copy upstream chart
+library source or distribute proprietary license keys in this repository.
+
+Charts only display counts derived from reports already delivered by the
+existing scoped API. They introduce no financial arithmetic, endpoint,
+permissions, exports, or business decisions. The visible text summaries
+remain available if chart rendering is unavailable.

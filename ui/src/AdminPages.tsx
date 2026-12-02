@@ -201,7 +201,7 @@ export function MasterPage({ t, run, refresh }: Any) {
           await refresh();
         }}
       /></details>
-      <section className="panel master-data-panel">
+      <section className="panel master-data-panel lm-data-view">
         <div className="master-data-editor">
         <Field name={t('Nomenclator', 'Master type')}>
           <select
@@ -470,7 +470,7 @@ export function UsersPage({ t, run }: Any) {
         </div>
       </div>
       <details className="panel admin-import"><summary>{t('Import angajați și manageri', 'Import employees and managers')}</summary><EmployeeImport t={t} run={run} refresh={load} /></details>
-      <section className="panel admin-users-layout">
+      <section className="panel admin-users-layout lm-data-view">
         <div className="admin-users-editor">
         <h2>
           {id ? t('Editează contul', 'Edit account') : t('Creează un cont', 'Create an account')}
@@ -950,7 +950,7 @@ export function DelegationPage({ t, run }: Any) {
     });
   }, []);
   return (
-    <section className="panel">
+    <section className="panel lm-data-view">
       <h1>{t('Delegări de aprobare', 'Approval delegations')}</h1>
       <form
         onSubmit={(e) => {
@@ -1024,7 +1024,7 @@ export function DataPage({ path, title, t, run }: Any) {
     run(async () => R(await api(path)));
   }, [path]);
   return (
-    <section className="panel">
+    <section className="panel lm-data-view">
       <div className="section-heading">
         <h1>{title}</h1>
         <a href="/api/analytics/csv" className="secondary">

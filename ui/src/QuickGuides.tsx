@@ -2,7 +2,7 @@ type Translator = (ro: string, en: string) => string;
 
 export function ReportHelp({ t }: { t: Translator }) {
   return (
-    <details className="quick-help">
+    <details className="quick-help lm-guide">
       <summary>{t('Ghid scurt: cum trimit un decont?', 'Quick guide: submitting a report')}</summary>
       <ol>
         <li>{t('Creează decontul și alege metoda de plată.', 'Create a report and choose how you paid.')}</li>
@@ -31,7 +31,7 @@ export function ReportHelp({ t }: { t: Translator }) {
 
 export function OcrHelp({ t }: { t: Translator }) {
   return (
-    <details className="quick-help">
+    <details className="quick-help lm-guide">
       <summary>{t('Cum citește aplicația un bon?', 'How does receipt scanning work?')}</summary>
       <ol>
         <li>

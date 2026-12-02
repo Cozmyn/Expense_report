@@ -74,10 +74,12 @@ import { ThemeProvider, ThemeModeButton } from './components/theme/ThemeProvider
 import './style.css';
 import './workspace.css';
 import './styles/layout.css';
+import './styles/dashboard.css';
 import { roleLabel } from './UiLabels';
 import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals } from './expenseOverview.mjs';
 import { Stat, ReportList } from './ReportList';
+import { DashboardCharts } from './components/dashboard/DashboardCharts';
 import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
 import { FinanceQueue, BatchPanel } from './FinanceQueues';
@@ -763,7 +765,7 @@ function App() {
                 )}
               </PageHeader>
               {unfinishedReport && (
-                <section className="panel dashboard-next-step">
+                <section className="panel dashboard-next-step lm-dashboard-hero">
                   <div>
                     <h2>{t('Ai un decont de completat', 'You have a report to finish')}</h2>
                     <p className="muted">
@@ -805,30 +807,35 @@ function App() {
               <div className="stats dashboard-stats">
                 <Stat
                   title={t('Total deconturi', 'Total reports')}
+                  tone="green"
                   value={String(reports.length)}
                   icon={<Receipt />}
                   note={t('În spațiul tău de lucru', 'In your workspace')}
                 />
                 {role('Employee') && <Stat
                   title={t('În curs de aprobare', 'Awaiting approval')}
+                  tone="orange"
                   value={String(approvals.own)}
                   icon={<Clock />}
                   note={t('Deconturile mele la manager', 'My reports awaiting manager')}
                 />}
                 {role('Manager') && <Stat
                   title={t('De aprobat de mine', 'My pending approvals')}
+                  tone="violet"
                   value={String(approvals.actionable)}
                   icon={<CheckCheck />}
                   note={t('Deconturi alocate sau delegate', 'Assigned or delegated reports')}
                 />}
                 {!role('Employee') && !role('Manager') && <Stat
                   title={t('În curs de aprobare', 'Awaiting approval')}
+                  tone="orange"
                   value={String(approvals.visible)}
                   icon={<Clock />}
                   note={t('Deconturi vizibile la manager', 'Visible reports awaiting manager')}
                 />}
                 <Stat
                   title={t('Valoare totală', 'Total amount')}
+                  tone="blue"
                   value={money(sum(reports.map((r) => r.total))) + ' RON'}
                   icon={<WalletCards />}
                   note={t('Valori estimate sau reconciliate', 'Estimated or reconciled values')}
@@ -836,6 +843,7 @@ function App() {
                 {role('Employee') && (
                   <Stat
                     title={t('Rambursare personală în curs', 'Personal reimbursement in progress')}
+                    tone="green"
                     value={
                       money(
                         sum(
@@ -856,6 +864,7 @@ function App() {
                 {role('Manager') && (
                   <Stat
                     title={t('Cea mai veche aprobare', 'Oldest pending approval')}
+                    tone="brown"
                     value={
                       String(
                         Math.max(0, ...reports.filter((r) => r.canApprove).map((r) => r.ageDays)),
@@ -872,8 +881,9 @@ function App() {
               {role('Finance') && (
                 <FinanceDashboard t={t} run={run} openQueue={() => P('finance')} />
               )}
+              <DashboardCharts reports={reports} t={t} lang={lang} />
               <div className="dashboard-grid">
-                <section className="panel">
+                <section className="panel lm-data-view">
                   <div className="section-heading">
                     <h2>{t('Deconturi recente', 'Recent reports')}</h2>
                     <button className="text-button" onClick={() => P('reports')}>

@@ -6,25 +6,15 @@ import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { NativeSelect } from './components/ui/select';
 import { Card } from './components/ui/card';
+import { KpiCard } from './components/dashboard/KpiCard';
 import { Badge } from './components/ui/badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from './components/ui/table';
 import { Tooltip, TooltipTrigger, TooltipContent } from './components/ui/tooltip';
 
 type Any = Record<string, any>;
 
-export function Stat({ title, value, note, icon }: Any) {
-  return (
-    <Card asChild className="tw:block tw:gap-0">
-    <section className="stat panel">
-      <div className="stat-top">
-        <span>{title}</span>
-        <span className="stat-icon" aria-hidden="true">{icon}</span>
-      </div>
-      <strong>{value}</strong>
-      {note && <small>{note}</small>}
-    </section>
-    </Card>
-  );
+export function Stat({ title, value, note, icon, tone }: Any) {
+  return <KpiCard title={title} value={value} note={note} icon={icon} tone={tone} />;
 }
 
 export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {

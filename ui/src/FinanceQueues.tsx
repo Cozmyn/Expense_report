@@ -104,7 +104,7 @@ export function FinanceQueue({ t, run }: Any) {
   };
   useEffect(() => { run(load); }, []);
   return (
-    <section className="panel queue">
+    <section className="panel queue lm-data-view">
       <h2>{t('Furnizori de completat', 'Suppliers to resolve')}</h2>
       <p className="small muted">
         {t('Alege un furnizor pentru a-i completa contul ERP. Datele nu se transferă între furnizori.',
