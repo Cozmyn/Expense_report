@@ -63,3 +63,45 @@ and build must pass the repository's existing npm ci and CI checks.
 
 The shadcn configuration and theme tokens prepare the next component
 migration. No shadcn generator has been run against the existing screens.
+
+## shadcn/ui (New York) and Radix UI
+
+Step 2 adapts the shadcn-style component source from the pinned React
+Tailwind Admin reference above. The reusable Toast follows the upstream
+New York Radix Toast implementation at revision
+84bd724d97005f98b54d064aed5883b79aac1fd3:
+https://github.com/shadcn-ui/ui/blob/84bd724d97005f98b54d064aed5883b79aac1fd3/apps/www/registry/new-york/ui/toast.tsx
+
+Adaptations use prefixed Tailwind v4 classes, Lantmännen semantic tokens,
+readable typography, and larger touch targets. Native form controls remain
+available for existing DOM event and validation contracts. Existing status
+messages retain their explicit dismissal and are not auto-expiring toasts.
+
+MIT License
+
+Copyright (c) 2023 shadcn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Radix packages are installed from the public npm registry. The exact
+transitive versions and integrity records added to package-lock.json are
+from the npm-generated lockfile at the following pinned revision:
+https://github.com/ciphera-dev/deploy-hub/blob/c5ad42184638a2e2b686548055c06cd56820503d/web/package-lock.json
+Existing package records are unchanged; actual installation, npm audit,
+type checking, build, and browser validation remain required in CI.

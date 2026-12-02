@@ -16,6 +16,8 @@
   --color-popover-foreground: var(--lm-text);
   --color-primary: var(--lm-primary);
   --color-primary-foreground: var(--lm-primary-foreground);
+  --color-primary-hover: var(--lm-primary-hover);
+  --color-brand-ink: var(--lm-brand-ink);
   --color-secondary: var(--lm-surface-subtle);
   --color-secondary-foreground: var(--lm-text);
   --color-muted: var(--lm-surface-subtle);
@@ -28,8 +30,14 @@
   --color-input: var(--lm-control-border);
   --color-ring: var(--lm-focus);
   --color-success: var(--lm-success);
+  --color-success-surface: var(--lm-success-surface);
   --color-warning: var(--lm-warning);
+  --color-warning-surface: var(--lm-warning-surface);
   --color-info: var(--lm-info);
+  --color-info-surface: var(--lm-info-surface);
+  --color-review: var(--lm-review);
+  --color-review-surface: var(--lm-review-surface);
+  --color-danger-surface: var(--lm-danger-surface);
   --color-chart-1: var(--lm-chart-green-2);
   --color-chart-2: var(--lm-chart-blue-2);
   --color-chart-3: var(--lm-chart-orange-3);

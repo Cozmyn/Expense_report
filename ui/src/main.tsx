@@ -24,6 +24,12 @@ import ReceiptAuditReview from './ReceiptAuditReview';
 import FinanceOriginalPreview from './FinanceOriginalPreview';
 import ExpenseModal from './ReceiptModal';
 import { Field } from './Fields';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
+import { Card } from './components/ui/card';
+import { Alert } from './components/ui/alert';
+import { Skeleton } from './components/ui/skeleton';
+import { Separator } from './components/ui/separator';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -283,11 +289,13 @@ function App() {
       <div className="splash">
         <div className="brand-symbol">d.</div>
         <p>{t('Se încarcă spațiul de lucru…', 'Loading workspace…')}</p>
+        <Skeleton className="tw:h-2 tw:w-32" />
       </div>
     );
   if (!me)
     return (
       <div className="internal-login tw:bg-background">
+        <Card asChild className="tw:block tw:gap-0">
         <section className="internal-login-panel panel">
           <div className="section-heading">
             <h1>{t('Deconturi de cheltuieli', 'Expense reports')}</h1>
@@ -324,7 +332,7 @@ function App() {
             }}
           >
             <Field name={t('Utilizator', 'Username')}>
-              <input
+              <Input
                 autoComplete="username"
                 required
                 value={username}
@@ -332,7 +340,7 @@ function App() {
               />
             </Field>
             <Field name={t('Parolă', 'Password')}>
-              <input
+              <Input
                 autoComplete="current-password"
                 required
                 type="password"
@@ -341,15 +349,16 @@ function App() {
               />
             </Field>
             {error && (
-              <div className="error" role="alert">
+              <Alert variant="destructive" className="error" role="alert">
                 {error}
-              </div>
+              </Alert>
             )}
-            <button disabled={busy} className="primary wide">
+            <Button disabled={busy} className="primary wide">
               {t('Autentificare', 'Sign in')}
-            </button>
+            </Button>
           </form>
           <PasswordRecovery t={t} />
+          <Separator className="tw:my-3" />
           <ThemeModeButton t={t} />
           <p className="small muted">
             {t(
@@ -358,6 +367,7 @@ function App() {
             )}
           </p>
         </section>
+        </Card>
       </div>
     );
   if (me.changePassword)
@@ -668,22 +678,22 @@ function App() {
             </section>
           )}
           {error && (
-            <div className="error" role="alert">
-              <AlertCircle size={18} />
+            <Alert variant="destructive" className="error" role="alert">
+              <AlertCircle size={18} aria-hidden="true" />
               <span>{error}</span>
-              <button onClick={() => E('')} className="icon" aria-label={t('Închide mesajul de eroare', 'Dismiss error message')}>
-                <X size={17} />
-              </button>
-            </div>
+              <Button variant="ghost" size="icon" onClick={() => E('')} className="icon" aria-label={t('Închide mesajul de eroare', 'Dismiss error message')}>
+                <X size={17} aria-hidden="true" />
+              </Button>
+            </Alert>
           )}
           {notice && (
-            <div className="success" role="status">
-              <CheckCircle2 size={18} />
+            <Alert variant="success" className="success" role="status">
+              <CheckCircle2 size={18} aria-hidden="true" />
               {notice}
-              <button className="icon" onClick={() => N('')} aria-label={t('Închide confirmarea', 'Dismiss confirmation')}>
-                <X size={16} />
-              </button>
-            </div>
+              <Button variant="ghost" size="icon" className="icon" onClick={() => N('')} aria-label={t('Închide confirmarea', 'Dismiss confirmation')}>
+                <X size={16} aria-hidden="true" />
+              </Button>
+            </Alert>
           )}
           {page === 'posting' && role('Finance') && (
             <PostingDashboard t={t} run={run} open={open} />

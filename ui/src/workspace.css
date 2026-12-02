@@ -617,3 +617,12 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 .split-receipt-row.editing{outline:2px solid var(--lm-legacy-focus, #1d4ed8);outline-offset:1px}
 .split-receipt-number{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:4px;background:var(--lm-primary);color:white;font-weight:700}
 .direct-selection-accessibility details>summary{cursor:pointer;color:var(--muted);padding:6px 0}
+
+/* Step 2: scope overrides to the new shadcn data slots. Keep legacy
+   report/table classes and native financial controls intact. */
+.badge[data-slot="badge"]{border-radius:999px;font-weight:600}
+.error[data-slot="alert"]{background:var(--lm-danger-surface);color:var(--lm-danger);border-color:var(--lm-danger);border-radius:var(--lm-control-radius)}
+.success[data-slot="alert"]{background:var(--lm-success-surface);color:var(--lm-success);border-color:var(--lm-success);border-radius:var(--lm-control-radius)}
+[data-slot="alert"]>svg{flex-shrink:0}
+[data-slot="checkbox"]{min-width:24px;min-height:24px}
+[data-slot="input"]:focus-visible,[data-slot="button"]:focus-visible,[data-slot="native-select"]:focus-visible,[data-slot="textarea"]:focus-visible,[data-slot="checkbox"]:focus-visible,[data-slot="native-checkbox"]:focus-visible{outline:3px solid var(--lm-focus);outline-offset:3px}

@@ -2,11 +2,19 @@ import { useState } from 'react';
 import { Search, ArrowUpRight, Receipt } from 'lucide-react';
 import { money, stateText } from './ReportDisplay';
 import { compare } from './decimal.mjs';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
+import { NativeSelect } from './components/ui/select';
+import { Card } from './components/ui/card';
+import { Badge } from './components/ui/badge';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from './components/ui/table';
+import { Tooltip, TooltipTrigger, TooltipContent } from './components/ui/tooltip';
 
 type Any = Record<string, any>;
 
 export function Stat({ title, value, note, icon }: Any) {
   return (
+    <Card asChild className="tw:block tw:gap-0">
     <section className="stat panel">
       <div className="stat-top">
         <span>{title}</span>
@@ -15,6 +23,7 @@ export function Stat({ title, value, note, icon }: Any) {
       <strong>{value}</strong>
       {note && <small>{note}</small>}
     </section>
+    </Card>
   );
 }
 
@@ -49,14 +58,14 @@ export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {
       <div className="list-toolbar">
         <div className="search">
           <Search size={18} />
-          <input
+          <Input
             aria-label={t('Caută deconturi', 'Search reports')}
             placeholder={t('Caută după număr, scop sau persoană…', 'Search by number, purpose or person…')}
             value={q}
             onChange={(e) => Q(e.target.value)}
           />
         </div>
-        <select
+        <NativeSelect
           aria-label={t('Stare', 'Status')}
           value={filter}
           onChange={(e) => F(e.target.value)}
@@ -67,79 +76,83 @@ export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {
               {state(s)}
             </option>
           ))}
-        </select>
-        <select aria-label={t('Ordonează deconturile', 'Sort reports')}
+        </NativeSelect>
+        <NativeSelect aria-label={t('Ordonează deconturile', 'Sort reports')}
           value={order} onChange={(event) => Order(event.target.value)}>
           <option value="default">{t('Ordine implicită', 'Default order')}</option>
           <option value="newest">{t('Actualizate recent', 'Recently updated')}</option>
           <option value="oldest">{t('Actualizate demult', 'Least recently updated')}</option>
           <option value="amount-high">{t('Sumă descrescător', 'Amount, high to low')}</option>
           <option value="amount-low">{t('Sumă crescător', 'Amount, low to high')}</option>
-        </select>
+        </NativeSelect>
         {(q || filter || order !== 'default') && (
-          <button type="button" className="secondary" onClick={() => {
+          <Button variant="outline" type="button" className="secondary" onClick={() => {
             Q('');
             F('');
             Order('default');
           }}>
             {t('Resetează', 'Reset')}
-          </button>
+          </Button>
         )}
       </div>
       <p className="small muted report-list-result" role="status">
         {shown.length} {t('din', 'of')} {rows.length} {t('deconturi afișate', 'reports shown')}
       </p>
-      <div className="table-wrap report-list-table">
-        <table>
-          <thead>
-            <tr>
-              <th>{t('Decont / Scop', 'Report / Purpose')}</th>
-              <th>{t('Stare', 'Status')}</th>
-              <th>{t('Actualizat', 'Updated')}</th>
-              <th className="right">{t('Total', 'Total')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
+      <Table containerClassName="table-wrap report-list-table">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('Decont / Scop', 'Report / Purpose')}</TableHead>
+              <TableHead>{t('Stare', 'Status')}</TableHead>
+              <TableHead>{t('Actualizat', 'Updated')}</TableHead>
+              <TableHead className="right">{t('Total', 'Total')}</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {shown.map((r: Any) => (
-              <tr key={r.id}>
-                <td>
+              <TableRow key={r.id}>
+                <TableCell>
                   <button className="report-link" onClick={() => open(r.id)}>
                     {title(r)}
                     <small>
                       {people(r)} · {age(r)} {ageLabel(r)}
                     </small>
                   </button>
-                </td>
-                <td>
-                  <span className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</span>
-                </td>
-                <td className="muted">{updated(r)}</td>
-                <td className="right amount">
+                </TableCell>
+                <TableCell>
+                  <Badge className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</Badge>
+                </TableCell>
+                <TableCell className="muted">{updated(r)}</TableCell>
+                <TableCell className="right amount">
                   {money(r.total)} <small>RON</small>
-                </td>
-                <td>
-                  <button
-                    className="icon"
-                    aria-label={t('Deschide decontul cu numărul ', 'Open report number ') + r.number}
-                    onClick={() => open(r.id)}
-                  >
-                    <ArrowUpRight size={17} />
-                  </button>
-                </td>
-              </tr>
+                </TableCell>
+                <TableCell>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button variant="ghost" size="icon"
+                        className="icon"
+                        aria-label={t('Deschide decontul cu numărul ', 'Open report number ') + r.number}
+                        onClick={() => open(r.id)}
+                      >
+                        <ArrowUpRight size={17} aria-hidden="true" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t('Deschide decontul cu numărul ', 'Open report number ') + r.number}</TooltipContent>
+                  </Tooltip>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+      </Table>
       <section className="report-cards" aria-label={t('Deconturi', 'Expense reports')}>
         {shown.map((r: Any) => (
-          <article key={r.id} className="report-card">
+          <Card key={r.id} asChild className="tw:block tw:gap-0">
+          <article className="report-card">
             <div className="report-card-heading">
               <button className="report-link report-card-title" onClick={() => open(r.id)}>
                 {title(r)}
               </button>
-              <span className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</span>
+              <Badge className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</Badge>
             </div>
             <p className="report-card-meta">
               {people(r)} · {age(r)} {ageLabel(r)}
@@ -155,6 +168,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {
               </div>
             </div>
           </article>
+          </Card>
         ))}
       </section>
       {!shown.length && (

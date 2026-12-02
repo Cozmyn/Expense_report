@@ -1,4 +1,5 @@
 import React from 'react';
+import { Label } from './components/ui/label';
 export function Field({
   name,
   children,
@@ -14,7 +15,7 @@ export function Field({
   return (
     <div className="field">
       <div className="field-label-row">
-        <label htmlFor={id}>{name}</label>
+        <Label htmlFor={id}>{name}</Label>
         {action}
       </div>
       {React.isValidElement(children)
