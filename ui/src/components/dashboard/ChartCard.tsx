@@ -3,7 +3,9 @@ import type { ApexOptions } from 'apexcharts';
 import { Card } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
 
-const ApexChart = lazy(() => import('react-apexcharts'));
+import { resolveApexChartModule } from './resolveApexChartModule.mjs';
+
+const ApexChart = lazy(() => import('react-apexcharts').then(resolveApexChartModule));
 
 export type ChartPoint = {
   key: string;

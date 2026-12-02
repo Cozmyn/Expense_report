@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { reportChartData } from '../src/components/dashboard/reportChartData.mjs';
+import { resolveApexChartModule } from '../src/components/dashboard/resolveApexChartModule.mjs';
 
 test('chart counters reflect only supplied records and never read monetary values', () => {
   const rows = [
@@ -39,7 +40,7 @@ test('dashboard uses the locked official ApexCharts packages without export or n
   }
   const chart = read('src/components/dashboard/ChartCard.tsx');
   const dashboard = read('src/components/dashboard/DashboardCharts.tsx');
-  assert.match(chart, /lazy\(\(\) => import\('react-apexcharts'\)\)/);
+  assert.match(chart, /lazy\(\(\) => import\('react-apexcharts'\)\.then\(resolveApexChartModule\)\)/);
   assert.match(chart, /toolbar: \{ show: false \}/);
   assert.match(chart, /zoom: \{ enabled: false \}/);
   assert.match(chart, /prefers-reduced-motion: reduce/);
@@ -48,4 +49,12 @@ test('dashboard uses the locked official ApexCharts packages without export or n
   assert.match(read('src/main.tsx'), /<DashboardCharts reports=\{reports\} t=\{t\} lang=\{lang\} \/>/);
   assert.match(read('src/main.tsx'), /money\(sum\(reports\.map\(\(r\) => r\.total\)\)\)/);
   assert.match(read('src/PlatformPages.tsx'), /Object\.entries\(totals\)\.map/);
+});
+
+test('lazy chart import unwraps both native ESM and the production CommonJS default', () => {
+  function OfficialComponent() {}
+  assert.deepEqual(resolveApexChartModule({ default: OfficialComponent }), { default: OfficialComponent });
+  assert.deepEqual(resolveApexChartModule({ default: { __esModule: true, default: OfficialComponent } }), { default: OfficialComponent });
+  assert.throws(() => resolveApexChartModule({ default: {} }), /did not export a React component/);
+  assert.throws(() => resolveApexChartModule(undefined), /did not export a React component/);
 });
