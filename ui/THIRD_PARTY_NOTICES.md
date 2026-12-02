@@ -37,17 +37,29 @@ design tokens. Visual references:
 - https://identitymanual.lantmannen.com/start/grafiska-byggstenar/farg/
 - https://identitymanual.lantmannen.com/start/grafiska-byggstenar/farg/farg-for-informationsgrafik/
 
-The semantic tints, borders, spacing, shadows and future dark theme are
+The semantic tints, borders, spacing, shadows and dark theme are
 application adaptations, not assertions of official brand specifications.
 No proprietary logo, typeface, image or other brand asset is included.
 
 ## Foundation implementation status
 
-This commit introduces the light design tokens and applies them to shared
-UI styles, without changing application data, validation or navigation.
-Tailwind compilation and shadcn integration are deferred: the reference
-@tailwindcss/vite 4.1.16 lock supports Vite 5–7, while this application
-uses Vite 8. The npm registry was inaccessible in the authoring environment.
-No dependency or lockfile changes are included. Enable system/dark theme
-only after reviewing hard-coded backgrounds, document viewers and contrast
-in both themes; do not activate an incomplete dark theme globally.
+Tailwind CSS and its official Vite plugin are pinned at 4.3.5, which
+supports Vite 8. The existing Vite 8.3.3, React, proxy and output path
+are preserved. Preflight is deliberately omitted and utilities use the
+Tailwind v4 `tw:` prefix to avoid legacy class-name collisions.
+Theme preferences are appearance-only and stored locally under decont.theme.
+The legacy bridge keeps the existing light colors as fallbacks and maps
+fixed CSS colors to accessible dark semantic roles; original document
+pixels are never filtered or inverted.
+
+The additional lock entries are taken from npm-generated public
+lockfiles (pinned references below); all existing lock entries are retained,
+all new non-bundled tarballs reference registry.npmjs.org with recorded
+integrity, and the dependency/peer ranges are checked. Actual installation
+and build must pass the repository's existing npm ci and CI checks.
+- https://github.com/ciphera-dev/deploy-hub/blob/c5ad42184638a2e2b686548055c06cd56820503d/web/package-lock.json
+- https://github.com/ben-anass/CARNI/blob/a93403d0d72fb795e4ccd7eb996b37a02322d741/frontend/package-lock.json
+- https://github.com/D-OneXXX/Moyu/blob/068a4e38e96e27d5dc9acb84146a13f668f9ad1e/package-lock.json
+
+The shadcn configuration and theme tokens prepare the next component
+migration. No shadcn generator has been run against the existing screens.

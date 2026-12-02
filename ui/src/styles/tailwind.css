@@ -1,0 +1,46 @@
+/* Tailwind CSS v4, compiled by the official @tailwindcss/vite plugin.
+   Omit Preflight until the legacy forms and tables have migrated.
+   Prefix isolates generated utilities from existing class names. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(tw) source(none);
+@import "tw-animate-css";
+@source "../";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@theme inline {
+  --color-background: var(--lm-canvas);
+  --color-foreground: var(--lm-text);
+  --color-card: var(--lm-surface);
+  --color-card-foreground: var(--lm-text);
+  --color-popover: var(--lm-surface);
+  --color-popover-foreground: var(--lm-text);
+  --color-primary: var(--lm-primary);
+  --color-primary-foreground: var(--lm-primary-foreground);
+  --color-secondary: var(--lm-surface-subtle);
+  --color-secondary-foreground: var(--lm-text);
+  --color-muted: var(--lm-surface-subtle);
+  --color-muted-foreground: var(--lm-muted);
+  --color-accent: var(--lm-accent-surface);
+  --color-accent-foreground: var(--lm-brand-ink);
+  --color-destructive: var(--lm-danger);
+  --color-destructive-foreground: var(--lm-surface);
+  --color-border: var(--lm-border);
+  --color-input: var(--lm-control-border);
+  --color-ring: var(--lm-focus);
+  --color-success: var(--lm-success);
+  --color-warning: var(--lm-warning);
+  --color-info: var(--lm-info);
+  --color-chart-1: var(--lm-chart-green-2);
+  --color-chart-2: var(--lm-chart-blue-2);
+  --color-chart-3: var(--lm-chart-orange-3);
+  --color-chart-4: var(--lm-chart-violet-3);
+  --color-chart-5: var(--lm-chart-red-3);
+  --color-chart-6: var(--lm-chart-brown-3);
+  --radius-sm: 6px;
+  --radius-md: var(--lm-control-radius);
+  --radius-lg: var(--lm-panel-radius);
+  --radius-xl: 16px;
+  --text-xs: var(--font-secondary);
+  --text-sm: var(--font-secondary);
+  --text-base: var(--font-body);
+}

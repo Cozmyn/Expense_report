@@ -56,6 +56,8 @@ import {
 import { api, SESSION_EXPIRED_EVENT } from './api';
 import { readRoute, routePath, canVisit, type AppRoute } from './routes.mjs';
 import './styles/tokens.css';
+import './styles/tailwind.css';
+import { ThemeProvider, ThemeModeButton } from './components/theme/ThemeProvider';
 import './style.css';
 import './workspace.css';
 import { roleLabel } from './UiLabels';
@@ -285,7 +287,7 @@ function App() {
     );
   if (!me)
     return (
-      <div className="internal-login">
+      <div className="internal-login tw:bg-background">
         <section className="internal-login-panel panel">
           <div className="section-heading">
             <h1>{t('Deconturi de cheltuieli', 'Expense reports')}</h1>
@@ -348,6 +350,7 @@ function App() {
             </button>
           </form>
           <PasswordRecovery t={t} />
+          <ThemeModeButton t={t} />
           <p className="small muted">
             {t(
               'Pentru acces sau resetarea parolei, contactează administratorul.',
@@ -518,6 +521,7 @@ function App() {
             );
           })}
         </nav>
+        <ThemeModeButton t={t} />
 
         <div className="user">
           <span className="avatar">{me.name?.slice(0, 2).toUpperCase()}</span>
@@ -2101,4 +2105,4 @@ function ReportDetail({
     </div>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<ThemeProvider><App /></ThemeProvider>);
