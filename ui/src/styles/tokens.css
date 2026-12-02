@@ -1,0 +1,78 @@
+/* Lantmännen Modern Workspace — approved visual palette.
+   Brand colors are kept separate from semantic UI roles. Original document
+   images, financial values and application behavior are not themed here. */
+:root {
+  --lm-green-primary: #1E6E37;
+  --lm-green-deep: #134623;
+  --lm-green-logo: #23A73F;
+  --lm-green-field: #418C41;
+  --lm-green-meadow: #91B95A;
+  --lm-green-harvest: #B4CD73;
+  --lm-green-spring: #D7E18C;
+  --lm-blue-kick: #69A0D2;
+  --lm-white: #FFFFFF;
+  --lm-sand-light: #F4EEE6;
+  --lm-sand: #ECE2D6;
+  --lm-sand-wet: #E2D4C2;
+  --lm-charcoal: #201E1A;
+  --lm-grey: #575756;
+
+  /* Information graphics palette; available to later dashboard components. */
+  --lm-chart-green-1: #1E6E37;
+  --lm-chart-green-2: #418C41;
+  --lm-chart-green-3: #91B95A;
+  --lm-chart-green-4: #D7E18C;
+  --lm-chart-blue-1: #375A87;
+  --lm-chart-blue-2: #4B7DB9;
+  --lm-chart-blue-3: #7DAFE1;
+  --lm-chart-blue-4: #AFCDF0;
+  --lm-chart-orange-1: #965028;
+  --lm-chart-orange-2: #CD8223;
+  --lm-chart-orange-3: #E6AF41;
+  --lm-chart-orange-4: #FAE68C;
+  --lm-chart-violet-1: #373273;
+  --lm-chart-violet-2: #505596;
+  --lm-chart-violet-3: #7878B4;
+  --lm-chart-violet-4: #B4AFD7;
+  --lm-chart-red-1: #7D2328;
+  --lm-chart-red-2: #AA372D;
+  --lm-chart-red-3: #CD6455;
+  --lm-chart-red-4: #E1A591;
+  --lm-chart-brown-1: #55462D;
+  --lm-chart-brown-2: #7D5F41;
+  --lm-chart-brown-3: #AF967D;
+  --lm-chart-brown-4: #D7CDB9;
+
+  /* Semantic light theme; dark values will be applied only after the
+     existing hard-coded component surfaces have been audited. */
+  color-scheme: light;
+  --lm-primary: var(--lm-green-primary);
+  --lm-primary-hover: var(--lm-green-deep);
+  --lm-primary-foreground: var(--lm-white);
+  --lm-canvas: var(--lm-sand-light);
+  --lm-surface: var(--lm-white);
+  --lm-surface-subtle: #F8FAF5;
+  --lm-text: var(--lm-charcoal);
+  --lm-muted: var(--lm-grey);
+  --lm-border: #D6D6D6;
+  --lm-control-border: #7B8175;
+  --lm-focus: var(--lm-chart-blue-1);
+  --lm-accent-surface: #E3EFDA;
+  --lm-accent: var(--lm-green-meadow);
+  --lm-success: var(--lm-green-primary);
+  --lm-success-surface: #E3EFDA;
+  --lm-warning: var(--lm-chart-orange-1);
+  --lm-warning-surface: #FAEDCC;
+  --lm-info: var(--lm-chart-blue-1);
+  --lm-info-surface: #E1EBF7;
+  --lm-review: var(--lm-chart-violet-2);
+  --lm-review-surface: #EAE7F5;
+  --lm-danger: var(--lm-chart-red-1);
+  --lm-danger-surface: #F9E4DF;
+
+  --lm-panel-radius: 14px;
+  --lm-control-radius: 9px;
+  --lm-panel-shadow: 0 3px 14px rgb(32 30 26 / 5%);
+  --lm-action-shadow: 0 3px 7px rgb(30 110 55 / 7%);
+  --lm-motion: 180ms ease;
+}

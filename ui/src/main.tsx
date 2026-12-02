@@ -55,6 +55,7 @@ import {
 } from 'lucide-react';
 import { api, SESSION_EXPIRED_EVENT } from './api';
 import { readRoute, routePath, canVisit, type AppRoute } from './routes.mjs';
+import './styles/tokens.css';
 import './style.css';
 import './workspace.css';
 import { roleLabel } from './UiLabels';
