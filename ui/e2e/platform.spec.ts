@@ -515,6 +515,12 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('CUI furnizor', {exact:true})).toHaveValue('RO18546294');
   await expect(dialog.getByRole('region', {name:'Rezultat verificare externă'})).toHaveCount(0);
   await expect(saveButton).toBeEnabled();
+  const receiptCountBeforeRetry = async () => {
+    const response = await page.request.get('/api' + new URL(reportUrl).pathname);
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return (await response.json()).report.lines.length;
+  };
+  const beforeRetry = await receiptCountBeforeRetry();
   const receiptRoute = '**/api/reports/*/lines';
   await page.route(receiptRoute, async route => {
     if (route.request().method() === 'POST')
@@ -528,8 +534,16 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await saveButton.click();
   await expect(dialog.locator('.receipt-save-footer')).toContainText('Totalul bonului: verifică suma tipărită pe document.');
   await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('332');
+  expect(await receiptCountBeforeRetry()).toBe(beforeRetry);
   await page.unroute(receiptRoute);
-  await save();
+  // Removing the mock does not clear the visible error from the first save.
+  // Retry through the real submit handler, without changing the receipt values.
+  await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'false');
+  await expect(dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ })).toHaveCount(0);
+  await expect(saveButton).toBeEnabled();
+  await saveButton.click();
+  await expect(dialog).not.toBeVisible();
+  expect(await receiptCountBeforeRetry()).toBe(beforeRetry + 1);
   await begin();
   await dialog
     .getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true })
