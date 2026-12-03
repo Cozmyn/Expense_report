@@ -84,11 +84,16 @@ public static class BankStatementReconciliation
         var byLine=lines.ToDictionary(l=>l.Id);
         var byTransaction=pending.ToDictionary(t=>t.Id);
         var pairs=ExactPairs(lines,pending,matches);
+        // An explicitly undone pairing must not reappear on the next import or
+        // Finance completion. Manual allocation remains available after review.
+        var candidateLineIds=pairs.Select(p=>p.LineId.ToString()).Distinct().ToList();
+        var undoneAudits=await db.Audits.AsNoTracking().Where(a=>a.Action=="CardMatchUndone"&&candidateLineIds.Contains(a.Entity)&&a.Before!=null).Select(a=>a.Before!).ToListAsync();
+        var undone=undoneAudits.Select(a=>Serialization.Read<Match>(a)).Select(m=>(m.TransactionId,m.LineId)).ToHashSet();
         var actorId=Reports.Actor(actor);
         var count=0;
         foreach(var pair in pairs.OrderBy(x=>x.ReportId).ThenBy(x=>x.LineId))
         {
-            if(!allowed.Contains(pair.TransactionId)||reportId.HasValue&&reportId!=pair.ReportId)continue;
+            if(!allowed.Contains(pair.TransactionId)||undone.Contains((pair.TransactionId,pair.LineId))||reportId.HasValue&&reportId!=pair.ReportId)continue;
             var r=reports[pair.ReportId];var l=byLine[pair.LineId];var t=byTransaction[pair.TransactionId];
             if(r.EmployeeId==actorId||locked.Contains(r.Id)||!string.IsNullOrWhiteSpace(l.OverrideReason)||
                 !(States.FinanceEdit(r.State)||r.State is States.Manager or States.Reapproval))continue;

@@ -27,6 +27,8 @@ public class BankStatementReconciliationTests
         Assert.Throws<DomainException>(()=>Finance.Parse(Description("B,2026-11-02,\"Hotel EUR 10.00 USD 20.00\",-100.00")));
         Assert.Throws<DomainException>(()=>Finance.Parse(Description("B,2026-11-02,\"EUR 1,234\",-100.00")));
         Assert.Throws<DomainException>(()=>Finance.Parse(Description("B,2026-11-02,Hotel EUR,-100.00")));
+        Assert.Equal("EUR",Assert.Single(Finance.Parse(Description("B,2026-11-02,Hotel 20.00 €,-100.00"))).Currency);
+        Assert.Throws<DomainException>(()=>Finance.Parse(Description("B,2026-11-02,Shop $20.00,-100.00")));
         Assert.Throws<DomainException>(()=>Finance.Parse(Description("B,2026-11-02,Hotel,\"-12,34\"")));
         Assert.Throws<DomainException>(()=>Finance.Parse(Description("B,2026-11-02,Hotel,-100.001")));
     }
@@ -83,6 +85,19 @@ public class BankStatementReconciliationTests
         Assert.True(l.Reconciled);Assert.Equal(501.23m,l.SettledRon);Assert.Equal(501.23m,l.Final());
         Assert.Equal("BANK_STATEMENT",(await db.FxDecisions.SingleAsync(d=>d.Id==l.FxDecisionId)).Source);
         Assert.Equal(0,await BankStatementReconciliation.AutoMatch(db,svc,actor,card));
-        Assert.Single(await db.Matches.Where(m=>m.TransactionId==t.Id).ToListAsync());
+        var match=Assert.Single(await db.Matches.Where(m=>m.TransactionId==t.Id).ToListAsync());
+        // The real 24-column posting must use the settled amount, not the estimate.
+        var masters=new List<Master>{
+            new(){Kind="accounting",Code="GENERAL",From=new(2020,1,1),Json="{\"mainAccount\":\"TEST-GL\",\"localAccount\":\"TEST-LOCAL\"}"},
+            new(){Kind="costCenters",Code="CC",From=new(2020,1,1),Json="{\"erpCode\":\"CC\"}"},
+            new(){Kind="erpSettings",Code="default",From=new(2020,1,1),Json="{\"approvalReference\":\"TEST\",\"clearingAccount\":\"CLEAR\",\"clearingLocal\":\"LOCAL\"}"}
+        };
+        var exported=Assert.Single(new Posting().Build(r,new(){Worker="employee"},masters).Rows);
+        Assert.Equal(24,exported.Length);Assert.Equal("501.23",exported[13]);
+        svc.Log(actor,r.Id,l.Id.ToString(),"CardMatchUndone",before:match,reason:"Synthetic review");
+        db.Matches.Remove(match);l.Reconciled=false;l.SettledRon=null;FinancialCalculations.Invalidate(l,true);
+        await db.SaveChangesAsync();
+        Assert.Equal(0,await BankStatementReconciliation.AutoMatch(db,svc,actor,card));
+        Assert.Empty(await db.Matches.Where(m=>m.TransactionId==t.Id).ToListAsync());
     }
 }

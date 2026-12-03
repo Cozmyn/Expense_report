@@ -215,7 +215,7 @@ public static class Finance
                 if(i.ConfirmPrincipal)
                     await BankStatementReconciliation.ConfirmPrincipal(db,svc,c.User,plan.New.Concat(plan.Unchanged).ToList(),hash);
                 await db.SaveChangesAsync();
-                var matched=await BankStatementReconciliation.AutoMatch(db,svc,c.User,i.CardId);
+                var matched=i.ConfirmPrincipal?await BankStatementReconciliation.AutoMatch(db,svc,c.User,i.CardId):0;
                 return new{count=plan.New.Count,unchanged=plan.Unchanged.Count,matched};
             }));
         f.MapPost("/transactions/auto-match",async(AutoMatchInput i,Db db,Reports svc,HttpContext c)=>
