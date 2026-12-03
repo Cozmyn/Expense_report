@@ -42,6 +42,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '10.0.x'}
       - run: npm ci --prefix ui && npm audit --prefix ui --audit-level=high && npm test --prefix ui && npm run build --prefix ui
+      - name: Validate Playwright test discovery
+        run: npm run test:e2e --prefix ui -- --list
       - name: Backend tests
         env:
           OCR_QUALITY_OUTPUT: tests/TestResults/ocr-quality.json

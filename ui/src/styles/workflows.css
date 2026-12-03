@@ -343,3 +343,17 @@
 @media (prefers-reduced-motion: reduce) {
   [data-ui-workflow] :is(input, select, textarea) { transition: none; }
 }
+
+.manager-review-shortcuts { display:flex; justify-content:space-between;align-items:center;gap:14px; flex-wrap:wrap; margin-bottom:14px; border-left:3px solid var(--lm-brand-ink); }
+.manager-review-shortcuts p { margin:4px 0 0; }
+.manager-review-target { scroll-margin-top:calc(var(--lm-header-height) + 16px); }
+.manager-decision-assignments { display:grid; gap:12px; margin-top:12px; }
+.manager-decision-assignment { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--lm-border);border-radius:8px;padding:12px; }
+.manager-decision-assignment p { margin:4px 0 0; }
+.manager-confirm-summary { display:grid;gap:6px; overflow-wrap:anywhere; }
+.manager-confirm-summary p { margin:0; }
+.manager-receipt-facts { display:flex;flex-wrap:wrap;gap:10px; }
+.manager-receipt-facts div { flex:1 1 130px; min-width:0; }
+.manager-receipt-facts dt { font-size:var(--font-secondary);color:var(--lm-muted); }
+.manager-receipt-facts dd { margin:4px 0 0;overflow-wrap:anywhere;font-weight:600; }
+@media(max-width:560px){.manager-review-shortcuts .actions,.manager-decision-assignment .actions{width:100%;}.manager-review-shortcuts .actions button,.manager-decision-assignment .actions button{flex:1;}}

@@ -38,7 +38,7 @@ public static class NotificationPolicies
             "Invalid notification intervals."
         );
         var states = new[] { States.Manager, States.Reapproval, States.Finance, States.Returned };
-        var reports = await db.Reports.Where(r => states.Contains(r.State)).ToListAsync();
+        var reports = await db.Reports.Where(r => states.Contains(r.State)).Include(r => r.Lines).ToListAsync();
         var finance = await db
             .UserRoles.Join(db.Roles, x => x.RoleId, y => y.Id, (x, y) => new { x.UserId, y.Name })
             .Where(x => x.Name == "Finance")
@@ -52,7 +52,9 @@ public static class NotificationPolicies
             var targets =
                 r.State == States.Finance
                     ? finance
-                    : new List<string> { r.State == States.Returned ? r.EmployeeId : r.ManagerId };
+                    : r.State == States.Returned
+                        ? new List<string> { r.EmployeeId }
+                        : await FinanceApprovalPlan.PendingRecipients(db, r, DateOnly.FromDateTime(now));
             var eventName = "Reminder:" + r.State + ":" + r.Revision;
             var cutoff = now.AddHours(-(double)repeat);
             foreach (var target in targets)

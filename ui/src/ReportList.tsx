@@ -17,7 +17,7 @@ export function Stat({ title, value, note, icon, tone }: Any) {
   return <KpiCard title={title} value={value} note={note} icon={icon} tone={tone} />;
 }
 
-export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {
+export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, reviewAction = false }: Any) {
   const [q, Q] = useState(''),
     [filter, F] = useState(''),
     [order, Order] = useState('default');
@@ -43,6 +43,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {
   const ageLabel = (r: Any) =>
     t(age(r) === 1 ? 'zi' : 'zile', age(r) === 1 ? 'day' : 'days');
 
+  const roleNote = (r: Any) => viewerId ? (r.employeeId === viewerId ? t('Al meu','Mine') : r.canApprove ? t('Necesită decizia mea','Needs my decision') : '') : '';
   return (
     <>
       <div className="list-toolbar">
@@ -111,13 +112,14 @@ export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {
                 </TableCell>
                 <TableCell>
                   <Badge className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</Badge>
+                  {roleNote(r) && <small className="report-role-note">{roleNote(r)}</small>}
                 </TableCell>
                 <TableCell className="muted">{updated(r)}</TableCell>
                 <TableCell className="right amount">
                   {money(r.total)} <small>RON</small>
                 </TableCell>
                 <TableCell>
-                  <Tooltip>
+                  {reviewAction ? <Button type="button" variant="outline" className="secondary" onClick={()=>open(r.id)} aria-label={t('Verifică decontul ','Review report ')+r.number}>{t('Verifică','Review')} <ArrowUpRight size={16}/></Button> : <Tooltip>
                     <TooltipTrigger asChild>
                       <Button variant="ghost" size="icon"
                         className="icon"
@@ -128,7 +130,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>{t('Deschide decontul cu numărul ', 'Open report number ') + r.number}</TooltipContent>
-                  </Tooltip>
+                  </Tooltip>}
                 </TableCell>
               </TableRow>
             ))}
@@ -147,6 +149,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {
             <p className="report-card-meta">
               {people(r)} · {age(r)} {ageLabel(r)}
             </p>
+            {roleNote(r) && <small className="report-role-note">{roleNote(r)}</small>}
             <div className="report-card-facts">
               <div>
                 <span>{t('Actualizat', 'Updated')}</span>
@@ -157,6 +160,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro' }: Any) {
                 <strong>{money(r.total)} RON</strong>
               </div>
             </div>
+            {reviewAction && <Button type="button" variant="outline" className="secondary wide" onClick={()=>open(r.id)} aria-label={t('Verifică decontul ','Review report ')+r.number}>{t('Verifică','Review')} <ArrowUpRight size={16}/></Button>}
           </article>
           </Card>
         ))}

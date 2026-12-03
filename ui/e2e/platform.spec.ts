@@ -636,6 +636,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const ctx = await browser.newContext({ storageState: await managerClient.storageState() });
     const mp = await ctx.newPage();
     await mp.goto('/');
+    const bell = mp.getByRole('button', {name:'Notificări',exact:true});
+    await bell.click();
+    const inbox = mp.locator('#notification-list');
+    const pendingNotice = inbox.locator('.notification-item').filter({hasText:report.number}).filter({hasText:'Decont nou de aprobat'});
+    await expect(pendingNotice).toBeVisible();
+    await pendingNotice.click();
+    await expect(mp).toHaveURL(new RegExp('/reports/' + report.id + '$'));
+    await expect(mp.getByRole('region',{name:'Verificare manager'})).toBeVisible();
     await mp.getByRole('button', { name: 'Aprobări', exact: true }).click();
     await expect(mp).toHaveURL(/\/approvals$/);
     await mp.locator('.report-link:visible').filter({ hasText: report.purpose }).first().click();
@@ -660,13 +668,45 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await expect(managerEvidence).toBeVisible();
     await expect(managerEvidence.getByText('câmpuri OCR identice cu cele salvate')).toBeVisible();
     await expect(managerEvidence.getByRole('button', { name: 'Corectează bonul și câmpurile OCR' })).toHaveCount(0);
-    await expect(mp.getByRole('button', { name: 'Aprobă revizia', exact: true })).toBeVisible();
+    await mp.getByRole('button',{name:'Verifică bonurile',exact:true}).click();
+    await expect(managerEvidence).toBeInViewport();
+    await mp.getByRole('button',{name:'Previzualizează',exact:true}).first().click();
+    const originalPreview = mp.getByRole('region',{name:'Previzualizare bon'});
+    await expect(originalPreview).toBeVisible();
+    const previewImage = originalPreview.locator('.document-image-stage img');
+    await expect(previewImage).toBeVisible();
+    await expect.poll(() => previewImage.evaluate((img:HTMLImageElement)=>img.complete && img.naturalWidth>0)).toBe(true);
+    await originalPreview.getByRole('button',{name:'Închide previzualizarea',exact:true}).click();
+    await mp.getByRole('button',{name:'Mergi la decizie',exact:true}).click();
+    await expect(mp.getByRole('region',{name:'Decizia managerului'})).toBeInViewport();
+    await expect(mp.getByRole('button', { name: 'Aprobă revizia', exact: true })).toBeEnabled();
     await shot(mp, '05-manager-review');
+    await mp.getByRole('button',{name:'Aprobă revizia',exact:true}).click();
+    const confirmation = mp.getByRole('dialog',{name:'Confirmă aprobarea'});
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).toContainText(report.number);
+    await confirmation.getByRole('button',{name:'Anulează',exact:true}).click();
+    await expect(mp.getByRole('dialog',{name:'Confirmă aprobarea'})).toHaveCount(0);
+    await mp.getByRole('button',{name:'Aprobă revizia',exact:true}).click();
+    await confirmation.getByRole('button',{name:'Confirmă decizia',exact:true}).click();
+    await expect(mp.getByText('La Finance',{exact:true}).first()).toBeVisible();
+    await expect(mp.getByRole('region',{name:'Decizia managerului'})).toHaveCount(0);
+    await mp.getByRole('button',{name:'Aprobări',exact:true}).click();
+    await expect(mp.getByRole('region',{name:'Deconturi de aprobat'}).locator('.report-link').filter({hasText:report.purpose})).toHaveCount(0);
     await ctx.close();
+  } else {
+    await mutation(managerClient, '/api/reports/' + report.id + '/actions/approve', {
+      version: detail.version,
+    });
   }
-  await mutation(managerClient, '/api/reports/' + report.id + '/actions/approve', {
-    version: detail.version,
-  });
+  // Real backend notification, in the employee's existing browser session.
+  await expect.poll(async()=> (await (await employee.get('/api/notices')).json()).some((n:any)=>n.reportId===report.id&&n.event==='approve'&&!n.read)).toBeTruthy();
+  await page.getByRole('button',{name:'Notificări',exact:true}).click();
+  const employeeInbox = page.locator('#notification-list');
+  const approvedNotice = employeeInbox.locator('.notification-item').filter({hasText:report.number}).filter({hasText:'Decontul tău a fost aprobat'});
+  await expect(approvedNotice).toBeVisible();
+  await approvedNotice.click();
+  await expect(page.getByText('La Finance',{exact:true}).first()).toBeVisible();
   const fin = await request.newContext({ baseURL: 'http://127.0.0.1:5080' });
   await login(fin, 'finance-' + suffix, initial);
   await mutation(fin, '/api/auth/change-password', { current: initial, new: changed });
@@ -930,10 +970,17 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const pack = await employee.get('/api/reports/' + report.id + '/pack');
   expect(pack.ok()).toBeTruthy();
   await page.goto('/dashboard');
+  // Status and ownership are intentionally separate values in the same cell.
+  // Scope the assertion to this report rather than matching any posted expense.
+  const postedList = page.getByRole('region', {name:'Toate deconturile'});
   if (suffix === 'chromium') {
-    await expect(page.getByRole('cell', { name: 'Postat', exact: true })).toBeVisible();
+    const postedRow = postedList.locator('tbody tr').filter({hasText: report.number});
+    await expect(postedRow).toBeVisible();
+    await expect(postedRow.locator('.badge')).toHaveText('Postat');
+    await expect(postedRow.locator('.report-role-note')).toHaveText('Al meu');
+    await expect(postedRow).toContainText('RON');
   } else {
-    const reportCard = page.locator('.report-cards .report-card').filter({ hasText: report.purpose });
+    const reportCard = postedList.locator('.report-cards .report-card').filter({hasText: report.number});
     await expect(reportCard).toBeVisible();
     await expect(reportCard.locator('.badge')).toHaveText('Postat');
     await expect(reportCard).toContainText('RON');
