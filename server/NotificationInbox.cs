@@ -34,7 +34,7 @@ public static class NotificationInbox
                 var report = details.GetValueOrDefault(n.ReportId);
                 return new
                 {
-                    n.Id, n.ReportId, n.Event, n.Read, n.At,
+                    n.Id, n.ReportId, n.Event, n.Read, n.Hidden, n.At,
                     reportNumber = report?.Number,
                     reportPurpose = report?.Purpose,
                     employeeName = report?.EmployeeName,

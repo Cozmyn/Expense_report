@@ -34,7 +34,7 @@ import { Separator } from './components/ui/separator';
 import { AppLayout } from './components/layout/AppLayout';
 import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
-import { NotificationCenter } from './components/layout/NotificationCenter';
+import { NotificationCenter, type InboxNotice } from './components/layout/NotificationCenter';
 import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPanel';
 import { Breadcrumbs } from './components/layout/Breadcrumbs';
 import { PageHeader } from './components/layout/PageHeader';
@@ -160,7 +160,7 @@ function App() {
     [notice, N] = useState(''),
     [busy, B] = useState(false),
     [mobile, Mobile] = useState(false),
-    [notices, Notices] = useState<Any[]>([]),
+    [notices, Notices] = useState<InboxNotice[]>([]),
     [showNotices, SN] = useState(false),
     [sessionExpired, SessionExpired] = useState(false);
   const [inboxStale, InboxStale] = useState(false);
@@ -313,7 +313,7 @@ function App() {
     const epoch = authEpoch.current;
     const sequence = ++noticeSequence.current;
     try {
-      const rows = await api<Any[]>('/notices', 'GET', undefined, {signal});
+      const rows = await api<InboxNotice[]>('/notices', 'GET', undefined, {signal});
       if (epoch === authEpoch.current && sequence === noticeSequence.current && !signal?.aborted) {
         Notices(rows);
         InboxStale(false);
@@ -747,9 +747,13 @@ function App() {
           trigger={inboxTrigger} close={closeInbox} eventTitle={(event:string) => eventTitle(event,t)}
           stateLabel={state} read={readNotice}
           refresh={() => refreshInbox()}
-          open={n => {
-            if (n.reportId && n.reportId !== '00000000-0000-0000-0000-000000000000') void open(n.reportId);
-            else P(noticeDestination());
+          open={async n => {
+            if (n.reportId && n.reportId !== '00000000-0000-0000-0000-000000000000') {
+              // An approval may arrive while the employee is already looking
+              // at the same report. Refresh that report rather than reuse stale details.
+              if (routeRef.current.reportId === n.reportId) await refresh(n.reportId);
+              await open(n.reportId);
+            } else P(noticeDestination());
           }} />
       )}
     >
@@ -2169,7 +2173,8 @@ function ReportDetail({
           {financeWorkspace && finance && !selfFinance && r.state === 'POSTED' && <button className="primary" disabled={busy} onClick={()=>action('close')}>{t('Închide decontul','Close report')}</button>}
         </section>
       )}
-      {!editing && decision && <ManagerDecisionPanel report={r} assignments={myApprovalAssignments} assignmentCount={approvalAssignments.length}
+      {!editing && decision && <ManagerDecisionPanel report={{id:r.id,number:r.number,version:Number(r.version),revision:Number(r.revision),purpose:r.purpose,employeeName:r.employeeName}}
+        assignments={myApprovalAssignments.map(a=>({managerId:a.managerId,managerName:a.managerName,positions:a.positions,total:a.total}))} assignmentCount={approvalAssignments.length}
         reason={reason} setReason={Reason} blocked={blockingCount > 0} busy={busy} t={t}
         decide={(kind:string, managerId:string)=>action(kind,managerId)} />}
       {!editing && !decision && financeDecisions && (!financeWorkspace || (tab === 'expenses' && ['FINANCE_REVIEW','READY_FOR_ERP'].includes(r.state))) && (

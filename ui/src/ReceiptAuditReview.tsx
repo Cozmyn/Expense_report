@@ -30,6 +30,7 @@ export default function ReceiptAuditReview({
   const [focusToken, Token] = useState(0);
   const [history, History] = useState<Any | null>(null);
   const [historyBusy, HistoryBusy] = useState(false);
+  const [sourceId, SourceId] = useState<string|null>(null);
   const lines: Any[] = report.lines || [];
   if (!lines.length) return null;
   const current = lines.find((l) => l.id === selectedId) || lines[0];
@@ -39,7 +40,6 @@ export default function ReceiptAuditReview({
     ...(report.attachments || []).filter((a:Any)=>!a.archived && a.scan==='Clean' && (a.id===group?.bundleId || covers(a))),
     ...(current.evidence || []).filter((e:Any)=>!e.archived && e.scan==='Clean'),
   ];
-  const [sourceId, SourceId] = useState<string|null>(null);
   const attachment = originals.find(a=>a.id===sourceId) || originals.find(a=>a.id===group?.bundleId) || originals[0];
   const isReportAttachment = !!attachment && (report.attachments || []).some((a:Any)=>a.id===attachment.id);
   const sameOcrSource = !!group && attachment?.id === group.bundleId;
@@ -176,7 +176,7 @@ export default function ReceiptAuditReview({
                 const match = isMatch(key);
                 return (
                   <button type="button" key={key} className="receipt-review-field"
-                    disabled={!region}
+                    disabled={!region || !originals.some(a=>a.id===group?.bundleId)}
                     onClick={() => { if(group)SourceId(group.bundleId); Focus(region); Token((n) => n + 1); }}>
                     <strong>{ocrFieldLabel(key, t)}</strong>
                     <span>{t('OCR', 'OCR')}: {String(field.value ?? '—')}</span>

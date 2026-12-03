@@ -352,8 +352,8 @@
 .manager-decision-assignment p { margin:4px 0 0; }
 .manager-confirm-summary { display:grid;gap:6px; overflow-wrap:anywhere; }
 .manager-confirm-summary p { margin:0; }
-.manager-receipt-facts { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px; }
-.manager-receipt-facts div { min-width:0; }
-.manager-receipt-facts dt { font-size:12px;color:var(--lm-muted); }
+.manager-receipt-facts { display:flex;flex-wrap:wrap;gap:10px; }
+.manager-receipt-facts div { flex:1 1 130px; min-width:0; }
+.manager-receipt-facts dt { font-size:var(--font-secondary);color:var(--lm-muted); }
 .manager-receipt-facts dd { margin:4px 0 0;overflow-wrap:anywhere;font-weight:600; }
 @media(max-width:560px){.manager-review-shortcuts .actions,.manager-decision-assignment .actions{width:100%;}.manager-review-shortcuts .actions button,.manager-decision-assignment .actions button{flex:1;}}

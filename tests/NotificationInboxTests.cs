@@ -96,6 +96,8 @@ public class NotificationInboxTests
             new Delegation { ManagerId = manager.Id, DelegateId = expired.Id, From = day.AddDays(-5), To = day.AddDays(-1) });
         var report = new Report { EmployeeId = employee.Id, ManagerId = manager.Id,
             State = States.Manager, Number = "DELEGATED-INBOX" };
+        report.Lines.Add(new Line { Position = 1, ReportId = report.Id });
+        report.Lines.Add(new Line { Position = 2, ReportId = report.Id, ApprovalManagerId = active.Id });
         db.Reports.Add(report);
         await db.SaveChangesAsync();
         await FinanceApprovalPlan.Notify(db, new Reports(db), report, "Submitted");

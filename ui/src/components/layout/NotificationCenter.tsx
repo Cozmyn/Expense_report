@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowUpRight, Bell, Check, CheckCheck, RefreshCw, X } from 'lucide-react';
 
-type Notice = {
+export type InboxNotice = {
   id: string; reportId?: string; event: string; read: boolean; at: string;
   reportNumber?: string; reportPurpose?: string; employeeName?: string; reportState?: string;
 };
 type Props = {
-  notices: Notice[];
+  notices: InboxNotice[];
   t: (ro: string, en: string) => string;
   lang: string; stale: boolean;
   trigger: RefObject<HTMLButtonElement | null>;
@@ -15,7 +15,7 @@ type Props = {
   stateLabel: (state: string) => string;
   read: (id?: string) => Promise<void>;
   refresh: () => Promise<void>;
-  open: (n: Notice) => void;
+  open: (n: InboxNotice) => Promise<void>;
 };
 
 export function NotificationCenter({ notices, t, lang, stale, trigger, close, eventTitle, stateLabel, read, refresh, open }: Props) {
@@ -83,7 +83,7 @@ export function NotificationCenter({ notices, t, lang, stale, trigger, close, ev
     {!shown.length && <div className="inbox-empty"><Bell size={25} aria-hidden="true"/><strong>{filter==='unread' ? t('Ai citit toate notificările.','You are all caught up.') : t('Nu ai notificări.','No notifications yet.')}</strong></div>}
     <div className="inbox-list" aria-busy={pending}>
       {shown.map(n => <article key={n.id} data-notice-id={n.id} data-read={String(n.read)} className={'inbox-row'+(n.read?'':' unread')}>
-        <button type="button" className="notification-item" disabled={pending} onClick={()=>void perform(async()=>{if(!n.read) await read(n.id);open(n);close(false);})}>
+        <button type="button" className="notification-item" disabled={pending} onClick={()=>void perform(async()=>{if(!n.read) await read(n.id);await open(n);close(false);})}>
           <span className="inbox-item-copy">
             <strong>{!n.read && <span className="inbox-dot" aria-label={t('Necitită','Unread')}/>} {title(n.event)}</strong>
             {(n.reportNumber || n.reportPurpose) && <span className="inbox-report">{[n.reportNumber,n.reportPurpose].filter(Boolean).join(' · ')}</span>}

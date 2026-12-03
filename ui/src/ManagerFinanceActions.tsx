@@ -1,5 +1,6 @@
 import { ArrowUpRight, CheckCheck } from 'lucide-react';
 import { useState } from 'react';
+import { money } from './ReportDisplay';
 
 type Any = Record<string, any>;
 type Translate = (ro: string, en: string) => string;
@@ -36,7 +37,7 @@ export function ManagerNextActions({
               {report.number} · {report.employeeName || t('Angajat', 'Employee')} ·{' '}
               {report.ageDays || 0} {t('zile', 'days')}
               {' · '}{report.lines?.length || 0} {t('bonuri', 'receipts')}
-              {' · '}{Number(report.total || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} RON
+              {' · '}{money(report.total)} RON
             </small>
           </span>
           <span className="manager-action-open">
