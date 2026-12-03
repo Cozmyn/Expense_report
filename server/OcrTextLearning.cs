@@ -395,7 +395,7 @@ public static class OcrTextLearning
         var sourceHashes = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var sampledRegions = new HashSet<(Guid Source,string Regions)>();
         var sharedCount = 0;
-        var verified = db.DocumentGroups.AsNoTracking().Where(g => g.State == "Verified" && g.CorrectedExpense != null)
+        var verified = OcrAccess.TrainingGroups(db)
             .OrderByDescending(g => g.VerifiedAt)
             .Select(g => new { g.BundleId, g.Regions, g.Fields, g.CorrectedExpense,
                 Hash=db.ReportAttachments.Where(a=>a.Id==g.BundleId).Select(a=>a.Hash).FirstOrDefault() }).AsAsyncEnumerable();

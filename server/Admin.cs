@@ -6,7 +6,7 @@ namespace Decont;
 
 public static class Admin
 {
-    public static readonly string[] Roles = ["Employee", "Manager", "Finance", "Admin", "Auditor", "FinanceReopen"];
+    public static readonly string[] Roles = ["Employee", "Manager", "Finance", "Admin", "Auditor", "FinanceReopen", OcrAccess.TrainerRole];
     public static readonly string[] Kinds =
     [
         "costCenters",

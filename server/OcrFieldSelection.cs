@@ -80,6 +80,7 @@ public static class OcrFieldSelection
                     async () =>
                     {
                         var report = await svc.Version(id, input.Version, context.User);
+                        OcrAccess.RequireTools(report, context.User);
                         svc.Edit(report, context.User, input.Reason);
                         Guard.Require(
                             Supported(input.Field),

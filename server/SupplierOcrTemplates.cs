@@ -50,8 +50,7 @@ public static class SupplierOcrTemplates
     {
         List<SupplierOcrLearning.Example> examples = [];
         var verifiedDocs = new HashSet<Guid>();
-        var rows = db.DocumentGroups.AsNoTracking()
-            .Where(g => g.State == "Verified" && g.CorrectedExpense != null)
+        var rows = OcrAccess.TrainingGroups(db)
             .OrderByDescending(g => g.VerifiedAt)
             .Select(g => new { g.BundleId, g.Fields, g.CorrectedExpense })
             .AsAsyncEnumerable();

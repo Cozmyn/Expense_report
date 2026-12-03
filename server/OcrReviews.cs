@@ -602,6 +602,8 @@ public static class OcrReviews
         group.VerifiedBy = Reports.Actor(context.User);
         group.VerifiedAt = DateTime.UtcNow;
         group.CorrectedExpense = line.Json;
+        OcrAccess.RecordTrainingVerification(db, report, group, context.User,
+            OcrAccess.CanEditTools(report, context.User));
         DocumentEvents.Emit(
             db,
             report.Id,
@@ -967,6 +969,7 @@ public static class OcrReviews
                     async () =>
                     {
                         var report = await svc.Version(id, i.Version, c.User);
+                        OcrAccess.RequireTools(report, c.User);
                         svc.Edit(report, c.User, i.Reason);
                         var source = report.Attachments.Single(a => a.Id == document && !a.Archived);
                         Guard.Require(
@@ -1028,6 +1031,8 @@ public static class OcrReviews
                     async () =>
                     {
                         var report = await svc.Version(id, i.Version, c.User);
+                        if (i.Action != "discard") OcrAccess.RequireTools(report, c.User);
+                        OcrAccess.RequireTools(report, c.User);
                         svc.Edit(report, c.User, i.Reason);
                         Guard.Reason(i.Reason);
                         Guard.Require(
@@ -1498,6 +1503,7 @@ public static class OcrReviews
             async (Guid id, Guid document, Db db, Reports svc, HttpContext c) =>
             {
                 var report = await svc.Get(id, c.User);
+                OcrAccess.RequireAudit(report, c.User);
                 Guard.Require(
                     report.Attachments.Any(a => a.Id == document),
                     "missing",
@@ -1513,6 +1519,7 @@ public static class OcrReviews
             async (Guid id, Guid document, Db db, Reports svc, HttpContext c) =>
             {
                 var report = await svc.Get(id, c.User);
+                OcrAccess.RequireReadTools(report, c.User);
                 Guard.Require(
                     report.Attachments.Any(a => a.Id == document),
                     "missing",
