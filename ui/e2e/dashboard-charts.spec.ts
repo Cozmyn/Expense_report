@@ -49,6 +49,17 @@ test('dashboard renders native SVG charts from scoped rows, keeps exact KPIs and
   await expect(donut.locator('[data-chart-key="POSTED"]')).toHaveText('1');
   await expect(bars.locator('[data-chart-key="2026-01"]')).toHaveText('1');
   await expect(bars.locator('[data-chart-key="2026-02"]')).toHaveText('2');
+  await expect(bars.locator('svg.lm-native-bar')).toHaveCount(2);
+  await expect(donut.locator('[data-chart-center]')).toHaveText('3');
+  const month=bars.getByRole('button',{name:/feb.*2026: 2/i});
+  await month.focus();
+  await page.keyboard.press('Enter');
+  await expect(month).toHaveAttribute('aria-pressed','true');
+  await expect(bars.locator('.lm-bar-insight')).toContainText('Lună selectată');
+  await page.keyboard.press('Escape');
+  await expect(month).toHaveAttribute('aria-pressed','false');
+  await expect(bars.locator('.lm-bar-insight')).toContainText('Luna cu cele mai multe deconturi');
+  await info.attach('dashboard-light-'+info.project.name,{body:await page.locator('.lm-dashboard-charts').screenshot({animations:'disabled'}),contentType:'image/png'});
   await expect(page.locator('.lm-dashboard-charts [class*=apexcharts]')).toHaveCount(0);
   const theme = page.getByTestId('theme-mode');
   await theme.click();
@@ -59,5 +70,6 @@ test('dashboard renders native SVG charts from scoped rows, keeps exact KPIs and
   await expect(donut.locator('[data-chart-key="MANAGER_REVIEW"]')).toHaveText('2');
   await expect(amount.locator(':scope > strong')).toHaveText('600,60 RON');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 2);
+  await info.attach('dashboard-dark-'+info.project.name,{body:await page.locator('.lm-dashboard-charts').screenshot({animations:'disabled'}),contentType:'image/png'});
   expect(unexpectedApi).toEqual([]);
 });

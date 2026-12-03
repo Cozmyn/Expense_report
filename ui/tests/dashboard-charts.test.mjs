@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { reportChartData } from '../src/components/dashboard/reportChartData.mjs';
-import { donutSegments, barScale } from '../src/components/dashboard/chartGeometry.mjs';
+import { donutSegments, donutArc, barScale } from '../src/components/dashboard/chartGeometry.mjs';
 
 test('chart counters reflect only supplied records and never read monetary values', () => {
   const rows = [
@@ -57,4 +57,16 @@ test('native donut geometry covers a complete ring including single-state and em
   assert.ok(Math.abs(fractions.reduce((n,p)=>n+p.share,0)-100)<1e-10);
   assert.deepEqual(barScale([0,2]),{max:2,ticks:[0,1,2]});
   assert.deepEqual(barScale([27,100]),{max:100,ticks:[0,50,100]});
+});
+
+test('native arc geometry preserves full circles and tiny visible slices without invented counts',()=>{
+  assert.equal(donutArc(donutSegments([0])[0],0),'');
+  const full=donutArc(donutSegments([7])[0],1);
+  assert.equal((full.match(/ A /g)||[]).length,2);
+  const segments=donutSegments([9999,1]);
+  assert.ok(donutArc(segments[0],2).includes(' 0 1 1 '));
+  assert.ok(donutArc(segments[1],2).includes(' 0 0 1 '));
+  assert.notEqual(donutArc(segments[0],2),donutArc(segments[1],2));
+  assert.equal(segments[1].share,.01);
+  assert.ok(!donutArc(segments[1],2).includes('NaN'));
 });
