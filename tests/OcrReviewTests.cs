@@ -201,7 +201,7 @@ public class OcrReviewTests
         var selection = await alice.PostAsJsonAsync(textPath + "/select-text",
             new OcrTextChoice(textSource.GetProperty("version").GetInt64(), "amount",
                 totalRow.GetProperty("page").GetInt32(), totalRow.GetProperty("number").GetInt32(), 0,
-                attempt.ValueKind == JsonValueKind.Null ? null : attempt.GetGuid()));
+                attempt.ValueKind == JsonValueKind.Null ? null : attempt.GetGuid(), null));
         Assert.True(selection.IsSuccessStatusCode, await selection.Content.ReadAsStringAsync());
         review = (await View(alice, r, d)).GetProperty("review");
         var mapped = review.GetProperty("candidates")[0].GetProperty("fields").GetProperty("amount");
