@@ -329,18 +329,18 @@
             "en": "Notices and inventory"
           },
           "body": {
-            "ro": "Decont utilizează componente ale terților, inclusiv React, Radix UI, Iconify/Tabler, Lucide, Tailwind, ApexCharts și react-apexcharts, ASP.NET Core/EF Core, Npgsql, SQLite, ClosedXML, AWS SDK, MailKit, PDFsharp, PostgreSQL, ClamAV, Tesseract, Poppler, ImageMagick, libheif, DejaVu, PaddleOCR/PaddlePaddle și modele OCR. Fiecare componentă rămâne supusă licenței versiunii efectiv distribuite. Pentru fiecare release trebuie păstrate textele licențelor, atribuirea, SBOM, notificările și eventualele oferte de cod-sursă cerute de licențe; lista aceasta nu reprezintă un inventar exhaustiv sau o confirmare de licențiere.",
-            "en": "Decont uses third-party components including React, Radix UI, Iconify/Tabler, Lucide, Tailwind, ApexCharts and react-apexcharts, ASP.NET Core/EF Core, Npgsql, SQLite, ClosedXML, AWS SDK, MailKit, PDFsharp, PostgreSQL, ClamAV, Tesseract, Poppler, ImageMagick, libheif, DejaVu, PaddleOCR/PaddlePaddle and OCR models. Each component remains subject to the license of the actual distributed version. Each release must retain license texts, attribution, SBOM, notices and any required source offers; this list is neither exhaustive nor confirmation of licensing."
+            "ro": "Decont utilizează componente ale terților, inclusiv React, Radix UI, Iconify/Tabler, Lucide, Tailwind, ASP.NET Core/EF Core, Npgsql, SQLite, ClosedXML, AWS SDK, MailKit, PDFsharp, PostgreSQL, ClamAV, Tesseract, Poppler, ImageMagick, libheif, DejaVu, PaddleOCR/PaddlePaddle și modele OCR. Fiecare componentă rămâne supusă licenței versiunii efectiv distribuite. Pentru fiecare release trebuie păstrate textele licențelor, atribuirea, SBOM, notificările și eventualele oferte de cod-sursă cerute de licențe; lista aceasta nu reprezintă un inventar exhaustiv sau o confirmare de licențiere.",
+            "en": "Decont uses third-party components including React, Radix UI, Iconify/Tabler, Lucide, Tailwind, ASP.NET Core/EF Core, Npgsql, SQLite, ClosedXML, AWS SDK, MailKit, PDFsharp, PostgreSQL, ClamAV, Tesseract, Poppler, ImageMagick, libheif, DejaVu, PaddleOCR/PaddlePaddle and OCR models. Each component remains subject to the license of the actual distributed version. Each release must retain license texts, attribution, SBOM, notices and any required source offers; this list is neither exhaustive nor confirmation of licensing."
           }
         },
         {
           "title": {
-            "ro": "Verificarea redistribuirii comerciale",
-            "en": "Commercial redistribution review"
+            "ro": "Grafice și distribuție",
+            "en": "Charts and distribution"
           },
           "body": {
-            "ro": "ApexCharts și wrapperul React din proiect indică o licență proprie în lockfile, nu o licență MIT generală. Utilizarea comercială și distribuirea către clienți, în special instalarea on-premise sau la mai mulți clienți, necesită verificarea termenilor versiunii și licența aplicabilă ori înlocuirea componentei. Disponibilitatea sursei nu înseamnă permisiune de redistribuire. Condițiile terților prevalează pentru acele componente. Contactați TAVRO pentru inventarul și notificările complete ale distribuției efective.",
-            "en": "ApexCharts and its React wrapper in the project indicate their own license in the lockfile, not a general MIT license. Commercial use and distribution to customers, especially on-premises or multiple-customer distribution, require review of the version terms and applicable licensing or replacement. Public source does not imply redistribution permission. Third-party terms prevail for those components. Contact TAVRO for the complete inventory and notices of the actual distribution."
+            "ro": "Graficele dashboard-ului din această versiune sunt implementate direct în SVG, fără ApexCharts sau react-apexcharts. Versiunile istorice utilizau aceste biblioteci; distribuirea lor trebuie verificată conform licențelor aferente. Pentru celelalte componente, se păstrează inventarul și textele licențelor versiunii distribuite. Această înlocuire nu reprezintă o confirmare a tuturor drepturilor de redistribuire ale întregii platforme.",
+            "en": "Dashboard charts in this version use native SVG, without ApexCharts or react-apexcharts. Historical versions used those libraries; their distribution must be assessed under the relevant licenses. For other components, retain the inventory and license texts of the distributed version. This replacement does not establish all redistribution rights for the entire platform."
           }
         }
       ]

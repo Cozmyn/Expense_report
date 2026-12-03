@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { reportChartData } from '../src/components/dashboard/reportChartData.mjs';
-import { resolveApexChartModule } from '../src/components/dashboard/resolveApexChartModule.mjs';
+import { donutSegments, barScale } from '../src/components/dashboard/chartGeometry.mjs';
 
 test('chart counters reflect only supplied records and never read monetary values', () => {
   const rows = [
@@ -29,32 +29,32 @@ test('month display is ordered and only uses the most recent six represented mon
     ['2025-05', '2025-12', '2026-01', '2026-03', '2026-05', '2026-07']);
 });
 
-test('dashboard uses the locked official ApexCharts packages without export or new API calls', () => {
+test('dashboard uses original SVG charts without commercial chart dependencies or new API calls', () => {
   const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
   const pkg = JSON.parse(read('package.json'));
   const lock = JSON.parse(read('package-lock.json'));
-  for (const [name, version] of [['apexcharts', '5.3.6'], ['react-apexcharts', '1.8.0']]) {
-    assert.equal(pkg.dependencies[name], version);
-    assert.equal(lock.packages['node_modules/' + name].version, version);
-    assert.match(lock.packages['node_modules/' + name].integrity, /^sha512-/);
+  for (const name of ['apexcharts','react-apexcharts']) {
+    assert.equal(pkg.dependencies[name],undefined);
+    assert.equal(lock.packages['node_modules/'+name],undefined);
   }
   const chart = read('src/components/dashboard/ChartCard.tsx');
   const dashboard = read('src/components/dashboard/DashboardCharts.tsx');
-  assert.match(chart, /lazy\(\(\) => import\('react-apexcharts'\)\.then\(resolveApexChartModule\)\)/);
-  assert.match(chart, /toolbar: \{ show: false \}/);
-  assert.match(chart, /zoom: \{ enabled: false \}/);
+  assert.match(chart, /className="lm-native-chart lm-native-donut"/);
+  assert.match(chart, /className="lm-native-chart lm-native-bars"/);
   assert.match(chart, /prefers-reduced-motion: reduce/);
   assert.match(chart, /<dl className="lm-chart-values">/);
-  assert.doesNotMatch(chart + dashboard, /\b(?:api|fetch)\s*\(/);
+  assert.doesNotMatch(chart+dashboard, /\b(?:api|fetch)\s*\(/);
   assert.match(read('src/main.tsx'), /<DashboardCharts reports=\{overviewReports\} t=\{t\} lang=\{lang\} \/>/);
   assert.match(read('src/main.tsx'), /money\(sum\(overviewReports\.map\(\(r\) => r\.total\)\)\)/);
   assert.match(read('src/PlatformPages.tsx'), /Object\.entries\(totals\)\.map/);
 });
 
-test('lazy chart import unwraps both native ESM and the production CommonJS default', () => {
-  function OfficialComponent() {}
-  assert.deepEqual(resolveApexChartModule({ default: OfficialComponent }), { default: OfficialComponent });
-  assert.deepEqual(resolveApexChartModule({ default: { __esModule: true, default: OfficialComponent } }), { default: OfficialComponent });
-  assert.throws(() => resolveApexChartModule({ default: {} }), /did not export a React component/);
-  assert.throws(() => resolveApexChartModule(undefined), /did not export a React component/);
+test('native donut geometry covers a complete ring including single-state and empty input',()=>{
+  assert.deepEqual(donutSegments([1,2,1]),[{share:25,offset:0,visible:true},{share:50,offset:25,visible:true},{share:25,offset:75,visible:true}]);
+  assert.deepEqual(donutSegments([4]),[{share:100,offset:0,visible:true}]);
+  assert.deepEqual(donutSegments([0]),[{share:0,offset:0,visible:false}]);
+  const fractions=donutSegments([1,1,1]);
+  assert.ok(Math.abs(fractions.reduce((n,p)=>n+p.share,0)-100)<1e-10);
+  assert.deepEqual(barScale([0,2]),{max:2,ticks:[0,1,2]});
+  assert.deepEqual(barScale([27,100]),{max:100,ticks:[0,50,100]});
 });

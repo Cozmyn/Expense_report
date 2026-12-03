@@ -60,10 +60,7 @@
 .lm-chart-card h2 { margin: 0 0 6px; color: var(--lm-text); }
 .lm-chart-card p { margin: 0; font-size: var(--font-secondary); color: var(--lm-muted); }
 .lm-chart-plot { min-width: 0; max-width: 100%; }
-.lm-chart-plot .apexcharts-canvas { max-width: 100%; }
-.lm-chart-plot .apexcharts-tooltip { font-size: var(--font-secondary); }
-.lm-chart-plot .apexcharts-tooltip-title { font-size: var(--font-secondary) !important; }
-.lm-chart-plot .apexcharts-tooltip-text { font-size: var(--font-secondary) !important; }
+.lm-native-chart { display:block; max-width:100%; height:auto; }
 .lm-chart-values {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
@@ -134,22 +131,7 @@
   max-width: 360px;
   justify-self: center;
 }
-.lm-donut-composition .apexcharts-pie-area {
-  transition: opacity 180ms ease;
-}
-.lm-chart-plot[data-highlight-index] .apexcharts-pie-area { opacity: .30; }
-.lm-chart-plot[data-highlight-index="0"] .apexcharts-donut-slice-0,
-.lm-chart-plot[data-highlight-index="1"] .apexcharts-donut-slice-1,
-.lm-chart-plot[data-highlight-index="2"] .apexcharts-donut-slice-2,
-.lm-chart-plot[data-highlight-index="3"] .apexcharts-donut-slice-3,
-.lm-chart-plot[data-highlight-index="4"] .apexcharts-donut-slice-4,
-.lm-chart-plot[data-highlight-index="5"] .apexcharts-donut-slice-5,
-.lm-chart-plot[data-highlight-index="6"] .apexcharts-donut-slice-6,
-.lm-chart-plot[data-highlight-index="7"] .apexcharts-donut-slice-7,
-.lm-chart-plot[data-highlight-index="8"] .apexcharts-donut-slice-8,
-.lm-chart-plot[data-highlight-index="9"] .apexcharts-donut-slice-9,
-.lm-chart-plot[data-highlight-index="10"] .apexcharts-donut-slice-10,
-.lm-chart-plot[data-highlight-index="11"] .apexcharts-donut-slice-11 { opacity: 1; }
+.lm-native-donut-slice { transition:opacity 180ms ease; }
 .lm-donut-breakdown { min-width: 0; }
 .lm-donut-summary {
   display: flex;
@@ -230,7 +212,7 @@
   .lm-donut-label { flex-basis: 55%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lm-donut-composition .apexcharts-pie-area,
+  .lm-native-donut-slice,
   .lm-donut-breakdown .lm-chart-values > div { transition: none; }
 }
 

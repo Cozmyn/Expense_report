@@ -1,11 +1,6 @@
-import { Component, lazy, Suspense, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { ApexOptions } from 'apexcharts';
+import { useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { Card } from '../ui/card';
-import { Skeleton } from '../ui/skeleton';
-
-import { resolveApexChartModule } from './resolveApexChartModule.mjs';
-
-const ApexChart = lazy(() => import('react-apexcharts').then(resolveApexChartModule));
+import { donutSegments, barScale } from './chartGeometry.mjs';
 
 export type ChartPoint = {
   key: string;
@@ -29,12 +24,6 @@ function appearance() {
     (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? ':reduce' : ':motion');
 }
 
-class ChartBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? this.props.fallback : this.props.children; }
-}
-
 type Props = {
   kind: 'donut' | 'bar';
   title: string;
@@ -47,7 +36,7 @@ type Props = {
   highlightHint?: string;
 };
 
-export function ChartCard({ kind, title, description, seriesLabel, empty, unavailable, points, locale = 'ro-RO', highlightHint }: Props) {
+export function ChartCard({ kind, title, description, seriesLabel, empty, points, locale = 'ro-RO', highlightHint }: Props) {
   const titleId = useId();
   const appearanceKey = useSyncExternalStore(subscribeAppearance, appearance, () => 'light:reduce');
   const mode = appearanceKey.startsWith('dark') ? 'dark' : 'light';
@@ -73,85 +62,12 @@ export function ChartCard({ kind, title, description, seriesLabel, empty, unavai
     };
   }, [mode, points]);
   const { colors, ends, foreground, muted, surface, border } = palette;
-  // Stable options prevent ApexCharts from restarting its animation on hover.
-  const options = useMemo<ApexOptions>(() => ({
-    chart: {
-      type: kind,
-      background: 'transparent',
-      foreColor: foreground,
-      fontFamily: 'inherit',
-      toolbar: { show: false },
-      zoom: { enabled: false },
-      selection: { enabled: false },
-      animations: {
-        enabled: !appearanceKey.endsWith(':reduce'),
-        speed: kind === 'donut' ? 450 : 250,
-        dynamicAnimation: { enabled: false },
-      },
-      redrawOnParentResize: true,
-      redrawOnWindowResize: true,
-      parentHeightOffset: 0,
-      ...(kind === 'donut' ? {
-        // Pie.js supplies dataPointIndex for the slice; seriesIndex is always 0.
-        events: {
-          dataPointMouseEnter: (_event: unknown, _chart: unknown, detail?: { dataPointIndex?: number }) => {
-            const index = detail?.dataPointIndex ?? -1;
-            setHoverKey(points[index]?.key ?? null);
-          },
-          dataPointMouseLeave: () => setHoverKey(null),
-        },
-      } : {}),
-    },
-    theme: { mode },
-    colors,
-    legend: { show: false },
-    dataLabels: { enabled: false },
-    tooltip: { enabled: true, theme: mode },
-    states: { active: { filter: { type: 'none' } } },
-    ...(kind === 'donut' ? {
-      labels: points.map(p => p.label),
-      stroke: { width: 3, colors: [surface] },
-      fill: {
-        type: 'gradient',
-        gradient: {
-          type: 'vertical', shadeIntensity: 0, inverseColors: false,
-          gradientToColors: ends, opacityFrom: 1, opacityTo: 1, stops: [0, 100],
-        },
-      },
-      plotOptions: {
-        pie: {
-          expandOnClick: false,
-          startAngle: -90,
-          endAngle: 270,
-          donut: {
-            size: '65%',
-            labels: {
-              show: true,
-              name: { show: true, fontSize: '16px', fontWeight: 600, color: muted, offsetY: 23,
-                formatter: (label: string) => label.length > 18 ? label.slice(0, 17) + '…' : label },
-              value: { show: true, fontSize: '32px', fontWeight: 700, color: foreground, offsetY: -10,
-                formatter: (value: string | number) => number.format(Number(value)) },
-              total: { show: true, showAlways: false, label: seriesLabel, color: muted,
-                fontSize: '16px', fontWeight: 600, formatter: () => number.format(total) },
-            },
-          },
-        },
-      },
-    } : {
-      grid: { borderColor: border, strokeDashArray: 4 },
-      plotOptions: { bar: { horizontal: true, distributed: true, borderRadius: 5, barHeight: '54%' } },
-      stroke: { width: 0 },
-      xaxis: {
-        categories: points.map(p => p.label),
-        min: 0,
-        labels: { style: { fontSize: '16px' }, formatter: (v: string | number) => Number.isInteger(Number(v)) ? String(v) : '' },
-      },
-      yaxis: { labels: { style: { fontSize: '16px' }, maxWidth: 120 } },
-    }),
-  }), [kind, appearanceKey, mode, points, colors, ends, foreground, muted, surface, border, number, seriesLabel, total]);
-  const series = useMemo(() => kind === 'donut' ? points.map(p => p.value) :
-    [{ name: seriesLabel, data: points.map(p => p.value) }], [kind, points, seriesLabel]);
-
+  const segments = donutSegments(points.map(p=>p.value));
+  const scale = barScale(points.map(p=>p.value));
+  const barHeight = Math.max(220, points.length*42+44);
+  const xStart = 140, plotWidth = 264;
+  const gradientId = (index:number)=>titleId+'-gradient-'+index;
+  const centerLabel = activeIndex>=0 ? points[activeIndex].label : seriesLabel;
   return (
     <Card asChild className="tw:min-w-0 tw:gap-3">
       <section className="panel lm-chart-card" aria-labelledby={titleId} data-chart-kind={kind}>
@@ -164,11 +80,27 @@ export function ChartCard({ kind, title, description, seriesLabel, empty, unavai
             <div className={kind === 'donut' ? 'lm-donut-composition' : undefined}>
             <div className="lm-chart-plot" aria-hidden="true"
               data-highlight-index={activeIndex >= 0 ? activeIndex : undefined}>
-              <ChartBoundary key={mode + ':' + kind} fallback={<p className="muted">{unavailable}</p>}>
-                <Suspense fallback={<Skeleton className="tw:h-60 tw:w-full" />}>
-                  <ApexChart options={options} series={series} type={kind} height={kind === 'donut' ? 280 : Math.max(220, points.length * 38 + 50)} width="100%" />
-                </Suspense>
-              </ChartBoundary>
+              {kind==='donut' ? <svg className="lm-native-chart lm-native-donut" viewBox="0 0 280 280" width="100%" aria-hidden="true">
+                <defs>{points.map((p,index)=><linearGradient key={p.key} id={gradientId(index)} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor={colors[index]}/><stop offset="100%" stopColor={ends[index]}/></linearGradient>)}</defs>
+                <circle cx="140" cy="140" r="104" fill="none" stroke={border} strokeWidth="45"/>
+                {segments.map((segment,index)=>segment.visible && <circle key={points[index].key} className="lm-native-donut-slice" data-slice-index={index}
+                  cx="140" cy="140" r="104" fill="none" stroke={'url(#'+gradientId(index)+')'} strokeWidth="45"
+                  pathLength="100" strokeDasharray={segment.share+' '+(100-segment.share)} strokeDashoffset={-segment.offset}
+                  transform="rotate(-90 140 140)" style={{opacity:activeIndex<0||index===activeIndex?1:.3}}
+                  onPointerEnter={e=>{if(e.pointerType==='mouse')setHoverKey(points[index].key);}} onPointerLeave={()=>setHoverKey(null)}>
+                  <title>{points[index].label}: {number.format(points[index].value)} · {percent.format(segment.share/100)}</title>
+                </circle>)}
+                <circle cx="140" cy="140" r="81" fill={surface}/>
+                <text x="140" y="136" textAnchor="middle" fill={foreground} fontSize="32" fontWeight="700">{number.format(activeIndex>=0?points[activeIndex].value:total)}</text>
+                <text x="140" y="160" textAnchor="middle" fill={muted} fontSize="16">{centerLabel.length>18?centerLabel.slice(0,17)+'…':centerLabel}</text>
+              </svg> : <svg className="lm-native-chart lm-native-bars" viewBox={'0 0 440 '+barHeight} width="100%" aria-hidden="true">
+                {scale.ticks.map(tick=><g key={tick}><line x1={xStart+tick/scale.max*plotWidth} y1="8" x2={xStart+tick/scale.max*plotWidth} y2={barHeight-34} stroke={border} strokeDasharray="4 4"/><text x={xStart+tick/scale.max*plotWidth} y={barHeight-10} textAnchor="middle" fill={muted} fontSize="16">{number.format(tick)}</text></g>)}
+                {points.map((p,index)=>{
+                  const y=12+index*42;
+                  return <g key={p.key}><text x={xStart-10} y={y+20} textAnchor="end" fill={foreground} fontSize="16">{p.label}</text><rect x={xStart} y={y+3} width={Math.max(0,p.value/scale.max*plotWidth)} height="24" rx="5" fill={colors[index]}><title>{p.label}: {number.format(p.value)}</title></rect></g>;
+                })}
+              </svg>}
+
             </div>
             <div className={kind === 'donut' ? 'lm-donut-breakdown' : undefined}>
             {kind === 'donut' && (

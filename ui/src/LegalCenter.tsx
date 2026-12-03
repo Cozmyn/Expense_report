@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, CheckCircle2, Download, FileText, Globe, Printer, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CheckCircle2, Download, FileText, Globe, Printer } from 'lucide-react';
 import { api } from './api';
 
 type Language = 'ro' | 'en';
@@ -103,8 +103,8 @@ export function LegalCenterPage() {
   const unknown=t('Neconfigurat — contactați administratorul înainte de utilizarea comercială.','Not configured — contact the administrator before commercial use.');
   const value=(s?:string)=>s||unknown;
   const email=(s:string)=>/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s)?<a href={'mailto:'+s}>{s}</a>:value(s);
-  const mode=(p:Profile)=>({'client-managed':t('Infrastructură administrată de client','Customer-managed infrastructure'),'tavro-managed':t('Infrastructură administrată de TAVRO','TAVRO-managed infrastructure'),'third-party-managed':t('Infrastructură administrată de terț','Third-party managed infrastructure')}[p.hostingMode]||value(p.hostingMode));
-  const role=(p:Profile)=>({'licensor-only':t('Licențiator fără acces la deconturi','Licensor without access to expense data'),'processor':t('Persoană împuternicită, conform acordului aplicabil','Processor under the applicable agreement')}[p.tavroRole]||value(p.tavroRole));
+  const mode=(p:Profile)=>(({'client-managed':t('Infrastructură administrată de client','Customer-managed infrastructure'),'tavro-managed':t('Infrastructură administrată de TAVRO','TAVRO-managed infrastructure'),'third-party-managed':t('Infrastructură administrată de terț','Third-party managed infrastructure')} as Record<string,string>)[p.hostingMode]||value(p.hostingMode));
+  const role=(p:Profile)=>(({'licensor-only':t('Licențiator fără acces la deconturi','Licensor without access to expense data'),'processor':t('Persoană împuternicită, conform acordului aplicabil','Processor under the applicable agreement')} as Record<string,string>)[p.tavroRole]||value(p.tavroRole));
   const document=bundle?.documents.find(d=>d.id===selected);
   return <div className="legal-shell">
     <a className="legal-skip" href="#legal-main">{t('Sari la conținut','Skip to content')}</a>
