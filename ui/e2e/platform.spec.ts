@@ -146,7 +146,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       reason: 'CI isolated test setup',
     });
   const manager = await create('manager-' + suffix, ['Manager']);
-  const employeeRoles = suffix === 'chromium' ? ['Employee','Manager'] : ['Employee'];
+  const employeeRoles = suffix === 'chromium' ? ['Employee','Manager','OcrTrainer'] : ['Employee','OcrTrainer'];
   const employeeUser = await create('employee-' + suffix, employeeRoles, manager.id);
   await create('finance-' + suffix, ['Finance','Employee'], manager.id);
   const master = async (kind: string, code: string, data: any) =>

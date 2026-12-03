@@ -10,8 +10,9 @@ namespace Decont.Tests;
 
 public class OcrReviewTests
 {
-    static async Task<HttpClient> Login(Factory f, string name)
+    static async Task<HttpClient> Login(Factory f, string name, bool trainer = true)
     {
+        if (trainer && name == "alice") await OcrTestAccess.Grant(f, name);
         var c = f.CreateClient(new() { HandleCookies = true, AllowAutoRedirect = false });
         var csrf = await c.GetFromJsonAsync<JsonElement>("/api/auth/csrf");
         c.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
@@ -552,7 +553,31 @@ public class OcrReviewTests
     }
 
     [Fact]
-    public async Task EmployeeCanRemapAlreadySavedReceiptInOwnDraft()
+    public async Task OrdinaryOwnerCanSaveExistingOcrProposalWithoutAccessToTrainingTools()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 1);
+        var owner = await Login(f, "alice", trainer: false);
+        var view = await View(owner, r, d);
+        var group = view.GetProperty("review").GetProperty("candidates")[0].GetProperty("id").GetGuid();
+        var path = $"/api/reports/{r}/documents/{d}/groups/{group}";
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(path + "/text-lines")).StatusCode);
+        Key(owner);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(path + "/select-text",
+            new OcrTextChoice(2, "amount", 1, 0, 0, null, null, "12.00"))).StatusCode);
+        Key(owner);
+        var created = await owner.PostAsJsonAsync($"/api/reports/{r}/lines",
+            new LineEdit(2, Data(), null, d, group));
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        Assert.False(await OcrAccess.TrainingGroups(db).AnyAsync());
+        Assert.False(await db.Audits.AnyAsync(a => a.Action == OcrAccess.TrainingAction));
+    }
+
+    [Fact]
+    public async Task TrainerCanRemapAlreadySavedReceiptInOwnDraft()
     {
         await using var f = new Factory();
         await f.Seed();

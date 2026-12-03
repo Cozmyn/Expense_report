@@ -101,7 +101,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       reason: 'Synthetic OCR demo account',
     });
   const manager = await create('ocr-manager-' + tag, ['Manager']);
-  await create('ocr-employee-' + tag, tag === 'chromium' ? ['Employee', 'Finance'] : ['Employee'], manager.id);
+  await create('ocr-employee-' + tag, tag === 'chromium' ? ['Employee', 'Finance', 'OcrTrainer'] : ['Employee', 'OcrTrainer'], manager.id);
   const master = async (kind: string, code: string, json: any) =>
     mutate(admin, '/configuration/masters', {
       kind,

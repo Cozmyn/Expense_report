@@ -229,6 +229,7 @@ public class PlatformHttpTests
     {
         await using var f = new Factory();
         await f.Seed();
+        await OcrTestAccess.Grant(f);
         var client = await Login(f, "alice");
         Key(client);
         var created = await client.PostAsJsonAsync("/api/reports", new { purpose = "OCR upload first" });
