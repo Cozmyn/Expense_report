@@ -43,6 +43,9 @@ test('row-level import validation and API errors select the same language as the
   assert.equal(importErrorMessage(error,ro),'Utilizator duplicat.');
   assert.equal(importErrorMessage(error,en),'Duplicate username.');
   assert.match(importErrorMessage({message:'Old Romanian-only message',code:'old'},en),/^Invalid row/);
+  assert.doesNotMatch(importErrorMessage({code:'internal_failure'},en),/internal_failure/);
+  assert.doesNotMatch(requestErrorMessage({code:'internal_failure'},500,en),/internal_failure/);
+  assert.equal(eventTitle('MasterBatchImported',en),'Master data import completed');
   assert.equal(requestErrorMessage(error,422,en),'Duplicate username.');
   assert.match(requestErrorMessage({},403,en),/permission/);
   assert.equal(requestErrorMessage({en:JSON.stringify([{en:'First issue'},{en:'Second issue'}])},422,en),'First issue\nSecond issue');
@@ -84,4 +87,17 @@ test('all literal t() strings provide both language arguments; legal document st
       assert.ok(pair.ro?.trim()&&pair.en?.trim(),doc.id);
     }
   }
+});
+
+test('general server failures and technical diagnostics stay readable in both languages',()=>{
+  const technical={ro:'System.InvalidOperationException: internal',en:'Npgsql.PostgresException: SQLSTATE 40001'};
+  for(const lang of [ro,en]){
+    for(const status of [400,401,403,404,409,413,429,500,503]){
+      const message=requestErrorMessage(technical,status,lang);
+      assert.ok(message.trim());
+      assert.doesNotMatch(message,/Exception|SQLSTATE|internal/);
+    }
+  }
+  assert.match(requestErrorMessage(technical,503,ro),/Verifică starea/);
+  assert.match(requestErrorMessage(technical,503,en),/Check the status/);
 });

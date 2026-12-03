@@ -86,15 +86,33 @@ function handleExpiredSession(path: string, status: number): boolean {
   }
   return expired;
 }
-function expiredSessionMessage(): string {
-  return translate('Sesiunea a expirat. Autentifică-te din nou.', 'Session expired. Sign in again.');
+export class LocalizedRequestError extends Error {
+  constructor(public readonly ro:string,public readonly en:string){super(translate(ro,en));this.name='LocalizedRequestError';}
+}
+export function localizeRequestError(error:unknown,t:(ro:string,en:string)=>string=translate):string{
+  if(error instanceof LocalizedRequestError)return t(error.ro,error.en);
+  if(typeof error==='string')return error;
+  if(error instanceof Error&&!(error instanceof TypeError)&&!(error instanceof SyntaxError)&&error.message.trim()&&!/stack trace|exception|SQLSTATE|https?:\/\/|^\s*at\s+/i.test(error.message))return error.message;
+  return requestErrorMessage(null,503,t);
+}
+function problemError(problem:unknown,status:number){
+  return new LocalizedRequestError(requestErrorMessage(problem,status,(ro)=>ro),requestErrorMessage(problem,status,(_ro,en)=>en));
+}
+function expiredSessionError(){
+  return new LocalizedRequestError('Sesiunea a expirat. Autentifică-te din nou.','Session expired. Sign in again.');
+}
+async function ensureCsrf(){
+  if(token)return;
+  try{
+    const response=await fetch('/api/auth/csrf',{credentials:'same-origin'});
+    if(!response.ok)throw Error();
+    const result=await response.json();
+    if(typeof result?.token!=='string'||!result.token.trim())throw Error();
+    token=result.token;
+  }catch{throw new LocalizedRequestError('Conexiunea cu serverul a eșuat.','Server connection failed.');}
 }
 export async function api<T = any>(path: string, method = 'GET', body?: unknown, options: ApiOptions = {}): Promise<T> {
-  if (method !== 'GET' && !token) {
-    const r = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
-    if (!r.ok) throw new Error(translate('Conexiunea cu serverul a eșuat.','Server connection failed.'));
-    token = (await r.json()).token;
-  }
+  if(method!=='GET')await ensureCsrf();
   const headers: Record<string, string> = { 'X-Money-Format': 'exact-v1' };
   const payload = body instanceof FormData ? undefined : mutationPayloadIdentity(body);
   const operation = method !== 'GET'
@@ -104,28 +122,38 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown,
     headers['Idempotency-Key'] = operation.key;
   }
   if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
-  const response = await fetch('/api' + path, {
+  let response:Response;
+  try {
+    response = await fetch('/api' + path, {
     method,
     headers,
     credentials: 'same-origin',
     signal: options.signal,
     body: body instanceof FormData ? body : payload,
-  });
+    });
+  } catch(error) {
+    if(options.signal?.aborted || (error instanceof Error && error.name==='AbortError'))throw error;
+    throw method==='GET'
+      ?new LocalizedRequestError('Conexiunea cu serverul a eșuat. Verifică legătura și reîncearcă.','Server connection failed. Check your connection and try again.')
+      :problemError(null,503);
+  }
   if (!response.ok) {
     // A timeout, server error, or serializable/unique-key race may occur
     // after another worker committed this same mutation. Keep the operation
     // key until the exact committed result can be replayed.
-    if (handleExpiredSession(path, response.status)) throw new Error(expiredSessionMessage());
+    if (handleExpiredSession(path, response.status)) throw expiredSessionError();
     const p = await response
       .json()
       .catch(() => ({ ro: 'Server indisponibil.', en: 'Server unavailable.' }));
     const uncertain = response.status >= 500 || response.status === 408
       || response.status === 429
-      || (response.status === 409 && p.code === 'concurrent_write');
+      || (response.status === 409 && p?.code === 'concurrent_write');
     if (operation?.signature && !uncertain) releaseOperation(operation.signature);
-    throw new Error(requestErrorMessage(p,response.status));
+    throw problemError(p,response.status);
   }
-  const result = response.status === 204 ? (undefined as T) : parseFinancialJson(await response.text());
+  let result:T;
+  try { result = response.status === 204 ? (undefined as T) : parseFinancialJson(await response.text()); }
+  catch { throw problemError(null,503); }
   if (operation?.signature) releaseOperation(operation.signature);
   if (['/auth/login', '/auth/logout', '/auth/change-password'].includes(path)) token = '';
   return result;
@@ -137,11 +165,7 @@ export async function upload(
   headers: Record<string, string> = {},
   key = crypto.randomUUID(),
 ) {
-  if (!token) {
-    const result = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
-    if (!result.ok) throw new Error(translate('Conexiunea cu serverul a eșuat.','Server connection failed.'));
-    token = (await result.json()).token;
-  }
+  await ensureCsrf();
   return new Promise<any>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api' + path);
@@ -153,18 +177,18 @@ export async function upload(
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) progress(Math.round((event.loaded / event.total) * 100));
     };
-    xhr.onerror = () => reject(new Error(translate('Încărcarea a eșuat.','Upload failed.')));
+    xhr.onerror = () => reject(new LocalizedRequestError('Încărcarea nu a putut fi confirmată. Verifică documentele înainte de a reîncerca.','Upload failed or could not be confirmed. Check the documents before retrying.'));
     xhr.onload = () => {
       // Some session-expiry responses are empty; notify before parsing their body.
       if (handleExpiredSession(path, xhr.status)) {
-        reject(new Error(expiredSessionMessage()));
+        reject(expiredSessionError());
         return;
       }
       let result;
       try {
         result = parseFinancialJson(xhr.responseText);
       } catch {
-        reject(new Error(translate('Răspuns invalid.','Invalid response.')));
+        reject(xhr.status>=200&&xhr.status<300?problemError(null,503):problemError(null,xhr.status));
         return;
       }
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -172,9 +196,7 @@ export async function upload(
         resolve(result);
       } else {
         reject(
-          new Error(
-            requestErrorMessage(result,xhr.status),
-          ),
+          problemError(result,xhr.status),
         );
       }
     };

@@ -537,7 +537,7 @@ public class Reports(Db db, Posting? posting = null)
         return problems;
     }
 
-    public async Task Notify(Report r, string userId, string action)
+    public async Task Notify(Report r, string userId, string action, Guid? paymentId = null)
     {
         var (inApp, email) = await NotificationPolicies.Channels(db, action);
         if (inApp)
@@ -549,26 +549,9 @@ public class Reports(Db db, Posting? posting = null)
                     Event = action,
                 }
             );
-        var user = await db.Users.FindAsync(userId);
-        if (email && !string.IsNullOrEmpty(user?.Email))
-            db.Jobs.Add(
-                new()
-                {
-                    Kind = "Email",
-                    Json = Serialization.Write(
-                        new
-                        {
-                            to = user.Email,
-                            reportId = r.Id,
-                            userId,
-                            action,
-                            subject = $"Decont {r.Number}: {action}",
-                            text = $"Decont {r.Number} — {r.Purpose}\n{action}",
-                        }
-                    ),
-                }
-            );
-        if (!inApp && action.StartsWith("Reminder:") || !inApp && action.StartsWith("Escalation:"))
+        if (email && userId == r.EmployeeId && WorkflowEmails.EmployeeEvent(action))
+            await WorkflowEmails.Employee(db, r, action, paymentId);
+        if (!inApp && (action.StartsWith("Reminder:") || action.StartsWith("Escalation:") || action.StartsWith("PaymentReminder:")))
             db.Notices.Add(
                 new()
                 {
@@ -675,7 +658,8 @@ public class Reports(Db db, Posting? posting = null)
     public async Task<bool> Manager(Report r, ClaimsPrincipal u) =>
         (await FinanceApprovalPlan.Authorized(db, r, u)).Count != 0;
 
-    public async Task Action(Report r, ClaimsPrincipal u, string action, string? reason, string? approvalManagerId = null)
+    public async Task Action(Report r, ClaimsPrincipal u, string action, string? reason, string? approvalManagerId = null,
+        string? externalPaymentReference = null, bool checkedExternalPayment = false)
     {
         var before = r.State;
         if (action is "approve" or "reject")
@@ -745,6 +729,10 @@ public class Reports(Db db, Posting? posting = null)
             if (action == "close")
             {
                 Guard.Require(r.State == States.Posted, "state", "Decontul nu este postat.", "Report is not posted.");
+                Guard.Require(r.EmployeeId!=Actor(u),"forbidden","Un alt utilizator Finance trebuie să închidă decontul propriu.","Another Finance user must close your own report.",403);
+                var externalReference=await Reimbursements.RequireCanClose(db,r.Id,externalPaymentReference,checkedExternalPayment);
+                if(externalReference!=null)
+                    Log(u,r.Id,"Reimbursement","ExternalPaymentConfirmed",after:new{reference=externalReference,amount=Rules.Personal(r)},reason:reason);
                 r.State = States.Closed;
             }
             else if (action == "return")
@@ -769,6 +757,10 @@ public class Reports(Db db, Posting? posting = null)
                     "Decontul nu este în verificare.",
                     "Report is not in review."
                 );
+                // An earlier statement may have arrived before these receipts.
+                // Match only uniquely eligible exact pairs, inside this review transaction.
+                if(r.Lines.Any(l=>!l.Archived&&l.Data().Payment=="CompanyCard"))
+                    await BankStatementReconciliation.AutoMatch(db,this,u,null,r.Id);
                 foreach (var line in r.Lines.Where(l => !l.Archived))
                     await FinancialCalculations.Accept(
                         db,

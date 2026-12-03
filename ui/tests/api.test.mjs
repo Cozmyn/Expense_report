@@ -121,7 +121,7 @@ test('Ambiguous network failure reuses the same key and successful replay clears
     return Response.json({ id: 'existing-receipt' });
   };
   const { api } = await fresh();
-  await assert.rejects(() => api('/reports/42/lines', 'POST', { amount: '10.00' }), /Network response lost/);
+  await assert.rejects(() => api('/reports/42/lines', 'POST', { amount: '10.00' }), /result could not be confirmed/);
   const replay = await api('/reports/42/lines', 'POST', { amount: '10.00' });
   assert.equal(replay.id, 'existing-receipt');
   await api('/reports/42/lines', 'POST', { amount: '10.00' });
@@ -139,7 +139,7 @@ test('A transient server error preserves the operation key until successful repl
       : Response.json({ ok: true });
   };
   const { api } = await fresh();
-  await assert.rejects(() => api('/reports', 'POST', { purpose: 'Unique purpose' }), /Temporary/);
+  await assert.rejects(() => api('/reports', 'POST', { purpose: 'Unique purpose' }), /result could not be confirmed/);
   await api('/reports', 'POST', { purpose: 'Unique purpose' });
   assert.equal(keys[0], keys[1]);
 });
@@ -174,7 +174,7 @@ test('Unknown-commit mutation key survives reload without storing any financial 
   };
   const first = await fresh();
   const body = { amount: '987654.32', privateDescription: 'NOT_TO_BE_PERSISTED' };
-  await assert.rejects(() => first.api('/reports/42/lines', 'POST', body), /Lost/);
+  await assert.rejects(() => first.api('/reports/42/lines', 'POST', body), /result could not be confirmed/);
   assert.equal(storage.size, 1);
   assert.ok([...storage.keys(), ...storage.values()].every(text =>
     !String(text).includes('NOT_TO_BE_PERSISTED') && !String(text).includes('987654.32')));
@@ -219,8 +219,8 @@ test('Multipart retries distinguish different files on identical endpoint and re
   const second = new FormData();
   second.set('version', '5');
   second.set('file', new Blob(['second document'], { type: 'text/plain' }), 'two.txt');
-  await assert.rejects(() => api('/reports/42/evidence', 'POST', first), /unavailable/);
-  await assert.rejects(() => api('/reports/42/evidence', 'POST', second), /unavailable/);
+  await assert.rejects(() => api('/reports/42/evidence', 'POST', first), /result could not be confirmed/);
+  await assert.rejects(() => api('/reports/42/evidence', 'POST', second), /result could not be confirmed/);
   const exactRetry = new FormData();
   exactRetry.set('version', '5');
   exactRetry.set('file', new Blob(['one document'], { type: 'text/plain' }), 'one.txt');
@@ -228,4 +228,21 @@ test('Multipart retries distinguish different files on identical endpoint and re
   assert.equal(replay.id, 'already-committed');
   assert.notEqual(keys[0], keys[1]);
   assert.equal(keys[0], keys[2]);
+});
+
+test('API errors can be rendered again after switching interface language',async()=>{
+  globalThis.fetch=async()=>Response.json({ro:'Acces interzis',en:'Access denied'},{status:403});
+  const {api,localizeRequestError}=await fresh();
+  let failure;
+  try{await api('/reports');}catch(error){failure=error;}
+  assert.equal(localizeRequestError(failure,(ro)=>ro),'Acces interzis');
+  assert.equal(localizeRequestError(failure,(_ro,en)=>en),'Access denied');
+});
+test('CSRF network failure is bilingual and never submits a mutation',async()=>{
+  let calls=0;globalThis.fetch=async()=>{calls++;throw new TypeError('Raw network stack');};
+  const {api,localizeRequestError}=await fresh();let failure;
+  try{await api('/reports','POST',{});}catch(error){failure=error;}
+  assert.equal(calls,1);
+  assert.equal(localizeRequestError(failure,(ro)=>ro),'Conexiunea cu serverul a eșuat.');
+  assert.equal(localizeRequestError(failure,(_ro,en)=>en),'Server connection failed.');
 });

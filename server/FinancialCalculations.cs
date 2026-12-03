@@ -526,6 +526,7 @@ public static class FinancialCalculations
             403
         );
         Guard.Reason(reason);
+        await BankStatementReconciliation.ApplyBankValue(db,svc,r,l,user,reason);
         var fx =
             l.FxDecisionId == null
                 ? null
@@ -610,6 +611,7 @@ public static class FinancialCalculations
             )
             .ToListAsync();
         var bankTransactions = await db.Transactions.Where(t => transactionIds.Contains(t.Id)).ToListAsync();
+        var statementProofs=await BankStatementReconciliation.Proofs(db,bankTransactions);
         var json = Serialization.Write(
             new
             {
@@ -626,6 +628,7 @@ public static class FinancialCalculations
                 currencyVersions,
                 bankSources,
                 bankTransactions,
+                statementProofs,
                 estimate = new { l.EstimatedRon, l.FxVersion },
                 exception,
                 reason,
@@ -745,6 +748,10 @@ public static class FinancialCalculations
                     ? null
                     : db.FxDecisions.Local.FirstOrDefault(d => d.Id == l.FxDecisionId)
                         ?? await db.FxDecisions.FindAsync(l.FxDecisionId);
+            var bankValue=await BankStatementReconciliation.VerifiedBankValue(db,l);
+            if(l.Data().Currency!="RON"&&bankValue!=null&&(l.Final()!=bankValue.Value||fx?.Source!="BANK_STATEMENT"))
+                issues.Add(new("bank_settlement_mismatch","Valoarea RON trebuie să corespundă exact extrasului reconciliat. Confirmă din nou calculul Finance.",
+                    "RON must equal the reconciled statement amount. Accept the Finance calculation again.",l.Id));
             if (
                 l.Data().Currency != "RON"
                 && (fx == null || fx.LineId != l.Id || fx.InputHash != SourceHash(l) || fx.FinalRon != l.FinanceRon)
@@ -961,6 +968,8 @@ public static class FinancialCalculations
                         var (policy, _) = await Policy(db, l.Data().Currency, DateOnly.Parse(l.Data().Date));
                         decimal? rate = InvoiceArithmetic.Parse(i.Rate),
                             ron = InvoiceArithmetic.Parse(i.RonAmount);
+                        Guard.Require(await BankStatementReconciliation.VerifiedBankValue(db,l)==null||i.Source=="BANK_STATEMENT",
+                            "bank_authoritative","Pentru un bon reconciliat cu un extras confirmat, folosește valoarea RON din bancă.","For a receipt reconciled against a confirmed statement, use the bank RON amount.");
                         if (i.Source == "ESTIMATE")
                         {
                             ron = l.EstimatedRon;
@@ -987,8 +996,8 @@ public static class FinancialCalculations
                                 .ToListAsync();
                             Guard.Require(
                                 allocatedTransactionIds.Count > 0
-                                    && treatments.Select(t => t.TransactionId).Distinct().Count()
-                                        == allocatedTransactionIds.Count,
+                                    && (treatments.Select(t => t.TransactionId).Distinct().Count()==allocatedTransactionIds.Count
+                                        || await BankStatementReconciliation.VerifiedBankValue(db,l)!=null),
                                 "bank_classification",
                                 "Confirmă principalul și eventualele costuri ale extrasului înainte de alegerea valorii bancare. Dacă ai alocat deja tranzacția, anulează alocarea și reclasifică.",
                                 "Confirm statement principal and any charges before choosing bank FX. Undo existing allocations before classifying."
@@ -1086,6 +1095,8 @@ public static class FinancialCalculations
                                 "Bank allocation changed.",
                                 409
                             );
+                        Guard.Require(await BankStatementReconciliation.VerifiedBankValue(db,l)==null||p.Source=="BANK_STATEMENT",
+                            "bank_authoritative","Valoarea bancară reconciliată este obligatorie.","The reconciled bank value is required.");
                         var currentPolicy = (await Policy(db, l.Data().Currency, DateOnly.Parse(l.Data().Date))).Policy;
                         var final =
                             p.RonAmount != null

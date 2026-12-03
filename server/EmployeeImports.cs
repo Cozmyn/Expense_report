@@ -87,6 +87,8 @@ public static class EmployeeImports
     {
         var admin = api.MapGroup("/admin/employee-import").RequireAuthorization(p => p.RequireRole("Admin"));
         admin.MapGet("/template", () => ImportExamples.Download("employees"));
+        admin.MapGet("/template/{kind}/xlsx", (string kind) =>
+            kind is "employees" or "managers" ? ImportExamples.Excel(kind) : Results.NotFound());
         admin.MapGet("/template/{kind}", (string kind) =>
             kind is "employees" or "managers"
                 ? ImportExamples.Download(kind)
@@ -95,27 +97,42 @@ public static class EmployeeImports
             "/preview",
             async (HttpContext c, UserManager<User> users, Db db) =>
             {
-                var (rows, hash) = await SpreadsheetImports.Upload(c);
-                Guard.Require(rows.Count > 1, "rows", "Import gol.", "Empty import.");
+                var (rows, hash) = await SpreadsheetImports.Upload(c,preserveEmptyRows:true);
+                Guard.Require(rows.Count > 1&&rows.Count<=10001&&rows.All(r=>r.Length<=40), "rows",
+                    "Fișierul trebuie să conțină între 1 și 10.000 de înregistrări și cel mult 40 de coloane.",
+                    "The file must contain 1 to 10,000 records and at most 40 columns.");
+                var headers=rows[0].Select(h=>h.Trim()).ToArray();
+                var allowed=new[]{"username","name","email","worker","managerUsername","active","costCenter","role","approvalMode","fixedApproverUsername"};
+                Guard.Require(headers.Where(h=>h!="").Distinct(StringComparer.OrdinalIgnoreCase).Count()==headers.Count(h=>h!="")&&
+                    headers.All(h=>h==""||allowed.Contains(h,StringComparer.OrdinalIgnoreCase))&&
+                    new[]{"username","name","email","worker"}.All(h=>headers.Contains(h,StringComparer.OrdinalIgnoreCase)),
+                    "headers","Anteturi lipsă, duplicate sau neacceptate. Folosește șablonul de import angajați.",
+                    "Missing, duplicate or unsupported headers. Use the employee import template.");
                 List<EmployeeRow> valid = [];
                 List<object> errors = [];
                 for (int n = 1; n < rows.Count; n++)
                 {
+                    if(rows[n].All(string.IsNullOrWhiteSpace))continue;
                     try
                     {
+                        Guard.Require(!rows[n].Where((v,j)=>j>=headers.Length||headers[j]=="").Any(v=>!string.IsNullOrWhiteSpace(v)),
+                            "headers","Există valori fără antet. Verifică șablonul.","Values have no header. Check the template.");
                         string Get(string k, string fallback = "")
                         {
-                            var index = Array.IndexOf(rows[0], k);
-                            var value = index >= 0 && index < rows[n].Length ? rows[n][index] : "";
-                            return value == "" ? fallback : value;
+                            var index=Array.FindIndex(headers,h=>h.Equals(k,StringComparison.OrdinalIgnoreCase));
+                            var value=index>=0&&index<rows[n].Length?rows[n][index].Trim():"";
+                            return value==""?fallback:value;
                         }
+                        var activeText=Get("active","true").ToLowerInvariant();
+                        Guard.Require(activeText is "true" or "false" or "da" or "nu" or "yes" or "no" or "1" or "0",
+                            "active","Valoarea Activ trebuie să fie Da/Nu sau true/false.","Active must be Yes/No or true/false.");
                         var row = new EmployeeRow(
                             Get("username"),
                             Get("name"),
                             Get("email"),
                             Get("worker"),
                             Get("managerUsername"),
-                            Get("active") != "false",
+                            activeText is "true" or "da" or "yes" or "1",
                             Get("costCenter"),
                             Get("role", "Employee"),
                             Get("approvalMode", "CostCenter"),
@@ -129,6 +146,7 @@ public static class EmployeeImports
                         errors.Add(new { row = n + 1, message = ex.Message, ro = ex.Message, en = ex.En, code = ex.Code });
                     }
                 }
+                Guard.Require(valid.Count+errors.Count>0,"rows","Fișierul nu conține date.","The file contains no data.");
                 return new
                 {
                     hash,
@@ -222,6 +240,8 @@ public static class EmployeeImports
                             );
                             created.Add(new { row.Username, user.Id });
                         }
+                        svc.Log(c.User, null, "Employees", "EmployeeBatchImported",
+                            after: new { count = input.Rows.Count }, reason: input.Reason);
                         return new { count = input.Rows.Count, created };
                     }
                 )

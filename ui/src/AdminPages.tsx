@@ -1,6 +1,6 @@
-import { displayDateTime, eventTitle } from './i18n.mjs';
+import { displayDate, displayDateTime, eventTitle } from './i18n.mjs';
 import { useEffect, useState } from 'react';
-import { Plus, ArrowUpRight, Upload, Download } from 'lucide-react';
+import { Plus, ArrowUpRight, Upload, Download, Building2, FolderOpen, ReceiptText, CreditCard, Percent, ArrowLeftRight, Calculator, Store, ListChecks, Settings2, Globe2, FileText, Network, ShieldCheck, Bell, type LucideIcon } from 'lucide-react';
 import { api } from './api';
 import { Field } from './Fields';
 import { roleLabel } from './UiLabels';
@@ -170,7 +170,24 @@ export function MasterPage({ t, run, refresh }: Any) {
     }),
     [values, V] = useState<Any>({}),
     [retireDate, RD] = useState(today()),
-    [people, People] = useState<Any[]>([]);
+    [people, People] = useState<Any[]>([]),
+    [mode, Mode] = useState<'manual'|'import'>('manual'),
+    [query, Query] = useState(''),
+    [showHistory, ShowHistory] = useState(false),
+    [editorOpen, EditorOpen] = useState(false),
+    [importBusy,ImportBusy]=useState(false),
+    [priorVersion,PriorVersion]=useState<Any|null>(null);
+  const icons:Record<string,LucideIcon>={costCenters:Building2,projects:FolderOpen,expenseTypes:ReceiptText,cards:CreditCard,vat:Percent,fx:ArrowLeftRight,accounting:Calculator,suppliers:Store,fieldRules:ListChecks,erpSettings:Settings2,countries:Globe2,documentTypes:FileText,organizationUnits:Network,policies:ShieldCheck,notificationRules:Bell};
+  const active=(m:Any)=>m.active&&m.from<=today()&&(!m.to||m.to>=today());
+  const resetEditor=(next:string)=>{K(next);V({});F({code:'',nameRo:'',nameEn:'',from:today(),to:'',active:true,reason:''});Query('');PriorVersion(null);EditorOpen(false);};
+  const prepareVersion=(m:Any)=>{
+    let data:Any={};try{data=JSON.parse(m.json||'{}');}catch{}
+    V({...data,...(data.conditions||{})});
+    const next=m.to?new Date(Date.parse(m.to+'T00:00:00Z')+86400000).toISOString().slice(0,10):'';
+    PriorVersion(m);
+    F({code:m.code,nameRo:m.nameRo,nameEn:m.nameEn,from:next,to:'',active:true,reason:''});
+    EditorOpen(true);
+  };
   const load = () => api('/configuration/masters').then(R);
   useEffect(() => {
     run(async () => {
@@ -193,24 +210,34 @@ export function MasterPage({ t, run, refresh }: Any) {
           </p>
         </div>
       </div>
-      <details className="panel admin-import"><summary>{t('Import nomenclatoare', 'Import master data')}</summary><ConfigurationImport
+      <div className="actions master-mode-tabs">
+        <button type="button" className={mode==='manual'?'primary':'secondary'} aria-pressed={mode==='manual'} disabled={importBusy} onClick={()=>Mode('manual')}>{t('Administrare manuală','Manual administration')}</button>
+        <button type="button" className={mode==='import'?'primary':'secondary'} aria-pressed={mode==='import'} disabled={importBusy} onClick={()=>Mode('import')}>{t('Import nomenclatoare','Import master data')}</button>
+      </div>
+      {mode==='import'?<ConfigurationImport
+        key={kind}
         kind={kind}
+        kinds={masterKinds}
+        onKindChange={(next: string) => resetEditor(next)}
+        onBusyChange={ImportBusy}
         t={t}
         run={run}
         refresh={async () => {
           await load();
           await refresh();
         }}
-      /></details>
-      <section className="panel master-data-panel lm-data-view">
+      />:<>
+      <div className="master-kind-grid" aria-label={t('Tipuri de nomenclatoare','Master data types')}>
+        {Object.entries(masterKinds).map(([k,n])=>{const Icon=icons[k];return <button type="button" key={k} className={'master-kind-card '+(kind===k?'is-current':'')} aria-pressed={kind===k} onClick={()=>resetEditor(k)}>
+          <span className="master-kind-icon" aria-hidden="true"><Icon size={18}/></span><span>{t(...n)}</span><strong>{rows.filter(m=>m.kind===k&&active(m)).length}</strong>
+        </button>;})}
+      </div>
+      <section className="panel master-data-panel master-compact lm-data-view">
         <div className="master-data-editor">
         <Field name={t('Nomenclator', 'Master type')}>
           <select
             value={kind}
-            onChange={(e) => {
-              K(e.target.value);
-              V({});
-            }}
+            onChange={(e) => resetEditor(e.target.value)}
           >
             {Object.entries(masterKinds).map(([k, n]) => (
               <option key={k} value={k}>
@@ -232,6 +259,9 @@ export function MasterPage({ t, run, refresh }: Any) {
                 )}
           </p>
         )}
+        <button type="button" className="secondary" aria-expanded={editorOpen} onClick={()=>EditorOpen(!editorOpen)}><Plus size={16}/>{editorOpen?t('Ascunde formularul','Hide form'):t('Adaugă versiune','Add version')}</button>
+        <div hidden={!editorOpen}>
+        {priorVersion&&!priorVersion.to&&<p className="issue warning" role="status">{t('Versiunea precedentă nu are dată de sfârșit. Închide perioada existentă înainte de a salva una nouă.','The preceding version has no end date. Close its effective period before saving a new one.')}</p>}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -254,6 +284,7 @@ export function MasterPage({ t, run, refresh }: Any) {
               });
               await load();
               await refresh();
+              PriorVersion(null);EditorOpen(false);
             });
           }}
         >
@@ -373,31 +404,39 @@ export function MasterPage({ t, run, refresh }: Any) {
           </button>
         </form>
         </div>
+        </div>
         <div className="queue">
           <h2>{t("Înregistrări existente", "Existing records")}</h2>
+          <Field name={t('Caută după cod sau denumire','Search by code or name')}><input value={query} onChange={e=>Query(e.target.value)}/></Field>
+          <label className="master-history-toggle"><input type="checkbox" checked={showHistory} onChange={e=>ShowHistory(e.target.checked)}/>{t('Include versiunile istorice și viitoare','Include historical and future versions')}</label>
           <Field name={t('Închidere perioadă la', 'Close period on')}>
             <input type="date" value={retireDate} onChange={(e) => RD(e.target.value)} />
           </Field>
           {rows
-            .filter((m) => m.kind === kind)
+            .filter(m=>m.kind===kind&&(showHistory||active(m))&&[m.code,m.nameRo,m.nameEn].some(v=>String(v||'').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
+            .sort((a,b)=>a.code.localeCompare(b.code)||b.from.localeCompare(a.from))
             .map((m) => (
-              <div className="simple-row" key={m.id}>
+              <div className="simple-row master-record-row" key={m.id}>
                 <span>
                   <strong>
                     {m.code} · {t(m.nameRo, m.nameEn || m.nameRo)}
                   </strong>
                   <small>
-                    {m.from} → {m.to || '∞'}
+                    <span className={'master-state '+(active(m)?'master-state-active':'master-state-archived')}>{active(m)?t('Activ','Active'):t('În afara valabilității','Outside effective period')}</span> · {displayDate(m.from,t)} → {m.to ? displayDate(m.to,t) : t('Fără termen', 'No end date')}
                   </small>
                 </span>
+                <div className="actions">
+                <button type="button" className="secondary" onClick={()=>prepareVersion(m)}>{t('Pregătește versiune nouă','Prepare new version')}</button>
                 <button
                   className="secondary"
-                  disabled={form.reason.length < 3}
+                  disabled={!m.active || (!!m.to&&retireDate>=m.to)}
                   onClick={() =>
                     run(async () => {
+                      const reason=window.prompt(t('Motivul închiderii perioadei','Reason for closing this period'))?.trim();
+                      if(!reason||reason.length<3)return;
                       await api('/configuration/masters/' + m.id + '/retire', 'POST', {
                         to: retireDate,
-                        reason: form.reason,
+                        reason,
                       });
                       await load();
                       await refresh();
@@ -406,10 +445,11 @@ export function MasterPage({ t, run, refresh }: Any) {
                 >
                   {t('Închide perioada', 'Close period')}
                 </button>
+                </div>
               </div>
             ))}
         </div>
-      </section>
+      </section></>}
     </>
   );
 }
@@ -435,7 +475,16 @@ export function UsersPage({ t, run }: Any) {
     [userRole, UserRole] = useState(''),
     [userActivity, UserActivity] = useState('all'),
     [resetPassword, ResetPassword] = useState(''),
-    [resetReason, ResetReason] = useState('');
+    [resetReason, ResetReason] = useState(''),
+    [editorOpen,EditorOpen]=useState(false),
+    [saving,Saving]=useState(false),
+    [saved,Saved]=useState(false),
+    [userPage,UserPage]=useState(0);
+  const blankUser=()=>({username:'',name:'',email:'',worker:'',costCenter:'',managerId:'',approvalMode:'CostCenter',fixedApproverId:'',active:true,roles:['Employee'],password:'',reason:''});
+  const clearPrivate=()=>{ResetPassword('');ResetReason('');};
+  const startNew=()=>{I('');F(blankUser());clearPrivate();Saved(false);EditorOpen(true);};
+  const selectUser=(user:Any)=>{I(user.id);F({...user,username:user.userName,password:'',reason:''});clearPrivate();Saved(false);EditorOpen(true);};
+  const closeEditor=()=>{I('');F(blankUser());clearPrivate();Saved(false);EditorOpen(false);};
   const load = async () => {
     const [users, masters] = await Promise.all([
       api('/admin/users'), api('/configuration/masters'),
@@ -444,6 +493,7 @@ export function UsersPage({ t, run }: Any) {
     const day = new Date().toISOString().slice(0, 10);
     CC(masters.filter((m: Any) =>
       m.kind === 'costCenters' && m.active && m.from <= day && (!m.to || m.to >= day)));
+    return users;
   };
   useEffect(() => {
     run(load);
@@ -456,6 +506,11 @@ export function UsersPage({ t, run }: Any) {
       (!userRole || user.roles?.includes(userRole)) &&
       (userActivity === 'all' || (userActivity === 'active' ? user.active : !user.active));
   });
+  const pageSize=30;
+  const currentPage=Math.min(userPage,Math.max(0,Math.ceil(visibleUsers.length/pageSize)-1));
+  const shown=visibleUsers.slice(currentPage*pageSize,(currentPage+1)*pageSize);
+  const selectedUser=users.find(user=>user.id===id);
+  const locked=!!selectedUser?.lockoutEnd&&Date.parse(selectedUser.lockoutEnd)>Date.now();
   return (
     <>
       <div className="page-heading">
@@ -471,23 +526,90 @@ export function UsersPage({ t, run }: Any) {
         </div>
       </div>
       <details className="panel admin-import"><summary>{t('Import angajați și manageri', 'Import employees and managers')}</summary><EmployeeImport t={t} run={run} refresh={load} /></details>
-      <section className="panel admin-users-layout lm-data-view">
-        <div className="admin-users-editor">
-        <h2>
-          {id ? t('Editează contul', 'Edit account') : t('Creează un cont', 'Create an account')}
-        </h2>
+      <section className={'panel admin-users-layout lm-data-view '+(editorOpen?'has-editor':'')}>
+        <div className="admin-users-list">
+        <section className="admin-user-search" aria-label={t('Căutare utilizatori', 'User search')}>
+          <div className="section-heading"><h2>{t('Găsește un utilizator', 'Find a user')}</h2><button type="button" className="primary" disabled={saving} onClick={startNew}><Plus size={16} aria-hidden="true"/>{t('Cont nou','New account')}</button></div>
+          <div className="form-grid">
+            <Field name={t('Caută nume, email, cod sau centru', 'Search name, email, code or centre')}>
+              <input type="search" value={userSearch}
+                onChange={(event) => {UserSearch(event.target.value);UserPage(0);}} />
+            </Field>
+            <Field name={t('Rol', 'Role')}>
+              <select value={userRole} onChange={(event) => {UserRole(event.target.value);UserPage(0);}}>
+                <option value="">{t('Toate rolurile', 'All roles')}</option>
+                {['Employee', 'Manager', 'Finance', 'Admin', 'Auditor', 'FinanceReopen', 'OcrTrainer'].map((role) => (
+                  <option value={role} key={role}>{roleLabel(role,t)}</option>
+                ))}
+              </select>
+            </Field>
+            <Field name={t('Activitate cont', 'Account activity')}>
+              <select value={userActivity} onChange={(event) => {UserActivity(event.target.value);UserPage(0);}}>
+                <option value="all">{t('Toate conturile', 'All accounts')}</option>
+                <option value="active">{t('Active', 'Active')}</option>
+                <option value="inactive">{t('Dezactivate', 'Disabled')}</option>
+              </select>
+            </Field>
+          </div>
+          <div className="actions">
+            <p role="status" className="small muted">
+              {visibleUsers.length} {t('din', 'of')} {users.length} {t('utilizatori', 'users')}
+            </p>
+            <button type="button" className="secondary" onClick={() => {
+              UserSearch(''); UserRole(''); UserActivity('all'); UserPage(0);
+            }}>
+              {t('Resetează filtrele', 'Reset filters')}
+            </button>
+          </div>
+        </section>
+        <div className="queue">
+          {shown.map((u) => (
+            <button
+              className={'simple-row row-button user-account-row '+(editorOpen&&u.id===id?'is-selected':'')}
+              key={u.id} type="button" disabled={saving} aria-pressed={editorOpen&&u.id===id}
+              onClick={()=>selectUser(u)}
+            >
+              <span>
+                <strong>
+                  {u.name} <span className="user-activity" data-active={u.active}>{u.active?t('Activ','Active'):t('Dezactivat','Disabled')}</span>
+                </strong>
+                <small>
+                  {u.userName} · {u.email} · {t('Centru de cost', 'Cost centre')}: {u.costCenter || '—'} · {u.approvalMode === 'Fixed'
+                    ? t('Aprobator fix', 'Fixed approver') + ': ' + (users.find((m) => m.id === u.fixedApproverId)?.name || '—')
+                    : t('Aprobare după centru', 'Cost-centre approval')}
+                </small>
+              </span>
+              <span>{u.roles.map((r: string) => roleLabel(r, t)).join(' · ')}</span>
+              <ArrowUpRight size={16} />
+            </button>
+          ))}
+          {!shown.length&&<p className="muted">{t('Nu există utilizatori pentru filtrele selectate.','No users match the selected filters.')}</p>}
+        </div>
+        {visibleUsers.length>pageSize&&<div className="actions finance-pagination"><button type="button" className="secondary" disabled={currentPage===0} onClick={()=>UserPage(currentPage-1)}>{t('Anterior','Previous')}</button><span>{currentPage*pageSize+1}–{Math.min(visibleUsers.length,(currentPage+1)*pageSize)} / {visibleUsers.length}</span><button type="button" className="secondary" disabled={(currentPage+1)*pageSize>=visibleUsers.length} onClick={()=>UserPage(currentPage+1)}>{t('Următor','Next')}</button></div>}
+      </div>
+        {editorOpen&&<div className="admin-users-editor">
+        <div className="section-heading"><h2>{id ? t('Editează contul', 'Edit account') : t('Creează un cont', 'Create an account')}</h2>
+          <button type="button" className="text-button" disabled={saving} onClick={closeEditor}>{t('Închide editorul','Close editor')}</button></div>
+        {saved&&<p role="status" className="success">{t('Contul a fost salvat.','Account saved.')}</p>}
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if(saving||!form.roles.length)return;
+            Saving(true);Saved(false);
             run(async () => {
-              await api('/admin/users' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', {
-                ...form,
-                managerId: form.managerId || null,
-              });
-              await load();
+              try{
+                const result=await api('/admin/users' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', {
+                  ...form,managerId: form.managerId || null,
+                });
+                I(result.id);F(old=>({...old,password:'',reason:''}));clearPrivate();Saved(true);
+                const fresh=await load();
+                const user=fresh.find((row:Any)=>row.id===result.id);
+                if(user)F({...user,username:user.userName,password:'',reason:''});
+              }finally{Saving(false);}
             });
           }}
         >
+          <fieldset disabled={saving} className="account-fields">
           <div className="form-grid">
             {[
               ['username', t('Utilizator', 'Username')],
@@ -592,57 +714,23 @@ export function UsersPage({ t, run }: Any) {
                     )
                   }
                 />
-                {role === 'OcrTrainer' ? t('OCR Trainer – acces avansat OCR', 'OCR Trainer – advanced OCR access') : role}
+                {role === 'OcrTrainer' ? t('OCR Trainer – acces avansat OCR', 'OCR Trainer – advanced OCR access') : roleLabel(role,t)}
               </label>
             ))}
           </div>
           <p className="small muted">{t('OCR Trainer este opțional și implicit dezactivat. Permite lucrul cu textul OCR și învățarea numai pe deconturile proprii editabile. Nu acordă drepturi Finance sau acces la alte deconturi.', 'OCR Trainer is optional and disabled by default. It enables OCR text tools and learning only on the user’s own editable reports. It does not grant Finance or access to other reports.')}</p>
           <div className="actions">
-            <button className="primary">{t('Salvează contul', 'Save account')}</button>
-            {id && (
-              <>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={form.reason.length < 3}
-                  onClick={() =>
-                    run(async () => {
-                      await api('/admin/users/' + id + '/unlock', 'POST', { reason: form.reason });
-                      await load();
-                    })
-                  }
-                >
-                  {t('Deblochează contul', 'Unlock account')}
-                </button>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => {
-                    I('');
-                    F({
-                      username: '',
-                      name: '',
-                      email: '',
-                      worker: '',
-                      costCenter: '',
-                      managerId: '',
-                      approvalMode: 'CostCenter',
-                      fixedApproverId: '',
-                      active: true,
-                      roles: ['Employee'],
-                      password: '',
-                      reason: '',
-                    });
-                  }}
-                >
-                  {t('Cont nou', 'New account')}
-                </button>
-              </>
-            )}
+            <button className="primary" disabled={saving||!form.roles.length||(!!id&&form.reason.trim().length<3)}>{saving?t('Se salvează…','Saving…'):t('Salvează contul','Save account')}</button>
           </div>
+          </fieldset>
         </form>
         {id && (
-          <section className="admin-password-reset" aria-label={t('Resetare parolă separată', 'Separate password reset')}>
+          <details className="admin-password-reset" onToggle={e=>{if(!e.currentTarget.open)clearPrivate();}}>
+            <summary>{t('Securitate și recuperarea accesului','Security and account recovery')}</summary>
+            {locked&&<div className="workflow-next-card">
+              <p>{t('Contul este blocat.','Account is locked.')}</p>
+              <button type="button" className="secondary" disabled={saving||form.reason.trim().length<3} onClick={()=>{Saving(true);run(async()=>{try{await api('/admin/users/'+id+'/unlock','POST',{reason:form.reason.trim()});await load();}finally{Saving(false);}});}}>{t('Deblochează contul','Unlock account')}</button>
+            </div>}
             <h3>{t('Resetare parolă – acțiune separată', 'Password reset – separate action')}</h3>
             <p className="small muted">
               {t('Resetarea afectează doar utilizatorul selectat și nu modifică celelalte date ale contului.',
@@ -650,17 +738,17 @@ export function UsersPage({ t, run }: Any) {
             </p>
             <form onSubmit={(event) => {
               event.preventDefault();
-              if (resetPassword.length < 12 || resetReason.trim().length < 3) return;
+              if (saving||resetPassword.length < 12 || resetReason.trim().length < 3) return;
               if (!window.confirm(t('Resetezi parola pentru ', 'Reset password for ') +
                 (users.find((user) => user.id === id)?.name || form.username) + '?')) return;
+              Saving(true);
               run(async () => {
-                await api('/admin/users/' + id + '/reset', 'POST', {
-                  password: resetPassword,
-                  reason: resetReason.trim(),
-                });
-                ResetPassword('');
-                ResetReason('');
-                await load();
+                try{
+                  await api('/admin/users/' + id + '/reset', 'POST', {
+                    password: resetPassword,reason: resetReason.trim(),
+                  });
+                  clearPrivate();await load();
+                }finally{Saving(false);}
               });
             }}>
               <div className="form-grid">
@@ -674,76 +762,13 @@ export function UsersPage({ t, run }: Any) {
                 </Field>
               </div>
               <button type="submit" className="secondary"
-                disabled={resetPassword.length < 12 || resetReason.trim().length < 3}>
+                disabled={saving||resetPassword.length < 12 || resetReason.trim().length < 3}>
                 {t('Confirmă resetarea parolei', 'Confirm password reset')}
               </button>
             </form>
-          </section>
+          </details>
         )}
-        </div>
-        <div className="admin-users-list">
-        <section className="admin-user-search" aria-label={t('Căutare utilizatori', 'User search')}>
-          <h3>{t('Găsește un utilizator', 'Find a user')}</h3>
-          <div className="form-grid">
-            <Field name={t('Caută nume, email, cod sau centru', 'Search name, email, code or centre')}>
-              <input type="search" value={userSearch}
-                onChange={(event) => UserSearch(event.target.value)} />
-            </Field>
-            <Field name={t('Rol', 'Role')}>
-              <select value={userRole} onChange={(event) => UserRole(event.target.value)}>
-                <option value="">{t('Toate rolurile', 'All roles')}</option>
-                {['Employee', 'Manager', 'Finance', 'Admin', 'Auditor', 'FinanceReopen', 'OcrTrainer'].map((role) => (
-                  <option value={role} key={role}>{role}</option>
-                ))}
-              </select>
-            </Field>
-            <Field name={t('Activitate cont', 'Account activity')}>
-              <select value={userActivity} onChange={(event) => UserActivity(event.target.value)}>
-                <option value="all">{t('Toate conturile', 'All accounts')}</option>
-                <option value="active">{t('Active', 'Active')}</option>
-                <option value="inactive">{t('Dezactivate', 'Disabled')}</option>
-              </select>
-            </Field>
-          </div>
-          <div className="actions">
-            <p role="status" className="small muted">
-              {visibleUsers.length} {t('din', 'of')} {users.length} {t('utilizatori', 'users')}
-            </p>
-            <button type="button" className="secondary" onClick={() => {
-              UserSearch(''); UserRole(''); UserActivity('all');
-            }}>
-              {t('Resetează filtrele', 'Reset filters')}
-            </button>
-          </div>
-        </section>
-        <div className="queue">
-          {visibleUsers.map((u) => (
-            <button
-              className="simple-row row-button"
-              key={u.id}
-              onClick={() => {
-                I(u.id);
-                F({ ...u, username: u.userName, password: '', reason: '' });
-                ResetPassword('');
-                ResetReason('');
-              }}
-            >
-              <span>
-                <strong>
-                  {u.name} {u.active ? '' : '· ' + t('Dezactivat', 'Disabled')}
-                </strong>
-                <small>
-                  {u.userName} · {u.email} · {t('Centru de cost', 'Cost centre')}: {u.costCenter || '—'} · {u.approvalMode === 'Fixed'
-                    ? t('Aprobator fix', 'Fixed approver') + ': ' + (users.find((m) => m.id === u.fixedApproverId)?.name || '—')
-                    : t('Aprobare după centru', 'Cost-centre approval')}
-                </small>
-              </span>
-              <span>{u.roles.map((r: string) => roleLabel(r, t)).join(' · ')}</span>
-              <ArrowUpRight size={16} />
-            </button>
-          ))}
-        </div>
-      </div>
+        </div>}
       </section>
     </>
   );

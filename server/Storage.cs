@@ -183,7 +183,7 @@ public class Worker(
                             await renew;
                         }
                     }
-                    job.State = "Completed";
+                    if(job.State!="Skipped")job.State = "Completed";
                     job.Error = null;
                     job.CompletedAt = DateTime.UtcNow;
                     job.FailureCode = null;
@@ -412,6 +412,8 @@ public class Worker(
         if (job.Kind == "Email")
         {
             var data = System.Text.Json.JsonDocument.Parse(job.Json).RootElement;
+            var delivery = await WorkflowEmails.PrepareDelivery(db,data,DateTime.UtcNow);
+            if(delivery==null){job.State="Skipped";return;}
             var host = config["Smtp:Host"] ?? throw new InvalidOperationException("SMTP is not configured");
             var message = new MimeMessage();
             // Stable ID lets the recipient/provider recognize duplicates if an
@@ -420,9 +422,11 @@ public class Worker(
             message.From.Add(
                 MailboxAddress.Parse(config["Smtp:From"] ?? throw new InvalidOperationException("SMTP sender missing"))
             );
-            message.To.Add(MailboxAddress.Parse(data.GetProperty("to").GetString()!));
-            message.Subject = data.GetProperty("subject").GetString() ?? "";
-            message.Body = new TextPart("plain") { Text = data.GetProperty("text").GetString() ?? "" };
+            message.To.Add(MailboxAddress.Parse(delivery.To));
+            foreach(var address in delivery.AdditionalTo)message.To.Add(MailboxAddress.Parse(address));
+            if(!string.IsNullOrWhiteSpace(delivery.Cc))message.Cc.Add(MailboxAddress.Parse(delivery.Cc));
+            message.Subject = delivery.Subject;
+            message.Body = new TextPart("plain") { Text = delivery.Text };
             using var client = new SmtpClient();
             await client.ConnectAsync(
                 host,

@@ -20,6 +20,7 @@ public sealed class Factory : WebApplicationFactory<Program>
 {
     readonly string root = Path.Combine(Path.GetTempPath(), "decont-tests-" + Guid.NewGuid());
     internal IDocumentExtractor? TestExtractor { get; init; }
+    internal IDocumentScanner? TestScanner { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -48,6 +49,11 @@ public sealed class Factory : WebApplicationFactory<Program>
             {
                 services.RemoveAll<IDocumentExtractor>();
                 services.AddSingleton<IDocumentExtractor>(TestExtractor);
+            }
+            if(TestScanner is not null)
+            {
+                services.RemoveAll<IDocumentScanner>();
+                services.AddSingleton<IDocumentScanner>(TestScanner);
             }
             services.RemoveAll<IDataProtectionProvider>();
             services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());

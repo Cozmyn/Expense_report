@@ -267,10 +267,19 @@ public static class Api
                     issues.AddRange(await SupplierValidation.ReviewWarnings(db,r));
                 else
                     issues.RemoveAll(p => p.Code is "duplicate_exact" or "duplicate_probable");
+                var payment = await db.PaymentItems.AsNoTracking().Where(p=>p.ReportId==id&&p.State!="Cancelled"&&p.State!="Released")
+                    .Select(p=>new{p.State,p.UpdatedAt}).SingleOrDefaultAsync();
+                if(payment==null&&r.State==States.Closed)
+                {
+                    var recorded=await db.Audits.AsNoTracking().Where(a=>a.ReportId==id&&a.Action=="ExternalPaymentConfirmed")
+                        .OrderByDescending(a=>a.Id).Select(a=>(DateTime?)a.At).FirstOrDefaultAsync();
+                    if(recorded.HasValue)payment=new{State="ExternalPaid",UpdatedAt=recorded.Value};
+                }
                 return Results.Ok(
                     new
                     {
                         report = View(r, OcrAccess.CanReadTools(r, c.User)),
+                        payment,
                         financeCanEdit = c.User.IsInRole("Finance") && States.FinanceCanCorrect(r.State)
                             && !await db.Batches.AnyAsync(b=>b.ReportId==id && (b.State=="Exported" || b.State=="Posted")),
                         managerName = await db.Users.Where(u => u.Id == r.ManagerId)
@@ -296,7 +305,8 @@ public static class Api
                             .ToListAsync(),
                         issues,
                         pendingIntake,
-                        timeline = await db.Audits.Where(a => a.ReportId == id).OrderBy(a => a.At).ToListAsync(),
+                        timeline = await AuditViews.Read(db, await db.Audits.Where(a => a.ReportId == id)
+                            .OrderBy(a => a.At).ThenBy(a => a.Id).ToListAsync()),
                         decisions = await db.Decisions.Where(d => d.ReportId == id).ToListAsync(),
                         comments = await db.Comments.Where(x => x.ReportId == id).OrderBy(x => x.At).ToListAsync(),
                         snapshots = await db
@@ -623,7 +633,7 @@ public static class Api
                     async () =>
                     {
                         var r = await svc.Version(id, i.Version, c.User);
-                        await svc.Action(r, c.User, action, i.Reason, i.ApprovalManagerId);
+                        await svc.Action(r, c.User, action, i.Reason, i.ApprovalManagerId, i.ExternalPaymentReference, i.CheckedExternalPayment);
                         return View(r);
                     }
                 )
@@ -780,4 +790,5 @@ public record LineEdit(
     ReceiptFxAdjustment? FinanceFx = null
 );
 
-public record VersionRequest(long Version, string? Reason, string? ApprovalManagerId = null);
+public record VersionRequest(long Version, string? Reason, string? ApprovalManagerId = null,
+    string? ExternalPaymentReference = null, bool CheckedExternalPayment = false);

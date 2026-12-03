@@ -313,6 +313,7 @@ app.Use(
     async (c, next) =>
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        string? failureCode = null;
         c.Response.Headers["X-Request-ID"] = c.TraceIdentifier;
         try
         {
@@ -320,6 +321,7 @@ app.Use(
         }
         catch (DomainException ex)
         {
+            failureCode = ex.Code;
             c.Response.StatusCode = ex.Status;
             await c.Response.WriteAsJsonAsync(
                 new
@@ -331,20 +333,24 @@ app.Use(
                 }
             );
         }
-        catch (BadHttpRequestException)
+        catch (BadHttpRequestException ex)
         {
-            c.Response.StatusCode = 400;
+            failureCode = "input";
+            c.Response.StatusCode = ex.StatusCode;
             await c.Response.WriteAsJsonAsync(
                 new
                 {
                     code = "input",
-                    ro = "Datele trimise nu sunt valide.",
-                    en = "Invalid request data.",
+                    ro = ex.StatusCode == 413 ? "Fișierul sau cererea depășește limita permisă. Redu dimensiunea și încearcă din nou."
+                        : "Datele trimise nu sunt valide. Verifică formularul și încearcă din nou.",
+                    en = ex.StatusCode == 413 ? "The file or request exceeds the permitted size. Reduce its size and try again."
+                        : "Invalid request data. Check the form and try again.",
                 }
             );
         }
         catch (DbUpdateConcurrencyException)
         {
+            failureCode = "conflict";
             c.Response.StatusCode = 409;
             await c.Response.WriteAsJsonAsync(
                 new
@@ -357,6 +363,7 @@ app.Use(
         }
         catch (AntiforgeryValidationException)
         {
+            failureCode = "csrf";
             c.Response.StatusCode = 400;
             await c.Response.WriteAsJsonAsync(
                 new
@@ -367,16 +374,24 @@ app.Use(
                 }
             );
         }
+        catch (OperationCanceledException) when (c.RequestAborted.IsCancellationRequested)
+        {
+            // The client has disconnected; do not write another response or claim the operation failed.
+            failureCode = "client_disconnected";
+            throw;
+        }
         catch (Exception ex)
         {
+            failureCode = "server";
             app.Logger.LogError(ex, "Request {Trace} failed", c.TraceIdentifier);
+            if (c.Response.HasStarted) throw;
             c.Response.StatusCode = 500;
             await c.Response.WriteAsJsonAsync(
                 new
                 {
                     code = "server",
-                    ro = "Operațiunea a eșuat.",
-                    en = "Operation failed.",
+                    ro = "Serverul nu a putut confirma rezultatul. Verifică starea operațiunii înainte de a reîncerca. Dacă problema persistă, contactează administratorul.",
+                    en = "The server could not confirm the result. Check the operation status before retrying. If the problem persists, contact your administrator.",
                     trace = c.TraceIdentifier,
                 }
             );
@@ -384,6 +399,17 @@ app.Use(
         finally
         {
             Operations.Record(c.Response.StatusCode, watch.Elapsed.TotalMilliseconds);
+            // Log request outcome, not the contents of forms, documents, cookies or URL parameters.
+            if (c.Request.Path.StartsWithSegments("/api")
+                && (!HttpMethods.IsGet(c.Request.Method) || c.Response.StatusCode >= 400 || failureCode != null))
+            {
+                var route = (c.GetEndpoint() as Microsoft.AspNetCore.Routing.RouteEndpoint)?.RoutePattern.RawText
+                    ?? "unmatched API route";
+                app.Logger.LogInformation("API operation {Method} {Route} status {Status} outcome {Outcome} duration {ElapsedMs} ms reference {Trace}",
+                    c.Request.Method, route, c.Response.StatusCode,
+                    failureCode ?? (c.Response.StatusCode < 400 ? "completed" : "rejected"),
+                    watch.ElapsedMilliseconds, c.TraceIdentifier);
+            }
         }
     }
 );
@@ -577,6 +603,7 @@ LegalCenter.Map(app, api);
 Api.Map(api);
 Admin.Map(api);
 Finance.Map(api);
+Reimbursements.Map(api);
 FinancialCalculations.Map(api);
 TaxPolicies.Map(api);
 SupplierOcrTemplates.Map(api);

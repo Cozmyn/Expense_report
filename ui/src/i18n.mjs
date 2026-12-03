@@ -92,10 +92,18 @@ Object.assign(eventLabels,{
   DelegationCreated:['Delegare creată','Delegation created'],
   DelegationRevoked:['Delegare revocată','Delegation revoked'],
   MasterPeriodClosed:['Perioadă de nomenclator închisă','Master data period closed'],
+  MasterVersionCreated:['Versiune de nomenclator creată','Master data version created'],
+  MasterBatchImported:['Import nomenclatoare finalizat','Master data import completed'],
+  EmployeeImported:['Cont importat','Account imported'],
+  EmployeeBatchImported:['Import conturi finalizat','Account import completed'],
+  CostCenterOwnerBatchImported:['Import responsabili finalizat','Owner import completed'],
   JobRetried:['Operațiune relansată','Job retried'],
   ReceiptCoverageConfirmed:['Număr de bonuri confirmat','Receipt coverage confirmed'],
   EvidenceArchived:['Document justificativ arhivat','Supporting document archived'],
   CardMatched:['Tranzacție asociată','Card transaction matched'],
+  CardMatchedAutomatically:['Tranzacție asociată automat','Card transaction matched automatically'],
+  StatementPrincipalConfirmed:['Sumă RON din extras verificată','Booked statement RON verified'],
+  BankFxConfirmed:['Valoare bancară RON confirmată','Bank RON value confirmed'],
   CardMatchUndone:['Asociere tranzacție anulată','Card transaction match undone'],
   LegalHoldChanged:['Blocare legală modificată','Legal hold changed'],
   LegalNoticeAcknowledged:['Informare juridică consultată','Legal notice acknowledged'],
@@ -104,6 +112,26 @@ Object.assign(eventLabels,{
   ExtractionCompleted:['Extragere document finalizată','Document extraction completed'],
   Retried:['Operațiune relansată','Operation retried'],
 });
+Object.assign(eventLabels,{
+  DraftReminder:['Ciornă de finalizat','Draft to complete'],
+  ManagerDigest:['Aprobări restante','Outstanding approvals'],
+  PaymentSubmitted:['Rambursare în curs','Reimbursement in progress'],
+  PaymentPaid:['Rambursare confirmată','Reimbursement confirmed'],
+  PaymentRejected:['Rambursare nefinalizată','Payment not completed'],
+});
+Object.assign(eventLabels,{
+  BankAccountChanged:['Cont bancar actualizat','Bank account updated'],
+  BankAccountVerified:['Cont bancar verificat','Bank account verified'],
+  PaymentPrepared:['Lot de rambursare pregătit','Reimbursement lot prepared'],
+  PaymentRetryRequested:['Reluare rambursare solicitată','Reimbursement retry requested'],
+  PaymentRetryReleased:['Reluare rambursare aprobată independent','Reimbursement retry independently approved'],
+  PaymentRetryWithdrawn:['Solicitare de reluare retrasă','Reimbursement retry withdrawn'],
+  ExternalPaymentConfirmed:['Plată externă confirmată','External payment confirmed'],
+  PaymentExported:['Fișier bancar pregătit','Bank file prepared'],
+  PaymentCancelled:['Lot anulat înainte de export','Lot cancelled before export'],
+  PaymentReminder:['Rambursare de urmărit','Reimbursement follow-up'],
+});
+export const auditActions = Object.keys(eventLabels);
 export function eventTitle(code,t) {
   return pick(eventLabels,String(code??'').split(':')[0],t,t('Altă acțiune înregistrată','Other recorded action'));
 }
@@ -116,6 +144,7 @@ export const vocabulary = {
     POSTED:['Postat','Posted'], CLOSED:['Închis','Closed'], PENDING_VENDOR:['Furnizor de înregistrat','Supplier registration required'],
     PENDING_CARD_MATCH:['Tranzacție de reconciliat','Card reconciliation required'],
     Pending:['În așteptare','Pending'], Processing:['În procesare','Processing'], Completed:['Finalizat','Completed'],
+    Skipped:['Nu mai este necesar','No longer required'],
     Failed:['Eșuat','Failed'], Retried:['Relansat','Retried'], Verified:['Verificat','Verified'],
     ReviewRequired:['De verificat','Needs review'], Deleted:['Eliminat','Removed'], Supporting:['Justificativ','Supporting document'],
     Split:['Divizat','Split'], Merged:['Comasat','Merged'], Clean:['Verificat','Scan complete'], Rejected:['Respins','Rejected'],
@@ -138,7 +167,7 @@ export const vocabulary = {
     documentType:['Tip document','Document type'],hasCompanyCui:['CUI companie pe document','Company VAT ID on document'],
     reference:['Referință','Reference'],merchant:['Comerciant','Merchant'],settledRon:['Sumă decontată RON','Settled amount (RON)'],
     month:['Lună','Month'],employee:['Angajat','Employee'],gl:['Cont GL','GL account'],state:['Stare','Status'],
-    q:['Entitate / motiv','Entity / reason'],actor:['ID utilizator','User ID'],action:['Acțiune','Action'],
+    q:['Entitate / motiv','Entity / reason'],actor:['Nume sau utilizator','Name or username'],action:['Acțiune','Action'],
     from:['Din data','From date'],to:['Până la data','To date'],code:['Cod','Code'],nameRo:['Denumire în română','Romanian name'],
     nameEn:['Denumire în engleză','English name'],
   },
@@ -149,22 +178,27 @@ export function uiLabel(group,key,t) { return pick(vocabulary[group]||{},key,t);
 export function importErrorMessage(issue,t=translate) {
   const ro=issue?.ro??issue?.message;
   const en=issue?.en;
-  if (typeof ro==='string' && typeof en==='string') return t(ro,en);
-  return t('Rând invalid. Verifică datele și șablonul de import.','Invalid row. Check the data and the import template.')
-    +(typeof issue?.code==='string'?' ('+issue.code+')':'');
+  const message=t(ro,en);
+  if (typeof message==='string' && message.trim()) return message;
+  return t('Rând invalid. Verifică datele și șablonul de import.','Invalid row. Check the data and the import template.');
 }
 export function requestErrorMessage(problem,status,t=translate) {
   const fallback = status===401?t('Autentificarea este necesară.','Authentication is required.')
     :status===403?t('Nu ai permisiunea necesară pentru această operațiune.','You do not have permission to perform this operation.')
     :status===404?t('Resursa nu a fost găsită.','Resource not found.')
     :status===429?t('Prea multe cereri. Încearcă din nou mai târziu.','Too many requests. Please try again later.')
-    :status>=500?t('Serverul nu a putut finaliza operațiunea. Încearcă din nou.','The server could not complete the operation. Please try again.')
+    :status===409?t('Datele s-au modificat. Reîncarcă înregistrarea înainte de a reîncerca.','Data has changed. Refresh the record before retrying.')
+    :status===413?t('Fișierul sau cererea depășește limita permisă.','The file or request exceeds the permitted size.')
+    :status>=500?t('Rezultatul nu a putut fi confirmat. Verifică starea înainte de a reîncerca.','The result could not be confirmed. Check the status before retrying.')
     :t('Operațiunea nu a putut fi finalizată. Verifică datele și încearcă din nou.','The operation could not be completed. Check the details and try again.');
+  if(status>=500&&problem?.code!=='scan_unavailable')return fallback;
+  const safe = value=>typeof value==='string' && value.trim() &&
+    !/\b(?:System\.[A-Z]|Npgsql\.|SqliteException|SQLSTATE|stack trace|at Microsoft\.|at System\.)/i.test(value);
   const message=t(problem?.ro,problem?.en);
-  if(typeof message!=='string'||!message.trim())return fallback+(typeof problem?.code==='string'?' ('+problem.code+')':'');
+  if(typeof message!=='string'||!message.trim())return fallback;
   try {
     const issues=JSON.parse(message);
-    if(Array.isArray(issues))return issues.map(i=>typeof t(i?.ro,i?.en)==='string'?t(i.ro,i.en):fallback).join('\n');
+    if(Array.isArray(issues))return issues.map(i=>safe(t(i?.ro,i?.en))?t(i.ro,i.en):fallback).join('\n');
   }catch{}
-  return message;
+  return safe(message)?message:fallback;
 }

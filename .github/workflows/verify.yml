@@ -61,9 +61,11 @@ jobs:
           test -s tests/TestResults/model-schema-${{ matrix.database }}.sql
           python3 - <<'PY'
           from pathlib import Path
-          import os
-          # Keep the release-14 baseline immutable. Release 15 adds exactly
-          # three reviewed nullable text columns; all other DDL must match.
+          import re
+          # The release-14 baseline is immutable. Release 15 adds exactly
+          # three nullable columns. Release 16 adds two dedicated payment
+          # tables and their two unique indexes, checked by SchemaMigrationTests
+          # against the migrated database and the pinned migration files.
           database = "${{ matrix.database }}"
           actual = Path(f"tests/TestResults/model-schema-{database}.sql").read_text().strip()
           pinned = Path(f"server/Migrations/001-baseline.{database}.sql").read_text().strip()
@@ -87,8 +89,24 @@ jobs:
                   seen.add(table)
                   continue
               retained.append(line)
-          if seen != set(expected) or "\n".join(retained).strip() != pinned:
-              raise SystemExit("EF model differs from pinned release-14 baseline plus reviewed release-15 columns")
+          historical = "\n".join(retained)
+          for name in ("EmployeeBankAccounts", "PaymentItems"):
+              historical, count = re.subn(
+                  rf'^CREATE TABLE "{name}" \(.*?^\);\n*', "", historical,
+                  flags=re.M | re.S)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one reviewed release-16 table: {name}")
+          for name in ("IX_PaymentItems_ReportId", "IX_PaymentItems_LotId_Sequence"):
+              historical, count = re.subn(
+                  rf'^CREATE UNIQUE INDEX "{name}"[^;]*;\n*', "", historical,
+                  flags=re.M)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one reviewed release-16 unique index: {name}")
+          def normalize(sql):
+              # Only statement separators are normalized; DDL stays exact.
+              return re.sub(r"(?<=;)\n{2,}(?=CREATE )", "\n\n", sql.strip())
+          if seen != set(expected) or normalize(historical) != normalize(pinned):
+              raise SystemExit("EF model differs from pinned release-14 baseline plus reviewed release-15 and release-16 additions")
           PY
       - run: dotnet publish server/Decont.Api.csproj --configuration Release --output release
       - uses: actions/upload-artifact@v4
