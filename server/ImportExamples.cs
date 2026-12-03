@@ -62,6 +62,11 @@ public static class ImportExamples
                 ["reference", "date", "merchant", "amount", "currency", "settledRon"],
                 [["TXN001", "2026-11-01", "Comerciant exemplu", "-125.50", "RON", "-125.50"]]
             ),
+            ["bank-description"] = (
+                ["reference","date","merchant","settledRon"],
+                [["TXN001","2026-11-01","Comerciant exemplu","-125.50"],
+                 ["TXN002","2026-11-02","Hotel example EUR 100.00","-502.37"]]
+            ),
             ["generic"] = (
                 ["code", "nameRo", "nameEn", "from", "to", "active", "json"],
                 [["EXAMPLE", "Exemplu", "Example", "2026-01-01", "", "true", "{}"]]

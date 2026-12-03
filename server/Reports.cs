@@ -757,6 +757,10 @@ public class Reports(Db db, Posting? posting = null)
                     "Decontul nu este în verificare.",
                     "Report is not in review."
                 );
+                // An earlier statement may have arrived before these receipts.
+                // Match only uniquely eligible exact pairs, inside this review transaction.
+                if(r.Lines.Any(l=>!l.Archived&&l.Data().Payment=="CompanyCard"))
+                    await BankStatementReconciliation.AutoMatch(db,this,u,null,r.Id);
                 foreach (var line in r.Lines.Where(l => !l.Archived))
                     await FinancialCalculations.Accept(
                         db,

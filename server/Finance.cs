@@ -172,87 +172,37 @@ public static class Finance
             async (Db db) =>
                 new { transactions = await db.Transactions.ToListAsync(), matches = await db.Matches.ToListAsync() }
         );
-        f.MapPost(
-            "/transactions/preview",
-            async (BankInput i, Db db) =>
-            {
-                await Card(db, i.CardId);
-                var parsed = Csv.Read(i.Csv);
-                Guard.Require(
-                    parsed.Count is > 1 and <= 10001,
-                    "rows",
-                    "Import gol sau prea mare.",
-                    "Empty or oversized import."
-                );
-                List<CardTransaction> rows = [];
-                List<object> errors = [];
-                for (int index = 1; index < parsed.Count; index++)
-                {
-                    try
-                    {
-                        rows.AddRange(Parse(i with { Csv = SpreadsheetImports.CsvText([parsed[0], parsed[index]]) }));
-                    }
-                    catch (DomainException ex)
-                    {
-                        errors.Add(new { row = index + 1, message = ex.Message, ro = ex.Message, en = ex.En, code = ex.Code });
-                    }
-                }
-                var existing = await db
-                    .Transactions.Where(t => t.CardId == i.CardId)
-                    .Select(t => t.Reference)
-                    .ToListAsync();
-                var duplicates = rows.Where(t => existing.Contains(t.Reference))
-                    .Select(t => t.Reference)
-                    .Concat(rows.GroupBy(t => t.Reference).Where(g => g.Count() > 1).Select(g => g.Key))
-                    .Distinct();
-                return new
-                {
-                    rows,
-                    errors,
-                    duplicates,
-                    count = rows.Count,
-                };
-            }
-        );
-        f.MapPost(
-            "/transactions/import",
-            async (BankInput i, Db db, Reports svc, HttpContext c) =>
-                await Api.Atomic(
-                    db,
-                    c,
-                    i,
-                    async () =>
-                    {
-                        await Card(db, i.CardId);
-                        var rows = Parse(i);
-                        Guard.Require(
-                            rows.Select(r => r.Reference).Distinct().Count() == rows.Count,
-                            "duplicate",
-                            "Referințe duplicate în fișier.",
-                            "Duplicate references in file."
-                        );
-                        var existing = await db
-                            .Transactions.Where(t => t.CardId == i.CardId)
-                            .Select(t => t.Reference)
-                            .ToListAsync();
-                        Guard.Require(
-                            !rows.Any(t => existing.Contains(t.Reference)),
-                            "duplicate",
-                            "Importul include tranzacții existente.",
-                            "Import contains existing transactions."
-                        );
-                        db.Transactions.AddRange(rows);
-                        svc.Log(
-                            c.User,
-                            null,
-                            i.CardId.ToString(),
-                            "StatementImported",
-                            after: new { count = rows.Count, hash = Serialization.Hash(i.Csv) }
-                        );
-                        return new { count = rows.Count };
-                    }
-                )
-        );
+        f.MapPost("/transactions/preview",async(BankInput i,Db db)=>{
+            await Card(db,i.CardId);
+            var parsed=BankStatementImport.Review(i);
+            var existing=await db.Transactions.AsNoTracking().Where(t=>t.CardId==i.CardId).ToListAsync();
+            var plan=BankStatementImport.Compare(parsed.Rows,existing);
+            return new{rows=parsed.Rows,errors=parsed.Errors,duplicates=plan.Conflicts,
+                count=parsed.Rows.Count,created=plan.New.Count,unchanged=plan.Unchanged.Count};
+        });
+        f.MapPost("/transactions/import",async(BankInput i,Db db,Reports svc,HttpContext c)=>
+            await Api.Atomic(db,c,i,async()=>{
+                await Card(db,i.CardId);
+                var rows=Parse(i);
+                var existing=await db.Transactions.AsNoTracking().Where(t=>t.CardId==i.CardId).ToListAsync();
+                var plan=BankStatementImport.Compare(rows,existing);
+                Guard.Require(plan.Conflicts.Count==0,"duplicate",
+                    "O referință se repetă în fișier sau are alte valori față de extrasul importat. Corectează referința; nu se suprascrie nicio tranzacție.",
+                    "A reference repeats in the file or differs from an imported statement. Correct it; no transaction is overwritten.",409);
+                db.Transactions.AddRange(plan.New);
+                var hash=Serialization.Hash(i.Csv);
+                svc.Log(c.User,null,i.CardId.ToString(),"StatementImported",after:new{count=plan.New.Count,unchanged=plan.Unchanged.Count,hash,
+                    i.Mode,i.NumberFormat,i.DebitNegative,i.Columns,i.ConfirmPrincipal});
+                if(i.ConfirmPrincipal)
+                    await BankStatementReconciliation.ConfirmPrincipal(db,svc,c.User,plan.New.Concat(plan.Unchanged).ToList(),hash);
+                await db.SaveChangesAsync();
+                var matched=await BankStatementReconciliation.AutoMatch(db,svc,c.User,i.CardId);
+                return new{count=plan.New.Count,unchanged=plan.Unchanged.Count,matched};
+            }));
+        f.MapPost("/transactions/auto-match",async(AutoMatchInput i,Db db,Reports svc,HttpContext c)=>
+            await Api.Atomic(db,c,i,async()=>{
+                return new{matched=await BankStatementReconciliation.AutoMatch(db,svc,c.User,i.CardId)};
+            }));
         f.MapGet(
             "/suggestions",
             async (Db db) =>
@@ -265,6 +215,7 @@ public static class Finance
                         || r.State == States.Ready
                         || r.State == States.Manager
                         || r.State == States.Reapproval
+                        || r.State == "PENDING_VENDOR" || r.State == "PENDING_CARD_MATCH"
                     )
                     .Select(r => r.Id)
                     .ToListAsync();
@@ -285,73 +236,7 @@ public static class Finance
                     i,
                     async () =>
                     {
-                        var r = await svc.Version(i.ReportId, i.Version, c.User);
-                        Guard.Require(
-                            States.FinanceEdit(r.State) || r.State is States.Manager or States.Reapproval,
-                            "state",
-                            "Decontul nu poate fi reconciliat în această stare.",
-                            "Cannot reconcile this report state."
-                        );
-                        var l = r.Lines.Single(l => l.Id == i.LineId && !l.Archived);
-                        if (r.State == States.Ready)
-                            r.State = States.Finance;
-                        var d = l.Data();
-                        var t =
-                            await db.Transactions.FindAsync(i.TransactionId)
-                            ?? throw new DomainException(
-                                "missing",
-                                "Tranzacție inexistentă.",
-                                "Transaction not found.",
-                                404
-                            );
-                        Guard.Require(
-                            d.Payment == "CompanyCard"
-                                && d.CardId == t.CardId
-                                && d.Currency == t.Currency
-                                && i.Amount != 0
-                                && Math.Sign(i.Amount) == Math.Sign(t.Amount)
-                                && Math.Sign(i.Amount) == Math.Sign(d.Amount),
-                            "match",
-                            "Asociere invalidă.",
-                            "Invalid card match."
-                        );
-                        var tm = await db.Matches.Where(m => m.TransactionId == t.Id).ToListAsync();
-                        var lm = await db.Matches.Where(m => m.LineId == l.Id).ToListAsync();
-                        Guard.Require(
-                            Math.Abs(tm.Sum(m => m.Amount) + i.Amount) <= Math.Abs(t.Amount)
-                                && Math.Abs(lm.Sum(m => m.Amount) + i.Amount) <= Math.Abs(d.Amount),
-                            "allocation",
-                            "Suma depășește disponibilul.",
-                            "Allocation exceeds the remaining amount."
-                        );
-                        var principal = await BankTreatments.Principal(db, t);
-                        var allocationPolicy = (
-                            await FinancialCalculations.Policy(db, d.Currency, DateOnly.Parse(d.Date))
-                        ).Policy;
-                        var allocated = tm.Sum(m => m.Amount) + i.Amount;
-                        var ron =
-                            allocated == t.Amount
-                                ? principal - tm.Sum(m => m.Ron)
-                                : InvoiceArithmetic.Quantize(
-                                    principal * i.Amount / t.Amount,
-                                    2,
-                                    allocationPolicy.Rounding
-                                );
-                        var m = new Match
-                        {
-                            LineId = l.Id,
-                            TransactionId = t.Id,
-                            Amount = i.Amount,
-                            Ron = ron,
-                            Actor = Reports.Actor(c.User),
-                        };
-                        db.Matches.Add(m);
-                        l.Reconciled = lm.Sum(x => x.Amount) + i.Amount == d.Amount;
-                        l.SettledRon = l.Reconciled ? lm.Sum(x => x.Ron) + ron : null;
-                        l.OverrideReason = null;
-                        FinancialCalculations.Invalidate(l, true);
-                        Reports.Touch(r);
-                        svc.Log(c.User, r.Id, l.Id.ToString(), "CardMatched", after: m);
+                        var r = await Allocate(db,svc,c.User,i,false);
                         return Api.View(r);
                     }
                 )
@@ -377,6 +262,8 @@ public static class Finance
                             "Decontul nu poate fi modificat.",
                             "Cannot change this report."
                         );
+                        Guard.Require(r.EmployeeId!=Reports.Actor(c.User)&&!await db.Batches.AnyAsync(b=>b.ReportId==r.Id&&(b.State=="Exported"||b.State=="Posted")),
+                            "bank_locked","Un alt utilizator Finance trebuie să anuleze asocierea, iar exportul trebuie să fie inactiv.","Another Finance user must undo the match, and no active export may exist.",409);
                         var l = r.Lines.Single(l => l.Id == m.LineId);
                         if (r.State == States.Ready)
                             r.State = States.Finance;
@@ -646,85 +533,94 @@ public static class Finance
             "Invalid card."
         );
 
-    public static List<CardTransaction> Parse(BankInput i)
+    public static List<CardTransaction> Parse(BankInput i)=>BankStatementImport.Parse(i);
+
+    internal static async Task<Report> Allocate(Db db,Reports svc,System.Security.Claims.ClaimsPrincipal actor,MatchInput i,bool automatic)
     {
-        Guard.Require(i.Csv.Length <= 5 * 1024 * 1024, "size", "Fișier prea mare.", "File too large.");
-        var parsed = Csv.Read(i.Csv);
-        Guard.Require(parsed.Count is > 1 and <= 10001, "csv", "CSV gol.", "CSV is empty.");
-        var headers = parsed[0];
-        string Get(string[] row, string name)
+        var r = await svc.Version(i.ReportId, i.Version, actor);
+        Guard.Require(r.EmployeeId!=Reports.Actor(actor),"self_match","Un alt utilizator Finance trebuie să reconcilieze decontul propriu.","Another Finance user must reconcile your own report.",403);
+        Guard.Require(!await db.Batches.AnyAsync(b=>b.ReportId==r.Id&&(b.State=="Exported"||b.State=="Posted")),"bank_locked","Decontul are un export contabil activ.","The report has an active accounting export.",409);
+        Guard.Require(
+            States.FinanceEdit(r.State) || r.State is States.Manager or States.Reapproval,
+            "state",
+            "Decontul nu poate fi reconciliat în această stare.",
+            "Cannot reconcile this report state."
+        );
+        var l = r.Lines.SingleOrDefault(l => l.Id == i.LineId && !l.Archived) ?? throw new DomainException("line","Bon inexistent.","Receipt not found.",404);
+        if (r.State == States.Ready)
+            r.State = States.Finance;
+        var d = l.Data();
+        var t =
+            await db.Transactions.FindAsync(i.TransactionId)
+            ?? throw new DomainException(
+                "missing",
+                "Tranzacție inexistentă.",
+                "Transaction not found.",
+                404
+            );
+        Guard.Require(
+            d.Payment == "CompanyCard"
+                && d.CardId == t.CardId
+                && d.Currency == t.Currency
+                && i.Amount != 0 && Math.Abs(i.Amount)<1000000000000m && i.Amount==InvoiceArithmetic.Quantize(i.Amount,6,InvoiceRounding.HalfAwayFromZero)
+                && Math.Sign(i.Amount) == Math.Sign(t.Amount)
+                && Math.Sign(i.Amount) == Math.Sign(d.Amount),
+            "match",
+            "Asociere invalidă.",
+            "Invalid card match."
+        );
+        var tm = await db.Matches.Where(m => m.TransactionId == t.Id).ToListAsync();
+        var lm = await db.Matches.Where(m => m.LineId == l.Id).ToListAsync();
+        Guard.Require(
+            Math.Abs(tm.Sum(m => m.Amount) + i.Amount) <= Math.Abs(t.Amount)
+                && Math.Abs(lm.Sum(m => m.Amount) + i.Amount) <= Math.Abs(d.Amount),
+            "allocation",
+            "Suma depășește disponibilul.",
+            "Allocation exceeds the remaining amount."
+        );
+        var principal = await BankTreatments.Principal(db, t);
+        var allocationPolicy = (
+            await FinancialCalculations.Policy(db, d.Currency, DateOnly.Parse(d.Date))
+        ).Policy;
+        Guard.Require(!automatic || (tm.Count==0&&lm.Count==0&&i.Amount==t.Amount&&i.Amount==d.Amount&&!l.Reconciled&&string.IsNullOrWhiteSpace(l.OverrideReason)),"auto_match_changed","Potrivirea nu mai este exactă. Actualizează lista.","The match is no longer exact. Refresh the list.",409);
+        var allocated = tm.Sum(m => m.Amount) + i.Amount;
+        var ron =
+            allocated == t.Amount
+                ? principal - tm.Sum(m => m.Ron)
+                : InvoiceArithmetic.Quantize(
+                    principal * i.Amount / t.Amount,
+                    2,
+                    allocationPolicy.Rounding
+                );
+        var m = new Match
         {
-            var index = Array.IndexOf(headers, i.Columns.GetValueOrDefault(name) ?? name);
-            Guard.Require(
-                index >= 0 && index < row.Length,
-                "column",
-                "Coloană lipsă: " + name,
-                "Column missing: " + name
-            );
-            return row[index];
-        }
-        List<CardTransaction> rows = [];
-        foreach (var row in parsed.Skip(1))
-        {
-            Guard.Require(
-                DateOnly.TryParseExact(Get(row, "date"), "yyyy-MM-dd", out var date),
-                "date",
-                "Folosește data ISO YYYY-MM-DD.",
-                "Use ISO dates YYYY-MM-DD."
-            );
-            var validAmount = decimal.TryParse(
-                Get(row, "amount"),
-                System.Globalization.NumberStyles.Number,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out var amount
-            );
-            var validRon = decimal.TryParse(
-                Get(row, "settledRon"),
-                System.Globalization.NumberStyles.Number,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out var ron
-            );
-            Guard.Require(
-                validAmount && validRon && amount != 0 && ron != 0 && Math.Sign(amount) == Math.Sign(ron),
-                "amount",
-                "Sumele trebuie să fie nenule și să aibă același semn.",
-                "Amounts must be nonzero and have the same sign."
-            );
-            Guard.Require(
-                amount == InvoiceArithmetic.Quantize(amount, 6, InvoiceRounding.HalfAwayFromZero)
-                    && ron == Rules.Money(ron),
-                "bank_precision",
-                "Păstrează suma originală cu cel mult 6 zecimale și suma RON cu cel mult 2. Nu se rotunjesc automat datele importate.",
-                "Keep original amount within 6 decimals and RON within 2. Imported source amounts are not silently rounded."
-            );
-            Guard.Require(
-                !string.IsNullOrWhiteSpace(Get(row, "reference"))
-                    && Get(row, "currency").Length == 3
-                    && Get(row, "currency").All(char.IsAsciiLetter),
-                "row",
-                "Referință sau monedă invalidă.",
-                "Invalid reference or currency."
-            );
-            rows.Add(
-                new()
-                {
-                    CardId = i.CardId,
-                    Reference = Get(row, "reference"),
-                    Date = date.ToString("yyyy-MM-dd"),
-                    Merchant = Get(row, "merchant"),
-                    Amount = amount,
-                    Currency = Get(row, "currency").ToUpperInvariant(),
-                    SettledRon = Rules.Money(ron),
-                }
-            );
-        }
-        return rows;
+            LineId = l.Id,
+            TransactionId = t.Id,
+            Amount = i.Amount,
+            Ron = ron,
+            Actor = Reports.Actor(actor),
+        };
+        db.Matches.Add(m);
+        l.Reconciled = lm.Sum(x => x.Amount) + i.Amount == d.Amount;
+        l.SettledRon = l.Reconciled ? lm.Sum(x => x.Ron) + ron : null;
+        l.OverrideReason = null;
+        FinancialCalculations.Invalidate(l, true);
+        // Persist inside the outer transaction, so the complete allocation is
+        // visible to the bank-value proof and to subsequent rows in this batch.
+        await db.SaveChangesAsync();
+        if(States.FinanceEdit(r.State))await BankStatementReconciliation.ApplyBankValue(db,svc,r,l,actor,"Valoare bancară reconciliată / Reconciled bank value");
+        Reports.Touch(r);
+        svc.Log(actor, r.Id, l.Id.ToString(), automatic?"CardMatchedAutomatically":"CardMatched", after: new{match=m,transaction=BankTreatments.Fingerprint(t)},reason:automatic?"Exact unique card, currency, amount and date / Potrivire exactă unică":null);
+        return r;
     }
+
 }
 
 public record VendorInput(string Account, DateOnly From, string Reason);
 
-public record BankInput(Guid CardId, string Csv, Dictionary<string, string> Columns);
+public record BankInput(Guid CardId, string Csv, Dictionary<string, string> Columns,
+    string Mode="columns", string NumberFormat="dot", bool DebitNegative=false, bool ConfirmPrincipal=false);
+public record AutoMatchInput(Guid? CardId=null);
 
 public record MatchInput(Guid ReportId, long Version, Guid LineId, Guid TransactionId, decimal Amount);
 

@@ -134,12 +134,14 @@ public static class SpreadsheetImports
         api.MapGet("/finance/transactions/template",
             () => ImportExamples.Download("bank-statement"))
             .RequireAuthorization(p => p.RequireRole("Finance"));
+        api.MapGet("/finance/transactions/template/description",()=>ImportExamples.Download("bank-description"))
+            .RequireAuthorization(p=>p.RequireRole("Finance"));
         api.MapPost(
                 "/finance/transactions/file",
                 async (HttpContext c) =>
                 {
-                    var (rows, hash) = await Upload(c);
-                    Guard.Require(rows.Count > 1, "rows", "Extrasul este gol.", "Statement is empty.");
+                    var (rows, hash) = await Upload(c,preserveEmptyRows:true);
+                    Guard.Require(rows.Count > 1&&rows.Count<=10001&&rows.All(r=>r.Length<=40), "rows", "Extras gol sau peste limita de 10.000 de rânduri și 40 coloane.", "Statement is empty or exceeds 10,000 rows and 40 columns.");
                     return new
                     {
                         headers = rows[0],
