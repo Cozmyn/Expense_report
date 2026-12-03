@@ -39,7 +39,7 @@ import { Breadcrumbs } from './components/layout/Breadcrumbs';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
 import { Icon as LayoutIcon } from './components/ui/Icon';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import {
@@ -224,12 +224,13 @@ function App() {
   const mobileMenuRestoreFocus = useRef<HTMLElement | null>(null);
   const openMobileMenu = () => {
     // Commit visibility before requesting focus in the actual click/tap event.
-    // The effect below also covers restoration and keyboard navigation.
+    // Set initial focus once; the layout effect installs keyboard handling
+    // before this synchronous commit returns.
     mobileMenuRestoreFocus.current = mobileMenuOpen.current;
     flushSync(() => Mobile(true));
     mobileMenuClose.current?.focus({ preventScroll: true });
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!mobile) {
       const previousFocus = mobileMenuRestoreFocus.current;
       if (!previousFocus) return;
@@ -244,11 +245,8 @@ function App() {
     // rather than relying on document.activeElement during the opening click.
     mobileMenuRestoreFocus.current = mobileMenuOpen.current ??
       (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    // Wait for the committed visible sidebar before focusing its close control.
-    // Cancel stale work when the user closes or reopens the menu.
-    const frame = window.requestAnimationFrame(() => {
-      mobileMenuClose.current?.focus({ preventScroll: true });
-    });
+    // Initial focus belongs to openMobileMenu. Do not schedule another
+    // focus on the next frame: it would override early Tab/Shift+Tab input.
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         Mobile(false);
@@ -270,10 +268,7 @@ function App() {
       }
     };
     document.addEventListener('keydown', escape);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener('keydown', escape);
-    };
+    return () => document.removeEventListener('keydown', escape);
   }, [mobile]);
   useEffect(() => {
     const onExpired = () => SessionExpired(true);

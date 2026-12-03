@@ -23,7 +23,10 @@ test('layout slots are presentational and retain the original app-owned navigati
   assert.match(app, /ref=\{mobileMenuClose\}/);
   assert.match(app, /ref=\{mobileMenuOpen\}/);
   assert.match(app, /mobileMenuRestoreFocus\.current = mobileMenuOpen\.current/);
-  assert.match(app, /window\.requestAnimationFrame\(\(\) => \{\s*mobileMenuClose\.current\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(app, /flushSync\(\(\) => Mobile\(true\)\);\s*mobileMenuClose\.current\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(app, /useLayoutEffect\(\(\) => \{\s*if \(!mobile\)/);
+  assert.doesNotMatch(app, /window\.requestAnimationFrame\(\(\) => \{\s*mobileMenuClose\.current\?\.focus/,
+    'Opening focus must not be reapplied after keyboard navigation begins');
   assert.match(app, /window\.cancelAnimationFrame\(frame\)/);
   assert.match(app, /previousFocus\?\.focus\(\)/);
 });

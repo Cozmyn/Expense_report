@@ -82,17 +82,26 @@ test('workspace keyboard bypass and mobile focus preserve routes at responsive s
   await page.setViewportSize({ width: 320, height: 720 });
   const open = page.getByRole('button', { name: 'Deschide meniul', exact: true });
   const close = page.getByRole('button', { name: 'Închide meniul', exact: true });
-  await open.click();
-  await expect(close).toBeFocused();
   const last = page.locator('.lm-sidebar').locator('button:visible').last();
-  await page.keyboard.press('Shift+Tab');
-  await expect(last).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(close).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(open).toBeFocused();
-  await expect(nav).toBeHidden();
-  await expect(open).toHaveAttribute('aria-expanded', 'false');
+  // Exercise both motion preferences. The first Shift+Tab must not be
+  // overwritten by an opening-focus callback on a subsequent frame.
+  for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await open.click();
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(last).toBeFocused();
+    await page.evaluate(() => new Promise<void>(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    await expect(last).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(open).toBeFocused();
+    await expect(nav).toBeHidden();
+    await expect(open).toHaveAttribute('aria-expanded', 'false');
+  }
   await page.locator('.lm-topbar .language').click();
   await expect(page.getByRole('link', { name: 'Skip to main content', exact: true })).toHaveCount(1);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
