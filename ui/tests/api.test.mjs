@@ -139,7 +139,7 @@ test('A transient server error preserves the operation key until successful repl
       : Response.json({ ok: true });
   };
   const { api } = await fresh();
-  await assert.rejects(() => api('/reports', 'POST', { purpose: 'Unique purpose' }), /Temporary/);
+  await assert.rejects(() => api('/reports', 'POST', { purpose: 'Unique purpose' }), /result could not be confirmed/);
   await api('/reports', 'POST', { purpose: 'Unique purpose' });
   assert.equal(keys[0], keys[1]);
 });
