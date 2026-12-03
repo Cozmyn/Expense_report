@@ -28,7 +28,10 @@ test('layout slots are presentational and retain the original app-owned navigati
   assert.doesNotMatch(app, /window\.requestAnimationFrame\(\(\) => \{\s*mobileMenuClose\.current\?\.focus/,
     'Opening focus must not be reapplied after keyboard navigation begins');
   assert.match(app, /window\.cancelAnimationFrame\(frame\)/);
-  assert.match(app, /previousFocus\?\.focus\(\)/);
+  assert.match(app, /previousFocus\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(app, /window\.history\.scrollRestoration = 'manual'/);
+  assert.match(app, /window\.history\.scrollRestoration = previousRestoration/);
+  assert.match(app, /useLayoutEffect\(\(\) => \{\s*window\.scrollTo\(\{ top: 0, left: 0, behavior: 'instant' \}\);\s*\}, \[navigationPath\]\)/);
 });
 
 test('Iconify uses local Tabler icon objects and retains the Lucide fallback', () => {
