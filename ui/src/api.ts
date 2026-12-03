@@ -104,13 +104,21 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown,
     headers['Idempotency-Key'] = operation.key;
   }
   if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
-  const response = await fetch('/api' + path, {
+  let response:Response;
+  try {
+    response = await fetch('/api' + path, {
     method,
     headers,
     credentials: 'same-origin',
     signal: options.signal,
     body: body instanceof FormData ? body : payload,
-  });
+    });
+  } catch(error) {
+    if(options.signal?.aborted || (error instanceof Error && error.name==='AbortError'))throw error;
+    throw new Error(method==='GET'
+      ?translate('Conexiunea cu serverul a eșuat. Verifică legătura și reîncearcă.','Server connection failed. Check your connection and try again.')
+      :requestErrorMessage(null,503));
+  }
   if (!response.ok) {
     // A timeout, server error, or serializable/unique-key race may occur
     // after another worker committed this same mutation. Keep the operation
@@ -121,11 +129,13 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown,
       .catch(() => ({ ro: 'Server indisponibil.', en: 'Server unavailable.' }));
     const uncertain = response.status >= 500 || response.status === 408
       || response.status === 429
-      || (response.status === 409 && p.code === 'concurrent_write');
+      || (response.status === 409 && p?.code === 'concurrent_write');
     if (operation?.signature && !uncertain) releaseOperation(operation.signature);
     throw new Error(requestErrorMessage(p,response.status));
   }
-  const result = response.status === 204 ? (undefined as T) : parseFinancialJson(await response.text());
+  let result:T;
+  try { result = response.status === 204 ? (undefined as T) : parseFinancialJson(await response.text()); }
+  catch { throw new Error(requestErrorMessage(null,503)); }
   if (operation?.signature) releaseOperation(operation.signature);
   if (['/auth/login', '/auth/logout', '/auth/change-password'].includes(path)) token = '';
   return result;

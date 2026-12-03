@@ -88,3 +88,16 @@ test('all literal t() strings provide both language arguments; legal document st
     }
   }
 });
+
+test('general server failures and technical diagnostics stay readable in both languages',()=>{
+  const technical={ro:'System.InvalidOperationException: internal',en:'Npgsql.PostgresException: SQLSTATE 40001'};
+  for(const lang of [ro,en]){
+    for(const status of [400,401,403,404,409,413,429,500,503]){
+      const message=requestErrorMessage(technical,status,lang);
+      assert.ok(message.trim());
+      assert.doesNotMatch(message,/Exception|SQLSTATE|internal/);
+    }
+  }
+  assert.match(requestErrorMessage(technical,503,ro),/Verifică starea/);
+  assert.match(requestErrorMessage(technical,503,en),/Check the status/);
+});

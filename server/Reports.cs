@@ -551,7 +551,7 @@ public class Reports(Db db, Posting? posting = null)
             );
         if (email && userId == r.EmployeeId && WorkflowEmails.EmployeeEvent(action))
             await WorkflowEmails.Employee(db, r, action);
-        if (!inApp && action.StartsWith("Reminder:") || !inApp && action.StartsWith("Escalation:"))
+        if (!inApp && (action.StartsWith("Reminder:") || action.StartsWith("Escalation:") || action.StartsWith("PaymentReminder:")))
             db.Notices.Add(
                 new()
                 {

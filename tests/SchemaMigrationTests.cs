@@ -155,7 +155,11 @@ public class SchemaMigrationTests
             @"(?ms)^CREATE TABLE ""(?:EmployeeBankAccounts|PaymentItems)"" \(.*?^\);\n\n", "");
         generated = System.Text.RegularExpressions.Regex.Replace(generated,
             @"(?m)^CREATE (?:UNIQUE )?INDEX ""IX_PaymentItems_[^""]+""[^;]*;\n\n", "");
-        Assert.Equal(generated.Trim(), baseline.Replace("\r\n", "\n").Trim());
+        // Compare all historical SQL tokens and statement order; removing the
+        // new tables may leave a different number of separator blank lines.
+        static string Normalize(string sql) => System.Text.RegularExpressions.Regex.Replace(
+            sql.Replace("\r\n","\n").Trim(), @"(?<=;)\n{2,}(?=CREATE )", "\n\n");
+        Assert.Equal(Normalize(generated), Normalize(baseline));
         await SchemaUpgrades.Apply(db);
         await SchemaUpgrades.VerifyRuntime(db);
     }

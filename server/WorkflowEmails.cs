@@ -1,9 +1,12 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 namespace Decont;
+
+public record WorkflowDelivery(string To,string[] AdditionalTo,string? Cc,string Subject,string Text);
 
 public static class WorkflowEmails
 {
@@ -20,7 +23,7 @@ public static class WorkflowEmails
             &&await PlatformFeatures.Active(db,user,day)?user:null;
     }
     static async Task Queue(Db db,string key,string userId,Guid reportId,string action,DateTime now,
-        string to,string[] additionalTo,string? cc,string subject,string body)
+        string to,string[] additionalTo,string? cc,string subject,string body,int? revision=null)
     {
         var id=Marker(key);
         if(db.Jobs.Local.Any(j=>j.Id==id)||await db.Jobs.AnyAsync(j=>j.Id==id))return;
@@ -28,7 +31,7 @@ public static class WorkflowEmails
         // Durable deterministic marker; no automatic resend after uncertain SMTP delivery.
         db.Notices.Add(new Notice{Id=id,UserId=userId,ReportId=reportId,Event="EmailQueued:"+action,At=now,Read=true,Hidden=true});
         db.Jobs.Add(new Job{Id=id,Kind="Email",Due=now,Json=Serialization.Write(new{
-            to,additionalTo,cc,reportId,userId,action,subject,text=body,workflowPolicy=1})});
+            to,additionalTo,cc,reportId,userId,action,subject,text=body,workflowPolicy=1,createdAt=now,revision})});
     }
     public static async Task ApprovalRequest(Db db,Report r,IEnumerable<string> recipients,string action)
     {
@@ -45,7 +48,7 @@ public static class WorkflowEmails
         var cc=employee?.Email;if(addresses.Contains(cc,StringComparer.OrdinalIgnoreCase))cc=null;
         await Queue(db,$"submit:{r.Id}:{r.Revision}:{action}",users[0].Id,r.Id,action,now,
             addresses[0],addresses.Skip(1).ToArray(),cc,$"Decont / Expense report {r.Number} — aprobare / approval",
-            $"Decontul {r.Number} necesită aprobarea managerului. Accesează platforma pentru verificare.\n\nExpense report {r.Number} requires manager approval. Open the platform to review.");
+            $"Decontul {r.Number} necesită aprobarea managerului. Accesează platforma pentru verificare.\n\nExpense report {r.Number} requires manager approval. Open the platform to review.",r.Revision);
     }
     public static async Task Employee(Db db,Report r,string action)
     {
@@ -56,7 +59,7 @@ public static class WorkflowEmails
         await Queue(db,$"employee:{r.Id}:{r.Revision}:{action}",user.Id,r.Id,action,now,user.Email!,[],null,
             $"Decont / Expense report {r.Number} — "+(approved?"aprobat / approved":"procesat spre plată / processed for payment"),
             approved?$"Decontul {r.Number} a fost aprobat de manager. Urmează verificarea Finance.\n\nExpense report {r.Number} has received manager approval. Finance review is next."
-            :$"Rambursarea personală aferentă decontului {r.Number} a fost procesată spre plată. Executarea bancară nu este încă confirmată.\n\nThe personal reimbursement for expense report {r.Number} has been processed for payment. Bank execution has not yet been confirmed.");
+            :$"Rambursarea personală aferentă decontului {r.Number} a fost procesată spre plată. Executarea bancară nu este încă confirmată.\n\nThe personal reimbursement for expense report {r.Number} has been processed for payment. Bank execution has not yet been confirmed.",r.Revision);
     }
     public static async Task FollowUp(Db db,DateTime now)
     {
@@ -75,20 +78,9 @@ public static class WorkflowEmails
             foreach(var (id,reports) in groups)
             {
                 var manager=await Recipient(db,id,day);if(manager==null||reports.Count==0)continue;
-                var rows=reports.DistinctBy(r=>r.Id).OrderBy(r=>r.Updated).ToList();
-                var sb=new StringBuilder();
-                sb.AppendLine($"Deconturi de aprobat / Reports awaiting approval: {rows.Count}");
-                sb.AppendLine("Decont / Report | Angajat / Employee | Total RON | Zile / Days");
-                foreach(var r in rows)
-                {
-                    var employee=await Recipient(db,r.EmployeeId,day);
-                    var name=(employee?.Name??r.EmployeeName).Replace('\r',' ').Replace('\n',' ');
-                    var total=Rules.Money(r.Lines.Where(l=>!l.Archived).Sum(l=>l.Final()));
-                    sb.AppendLine($"{r.Number} | {name} | {total.ToString("0.00",CultureInfo.InvariantCulture)} | {Math.Max(0,(int)(now-r.Updated).TotalDays)}");
-                }
-                sb.AppendLine("Accesează platforma pentru aprobare. / Open the platform to approve.");
+                var body=await DigestBody(db,reports,now,day);
                 await Queue(db,$"manager:{id}:{day:yyyy-MM-dd}",id,Guid.Empty,"ManagerDigest",now,
-                    manager.Email!,[],null,$"Aprobări restante / Outstanding approvals — {day:yyyy-MM-dd}",sb.ToString());
+                    manager.Email!,[],null,$"Aprobări restante / Outstanding approvals — {day:yyyy-MM-dd}",body);
             }
         }
         if(!(await NotificationPolicies.Channels(db,"DraftReminder")).Item2)return;
@@ -104,5 +96,83 @@ public static class WorkflowEmails
                 $"Ciornă de finalizat / Draft to complete — {r.Number}",
                 $"Decontul {r.Number} este încă în ciornă. Completează-l și trimite-l spre aprobare dacă este necesar. Reminder {number}/2.\n\nExpense report {r.Number} is still a draft. Complete it and submit it for approval if needed. Reminder {number}/2.");
         }
+    }
+
+    static async Task<string> DigestBody(Db db,IEnumerable<Report> reports,DateTime now,DateOnly day)
+    {
+        var rows=reports.DistinctBy(r=>r.Id).OrderBy(r=>r.Updated).ToList();
+        var sb=new StringBuilder();
+        sb.AppendLine($"Deconturi de aprobat / Reports awaiting approval: {rows.Count}");
+        sb.AppendLine("Decont / Report | Angajat / Employee | Total RON | Zile / Days");
+        foreach(var r in rows)
+        {
+            var employee=await db.Users.FindAsync(r.EmployeeId);
+            var name=(employee?.Name??r.EmployeeName).Replace('\r',' ').Replace('\n',' ');
+            var total=Rules.Money(r.Lines.Where(l=>!l.Archived).Sum(l=>l.Final()));
+            sb.AppendLine($"{r.Number} | {name} | {total.ToString("0.00",CultureInfo.InvariantCulture)} | {Math.Max(0,(int)(now-r.Updated).TotalDays)}");
+        }
+        sb.AppendLine("Accesează platforma pentru aprobare. / Open the platform to approve.");
+        return sb.ToString();
+    }
+
+    // Revalidate at send time. A queued reminder is not permission to send
+    // obsolete pending reports or to an address that has since changed.
+    public static async Task<WorkflowDelivery?> PrepareDelivery(Db db,JsonElement data,DateTime now)
+    {
+        var subject=data.GetProperty("subject").GetString()??"";
+        var body=data.GetProperty("text").GetString()??"";
+        if(!data.TryGetProperty("workflowPolicy",out var policy)||policy.GetInt32()!=1)
+        {
+            // Previous report-status jobs did not implement the new allow-list.
+            // Suppress them rather than delivering unsolicited or wrongly routed emails.
+            if(data.TryGetProperty("action",out _) && data.TryGetProperty("reportId",out _))return null;
+            return new WorkflowDelivery(data.GetProperty("to").GetString()!,[],null,subject,body);
+        }
+        var action=data.GetProperty("action").GetString()??"";
+        var id=data.GetProperty("userId").GetString()??"";
+        var day=DateOnly.FromDateTime(Local(now));
+        var eventKey=action.Split(':')[0];
+        if(!(await NotificationPolicies.Channels(db,eventKey)).Item2)return null;
+        if(action=="ManagerDigest")
+        {
+            if(data.TryGetProperty("createdAt",out var queued) && queued.TryGetDateTime(out var created)
+                && DateOnly.FromDateTime(Local(created))!=day)return null;
+            var manager=await Recipient(db,id,day);if(manager==null)return null;
+            var pending=await db.Reports.AsNoTracking().Where(r=>r.State==States.Manager||r.State==States.Reapproval)
+                .Include(r=>r.Lines).ToListAsync();
+            var current=new List<Report>();
+            foreach(var r in pending)
+                if((await FinanceApprovalPlan.PendingRecipients(db,r,day)).Contains(id))current.Add(r);
+            if(current.Count==0)return null;
+            return new WorkflowDelivery(manager.Email!,[],null,subject,await DigestBody(db,current,now,day));
+        }
+        var report=await db.Reports.AsNoTracking().Include(r=>r.Lines)
+            .SingleOrDefaultAsync(r=>r.Id==data.GetProperty("reportId").GetGuid());
+        if(report==null)return null;
+        if(action is "Submitted" or "ReapprovalRequired")
+        {
+            if(report.State is not (States.Manager or States.Reapproval))return null;
+            if(data.TryGetProperty("revision",out var revision)&&revision.ValueKind==JsonValueKind.Number
+                &&revision.GetInt32()!=report.Revision)return null;
+            var addresses=new List<string>();
+            foreach(var managerId in await FinanceApprovalPlan.PendingRecipients(db,report,day))
+            {
+                var manager=await Recipient(db,managerId,day);if(manager!=null)addresses.Add(manager.Email!);
+            }
+            var recipients=addresses.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if(recipients.Length==0)return null;
+            var employee=await Recipient(db,report.EmployeeId,day);
+            var cc=employee?.Email;if(recipients.Contains(cc,StringComparer.OrdinalIgnoreCase))cc=null;
+            return new WorkflowDelivery(recipients[0],recipients.Skip(1).ToArray(),cc,subject,body);
+        }
+        if(report.EmployeeId!=id)return null;
+        var target=await Recipient(db,id,day);if(target==null)return null;
+        if(action is "DraftReminder:1" or "DraftReminder:2")
+        {
+            var days=action=="DraftReminder:1"?FirstDraftDays:SecondDraftDays;
+            if(report.State!=States.Draft || report.Updated>now.AddDays(-days))return null;
+        }
+        else if(!EmployeeEvent(action))return null;
+        return new WorkflowDelivery(target.Email!,[],null,subject,body);
     }
 }

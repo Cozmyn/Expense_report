@@ -42,12 +42,20 @@ public class WorkflowEmailTests
         await WorkflowEmails.FollowUp(db,now);await db.SaveChangesAsync();
         await WorkflowEmails.FollowUp(db,now);await db.SaveChangesAsync();
         Assert.Equal(3,await db.Jobs.CountAsync(j=>j.Kind=="Email"));
+        var digest=await db.Jobs.SingleAsync(j=>j.Kind=="Email"&&j.Json.Contains("ManagerDigest"));
+        var digestPayload=JsonDocument.Parse(digest.Json).RootElement;
+        Assert.NotNull(await WorkflowEmails.PrepareDelivery(db,digestPayload,now));
         pending.State=States.Finance;await db.SaveChangesAsync();
+        Assert.Null(await WorkflowEmails.PrepareDelivery(db,digestPayload,now));
         await WorkflowEmails.FollowUp(db,now.AddDays(4));await db.SaveChangesAsync();
         await WorkflowEmails.FollowUp(db,now.AddDays(20));await db.SaveChangesAsync();
         var payloads=(await db.Jobs.Where(j=>j.Kind=="Email").ToListAsync()).Select(j=>JsonDocument.Parse(j.Json).RootElement).ToList();
         Assert.Single(payloads.Where(x=>x.GetProperty("action").GetString()=="ManagerDigest"));
         Assert.Equal(2,payloads.Count(x=>x.GetProperty("action").GetString()!.StartsWith("DraftReminder:")));
         Assert.Equal(4,payloads.Count);
+        var draftPayload=payloads.First(x=>x.GetProperty("action").GetString()=="DraftReminder:1");
+        Assert.NotNull(await WorkflowEmails.PrepareDelivery(db,draftPayload,now));
+        draft.State=States.Manager;await db.SaveChangesAsync();
+        Assert.Null(await WorkflowEmails.PrepareDelivery(db,draftPayload,now));
     }
 }

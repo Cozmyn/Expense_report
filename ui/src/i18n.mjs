@@ -122,6 +122,7 @@ Object.assign(eventLabels,{
   PaymentPrepared:['Lot de rambursare pregătit','Reimbursement lot prepared'],
   PaymentExported:['Fișier bancar pregătit','Bank file prepared'],
   PaymentCancelled:['Lot anulat înainte de export','Lot cancelled before export'],
+  PaymentReminder:['Rambursare de urmărit','Reimbursement follow-up'],
 });
 export const auditActions = Object.keys(eventLabels);
 export function eventTitle(code,t) {
@@ -136,6 +137,7 @@ export const vocabulary = {
     POSTED:['Postat','Posted'], CLOSED:['Închis','Closed'], PENDING_VENDOR:['Furnizor de înregistrat','Supplier registration required'],
     PENDING_CARD_MATCH:['Tranzacție de reconciliat','Card reconciliation required'],
     Pending:['În așteptare','Pending'], Processing:['În procesare','Processing'], Completed:['Finalizat','Completed'],
+    Skipped:['Nu mai este necesar','No longer required'],
     Failed:['Eșuat','Failed'], Retried:['Relansat','Retried'], Verified:['Verificat','Verified'],
     ReviewRequired:['De verificat','Needs review'], Deleted:['Eliminat','Removed'], Supporting:['Justificativ','Supporting document'],
     Split:['Divizat','Split'], Merged:['Comasat','Merged'], Clean:['Verificat','Scan complete'], Rejected:['Respins','Rejected'],
@@ -183,11 +185,13 @@ export function requestErrorMessage(problem,status,t=translate) {
     :status>=500?t('Rezultatul nu a putut fi confirmat. Verifică starea înainte de a reîncerca.','The result could not be confirmed. Check the status before retrying.')
     :t('Operațiunea nu a putut fi finalizată. Verifică datele și încearcă din nou.','The operation could not be completed. Check the details and try again.');
   if(status>=500&&problem?.code!=='scan_unavailable')return fallback;
+  const safe = value=>typeof value==='string' && value.trim() &&
+    !/\b(?:System\.[A-Z]|Npgsql\.|SqliteException|SQLSTATE|stack trace|at Microsoft\.|at System\.)/i.test(value);
   const message=t(problem?.ro,problem?.en);
   if(typeof message!=='string'||!message.trim())return fallback;
   try {
     const issues=JSON.parse(message);
-    if(Array.isArray(issues))return issues.map(i=>typeof t(i?.ro,i?.en)==='string'?t(i.ro,i.en):fallback).join('\n');
+    if(Array.isArray(issues))return issues.map(i=>safe(t(i?.ro,i?.en))?t(i.ro,i.en):fallback).join('\n');
   }catch{}
-  return message;
+  return safe(message)?message:fallback;
 }

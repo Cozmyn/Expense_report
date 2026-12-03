@@ -20,3 +20,5 @@ Run the reviewed additive schema release 16 migration before runtime, on SQLite 
 ## Notifications
 
 One approval request with employee in CC, a final manager approval message and processed-for-payment confirmation upon recorded ING import. Daily manager digests start at 08:00 Europe/Bucharest and only include pending reports. Draft reminders occur after 3 and 7 days of inactivity, at most twice. Other status changes remain in the application. SMTP configuration and delivery must be validated in deployment.
+
+Before SMTP delivery, the system rechecks current recipients, report state and applicable approval authority. Obsolete queued reports/reminders are marked skipped, not delivered. Legacy report-status emails that predate the allow-list are also skipped. The background-job UI displays localized outcomes instead of raw errors.

@@ -121,7 +121,7 @@ test('Ambiguous network failure reuses the same key and successful replay clears
     return Response.json({ id: 'existing-receipt' });
   };
   const { api } = await fresh();
-  await assert.rejects(() => api('/reports/42/lines', 'POST', { amount: '10.00' }), /Network response lost/);
+  await assert.rejects(() => api('/reports/42/lines', 'POST', { amount: '10.00' }), /result could not be confirmed/);
   const replay = await api('/reports/42/lines', 'POST', { amount: '10.00' });
   assert.equal(replay.id, 'existing-receipt');
   await api('/reports/42/lines', 'POST', { amount: '10.00' });
@@ -174,7 +174,7 @@ test('Unknown-commit mutation key survives reload without storing any financial 
   };
   const first = await fresh();
   const body = { amount: '987654.32', privateDescription: 'NOT_TO_BE_PERSISTED' };
-  await assert.rejects(() => first.api('/reports/42/lines', 'POST', body), /Lost/);
+  await assert.rejects(() => first.api('/reports/42/lines', 'POST', body), /result could not be confirmed/);
   assert.equal(storage.size, 1);
   assert.ok([...storage.keys(), ...storage.values()].every(text =>
     !String(text).includes('NOT_TO_BE_PERSISTED') && !String(text).includes('987654.32')));

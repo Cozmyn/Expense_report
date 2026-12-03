@@ -85,7 +85,8 @@ public static class Reimbursements
         var normalized = new string((value ?? "").Trim().Normalize(NormalizationForm.FormD)
             .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray())
             .Normalize(NormalizationForm.FormC);
-        Guard.Require(Regex.IsMatch(normalized, @"^[A-Za-z0-9 /,.()'\-+:?]{1,35}$"), "beneficiary",
+        Guard.Require(!normalized.StartsWith(':') && !normalized.StartsWith('/') &&
+            Regex.IsMatch(normalized, @"^[A-Za-z0-9 /,.()'\-+:?]{1,35}$") && normalized.Any(char.IsLetterOrDigit), "beneficiary",
             "Completează numele titularului (maximum 35 caractere, conform șablonului bancar).",
             "Enter the account holder's name (up to 35 characters, according to the bank template).");
         return normalized;
@@ -212,7 +213,9 @@ public static class Reimbursements
         {
             c.Response.Headers.CacheControl="no-store";
             var actor=Reports.Actor(c.User);
-            var employees=(await users.GetUsersInRoleAsync("Employee")).Where(u=>u.Active).OrderBy(u=>u.Name).ToList();
+            var employees=new List<User>();
+            foreach(var employee in (await users.GetUsersInRoleAsync("Employee")).OrderBy(u=>u.Name))
+                if(await PlatformFeatures.Active(db,employee,DateOnly.FromDateTime(DateTime.UtcNow))) employees.Add(employee);
             var accounts=await db.EmployeeBankAccounts.AsNoTracking().ToDictionaryAsync(a=>a.UserId);
             var items=await db.PaymentItems.AsNoTracking().ToListAsync();
             var active=items.Where(p=>p.State!="Cancelled").ToDictionary(p=>p.ReportId);
@@ -256,7 +259,7 @@ public static class Reimbursements
             await Api.Atomic(db,c,input,async()=>{
                 var actor=Reports.Actor(c.User);Separate(actor,userId);Guard.Reason(input.Reason);
                 var user=await users.FindByIdAsync(userId);
-                Guard.Require(user!=null&&user.Active&&await users.IsInRoleAsync(user,"Employee"),"employee",
+                Guard.Require(user!=null&&await PlatformFeatures.Active(db,user,DateOnly.FromDateTime(DateTime.UtcNow))&&await users.IsInRoleAsync(user,"Employee"),"employee",
                     "Selectează un angajat activ.","Select an active employee.");
                 var iban=NormalizeIban(input.Iban);Guard.Require(ValidIban(iban),"iban",
                     "IBAN românesc invalid. Verifică cele 24 de caractere și titularul contului.",
@@ -312,7 +315,7 @@ public static class Reimbursements
                         "Decontul "+r.Number+" are deja o rambursare înregistrată. Consultă lotul existent.",
                         "Report "+r.Number+" already has a reimbursement. Check the existing lot.",409);
                     var employee=await users.FindByIdAsync(r.EmployeeId);
-                    Guard.Require(employee!=null&&employee.Active&&await users.IsInRoleAsync(employee,"Employee"),"employee",
+                    Guard.Require(employee!=null&&await PlatformFeatures.Active(db,employee,DateOnly.FromDateTime(DateTime.UtcNow))&&await users.IsInRoleAsync(employee,"Employee"),"employee",
                         "Angajatul decontului nu mai este activ.","The report employee is no longer active.");
                     var account=await db.EmployeeBankAccounts.FindAsync(r.EmployeeId);
                     Guard.Require(account?.VerifiedAt!=null,"bank_account",
@@ -348,7 +351,7 @@ public static class Reimbursements
                     var r=await Current(db,p.ReportId,p.PostingBatchId);
                     var employee=await users.FindByIdAsync(p.EmployeeId);
                     var account=await db.EmployeeBankAccounts.FindAsync(p.EmployeeId);
-                    Guard.Require(employee!=null&&employee.Active&&await users.IsInRoleAsync(employee,"Employee")&&account?.VerifiedAt!=null&&account.Version==p.AccountVersion
+                    Guard.Require(employee!=null&&await PlatformFeatures.Active(db,employee,DateOnly.FromDateTime(DateTime.UtcNow))&&await users.IsInRoleAsync(employee,"Employee")&&account?.VerifiedAt!=null&&account.Version==p.AccountVersion
                         && r.Revision==p.Revision&&r.EmployeeId==p.EmployeeId&&PersonalMinor(r)==p.AmountMinor,
                         "payment_changed","Datele decontului sau ale beneficiarului s-au schimbat. Anulează lotul neexportat și pregătește unul nou.",
                         "The report or beneficiary changed. Cancel the unexported lot and prepare a new one.",409);

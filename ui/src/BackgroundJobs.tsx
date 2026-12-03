@@ -4,6 +4,13 @@ import { api } from './api';
 import { Field } from './Fields';
 
 type Any = Record<string, any>;
+function jobFeedback(j:Any,t:(ro:string,en:string)=>string){
+  if(j.state==='Skipped')return t('Mesajul nu mai era necesar și nu a fost trimis.','The message was no longer required and was not sent.');
+  if(j.kind==='Email'&&j.state==='Failed')return t('Livrarea nu a putut fi confirmată. Verifică rezultatul la furnizorul de e-mail înainte de orice retrimitere.','Delivery could not be confirmed. Verify the outcome with the email provider before any resend.');
+  if(j.state==='Failed')return t('Operațiunea necesită intervenție. Consultă istoricul și reîncearcă după verificare.','The operation needs attention. Review the history and retry after checking.');
+  if(j.error&&j.state==='Pending')return t('Operațiunea va fi reîncercată automat.','The operation will be retried automatically.');
+  return '';
+}
 
 export function JobsPage({ t, run }: Any) {
   const [metrics, Metrics] = useState<Any | null>(null);
@@ -139,7 +146,8 @@ export function JobsPage({ t, run }: Any) {
             <small>
               {j.attempts} {t('încercări', 'attempts')} · {displayDateTime(j.due,t)}
             </small>
-            <small>{j.error}</small>
+            <small>{jobFeedback(j,t)}</small>
+            {j.completedAt&&<small>{t('Finalizat la','Completed at')}: {displayDateTime(j.completedAt,t)}</small>}
           </span>
           {j.state === 'Failed' && (
             <button
@@ -180,6 +188,7 @@ export function ReportJobs({ report, t, run }: Any) {
           <span>
             {uiLabel('status',j.state,t)}{' '}
             · {j.attempts} {t('încercări', 'attempts')}
+            {jobFeedback(j,t)&&<small>{jobFeedback(j,t)}</small>}
           </span>
         </div>
       ))}
