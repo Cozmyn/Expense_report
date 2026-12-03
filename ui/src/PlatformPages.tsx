@@ -1,3 +1,4 @@
+import { displayDateTime, displayDate, eventTitle, uiLabel, importErrorMessage } from './i18n.mjs';
 import { formatMoney, parseFinancialJson, compare, sum } from './decimal.mjs';
 import { stateText } from './ReportDisplay';
 import React, { useEffect, useState } from 'react';
@@ -26,7 +27,7 @@ export function Comments({ detail, t, run, refresh, allowed }: Any) {
             </strong>
             <p>{c.text}</p>
             <small>
-              {c.actor} · {new Date(c.at).toLocaleString()} · {t('revizia', 'revision')}{' '}
+              {c.actor} · {displayDateTime(c.at,t)} · {t('revizia', 'revision')}{' '}
               {c.revision}
             </small>
           </div>
@@ -117,7 +118,7 @@ export function ConfigurationImport({ kind, t, run, refresh }: Any) {
           </p>
           {preview.errors.map((e: Any) => (
             <p className="issue blocking" key={e.row}>
-              {t('Rândul', 'Row')} {e.row}: {e.message}
+              {t('Rândul', 'Row')} {e.row}: {importErrorMessage(e,t)}
             </p>
           ))}
           <div className="table-wrap">
@@ -134,7 +135,7 @@ export function ConfigurationImport({ kind, t, run, refresh }: Any) {
                 {preview.rows.map((r: Any, i: number) => (
                   <tr key={i}>
                     <td>{r.code}</td>
-                    <td>{r.nameRo}</td>
+                    <td>{t(r.nameRo,r.nameEn || r.nameRo)}</td>
                     <td>{r.from}</td>
                     <td>{r.to}</td>
                   </tr>
@@ -192,7 +193,7 @@ function CostCenterOwnerImport({ t, run, refresh }: Any) {
         <>
           <p role="status">{preview.count} {t('rânduri valide', 'valid rows')} · {preview.errors.length} {t('erori', 'errors')}</p>
           {preview.errors.map((e: Any) =>
-            <p key={e.row} role="alert" className="issue blocking">{t('Rând', 'Row')} {e.row}: {e.message}</p>)}
+            <p key={e.row} role="alert" className="issue blocking">{t('Rând', 'Row')} {e.row}: {importErrorMessage(e,t)}</p>)}
           <div className="table-wrap">
             <table>
               <thead><tr><th>{t('Centru de cost', 'Cost centre')}</th><th>{t('Manager responsabil', 'Responsible manager')}</th></tr></thead>
@@ -590,22 +591,7 @@ export function Reporting({ t, run, open }: Any) {
               'state',
             ].map((k) => (
               <option key={k} value={k}>
-                {t(
-                  (
-                    {
-                      month: 'Lună',
-                      employee: 'Angajat',
-                      costCenter: 'Centru de cost',
-                      category: 'Categorie',
-                      supplier: 'Furnizor',
-                      gl: 'Cont GL',
-                      project: 'Proiect',
-                      cardId: 'Card',
-                      state: 'Stare',
-                    } as Any
-                  )[k],
-                  k,
-                )}
+                {uiLabel('field',k,t)}
               </option>
             ))}
           </NativeSelect>
@@ -649,8 +635,8 @@ export function Reporting({ t, run, open }: Any) {
         <TableBody>
           {Object.entries(totals).map(([key, value]: [string, any]) => (
             <TableRow key={key}>
-              <TableCell>{key}</TableCell>
-              <TableCell className="right amount">{formatMoney(value)}</TableCell>
+              <TableCell>{group==='state'?uiLabel('status',key,t):key}</TableCell>
+              <TableCell className="right amount">{formatMoney(value,t('ro-RO','en-GB'))}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -659,7 +645,7 @@ export function Reporting({ t, run, open }: Any) {
         <h4>{t('Detalii bonuri', 'Receipt details')}</h4>
         {scoped.map((r) => (
           <button className="simple-row row-button" key={r.lineId} onClick={() => open(r.reportId)}>
-            {r.number} · {r.employee} · {r.date} · {r.amount} {r.currency}
+            {r.number} · {r.employee} · {displayDate(r.date,t)} · {formatMoney(r.amount,t('ro-RO','en-GB'))} {r.currency}
           </button>
         ))}
       </section>
@@ -703,7 +689,7 @@ export function RevisionComparison({ detail, t, run }: Any) {
       .filter((key) => JSON.stringify(data[key] ?? null) !== JSON.stringify(line.data[key] ?? null))
       .map((key) => ({
         line: line.position,
-        field: key,
+        field: uiLabel('field',key,t),
         before: JSON.stringify(data[key] ?? null),
         after: JSON.stringify(line.data[key] ?? null),
       }));
@@ -801,7 +787,7 @@ export function AuditSearch({ t, run }: Any) {
   };
   const humanAction = (action: string) => {
     const entry = auditActionLabels[action?.split(':')[0]];
-    return entry ? t(entry[0], entry[1]) : (action || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+    return entry ? t(entry[0], entry[1]) : eventTitle(action,t);
   };
   const [rows, R] = useState<Any[]>([]),
     [filter, F] = useState<Any>({ q: '', actor: '', action: '', from: '', to: '' });
@@ -829,18 +815,7 @@ export function AuditSearch({ t, run }: Any) {
           {['q', 'actor', 'action', 'from', 'to'].map((k) => (
             <Field
               key={k}
-              name={t(
-                (
-                  {
-                    q: 'Entitate / motiv',
-                    actor: 'ID utilizator',
-                    action: 'Acțiune',
-                    from: 'Din data',
-                    to: 'Până la data',
-                  } as Any
-                )[k],
-                k,
-              )}
+              name={uiLabel('field',k,t)}
             >
               <input
                 type={['from', 'to'].includes(k) ? 'date' : 'text'}
@@ -884,7 +859,7 @@ export function AuditSearch({ t, run }: Any) {
           <tbody>
             {rows.map((a) => (
               <tr key={a.id}>
-                <td>{new Date(a.at).toLocaleString()}</td>
+                <td>{displayDateTime(a.at,t)}</td>
                 <td>{a.actor}</td>
                 <td>
                   <strong>{humanAction(a.action)}</strong>

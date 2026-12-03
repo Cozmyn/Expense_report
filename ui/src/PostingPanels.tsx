@@ -1,3 +1,4 @@
+import { displayDateTime, displayDate, uiLabel } from './i18n.mjs';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
@@ -127,9 +128,9 @@ export function VehicleSettings({ t, run, refresh }: Any) {
           const d = parseFinancialJson(v.json);
           return (
             <div className="simple-row" key={v.id}>
-              <strong>{formatOriginal(d.percentage)}%</strong>
+              <strong>{formatOriginal(d.percentage,t('ro-RO','en-GB'))}%</strong>
               <span>
-                {t('Din', 'From')} {new Date(v.from + 'T12:00:00').toLocaleDateString('ro-RO')} ·{' '}
+                {t('Din', 'From')} {displayDate(v.from,t)} ·{' '}
                 {t('Versiunea', 'Version')} {d.version || '—'}
               </span>
             </div>
@@ -184,7 +185,7 @@ function TraceLines({ lines, t, onSource }: Any) {
               {l.vehiclePercentage != null && (
                 <span>
                   {t('Deductibil auto', 'Vehicle deductible')}:{' '}
-                  {formatOriginal(l.vehiclePercentage)}%
+                  {formatOriginal(l.vehiclePercentage,t('ro-RO','en-GB'))}%
                 </span>
               )}
             </div>
@@ -194,7 +195,7 @@ function TraceLines({ lines, t, onSource }: Any) {
               <dl className="posting-facts">
                 <dt>{t('Document original', 'Original document')}</dt>
                 <dd>
-                  {formatOriginal(d.amount)} {d.currency} · {d.invoice}
+                  {formatOriginal(d.amount,t('ro-RO','en-GB'))} {d.currency} · {d.invoice}
                 </dd>
                 <dt>{t('Cont local / subcont', 'Local account / subaccount')}</dt>
                 <dd>
@@ -450,7 +451,7 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
               <h4>{t('Istoric verificări contabile', 'Posting review history')}</h4>
               {data.reviews.map((r: Any) => (
                 <p key={r.id}>
-                  {new Date(r.at).toLocaleString()} · {r.actor} ·{' '}
+                  {displayDateTime(r.at,t)} · {r.actor} ·{' '}
                   {r.action === 'ACCEPT' ? t('Confirmat', 'Accepted') : t('Respins', 'Rejected')} ·{' '}
                   {r.reason}
                 </p>
@@ -581,19 +582,9 @@ export function PostingDashboard({ t, run, open }: Any) {
                           {t('Ciclul', 'Cycle')} {b.cycle}
                         </small>
                       </td>
-                      <td>{new Date(b.at).toLocaleDateString('ro-RO')}</td>
+                      <td>{displayDate(b.at,t)}</td>
                       <td>
-                        {t(
-                          (
-                            {
-                              Exported: 'Nepostat',
-                              Posted: 'Postat',
-                              Voided: 'Anulat',
-                              Reversed: 'Reversat',
-                            } as Any
-                          )[b.state] || b.state,
-                          b.state,
-                        )}
+                        {uiLabel('status',b.state,t)}
                       </td>
                       <td>{b.reference || '—'}</td>
                       <td>

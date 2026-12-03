@@ -1,3 +1,4 @@
+import { displayDateTime, eventTitle } from './i18n.mjs';
 import { useEffect, useState } from 'react';
 import { Plus, ArrowUpRight, Upload, Download } from 'lucide-react';
 import { api } from './api';
@@ -259,8 +260,8 @@ export function MasterPage({ t, run, refresh }: Any) {
           <div className="form-grid">
             {[
               ['code', t('Cod', 'Code')],
-              ['nameRo', 'Denumire în română'],
-              ['nameEn', 'English name'],
+              ['nameRo', t('Denumire în română','Romanian name')],
+              ['nameEn', t('Denumire în engleză','English name')],
               ['from', t('Valabil din', 'Effective from')],
               ['to', t('Valabil până la (opțional)', 'Effective to (optional)')],
             ].map(([key, name]) => (
@@ -1047,9 +1048,9 @@ export function DataPage({ path, title, t, run }: Any) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td>{new Date(r.at).toLocaleString()}</td>
+                <td>{displayDateTime(r.at,t)}</td>
                 <td>{r.actor}</td>
-                <td>{r.action}</td>
+                <td>{eventTitle(r.action,t)}<small className="muted">{r.action}</small></td>
                 <td>{r.entity}</td>
                 <td>{r.reason}</td>
               </tr>

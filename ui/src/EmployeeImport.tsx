@@ -1,3 +1,5 @@
+import { importErrorMessage, uiLabel } from './i18n.mjs';
+import { roleLabel } from './UiLabels';
 import { Input } from './components/ui/input';
 import { Button } from './components/ui/button';
 import { Upload } from 'lucide-react';
@@ -46,7 +48,7 @@ export default function EmployeeImport({ t, run, refresh }: any) {
           </p>
           {preview.errors.map((e: any) => (
             <p className="issue blocking" key={e.row}>
-              {e.row}: {e.message}
+              {t('Rând','Row')} {e.row}: {importErrorMessage(e,t)}
             </p>
           ))}
           <div className="table-wrap">
@@ -55,8 +57,8 @@ export default function EmployeeImport({ t, run, refresh }: any) {
                 <tr>
                   <th>{t('Utilizator', 'Username')}</th>
                   <th>{t('Nume', 'Name')}</th>
-                  <th>Email</th>
-                  <th>Worker</th>
+                  <th>{t('E-mail','Email')}</th>
+                  <th>{t('Cod Worker','Worker code')}</th>
                   <th>{t('Rol', 'Role')}</th>
                   <th>{t('Centru de cost', 'Cost centre')}</th>
                   <th>{t('Mod aprobare', 'Approval mode')}</th>
@@ -71,9 +73,9 @@ export default function EmployeeImport({ t, run, refresh }: any) {
                     <td>{r.name}</td>
                     <td>{r.email}</td>
                     <td>{r.worker}</td>
-                    <td>{r.role || 'Employee'}</td>
+                    <td>{roleLabel(r.role || 'Employee',t)}</td>
                     <td>{r.costCenter || '—'}</td>
-                    <td>{r.approvalMode || 'CostCenter'}</td>
+                    <td>{uiLabel('approvalMode',r.approvalMode || 'CostCenter',t)}</td>
                     <td>{r.fixedApproverUsername || '—'}</td>
                     <td>{r.managerUsername || '—'}</td>
                   </tr>

@@ -1,3 +1,4 @@
+import { displayDateTime } from './i18n.mjs';
 import { NativeSelect } from './components/ui/select';
 import { WalletCards } from 'lucide-react';
 import { CalculationVersions } from './FinanceControls';
@@ -68,7 +69,7 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
     [reason, Reason] = useState('');
   const p = row.preview;
   const money = (n: any, decimals = 2) =>
-    formatMoney(n, document.documentElement.lang === 'en' ? 'en-GB' : 'ro-RO', decimals);
+    formatMoney(n, t('ro-RO','en-GB'), decimals);
   const acceptSource = (source: string) =>
     run(async () => {
       const proposed = await api(
@@ -262,12 +263,12 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
         </h4>
         {row.decisions.map((d: Any) => (
           <p key={d.id}>
-            {new Date(d.at).toLocaleString()} · {d.actor} · {money(d.finalRon)} RON · {d.reason}
+            {displayDateTime(d.at,t)} · {d.actor} · {money(d.finalRon)} RON · {d.reason}
           </p>
         ))}
         {row.calculations.map((c: Any) => (
           <p key={c.id}>
-            {new Date(c.at).toLocaleString()} · {c.actor} · <code>{c.outputHash}</code>
+            {displayDateTime(c.at,t)} · {c.actor} · <code>{c.outputHash}</code>
           </p>
         ))}
         {!row.calculations.length && !row.decisions.length && (

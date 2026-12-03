@@ -1,3 +1,4 @@
+import { roleLabel } from './UiLabels';
 import { useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
@@ -54,14 +55,6 @@ const copy = {
     help: 'Contact your administrator to change your profile details or roles.',
   },
 };
-const roles: Record<string, [string, string]> = {
-  Employee: ['Angajat', 'Employee'],
-  Manager: ['Manager', 'Manager'],
-  Finance: ['Financiar', 'Finance'],
-  Admin: ['Administrator', 'Administrator'],
-  Auditor: ['Auditor', 'Auditor'],
-  FinanceReopen: ['Redeschidere contabilă', 'Accounting reopen'],
-};
 export default function ProfilePage({ me, lang, setLanguage }: Props) {
   const c = lang === 'en' ? copy.en : copy.ro;
   const [current, Current] = useState(''),
@@ -85,7 +78,7 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
             [c.username, me.userName],
             [c.email, me.email],
             [c.worker, me.worker],
-            [c.roles, me.roles.map((r) => roles[r]?.[lang === 'en' ? 1 : 0] || r).join(' · ')],
+            [c.roles, me.roles.map((r) => roleLabel(r,(ro,en)=>lang==='en'?en:ro)).join(' · ')],
           ].map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>

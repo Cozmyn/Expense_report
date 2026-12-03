@@ -86,7 +86,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
             <option value="">{t('Selectează', 'Select')}</option>
             {transactions.map((x) => (
               <option value={x.id} key={x.id}>
-                {x.reference} · {formatMoney(x.settledRon)} RON
+                {x.reference} · {formatMoney(x.settledRon,t('ro-RO','en-GB'))} RON
               </option>
             ))}
           </select>
@@ -207,7 +207,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
           <strong>{transactions.find((x) => x.id === h.transactionId)?.reference}</strong>
           <p>
             {t('Principal / comision / adaos', 'Principal / fee / markup')}:{' '}
-            {formatMoney(h.principalRon)} / {formatMoney(h.feeRon)} / {formatMoney(h.markupRon)} RON
+            {formatMoney(h.principalRon,t('ro-RO','en-GB'))} / {formatMoney(h.feeRon,t('ro-RO','en-GB'))} / {formatMoney(h.markupRon,t('ro-RO','en-GB'))} RON
           </p>
           <p>
             {h.reason} · {h.actor}
