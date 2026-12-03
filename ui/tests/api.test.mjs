@@ -219,8 +219,8 @@ test('Multipart retries distinguish different files on identical endpoint and re
   const second = new FormData();
   second.set('version', '5');
   second.set('file', new Blob(['second document'], { type: 'text/plain' }), 'two.txt');
-  await assert.rejects(() => api('/reports/42/evidence', 'POST', first), /unavailable/);
-  await assert.rejects(() => api('/reports/42/evidence', 'POST', second), /unavailable/);
+  await assert.rejects(() => api('/reports/42/evidence', 'POST', first), /result could not be confirmed/);
+  await assert.rejects(() => api('/reports/42/evidence', 'POST', second), /result could not be confirmed/);
   const exactRetry = new FormData();
   exactRetry.set('version', '5');
   exactRetry.set('file', new Blob(['one document'], { type: 'text/plain' }), 'one.txt');

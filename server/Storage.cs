@@ -421,6 +421,12 @@ public class Worker(
                 MailboxAddress.Parse(config["Smtp:From"] ?? throw new InvalidOperationException("SMTP sender missing"))
             );
             message.To.Add(MailboxAddress.Parse(data.GetProperty("to").GetString()!));
+            if (data.TryGetProperty("additionalTo", out var additionalTo))
+                foreach (var address in additionalTo.EnumerateArray())
+                    message.To.Add(MailboxAddress.Parse(address.GetString()!));
+            if (data.TryGetProperty("cc", out var cc) && cc.ValueKind == System.Text.Json.JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(cc.GetString()))
+                message.Cc.Add(MailboxAddress.Parse(cc.GetString()!));
             message.Subject = data.GetProperty("subject").GetString() ?? "";
             message.Body = new TextPart("plain") { Text = data.GetProperty("text").GetString() ?? "" };
             using var client = new SmtpClient();

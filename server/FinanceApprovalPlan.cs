@@ -111,8 +111,11 @@ public static class FinanceApprovalPlan
 
     public static async Task Notify(Db db, Reports svc, Report report, string action)
     {
-        foreach (var id in await PendingRecipients(db, report, DateOnly.FromDateTime(DateTime.UtcNow)))
+        var recipients = await PendingRecipients(db, report, DateOnly.FromDateTime(DateTime.UtcNow));
+        foreach (var id in recipients)
             await svc.Notify(report, id, action);
+        if ((action is "Submitted" or "ReapprovalRequired") && (await NotificationPolicies.Channels(db, action)).Item2)
+            await WorkflowEmails.ApprovalRequest(db, report, recipients, action);
     }
 
     public static async Task<object[]> Assignments(Db db, Report report, ClaimsPrincipal actor)

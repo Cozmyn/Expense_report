@@ -549,25 +549,8 @@ public class Reports(Db db, Posting? posting = null)
                     Event = action,
                 }
             );
-        var user = await db.Users.FindAsync(userId);
-        if (email && !string.IsNullOrEmpty(user?.Email))
-            db.Jobs.Add(
-                new()
-                {
-                    Kind = "Email",
-                    Json = Serialization.Write(
-                        new
-                        {
-                            to = user.Email,
-                            reportId = r.Id,
-                            userId,
-                            action,
-                            subject = $"Decont {r.Number}: {action}",
-                            text = $"Decont {r.Number} — {r.Purpose}\n{action}",
-                        }
-                    ),
-                }
-            );
+        if (email && userId == r.EmployeeId && WorkflowEmails.EmployeeEvent(action))
+            await WorkflowEmails.Employee(db, r, action);
         if (!inApp && action.StartsWith("Reminder:") || !inApp && action.StartsWith("Escalation:"))
             db.Notices.Add(
                 new()

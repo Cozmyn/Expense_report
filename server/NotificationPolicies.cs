@@ -22,6 +22,7 @@ public static class NotificationPolicies
 
     public static async Task Remind(Db db, Reports svc, DateTime now)
     {
+        await WorkflowEmails.FollowUp(db, now);
         var settings = await db
             .Masters.Where(m => m.Kind == "notificationRules" && m.Code == "reminders")
             .ToListAsync();

@@ -109,6 +109,13 @@ Object.assign(eventLabels,{
   ExtractionCompleted:['Extragere document finalizată','Document extraction completed'],
   Retried:['Operațiune relansată','Operation retried'],
 });
+Object.assign(eventLabels,{
+  DraftReminder:['Ciornă de finalizat','Draft to complete'],
+  ManagerDigest:['Aprobări restante','Outstanding approvals'],
+  PaymentSubmitted:['Rambursare în curs','Reimbursement in progress'],
+  PaymentPaid:['Rambursare confirmată','Reimbursement confirmed'],
+  PaymentRejected:['Rambursare nefinalizată','Payment not completed'],
+});
 export const auditActions = Object.keys(eventLabels);
 export function eventTitle(code,t) {
   return pick(eventLabels,String(code??'').split(':')[0],t,t('Altă acțiune înregistrată','Other recorded action'));
