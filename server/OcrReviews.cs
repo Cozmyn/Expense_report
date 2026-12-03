@@ -1032,7 +1032,6 @@ public static class OcrReviews
                     {
                         var report = await svc.Version(id, i.Version, c.User);
                         if (i.Action != "discard") OcrAccess.RequireTools(report, c.User);
-                        OcrAccess.RequireTools(report, c.User);
                         svc.Edit(report, c.User, i.Reason);
                         Guard.Reason(i.Reason);
                         Guard.Require(
@@ -1463,6 +1462,7 @@ public static class OcrReviews
                     async () =>
                     {
                         var report = await svc.Version(id, i.Version, c.User);
+                        OcrAccess.RequireTools(report, c.User);
                         svc.Edit(report, c.User, i.Reason);
                         Guard.Reason(i.Reason);
                         Guard.Require(

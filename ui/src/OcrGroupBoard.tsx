@@ -22,6 +22,7 @@ export default function OcrGroupBoard({
   onSplitRequestHandled,
   disabled,
   createDisabled,
+  advanced = false,
 }: Any) {
   const advancedRef = React.useRef<HTMLElement>(null);
   // Only unresolved grouping needs its own controls; ordinary single-file
@@ -63,7 +64,7 @@ export default function OcrGroupBoard({
   };
   useEffect(() => {
     const review = data?.review;
-    if (!requestedSplitGroupId || !review || review.version !== report.version || disabled) return;
+    if (!advanced || !requestedSplitGroupId || !review || review.version !== report.version || disabled) return;
     const group = review.candidates.find((g:Any) => g.id === requestedSplitGroupId && g.state === 'ReviewRequired');
     if (group && multipleMode) beginManualSplit({id:file.id, pages:group.pages});
     else SplitNotice(t('Bonul a fost modificat. Selectează un bon neverificat pentru separare.', 'The receipt has changed. Select an unverified receipt to split.'));
@@ -128,7 +129,7 @@ export default function OcrGroupBoard({
   };
   useEffect(() => {
     const review = data?.review;
-    if (review && !disabled && (review.unassignedPages?.length || review.pageStates?.some((p: Any) => p.error)))
+    if (advanced && review && !disabled && (review.unassignedPages?.length || review.pageStates?.some((p: Any) => p.error)))
       TechnicalOpen(true);
   }, [data, disabled]);
   useEffect(() => {
@@ -155,6 +156,42 @@ export default function OcrGroupBoard({
     return (
       <p role="status">{t('Se încarcă grupurile de documente…', 'Loading document groups…')}</p>
     );
+  // Legacy OCR documents can still supply ordinary editable receipt fields.
+  // Never mount raw-text, regrouping or technical tools for standard users.
+  if (!advanced) {
+    const review = data.review;
+    if (!data.available || !review)
+      return <p role="status">{t('Documentul necesită verificare. Solicită ajutorul unui utilizator autorizat.', 'This document needs review. Ask an authorized user for help.')}</p>;
+    const candidates: Any[] = review.candidates || [];
+    const conflict = (g: Any) => uncertainBoundary(g) || g.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:'));
+    const pending = candidates.filter(g => g.state === 'ReviewRequired' && !g.expenseId);
+    const needsExpert = !!review.unassignedPages?.length || review.pageStates?.some((p: Any) => p.error) || pending.some(conflict);
+    return <section className="panel" aria-label={t('Documente de completat', 'Documents to complete')}>
+      {pending.filter(g => !conflict(g)).map((g, index) => <div className="simple-row" key={g.id}>
+        <span>{t('Bon', 'Receipt')} {index + 1} · {t('Pagina', 'Page')} {g.pages.join(', ')}</span>
+        <button type="button" className="secondary" disabled={disabled || createDisabled || changing || review.version !== report.version}
+          onClick={() => openCandidate(g)}>{t('Completează bonul', 'Complete receipt')}</button>
+      </div>)}
+      {needsExpert && <p role="status">{t('Unele pagini necesită verificare specializată. Solicită acces autorizat înainte de trimitere; documentul original este păstrat.', 'Some pages need specialized review. Ask for authorized review before submitting; the original is preserved.')}</p>}
+      {!needsExpert && (review.missingCoveragePages || []).map((page: number) => {
+        const onPage = candidates.filter(g => g.pages.includes(page));
+        if (onPage.some(g => g.state !== 'Verified')) return null;
+        return <div key={page} className="panel">
+          <p>{t('Confirmă numărul de bonuri vizibile pe pagina', 'Confirm the number of receipts visible on page')} {page}.</p>
+          <a className="secondary" href={'/api/report-attachments/' + file.id + (file.mime === 'application/pdf' ? '#page=' + page : '')} target="_blank" rel="noreferrer">{t('Vezi originalul', 'View original')}</a>
+          <label className="field">{t('Număr de bonuri vizibile', 'Visible receipt count')}
+            <input type="number" min="0" max="50" value={visibleCounts[page] === -1 ? '' : visibleCounts[page] ?? ''} onChange={e => VisibleCounts(previous => ({...previous, [page]: e.target.value === '' ? -1 : Number(e.target.value)}))}/>
+          </label>
+          <button type="button" className="secondary" disabled={disabled || changing || !Number.isInteger(visibleCounts[page]) || visibleCounts[page] < 0}
+            onClick={() => perform(async () => {
+              await api(base + '/pages/' + page + '/coverage', 'POST', {version: report.version, page, visibleReceipts: visibleCounts[page]});
+              await refresh();
+            })}>{t('Confirm că toate bonurile sunt acoperite', 'Confirm all receipts are covered')}</button>
+        </div>;
+      })}
+      {!pending.length && !needsExpert && !review.missingCoveragePages?.length && <p className="muted">{t('Documentele sunt completate.', 'Documents are complete.')}</p>}
+    </section>;
+  }
   if (!data.available && (!file.ocr || ['Pending','Processing'].includes(JSON.parse(file.ocr).state)))
     return <p role="status">{t('Se citesc datele bonului…', 'Reading receipt details…')}</p>;
   if (!data.available)

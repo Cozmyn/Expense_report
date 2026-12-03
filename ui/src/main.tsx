@@ -883,7 +883,7 @@ function App() {
                   <h2>{t('Ghiduri', 'Help guides')}</h2>
                   
                   <ReportHelp t={t} />
-                  <OcrHelp t={t} />
+                  {(role('OcrTrainer') || role('Finance')) && <OcrHelp t={t} />}
                 </section>
               </div>
             </>
@@ -1149,6 +1149,8 @@ function ReportDetail({
   const approvalAssignments: Any[] = detail.approvalAssignments || [];
   const myApprovalAssignments = approvalAssignments.filter((assignment:Any)=>assignment.canApprove);
   const editable = own || financeReview;
+  // Finance's full OCR tools apply to authorized Finance edits, not personal drafts.
+  const ocrTools = financeReview || (own && me.roles.includes('OcrTrainer'));
   const decision = !financeWorkspace && myApprovalAssignments.length > 0;
   // Unlock expenses only after all required header fields have been saved.
   const headerReady = !!String(r.purpose || '').trim() && ['Personal','CompanyCard'].includes(r.payment) && !!r.costCenter?.trim()
@@ -1271,6 +1273,7 @@ function ReportDetail({
               onEditReportDetails={openHeader}
               employeeCostCenter={detail.employeeCostCenter || ''}
               finance={financeReview}
+              ocrTools={ocrTools}
               financeReason={financeReview ? reason : ''}
               draftStorageKey={
                 editing.sourceGroupId ? 'ocr-draft:' + editing.sourceGroupId : 'receipt-draft:' + r.id
@@ -1284,7 +1287,7 @@ function ReportDetail({
               t={t}
               busy={busy}
               onClose={() => Editing(null)}
-              onSeparateReceipts={!editing.id && editing.sourceGroupId && editing.sourceAttachmentId && r.attachments?.some((a:Any) => a.id === editing.sourceAttachmentId && a.receiptMode !== 'Single' && a.receiptMode !== 'Manual') ? () => {
+              onSeparateReceipts={ocrTools && !editing.id && editing.sourceGroupId && editing.sourceAttachmentId && r.attachments?.some((a:Any) => a.id === editing.sourceAttachmentId && a.receiptMode !== 'Single' && a.receiptMode !== 'Manual') ? () => {
                 SplitRequest({fileId:editing.sourceAttachmentId, groupId:editing.sourceGroupId});
                 Editing(null);
               } : undefined}
@@ -1715,6 +1718,7 @@ function ReportDetail({
         <CapturePanel
           report={r}
           compactFinance={financeWorkspace}
+          ocrTools={ocrTools}
           sectionRef={captureRef}
           t={t}
           run={run}

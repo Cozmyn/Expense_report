@@ -49,6 +49,7 @@ export default function ReceiptModal({
   onEditReportDetails,
   employeeCostCenter,
   finance,
+  ocrTools = false,
   financeReason = '',
   draftStorageKey,
   localDraftScope,
@@ -104,7 +105,7 @@ export default function ReceiptModal({
   const [ocrSelecting, OcrSelecting] = useState(false);
   const manualEdits = useRef<Record<string, number>>({});
   const financeReasonReady = !finance || financeReason.trim().length >= 3;
-  const canMapText = !!(expense.sourceGroupId && expense.sourceAttachmentId);
+  const canMapText = !!ocrTools && !!(expense.sourceGroupId && expense.sourceAttachmentId);
   const [lookup, Lookup] = useState<Any | null>(null);
   const [looking, Looking] = useState(false);
   useEffect(() => {
@@ -854,7 +855,7 @@ export default function ReceiptModal({
   const statusAction = (key: string) => {
     // Mapped fields already have their live status in the field-first list;
     // avoid a second (and potentially contradictory) provenance badge.
-    if (key === 'description') return null;
+    if (!ocrTools || key === 'description') return null;
     if (canMapText && ocrFields.includes(key)) return scanAction(key);
     if (!expense.ocrCandidate) return null;
     if (key === 'project' && !d.project) return null;
@@ -1035,7 +1036,7 @@ export default function ReceiptModal({
                 ? t('Editează bonul / documentul', 'Edit receipt / document')
                 : t('Adaugă un bon / document', 'Add receipt / document')}
             </h2>
-            {!expense.id && expense.sourceOriginal?.receiptMode !== 'Single' && expense.receiptCount > 0 && <div className="receipt-detected-summary">
+            {ocrTools && !expense.id && expense.sourceOriginal?.receiptMode !== 'Single' && expense.receiptCount > 0 && <div className="receipt-detected-summary">
               <strong>{t('OCR a detectat', 'OCR detected')} {expense.receiptCount} {expense.receiptCount === 1 ? t('bon', 'receipt') : t('bonuri', 'receipts')}</strong>
               <p className="receipt-position" role="status">
                 {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
@@ -1056,7 +1057,7 @@ export default function ReceiptModal({
             </button>
           </div>
         </div>
-        {!expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
+        {ocrTools && !expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
           f.source === 'ReceiptTextTemplate' || f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (
           <p className="receipt-hint" role="status">{t(
             'OCR a folosit poziții și etichete învățate din documente confirmate, inclusiv de la alți furnizori pentru bonurile fiscale. Verifică valorile din documentul actual.',
@@ -1208,7 +1209,7 @@ export default function ReceiptModal({
                   : t('OCR: CUI-ul companiei nu a fost identificat. Confirmă pe original.', 'OCR: company VAT ID was not detected. Confirm on original.')}</p>
               )}
             </section>}
-            {expense.ocrCandidate && !canMapText && (
+            {ocrTools && expense.ocrCandidate && !canMapText && (
               <div className={'issue ' + (needsAttention.length ? 'warning' : 'success')}
                 role="status" aria-live="polite">
                 <strong>{needsAttention.length
@@ -1228,7 +1229,7 @@ export default function ReceiptModal({
                 )}
               </div>
             )}
-            {expense.ocrCandidate && !canMapText && (
+            {ocrTools && expense.ocrCandidate && !canMapText && (
               <details className="receipt-ocr-review" aria-label={t('Propuneri OCR', 'OCR suggestions')}>
                 <summary>{t('Propuneri OCR', 'OCR suggestions')}</summary>
                 <p className="small muted">{t('Selectează o propunere pentru a ajunge la câmp.', 'Choose a suggestion to jump to its field.')}</p>
@@ -1409,7 +1410,7 @@ export default function ReceiptModal({
             </section>}
             <section className="receipt-section">
               <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Tipul cheltuielii', 'Expense category')}</h3>
-              {expense.ocrCandidate?.categorySuggestions?.length > 0 && (
+              {ocrTools && expense.ocrCandidate?.categorySuggestions?.length > 0 && (
                 <div className="receipt-hint">
                   <p>
                     {t(
@@ -1527,7 +1528,7 @@ export default function ReceiptModal({
                   onChange={(e) => set('description', e.target.value)}
                 />
               </Field>
-              {expense.ocrCandidate?.fields?.description?.value && !d.description && (
+              {ocrTools && expense.ocrCandidate?.fields?.description?.value && !d.description && (
                 <div className="receipt-hint">
                   <p>{t('Text identificat pe document (verifică dacă justifică cheltuiala):', 'Text detected on the document (check whether it justifies the expense):')} {expense.ocrCandidate.fields.description.value}</p>
                   <button type="button" className="secondary" disabled={busy || ocrSelecting}
@@ -1620,7 +1621,7 @@ export default function ReceiptModal({
                       <span className="vat-row-total"><small>{t('Total cotă', 'Rate total')}</small>
                         {displayVatMoney(totalFor(row))}
                       </span>
-                      {expense.ocrCandidate?.taxes?.some((tax: Any) => Number(tax.rate) === row.pct) && (
+                      {ocrTools && expense.ocrCandidate?.taxes?.some((tax: Any) => Number(tax.rate) === row.pct) && (
                         <small className="vat-row-note">{t('TVA propus de OCR — verifică pe bon.', 'OCR VAT suggestion — check the receipt.')}</small>
                       )}
                       {finance && vatDateReady && used.some(tax => tax.pct === row.pct) && rates(row.pct).length > 1 && (

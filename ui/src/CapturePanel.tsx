@@ -90,6 +90,10 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
         data.costCenter = candidate.defaults.costCenter || data.costCenter;
         data.project = candidate.defaults.project || data.project;
       }
+      // A suggestion is just an editable initial value. A saved empty or
+      // changed description always wins; never reinsert text after deletion.
+      if (!candidate.correctedExpense && candidate.fields?.description?.value)
+        data.description = String(candidate.fields.description.value);
       Object.assign(data, candidate.correctedExpense || {});
       // An old OCR proposal is evidence, not an authoritative fiscal name.
       if (data.supplier === candidate.fields?.supplier?.value) data.supplier = '';
@@ -122,7 +126,7 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
       };
 }
 
-export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, manualDisabled, sectionRef, editor, activeGroupId, autoFill, pendingIntake, busy, splitRequest, onSplitRequestHandled, compactFinance = false }: Any) {
+export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, manualDisabled, sectionRef, editor, activeGroupId, autoFill, pendingIntake, busy, splitRequest, onSplitRequestHandled, compactFinance = false, ocrTools = false }: Any) {
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [working, W] = useState(false),
     [progress, Progress] = useState(0),
@@ -141,7 +145,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   const files = (report.attachments || []).filter((f: Any) => !f.archived);
   const manualFiles = files.filter((f: Any) => f.receiptMode === 'Manual');
   const cleanManualFiles = manualFiles.filter((f: Any) => f.scan === 'Clean');
-  const mode = entryMode ?? (manualFiles.length && !files.some((f: Any) => f.capture) ? 'Manual' : 'OCR');
+  const mode = !ocrTools ? 'Manual' : entryMode ?? (manualFiles.length && !files.some((f: Any) => f.capture) ? 'Manual' : 'OCR');
   const manualSource = cleanManualFiles.find((f: Any) => f.id === (editing?.manualEntry ? editing.sourceAttachmentId : manualSourceId)) || cleanManualFiles[0];
   const manualWorkspace = mode === 'Manual' && (!editing || editing.manualEntry);
   const chooseManualSource = (id: string) => {
@@ -212,7 +216,8 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       let uncertainName = '';
       try {
         for (const [index, item] of selected.entries()) {
-          const { file, mode } = item;
+          const { file } = item;
+          const mode: IntakeMode = ocrTools ? item.mode : 'Manual';
           ActiveFile(file.name);
           uncertainName = file.name;
           pendingRegistration = false;
@@ -316,11 +321,11 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
           {mode === 'Manual' ? t('Adaugă documente justificative', 'Add supporting documents') : t('Adaugă bon / document', 'Add receipt / document')}
         </Button>
       </div>
-      <fieldset className="entry-mode-choice" disabled={intakeDisabled || queued.length > 0}>
+      {ocrTools && <fieldset className="entry-mode-choice" disabled={intakeDisabled || queued.length > 0}>
         <legend>{t('Cum completezi cheltuielile?', 'How will you enter expenses?')}</legend>
         <label><input type="radio" name="entry-mode" checked={mode === 'OCR'} onChange={() => { EntryMode('OCR'); }} /> {t('Cu OCR (citire automată)', 'With OCR (automatic reading)')}</label>
         <label><input type="radio" name="entry-mode" checked={mode === 'Manual'} onChange={() => { EntryMode('Manual'); AutoFillIds([]); }} /> {t('Fără OCR (completare manuală)', 'Without OCR (manual entry)')}</label>
-      </fieldset>
+      </fieldset>}
       {!editing && <div className="receipt-intake-grid receipt-intake-compact">
         {mode === 'OCR' && <label className="field">
           <span>{t('Ce conține documentul?', 'What does the document contain?')}</span>
@@ -492,7 +497,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 </button>
               </div>
             )}
-            {file.scan === 'Clean' && ocr?.state === 'Failed' && (
+            {ocrTools && file.scan === 'Clean' && ocr?.state === 'Failed' && (
               <div className="issue warning">
                 <p>{t('Extragerea a eșuat. Reîncearcă sau completează manual din acest original.', 'Extraction failed. Retry or enter details manually from this original.')}</p>
                 <button className="secondary" disabled={intakeDisabled || manualDisabled} onClick={() =>
@@ -510,13 +515,14 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 t={t}
                 run={run}
                 refresh={refresh}
-                autoOpen={mode === 'OCR' && !!autoFill && (autoFillIds === null || autoFillIds.includes(file.id)) && !intakeDisabled && !manualDisabled && !!ocr && !['Pending','Processing','Failed'].includes(ocr.state)}
+                advanced={ocrTools}
+                autoOpen={(mode === 'OCR' || !ocrTools) && !!autoFill && (autoFillIds === null || autoFillIds.includes(file.id)) && !intakeDisabled && !manualDisabled && !!ocr && !['Pending','Processing','Failed'].includes(ocr.state)}
                 activeEditingGroupId={activeGroupId}
                 requestedSplitGroupId={splitRequest?.fileId === file.id ? splitRequest.groupId : null}
                 onSplitRequestHandled={onSplitRequestHandled}
                 disabled={intakeDisabled}
                 createDisabled={manualDisabled}
-                propose={(candidate: Any, automatic = false) => { if (mode === 'Manual') EntryMode('OCR'); return propose(file, candidate, automatic); }}
+                propose={(candidate: Any, automatic = false) => { if (ocrTools && mode === 'Manual') EntryMode('OCR'); return propose(file, candidate, automatic); }}
                 linkExisting={(candidate: Any, line: Any) =>
                   edit({
                     ...line,
