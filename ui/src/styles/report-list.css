@@ -43,9 +43,13 @@
   font-size: var(--font-secondary); white-space: normal;
 }
 .reports-page-list .report-list-open svg { flex-shrink: 0; }
-.reports-page-list .report-list-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.reports-page-list .report-list-pagination { display: flex; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .reports-page-list .report-list-pagination > span { font-size: var(--font-secondary); color: var(--lm-muted); text-align: center; }
-.reports-page-list .report-list-pagination button { min-height: 44px; margin: 0; }
+.reports-page-list .report-list-pagination button {
+  min-height: 44px; margin: 0; width: auto; justify-content: center; gap: 8px;
+  border: 1px solid var(--lm-control-border); background: var(--lm-surface); color: var(--lm-brand-ink);
+}
+.reports-page-list .report-list-pagination button:hover:not(:disabled) { background: var(--lm-surface-subtle); }
 @media (max-width: 1250px) {
   .reports-page-list .list-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .reports-page-list .list-toolbar .search { grid-column: 1 / -1; }
