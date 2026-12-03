@@ -101,7 +101,7 @@ public class ImportTemplateHttpTests
     [Fact]
     public async Task EmployeePreviewParsesInactiveValuesAndRejectsUnknownHeaders()
     {
-        await using var f=new Factory();await f.Seed();
+        await using var f=new Factory{TestScanner=new CleanSyntheticCsv()};await f.Seed();
         using var admin=await Login(f,"admin");
         async Task<HttpResponseMessage> Preview(string csv)
         {
@@ -123,5 +123,9 @@ public class ImportTemplateHttpTests
         Assert.False(header.IsSuccessStatusCode);
         using var scope=f.Services.CreateScope();
         Assert.False(await scope.ServiceProvider.GetRequiredService<Db>().Users.AnyAsync(u=>u.UserName=="synthetic-inactive"));
+    }
+    private sealed class CleanSyntheticCsv : IDocumentScanner
+    {
+        public Task<bool> Clean(byte[] bytes,CancellationToken ct)=>Task.FromResult(bytes.Length>0);
     }
 }

@@ -125,11 +125,18 @@ public static class BankStatementReconciliation
         return final!=0&&Math.Sign(final)==Math.Sign(d.Amount)&&final==Rules.Money(final)?final:null;
     }
 
-    public static async Task ApplyBankValue(Db db,Reports svc,Report r,Line l,ClaimsPrincipal actor,string reason)
+    public static async Task ApplyBankValue(Db db,Reports svc,Report r,Line l,ClaimsPrincipal actor,string reason,bool importOnly=false)
     {
         if(!States.FinanceEdit(r.State)||r.EmployeeId==Reports.Actor(actor)||l.Data().Currency=="RON")return;
         var value=await VerifiedBankValue(db,l);
         if(!value.HasValue)return;
+        if(importOnly)
+        {
+            var ids=await db.Matches.AsNoTracking().Where(m=>m.LineId==l.Id).Select(m=>m.TransactionId).Distinct().ToListAsync();
+            var transactions=await db.Transactions.AsNoTracking().Where(t=>ids.Contains(t.Id)).ToListAsync();
+            var proof=(await Proofs(db,transactions)).ToLookup(a=>a.Entity);
+            if(transactions.Any(t=>!Proven(t,proof)))return;
+        }
         var existing=l.FxDecisionId.HasValue?await db.FxDecisions.FindAsync(l.FxDecisionId):null;
         if(existing?.Source=="BANK_STATEMENT"&&existing.InputHash==FinancialCalculations.SourceHash(l)&&existing.FinalRon==value&&l.FinanceRon==value)return;
         var transaction=await db.Matches.AsNoTracking().Where(m=>m.LineId==l.Id).OrderBy(m=>m.Id).Select(m=>m.TransactionId).FirstAsync();

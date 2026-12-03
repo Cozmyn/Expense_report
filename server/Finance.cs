@@ -140,11 +140,12 @@ public static class Finance
         );
         f.MapGet(
             "/lines",
-            async (Db db) =>
+            async (Db db,HttpContext c) =>
             {
                 var lines = await db.Lines.Where(l => !l.Archived).ToListAsync();
                 var reports = await db.Reports.ToDictionaryAsync(r => r.Id);
                 var matches = await db.Matches.ToListAsync();
+                var locked=(await db.Batches.AsNoTracking().Where(b=>b.State=="Exported"||b.State=="Posted").Select(b=>b.ReportId).ToListAsync()).ToHashSet();
                 return lines
                     .Where(l =>
                         (
@@ -163,14 +164,32 @@ public static class Finance
                         reportNumber = reports[l.ReportId].Number,
                         state = reports[l.ReportId].State,
                         version = reports[l.ReportId].Version,
+                        reconciled=l.Reconciled,overrideReason=l.OverrideReason,
+                        canMatch=reports[l.ReportId].EmployeeId!=Reports.Actor(c.User)&&!locked.Contains(l.ReportId),
                         remaining = l.Data().Amount - matches.Where(m => m.LineId == l.Id).Sum(m => m.Amount),
                     });
             }
         );
         f.MapGet(
             "/transactions",
-            async (Db db) =>
-                new { transactions = await db.Transactions.ToListAsync(), matches = await db.Matches.ToListAsync() }
+            async (Db db,HttpContext c) =>
+            {
+                var transactions=await db.Transactions.AsNoTracking().ToListAsync();
+                var matches=await db.Matches.AsNoTracking().ToListAsync();
+                var ids=matches.Select(m=>m.LineId).Distinct().ToList();
+                var receipts=await db.Lines.AsNoTracking().Where(l=>ids.Contains(l.Id)).ToDictionaryAsync(l=>l.Id);
+                var reportIds=receipts.Values.Select(l=>l.ReportId).Distinct().ToList();
+                var reports=await db.Reports.AsNoTracking().Where(r=>reportIds.Contains(r.Id)).ToDictionaryAsync(r=>r.Id);
+                var locked=(await db.Batches.AsNoTracking().Where(b=>reportIds.Contains(b.ReportId)&&(b.State=="Exported"||b.State=="Posted")).Select(b=>b.ReportId).ToListAsync()).ToHashSet();
+                return new {transactions,matches=matches.Select(m=>{
+                    var line=receipts.GetValueOrDefault(m.LineId);
+                    var report=line==null?null:reports.GetValueOrDefault(line.ReportId);
+                    return new {m.Id,m.TransactionId,m.LineId,m.Amount,m.Ron,m.Actor,
+                        reportId=report?.Id,reportNumber=report?.Number,position=line?.Position,
+                        canUndo=report!=null&&report.EmployeeId!=Reports.Actor(c.User)&&!locked.Contains(report.Id)
+                            &&(States.FinanceEdit(report.State)||report.State is States.Manager or States.Reapproval)};
+                })};
+            }
         );
         f.MapPost("/transactions/preview",async(BankInput i,Db db)=>{
             await Card(db,i.CardId);
@@ -608,9 +627,9 @@ public static class Finance
         // Persist inside the outer transaction, so the complete allocation is
         // visible to the bank-value proof and to subsequent rows in this batch.
         await db.SaveChangesAsync();
-        if(States.FinanceEdit(r.State))await BankStatementReconciliation.ApplyBankValue(db,svc,r,l,actor,"Valoare bancară reconciliată / Reconciled bank value");
+        if(States.FinanceEdit(r.State))await BankStatementReconciliation.ApplyBankValue(db,svc,r,l,actor,"Valoare bancară reconciliată / Reconciled bank value",importOnly:true);
         Reports.Touch(r);
-        svc.Log(actor, r.Id, l.Id.ToString(), automatic?"CardMatchedAutomatically":"CardMatched", after: new{match=m,transaction=BankTreatments.Fingerprint(t)},reason:automatic?"Exact unique card, currency, amount and date / Potrivire exactă unică":null);
+        svc.Log(actor, r.Id, l.Id.ToString(), automatic?"CardMatchedAutomatically":"CardMatched", after: m,reason:automatic?"Exact unique card, currency, amount and date / Potrivire exactă unică":null);
         return r;
     }
 

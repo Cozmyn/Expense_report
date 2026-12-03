@@ -722,3 +722,22 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 .employee-import-content{min-width:0;padding:12px 0 0}
 @media(max-width:980px){.admin-users-layout.has-editor{grid-template-columns:minmax(0,1fr)}.admin-users-editor{border-left:0;border-top:1px solid var(--border);padding:14px 0 0}}
 @media(max-width:480px){.import-progress li{flex-direction:column;align-items:flex-start;gap:5px}.import-progress .workflow-icon{width:26px;height:26px}.finance-focus-tab{min-height:84px}}
+
+/* Bank statement coverage: desktop ledger, accessible status cues and mobile scroll. */
+.statement-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin:12px 0}
+.statement-kpis .import-count{display:grid;gap:4px;align-content:start}
+.statement-kpis .import-count[data-tone="warning"]{background:var(--lm-warning-surface,#fff3d4);color:var(--lm-warning,#854d0e)}
+.statement-ledger{min-width:760px}
+.statement-ledger td{vertical-align:top}
+.statement-ledger small{display:block;color:var(--muted);margin:4px 0}
+.statement-description{display:block;white-space:normal;overflow-wrap:anywhere;max-width:320px}
+.statement-status{display:inline-flex;font-weight:600;white-space:normal;padding:5px 8px;border-radius:6px;max-width:100%;background:var(--lm-legacy-subtle,#eef2f6)}
+.statement-status[data-status="matched"]{background:var(--lm-success-surface,#e2f5eb);color:var(--lm-success,#166534)}
+.statement-status[data-status="partial"]{background:var(--lm-warning-surface,#fff3d4);color:var(--lm-warning,#854d0e)}
+.statement-status[data-status="unmatched"]{background:var(--lm-danger-surface,#fee2e2);color:var(--lm-danger,#991b1b)}
+.statement-allocation{margin:0 0 8px;padding:0 0 6px;border-bottom:1px solid var(--border)}
+.statement-allocation .text-button{white-space:normal;text-align:left}
+.statement-candidates{display:grid;gap:8px;margin:10px 0}
+.statement-candidates button{display:flex;justify-content:space-between;gap:12px;white-space:normal;text-align:left}
+.statement-candidates .is-current{outline:2px solid var(--lm-primary);outline-offset:-2px}
+.statement-tabs{flex-wrap:wrap}

@@ -207,7 +207,7 @@ test('Reversible reset, statement charges and independent Finance policy approva
   await fp.goto('/');
   await expect(fp.getByRole('heading', { name: 'Privire de ansamblu', exact: true })).toBeVisible();
   await navigate(fp, 'Carduri și tranzacții');
-  await fp.getByText('Principal, comisioane și adaos FX', { exact: true }).click();
+  await fp.getByText('Excepții: comisioane, adaos FX și reversări', { exact: true }).click();
   await fp
     .getByLabel('Tranzacție de clasificat', { exact: true })
     .selectOption({ label: 'TX-' + tag + ' · 51,00 RON' });
