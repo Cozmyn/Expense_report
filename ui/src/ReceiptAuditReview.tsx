@@ -76,6 +76,9 @@ export default function ReceiptAuditReview({
   const mismatches = ordered.filter((key) => !isMatch(key));
   const document = attachment ? {
     ...attachment,
+    id: String(attachment.id),
+    name: String(attachment.name || ''),
+    mime: String(attachment.mime || ''),
     reportId: isReportAttachment ? report.id : undefined,
     url: (isReportAttachment ? '/api/report-attachments/' : '/api/evidence/') + attachment.id,
     previewUrl: isReportAttachment && attachment.mime === 'image/heic'
