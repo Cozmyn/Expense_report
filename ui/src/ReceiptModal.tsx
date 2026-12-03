@@ -106,7 +106,7 @@ export default function ReceiptModal({
   const [ocrSelecting, OcrSelecting] = useState(false);
   const manualEdits = useRef<Record<string, number>>({});
   const financeReasonReady = !finance || financeReason.trim().length >= 3;
-  const canMapText = !!ocrTools && !expense.manualCountSlot && !!(expense.sourceGroupId && expense.sourceAttachmentId);
+  const canMapText = !!ocrTools && !!(expense.sourceGroupId && expense.sourceAttachmentId);
   const [lookup, Lookup] = useState<Any | null>(null);
   const [looking, Looking] = useState(false);
   useEffect(() => {
@@ -1058,7 +1058,7 @@ export default function ReceiptModal({
             </button>
           </div>
         </div>
-        {expense.manualCountSlot && <p className="receipt-hint">{t('Completează acest bon direct din original. Nu este necesară delimitarea OCR.', 'Enter this receipt directly from the original. No OCR drawing is needed.')}</p>}
+        {expense.manualCountSlot && <p className="receipt-hint">{t('Textul OCR aparține întregului document. Alege din OCR doar valorile bonului curent sau scrie-le manual. Nu trebuie să delimitezi nimic.', 'OCR text belongs to the whole document. Choose only values for the current receipt, or type them manually. No drawing is required.')}</p>}
         {ocrTools && !expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
           f.source === 'ReceiptTextTemplate' || f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (
           <p className="receipt-hint" role="status">{t(

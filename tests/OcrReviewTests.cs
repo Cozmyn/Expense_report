@@ -191,7 +191,27 @@ public class OcrReviewTests
             Assert.Empty(slot.GetProperty("taxes").EnumerateArray());
             Assert.Equal(2, slot.GetProperty("pages").GetArrayLength());
         }
+        // Correcting the count must not hide OCR text or contaminate other slots.
+        var textPath = $"/api/reports/{r}/documents/{d}/groups/{slots[0].GetProperty("id").GetGuid()}";
+        var textSource = await alice.GetFromJsonAsync<JsonElement>(textPath + "/text-lines");
+        var totalRow = textSource.GetProperty("lines").EnumerateArray()
+            .First(l => l.GetProperty("text").GetString()!.Contains("TOTAL"));
+        var attempt = textSource.GetProperty("attemptId");
+        Key(alice);
+        var selection = await alice.PostAsJsonAsync(textPath + "/select-text",
+            new OcrTextChoice(textSource.GetProperty("version").GetInt64(), "amount",
+                totalRow.GetProperty("page").GetInt32(), totalRow.GetProperty("number").GetInt32(), 0,
+                attempt.ValueKind == JsonValueKind.Null ? null : attempt.GetGuid(), null));
+        Assert.True(selection.IsSuccessStatusCode, await selection.Content.ReadAsStringAsync());
+        review = (await View(alice, r, d)).GetProperty("review");
+        var mapped = review.GetProperty("candidates")[0].GetProperty("fields").GetProperty("amount");
+        Assert.Equal("10.00", mapped.GetProperty("value").GetString());
+        Assert.Equal("HumanTextSelected", mapped.GetProperty("source").GetString());
+        Assert.False(mapped.TryGetProperty("textAnchor", out var anchor) && anchor.ValueKind != JsonValueKind.Null);
+        foreach (var other in review.GetProperty("candidates").EnumerateArray().Skip(1))
+            Assert.Empty(other.GetProperty("fields").EnumerateObject());
         var denied = await Login(f, "bob");
+        Assert.Equal(HttpStatusCode.NotFound, (await denied.GetAsync(textPath + "/text-lines")).StatusCode);
         Key(denied);
         Assert.Equal(HttpStatusCode.NotFound, (await denied.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/receipt-count",
             new ReceiptCountCommand(review.GetProperty("version").GetInt64(), 2))).StatusCode);
@@ -212,6 +232,33 @@ public class OcrReviewTests
         Assert.Equal(count, Serialization.Read<List<Guid>>(report.Attachments.Single().CoveredLines).Count);
         Assert.Empty(await OcrReviews.Problems(db, report));
         Assert.Equal(0, await db.Audits.CountAsync(a => a.ReportId == r && a.Action == OcrAccess.TrainingAction));
+    }
+
+    [Fact]
+    public async Task ReadableTextWithoutDetectedReceiptsRemainsSelectableAfterManualCount()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 1, "MAGAZIN TEST\nMULTUMIM PENTRU VIZITA", ReceiptCountReview.Mode);
+        var alice = await Login(f, "alice");
+        var review = (await View(alice, r, d)).GetProperty("review");
+        Assert.Equal(0, review.GetProperty("receiptCount").GetProperty("detected").GetInt32());
+        Assert.Equal(1, review.GetProperty("receiptCount").GetProperty("readablePages").GetInt32());
+        Assert.Equal(0, review.GetProperty("receiptCount").GetProperty("failedPages").GetInt32());
+        Key(alice);
+        var confirmed = await alice.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/receipt-count",
+            new ReceiptCountCommand(review.GetProperty("version").GetInt64(), 2));
+        Assert.True(confirmed.IsSuccessStatusCode, await confirmed.Content.ReadAsStringAsync());
+        review = (await View(alice, r, d)).GetProperty("review");
+        foreach (var slot in review.GetProperty("candidates").EnumerateArray())
+        {
+            Assert.True(slot.GetProperty("manualCountSlot").GetBoolean());
+            Assert.Empty(slot.GetProperty("fields").EnumerateObject());
+            var lines = await alice.GetFromJsonAsync<JsonElement>(
+                $"/api/reports/{r}/documents/{d}/groups/{slot.GetProperty("id").GetGuid()}/text-lines");
+            Assert.Contains(lines.GetProperty("lines").EnumerateArray(),
+                line => line.GetProperty("text").GetString() == "MAGAZIN TEST");
+        }
     }
 
     [Fact]

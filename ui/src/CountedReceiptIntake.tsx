@@ -27,7 +27,9 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
   }, [base, report.version, file.ocr, retry]);
   const review = data?.review;
   const summary = review?.receiptCount;
-  const ready = !!summary && review.version === report.version;
+  const ocrState = file.ocr ? JSON.parse(file.ocr).state : null;
+  const processing = ocrState === 'Pending' || ocrState === 'Processing';
+  const ready = !!summary && review.version === report.version && !processing;
   const pending = (review?.candidates || []).filter((g: Any) => g.state === 'ReviewRequired' && !g.expenseId);
   const first = pending[0];
   const locked = disabled || changing || !ready;
@@ -59,6 +61,8 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
   if (!summary) return <p role="alert">{t('Numărul nu este disponibil. Actualizează pagina.','Receipt count unavailable. Refresh the page.')}</p>;
   const confirmed = summary.confirmed as number | null;
   const detected = Number(summary.detected || 0);
+  const readablePages = Number(summary.readablePages || 0);
+  const failedPages = Number(summary.failedPages || 0);
   const saved = Number(summary.saved || 0);
   const maximum = Math.max(0, Math.min(50, 50 - report.lines.length + saved));
   const minimum = Math.max(1, saved);
@@ -80,10 +84,21 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
         {confirmed ? <CheckCircle2 size={24} aria-hidden="true"/> : <Receipt size={24} aria-hidden="true"/>}
         <h3>{confirmed ? t('Număr de bonuri confirmat','Receipt count confirmed')
           : detected ? t('OCR a găsit','OCR found') + ' ' + detected + ' ' + (detected === 1 ? t('bon','receipt') : t('bonuri','receipts'))
-          : t('OCR nu a identificat bonuri sigur','OCR could not reliably identify receipts')}</h3>
+          : readablePages > 0
+            ? t('Textul a fost citit, dar numărul de bonuri nu a fost identificat', 'Text was read, but the receipt count could not be determined')
+            : t('OCR nu a extras text lizibil', 'OCR did not extract readable text')}</h3>
       </div>
-      {!confirmed && <p>{t('Verifică documentul original. Câte bonuri distincte conține? Nu trebuie să selectezi sau să delimitezi nimic.',
-        'Check the original document. How many distinct receipts does it contain? No selecting or drawing is required.')}</p>}
+      {!confirmed && <p>{t('Verifică documentul original și confirmă câte bonuri distincte conține. Nu trebuie să desenezi sau să delimitezi nimic.',
+        'Check the original and confirm how many distinct receipts it contains. No drawing or boundary selection is required.')}</p>}
+      {processing ? <p role="status">{t('Se recitește documentul…', 'Re-reading the document…')}</p> : <>
+        {readablePages > 0 && <p className="small muted" role="status">{t('Text OCR disponibil pe', 'OCR text available on')} {readablePages}/{review.pageCount} {t('pagini. Îl poți folosi și după corectarea numărului.', 'pages. You can use it even after correcting the count.')}</p>}
+        {failedPages > 0 && <p className="small issue warning">{failedPages} {t('pagini nu au putut fi citite. Verifică originalul.', 'pages could not be read. Check the original.')}</p>}
+        {authorized && ocrState !== 'Failed' && (!readablePages || failedPages > 0) && <button type="button" className="secondary" disabled={locked}
+          onClick={() => perform(async () => {
+            await api(base + '/extract', 'POST', {version:review.version, reason:reason || undefined});
+            await refresh(); Retry(n => n + 1);
+          })}>{t('Reîncearcă citirea OCR', 'Retry OCR reading')}</button>}
+      </>}
       {confirmed && <p role="status"><strong>{saved} / {confirmed}</strong> {t('bonuri salvate','receipts saved')}</p>}
       {!authorized && !confirmed && <p>{t('Confirmarea necesită acces OCR autorizat.','Confirmation requires authorized OCR access.')}</p>}
       {!confirmed && !adjusting && authorized && <div className="actions">
@@ -99,8 +114,8 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
           <input type="number" min={minimum} max={maximum} step={1} value={count} disabled={locked}
             onChange={e => Count(e.target.value)} />
         </label>
-        <p className="small muted">{t('Dacă numărul diferă, completezi bonurile rămase manual, unul câte unul, din același original.',
-          'If the count differs, enter the remaining receipts manually, one at a time, from the same original.')}</p>
+        <p className="small muted">{t('Dacă numărul diferă, completezi bonurile unul câte unul. Poți selecta valorile din textul OCR disponibil sau le poți scrie manual.',
+          'If the count differs, enter receipts one at a time. Choose values from available OCR text or type them manually.')}</p>
         <div className="actions">
           <button type="button" className="primary" disabled={locked || !valid} onClick={() => confirm(Number(count))}>
             {t('Confirmă și începe completarea','Confirm and start entry')}

@@ -179,10 +179,14 @@ public static class OcrTextSelection
         var item = await db.DocumentGroups.SingleOrDefaultAsync(g => g.Id == group && g.BundleId == document);
         Guard.Require(review != null && item != null && OcrReviews.Active(item),
             "ocr_group", "Grup OCR indisponibil.", "OCR group unavailable.", 404);
-        Guard.Require(!ReceiptCountReview.WholeDocument(item!), "ocr_manual_slot",
-            "Completează acest bon manual din original.", "Enter this receipt manually from the original.", 409);
-        var scoped = await ScopedReceiptRecognition.Load(db, report.Id, document, item!);
-        if (scoped is { } recognised) return (item!, recognised.Result, recognised.Id);
+        // A count-corrected slot has no per-receipt geometry. It can still use
+        // the complete OCR text of its own original, with explicit user selection.
+        // Never substitute a scoped re-recognition for that shared original.
+        if (!ReceiptCountReview.WholeDocument(item!))
+        {
+            var scoped = await ScopedReceiptRecognition.Load(db, report.Id, document, item!);
+            if (scoped is { } recognised) return (item!, recognised.Result, recognised.Id);
+        }
         var attempt = await db.ExtractionAttempts.Where(a => a.BundleId == document)
             .OrderByDescending(a => a.Created).ThenByDescending(a => a.Id).FirstOrDefaultAsync();
         return (item!, Serialization.Read<OcrResult>(attempt?.Json ?? review!.OriginalExtraction), attempt?.Id);
@@ -272,7 +276,9 @@ public static class OcrTextSelection
                         "The company's VAT ID cannot be the supplier's VAT ID.");
                 }
                 var exact = index >= 0;
-                var learnable = exact && Learnable(input.Field);
+                // The selected row is valid evidence for this field, not evidence
+                // of a reliable per-receipt boundary or a reusable OCR template.
+                var learnable = exact && !ReceiptCountReview.WholeDocument(item) && Learnable(input.Field);
                 var before = item.Fields;
                 var fields = Serialization.Read<Dictionary<string, OcrField>>(before);
                 fields[input.Field] = new OcrField(value, line.Page, line.Text,

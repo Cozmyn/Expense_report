@@ -1157,7 +1157,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     ].forEach((line, n) => ctx.fillText(line, 80, 100 + n * 120));
     return canvas.toDataURL('image/png').split(',')[1];
   }, suffix);
-  await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Single');
+  // Exercise the new default intake with a real raster image (PaddleOCR),
+  // rather than only testing the PDF text layer or the legacy Single mode.
+  await expect(page.getByRole('combobox', {name:'Ce conține documentul?', exact:true})).toHaveValue('Counted');
   await page
     .getByLabel('Adaugă PDF sau fotografie', { exact: true })
     .setInputFiles({
@@ -1165,17 +1167,19 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       mimeType: 'image/png',
       buffer: Buffer.from(scanData, 'base64'),
     });
-  // New clean scan goes straight to the unified editor; no preliminary
-  // viewer and no click on Review and create is required. Include the
-  // extraction state in a failure rather than waiting on an absent editor
-  // without showing the cause (no receipt fields or secrets in diagnostics).
+  // The counted mode must actually read a raster image, not just queue a job.
+  // Confirm the detected count before the receipt editor opens.
   try {
-    await expect(dialog).toBeVisible({timeout:90000});
+    const scanCount = page.getByRole('region',{name:'Confirmarea numărului de bonuri',exact:true});
+    await expect(scanCount.getByRole('heading',{name:'OCR a găsit 1 bon',exact:true})).toBeVisible({timeout:90000});
+    await expect(scanCount.getByText(/Text OCR disponibil pe 1\/1 pagini/)).toBeVisible();
+    await scanCount.getByRole('button',{name:'Da, sunt 1 bon',exact:true}).click();
+    await expect(dialog).toBeVisible({timeout:30000});
   } catch (error) {
     const report = (await (await employee.get('/api/reports/' + scannedReport.id)).json()).report;
     const source = report.attachments[0];
     const extraction = source?.ocr ? JSON.parse(source.ocr) : null;
-    console.log('Single-image OCR diagnostics', JSON.stringify({
+    console.log('Counted-image OCR diagnostics', JSON.stringify({
       scan:source?.scan, state:extraction?.state,
       pages:extraction?.pages?.map((p:any)=>({number:p.number,error:p.error,boundaryReview:p.boundaryReview})),
       candidates:extraction?.candidates?.length
@@ -1393,8 +1397,16 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await expect(dialog.getByLabel('Total bon în moneda documentului',{exact:true})).toHaveValue('');
     await dialog.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
     await dialog.getByLabel('Data bonului / documentului',{exact:true}).fill('2026-10-15');
-    await dialog.getByLabel('Moneda bonului',{exact:true}).fill('RON');
-    await dialog.getByLabel('Total bon în moneda documentului',{exact:true}).fill(amount);
+    await dialog.getByLabel('Moneda bonului',{exact:true}).selectOption('RON');
+    const textPane = dialog.getByRole('region',{name:'Text extras OCR',exact:true});
+    await expect(textPane.locator('.ocr-text-line').filter({hasText:/TOTAL\s+12[.,]00/i})).toBeVisible();
+    if (index < 2) {
+      await dialog.getByRole('button',{name:'Alege din textul OCR: Total',exact:true}).click();
+      const rawAmount = index === 0 ? /TOTAL\s+12[.,]00/i : /TOTAL\s+23[.,]00/i;
+      await textPane.locator('.ocr-text-line').filter({hasText:rawAmount}).first().click();
+      await expect(dialog.getByLabel('Total bon în moneda documentului',{exact:true})).toHaveValue(amount+'.00');
+      await expect(textPane).toHaveAttribute('aria-busy','false');
+    } else await dialog.getByLabel('Total bon în moneda documentului',{exact:true}).fill(amount);
     await dialog.getByLabel('Tip cheltuială',{exact:true}).selectOption(cat);
     await dialog.getByLabel('Descriere / justificare',{exact:true}).fill('Counted receipt '+index);
     await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
