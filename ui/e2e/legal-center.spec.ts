@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('public legal pages, translations and downloadable legal inventory do not require authentication', async ({page,request}) => {
+test('public legal pages, translations and downloadable legal inventory do not require authentication', async ({page,request},info) => {
   await page.addInitScript(() => { if (!localStorage.getItem('decont.language')) localStorage.setItem('decont.language','ro'); });
   const result = await request.get('/api/legal/public');
   expect(result.ok()).toBeTruthy();
@@ -14,11 +14,27 @@ test('public legal pages, translations and downloadable legal inventory do not r
   await page.goto('/legal');
   await expect(page.getByRole('heading',{name:'Identificarea furnizorului'})).toBeVisible();
   await expect(page.getByText('55448819',{exact:true})).toBeVisible();
+  await expect(page.locator('.legal-document-list a')).toHaveCount(8);
+  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
+  await info.attach('legal-center-light-'+info.project.name,{body:await page.screenshot({fullPage:true,animations:'disabled'}),contentType:'image/png'});
+  const theme=page.getByTestId('theme-mode');
+  const current=await page.locator('html').getAttribute('data-theme');
+  if(current!=='dark') {
+    await theme.click();
+    if(await page.locator('html').getAttribute('data-theme')!=='dark') await theme.click();
+  }
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await info.attach('legal-center-dark-'+info.project.name,{body:await page.screenshot({fullPage:true,animations:'disabled'}),contentType:'image/png'});
   const nav=page.getByRole('navigation',{name:'Navigare juridică'});
   for(const d of bundle.documents){
     await nav.locator('a[href="/legal/'+d.id+'"]').click();
     await expect(page.getByRole('heading',{level:1,name:d.title.ro,exact:true})).toBeVisible();
     await expect(page.getByRole('article',{name:d.title.ro})).toBeVisible();
+    const contents=page.getByRole('navigation',{name:'Cuprinsul documentului'});
+    await expect(contents.getByRole('link')).toHaveCount(d.sections.length);
+    await contents.getByRole('link').first().click();
+    await expect(page).toHaveURL(/#legal-section-1$/);
+    await expect(page.locator('#legal-section-1')).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual((page.viewportSize()?.width??1280)+2);
   }
   await nav.getByRole('link',{name:'Confidențialitate',exact:true}).click();

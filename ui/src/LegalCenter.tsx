@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, CheckCircle2, Download, FileText, Globe, Printer } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Building2, CheckCircle2, ChevronRight, CircleAlert, Cookie, Download, FileText, Globe, KeyRound, LayoutGrid, Package, Printer, Scale, ShieldCheck, Database, LockKeyhole } from 'lucide-react';
+import { ThemeModeButton } from './components/theme/ThemeProvider';
 import { api } from './api';
 
 type Language = 'ro' | 'en';
@@ -28,6 +29,16 @@ const links = [
   ['third-party','Componente terțe','Third-party components'],
   ['legislation','Legislație','Legislation'],
 ] as const;
+const documentMeta: Record<string, { icon: typeof FileText; summary: Bilingual }> = {
+  terms: {icon:FileText,summary:{ro:'Regulile utilizării profesionale și responsabilitățile părților.',en:'Professional use rules and the parties’ responsibilities.'}},
+  privacy: {icon:ShieldCheck,summary:{ro:'Scopurile prelucrării, destinatarii, retenția și drepturile GDPR.',en:'Processing purposes, recipients, retention and GDPR rights.'}},
+  cookies: {icon:Cookie,summary:{ro:'Sesiuni, preferințe și recuperarea ciornelor din browser.',en:'Sessions, preferences and browser draft recovery.'}},
+  license: {icon:KeyRound,summary:{ro:'Dreptul de utilizare și proprietatea intelectuală TAVRO.',en:'Usage rights and TAVRO intellectual property.'}},
+  exit: {icon:Database,summary:{ro:'Accesul la date, exportul și încetarea serviciului.',en:'Data access, export and service termination.'}},
+  security: {icon:LockKeyhole,summary:{ro:'Controale de securitate, incidente și verificarea OCR.',en:'Security controls, incidents and OCR verification.'}},
+  'third-party': {icon:Package,summary:{ro:'Componentele distribuite și notificările lor de licență.',en:'Distributed components and their license notices.'}},
+  legislation: {icon:Scale,summary:{ro:'Actele normative și sursele de referință oficiale.',en:'Applicable legislation and official reference sources.'}},
+};
 export const isLegalPath = (path: string) => /^\/legal(?:\/(?:terms|privacy|cookies|license|exit|security|third-party|legislation))?\/?$/.test(path);
 
 export function LegalFooter({t,newTab=true}: {t:Translate;newTab?:boolean}) {
@@ -113,27 +124,38 @@ export function LegalCenterPage() {
     <header className="legal-topbar">
       <a className="legal-brand" href="/"><span className="brand-symbol">d.</span><span><strong>decont</strong><small>TAVRO LABS S.R.L.</small></span></a>
       <div className="legal-actions">
+        <ThemeModeButton t={t} compact />
         <button type="button" className="secondary" onClick={changeLang}><Globe size={17}/>{lang==='ro'?'English':'Română'}</button>
         <a className="secondary legal-back" href="/"><ArrowLeft size={17}/>{t('Înapoi la aplicație','Back to application')}</a>
       </div>
     </header>
     <div className="legal-layout">
       <nav className="panel legal-navigation" aria-label={t('Navigare juridică','Legal navigation')}>
-        <a href="/legal" aria-current={!selected?'page':undefined}>{t('Centrul juridic','Legal center')}</a>
-        {links.map(([id,ro,en])=><a key={id} href={'/legal/'+id} aria-current={selected===id?'page':undefined}>{t(ro,en)}</a>)}
+        <div className="legal-nav-label">{t('DOCUMENTAȚIE','DOCUMENTATION')}</div>
+        <a href="/legal" aria-current={!selected?'page':undefined}><LayoutGrid size={18} aria-hidden="true"/><span>{t('Centrul juridic','Legal center')}</span></a>
+        {links.map(([id,ro,en])=>{
+          const Icon=documentMeta[id].icon;
+          return <a key={id} href={'/legal/'+id} aria-current={selected===id?'page':undefined}><Icon size={18} aria-hidden="true"/><span>{t(ro,en)}</span></a>;
+        })}
       </nav>
       <main id="legal-main" className="legal-main" tabIndex={-1}>
-        <div className="legal-heading">
-          <span className="eyebrow">{t('JURIDIC ȘI CONFORMITATE','LEGAL AND COMPLIANCE')}</span>
-          <h1>{selectedDocument?.title[lang] || t('Centrul juridic Decont','Decont legal center')}</h1>
-          <p>{t('Software profesional licențiat. Informații despre furnizor, drepturi, utilizare și protecția datelor.','Licensed professional software. Information on the provider, rights, use and data protection.')}</p>
+        <div className={'legal-heading'+(!selected?' legal-heading-home':'')}>
+          <div className="legal-breadcrumb"><a href="/legal">{t('Centrul juridic','Legal center')}</a>{selected&&<><ChevronRight size={16} aria-hidden="true"/><span>{selectedDocument?.title[lang]||links.find(l=>l[0]===selected)?.[lang==='ro'?1:2]}</span></>}</div>
+          <div className="legal-heading-content">
+            <div>
+              <span className="eyebrow">{t('JURIDIC ȘI CONFORMITATE','LEGAL AND COMPLIANCE')}</span>
+              <h1>{selectedDocument?.title[lang] || t('Centrul juridic Decont','Decont legal center')}</h1>
+              <p>{selected&&documentMeta[selected]?documentMeta[selected].summary[lang]:t('Software profesional licențiat. Informații despre furnizor, drepturi, utilizare și protecția datelor.','Licensed professional software. Information on the provider, rights, use and data protection.')}</p>
+            </div>
+            <div className="legal-heading-mark" aria-hidden="true"><Scale size={42} strokeWidth={1.4}/></div>
+          </div>
         </div>
         {loadError && <p className="panel error" role="alert">{t('Documentele nu au putut fi încărcate.','Legal documents could not be loaded.')} <button type="button" className="secondary" onClick={()=>Reload(n=>n+1)}>{t('Reîncearcă','Retry')}</button></p>}
         {!bundle&&!loadError&&<p role="status">{t('Se încarcă documentele juridice…','Loading legal documents…')}</p>}
         {bundle&&<>
           <section className={'panel legal-version'+(bundle.published?'':' legal-draft')} aria-label={t('Versiune juridică','Legal version')}>
-            <div><strong>{bundle.published?t('Informare aprobată pentru această instalare','Notice approved for this installation'):t('Documentație în curs de aprobare','Documentation pending approval')}</strong>
-              <p>{t('Versiune','Version')} {bundle.version} · {bundle.revisionDate}</p>
+            <div className="legal-version-copy"><span className="legal-version-state">{bundle.published?<CheckCircle2 size={20} aria-hidden="true"/>:<CircleAlert size={20} aria-hidden="true"/>}<strong>{bundle.published?t('Informare aprobată pentru această instalare','Notice approved for this installation'):t('Documentație în curs de aprobare','Documentation pending approval')}</strong></span>
+              <p className="legal-version-meta">{t('Versiune','Version')} <strong>{bundle.version}</strong> · <time dateTime={bundle.revisionDate}>{bundle.revisionDate}</time></p>
               {!bundle.published&&<p>{t('Conținut propus; datele și avizul pentru instalarea clientului trebuie finalizate înainte de utilizarea comercială.','Proposed content; installation details and approval must be completed before commercial use.')}</p>}</div>
             <div className="legal-actions">
               <a className="secondary" href="/api/legal/public/download" download><Download size={17}/>{t('Descarcă documentele (JSON)','Download documents (JSON)')}</a>
@@ -142,7 +164,7 @@ export function LegalCenterPage() {
             <details><summary>{t('Amprenta versiunii (SHA-256)','Version fingerprint (SHA-256)')}</summary><code>{bundle.digest}</code></details>
           </section>
           {(!selected||selected==='terms'||selected==='privacy'||selected==='license')&&<section className="panel legal-document" aria-labelledby="legal-provider">
-            <h2 id="legal-provider">{t('Identificarea furnizorului','Provider identification')}</h2>
+            <div className="legal-section-heading"><span className="legal-card-icon"><Building2 size={23} aria-hidden="true"/></span><h2 id="legal-provider">{t('Identificarea furnizorului','Provider identification')}</h2></div>
             <dl className="legal-facts">
               <div><dt>{t('Denumire','Company')}</dt><dd>{bundle.provider.name}</dd></div>
               <div><dt>{t('Cod fiscal','Tax ID')}</dt><dd>{bundle.provider.cui}</dd></div>
@@ -154,12 +176,19 @@ export function LegalCenterPage() {
             </dl>
           </section>}
           {!selected&&<section className="panel legal-document">
-            <h2>{t('Documente disponibile','Available documents')}</h2>
-            <div className="legal-document-list">{bundle.documents.map(d=><a key={d.id} href={'/legal/'+d.id}><FileText size={22} aria-hidden="true"/><strong>{d.title[lang]}</strong><ArrowUpRight size={17}/></a>)}</div>
+            <div className="legal-section-heading"><span className="legal-card-icon"><LayoutGrid size={23} aria-hidden="true"/></span><div><h2>{t('Documente disponibile','Available documents')}</h2><p>{bundle.documents.length} {t('documente juridice','legal documents')}</p></div></div>
+            <div className="legal-document-list">{bundle.documents.map(d=>{
+              const Icon=documentMeta[d.id]?.icon||FileText;
+              return <a key={d.id} href={'/legal/'+d.id}><span className="legal-card-icon"><Icon size={23} aria-hidden="true"/></span><span className="legal-document-card-copy"><strong>{d.title[lang]}</strong><small>{documentMeta[d.id]?.summary[lang]}</small></span><ArrowUpRight size={19} aria-hidden="true"/></a>;
+            })}</div>
             <p>{t('Accesul la documente este gratuit și nu necesită autentificare. Descărcarea nu încheie contractul B2B.','Documents are freely accessible without authentication. Downloading them does not execute the B2B agreement.')}</p>
           </section>}
-          {selectedDocument&&<article className="panel legal-document" aria-label={selectedDocument.title[lang]}>
-            {selectedDocument.sections.map((section,i)=><section key={i}><h2>{section.title[lang]}</h2><p>{section.body[lang]}</p></section>)}
+          {selectedDocument&&<article className="panel legal-document legal-reading" aria-label={selectedDocument.title[lang]}>
+            <nav className="legal-toc" aria-label={t('Cuprinsul documentului','Document contents')}>
+              <strong>{t('În acest document','In this document')}</strong>
+              <ol>{selectedDocument.sections.map((section,i)=><li key={i}><a href={'#legal-section-'+(i+1)}>{section.title[lang].replace(/^\d+\.\s*/,'')}</a></li>)}</ol>
+            </nav>
+            {selectedDocument.sections.map((section,i)=><section id={'legal-section-'+(i+1)} key={i} tabIndex={-1} aria-labelledby={'legal-heading-'+(i+1)}><h2 id={'legal-heading-'+(i+1)}><span className="legal-section-index" aria-hidden="true">{String(i+1).padStart(2,'0')}</span><span>{section.title[lang].replace(/^\d+\.\s*/,'')}</span></h2><p>{section.body[lang]}</p></section>)}
           </article>}
           {selected==='privacy'&&<section className="panel legal-document" aria-labelledby="client-profile-heading">
             <h2 id="client-profile-heading">{t('Informare specifică instalării clientului','Customer-specific installation notice')}</h2>
