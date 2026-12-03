@@ -214,7 +214,7 @@ export function MasterPage({ t, run, refresh }: Any) {
         key={kind}
         kind={kind}
         kinds={masterKinds}
-        onKindChange={(next: string) => { K(next); V({}); }}
+        onKindChange={(next: string) => resetEditor(next)}
         t={t}
         run={run}
         refresh={async () => {

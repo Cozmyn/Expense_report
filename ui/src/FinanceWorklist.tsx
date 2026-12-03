@@ -66,7 +66,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
   });
   const selected=sorted(filtered);
   const total=financeTotals(selected);
-  const exportable=selected.filter(r=>r.state==='READY_FOR_ERP');
+  const exportable=selected.filter(r=>r.state==='READY_FOR_ERP'&&r.canExport===true);
   const chosen=exportable.filter(r=>erpSelection.includes(r.id));
   const exportErp=async()=>{
     if(!chosen.length||erpBusy||chosen.length>500)return;
@@ -203,8 +203,8 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
         <thead><tr><th>{t('Decont / angajat','Report / employee')}</th><th>{t('Stare și următorul pas','Status & next step')}</th><th>{view==='archive'?t('Închis / actualizat','Closed / updated'):view==='payment'?t('Postat la','Posted on'):t('Actualizat','Updated')}</th>
           <th className="right">{view==='payment'?t('Rambursare RON','Reimbursement RON'):t('Total RON','Total RON')}</th><th>{t('Acțiuni','Actions')}</th></tr></thead>
         <tbody>{shown.map(r=><tr key={r.id}>
-          <td>{view==='erp'&&r.state==='READY_FOR_ERP'&&<label className="master-history-toggle"><input type="checkbox" checked={erpSelection.includes(r.id)} disabled={erpBusy} onChange={e=>ErpSelection(old=>e.target.checked?[...old,r.id]:old.filter(id=>id!==r.id))} aria-label={t('Selectează decontul ','Select report ')+r.number}/></label>}<button className="report-link" type="button" onClick={()=>openRow(r)}><strong>{r.number}</strong><small>{r.purpose||t('Decont fără titlu','Untitled report')}</small></button><small>{r.employeeName||'—'}{r.employeeWorker?' · '+r.employeeWorker:''}</small></td>
-          <td><span className={'badge '+String(r.state).toLowerCase()}>{financeStateLabel(r.state,t)}</span>{r.paymentState&&<small>{paymentStateLabel(r.paymentState,t)}</small>}<small className="finance-row-next">{r.paymentState?paymentNextStep(r.paymentState,t):financeNextStep(r.state,t)}</small></td>
+          <td>{view==='erp'&&r.state==='READY_FOR_ERP'&&r.canExport===true&&<label className="master-history-toggle"><input type="checkbox" checked={erpSelection.includes(r.id)} disabled={erpBusy} onChange={e=>ErpSelection(old=>e.target.checked?[...old,r.id]:old.filter(id=>id!==r.id))} aria-label={t('Selectează decontul ','Select report ')+r.number}/></label>}<button className="report-link" type="button" onClick={()=>openRow(r)}><strong>{r.number}</strong><small>{r.purpose||t('Decont fără titlu','Untitled report')}</small></button><small>{r.employeeName||'—'}{r.employeeWorker?' · '+r.employeeWorker:''}</small></td>
+          <td><span className={'badge '+String(r.state).toLowerCase()}>{financeStateLabel(r.state,t)}</span>{r.paymentState&&<small>{paymentStateLabel(r.paymentState,t)}</small>}{view==='erp'&&r.state==='READY_FOR_ERP'&&!r.canExport&&<small>{t('Necesită alt operator Finance sau verificarea exportului existent.','Requires another Finance operator or review of an existing export.')}</small>}<small className="finance-row-next">{r.paymentState?paymentNextStep(r.paymentState,t):financeNextStep(r.state,t)}</small></td>
           <td>{date(view==='archive'?r.closedAt||r.updated:view==='payment'?r.postedAt:r.updated)}</td>
           <td className="right amount">{amount(view==='payment'?r.personal:r.total)}{view!=='payment'&&<small>{paymentType(r)}</small>}</td>
           <td><div className="finance-row-actions">

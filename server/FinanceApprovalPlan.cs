@@ -189,6 +189,7 @@ public static class FinanceApprovalPlan
                     paymentCandidate=paymentCandidate && paymentStates.GetValueOrDefault(r.Id)!="Paid",
                     paymentState=paymentStates.GetValueOrDefault(r.Id),
                     canEdit=States.FinanceCanCorrect(r.State) && !activeBatches.Contains(r.Id),
+                    canExport=r.State==States.Ready && r.EmployeeId!=Reports.Actor(c.User) && !activeBatches.Contains(r.Id),
                     r.Payment,r.CardId,
                     payments=lines.Select(l=>l.Data().Payment).Append(r.Payment).Where(p=>!string.IsNullOrEmpty(p)).Distinct(),
                     cardIds=lines.Select(l=>l.Data().CardId).Append(r.CardId).Where(card=>card!=null).Distinct(),
