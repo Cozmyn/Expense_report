@@ -349,7 +349,12 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(textMapper.getByRole('region',{name:'Text extras OCR'})).toHaveAttribute('aria-busy','false');
   await expect(companyVat).toHaveValue('');
   await expect(textMapper.locator('[data-ocr-target="hasCompanyCui"]')).toBeVisible();
-  await expect(dialog.getByLabel('Descriere / justificare', { exact: true })).toHaveValue('');
+  // OCR may prefill a description, but the employee must be able to remove
+  // it. Keep the missing-field and blocked-save regression checks intact.
+  const description = dialog.getByLabel('Descriere / justificare', { exact: true });
+  await expect(description).toHaveValue('motorina');
+  await description.fill('');
+  await expect(description).toHaveValue('');
   const missingDescription = dialog.getByRole('region', {name:'Următorul pas'}).getByRole('button', {name:'Descriere / justificare', exact:true});
   await expect(missingDescription).toBeVisible();
   const saveFooter = dialog.locator('.receipt-save-footer');
@@ -513,9 +518,11 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(merchant).toHaveAttribute('readonly','');
   await expect(dialog.getByRole('checkbox', {name:/Am verificat CUI-ul/})).toHaveCount(0);
   await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(category);
-  await dialog
-    .getByLabel('Descriere / justificare', { exact: true })
-    .fill('Synthetic human correction demonstration');
+  // Subsequent OCR mappings and classification changes must not restore the
+  // description that the operator intentionally cleared.
+  await expect(description).toHaveValue('');
+  await description.fill('Synthetic human correction demonstration');
+  await expect(description).toHaveValue('Synthetic human correction demonstration');
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('12.10');
   await expect(dialog.getByLabel('Bază 21%', { exact: true })).toHaveAttribute('readonly', '');
   await dialog.getByLabel('TVA 21%', { exact: true }).fill('2.10');
@@ -525,6 +532,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   // document date is blank. Saving the draft must retain VAT by printed rate.
   const dateInput = dialog.getByLabel('Data bonului / documentului', {exact:true});
   await dateInput.fill('');
+  await description.fill('');
   await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue(/^10(\.0+)?$/);
   const [savedDraft] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/fields') && response.request().method() === 'PATCH'),
@@ -533,6 +541,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   expect(savedDraft.ok(), await savedDraft.text()).toBeTruthy();
   await expect(dialog).not.toBeVisible();
   const draft = (await review()).candidates.find((g: any) => g.pages.includes(1)).correctedExpense;
+  expect(draft.description).toBe('');
   expect(draft.taxes.find((tax: any) => Number(tax.printedRate) === 21)).toMatchObject({
     rateId:'00000000-0000-0000-0000-000000000000',
   });
@@ -540,6 +549,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await board.locator('[data-ocr-group-id="' + firstGroup.id + '"]').click();
   await expect(dialog.getByLabel('Total bon în moneda documentului', { exact: true })).toHaveValue('12.10');
   await expect(dialog.getByLabel('TVA 21%', {exact:true})).toHaveValue(/^2\.10$/);
+  // Reopening the stored draft must respect a deliberate deletion rather
+  // than repopulating it with the original OCR suggestion.
+  await expect(description).toHaveValue('');
+  await description.fill('Synthetic human correction demonstration');
   await dateInput.fill('2026-10-15');
   await expect(dialog.getByText(/lipsește configurarea contabilă|lipsește maparea contabilă|Finance trebuie să aleagă o mapare contabilă/)).toHaveCount(0);
   await expect(merchant).not.toHaveValue('', {timeout:30000});
@@ -547,10 +560,11 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  // Reopen the ordinary employee's existing saved receipt.
+  // Reopen the authorized trainer's existing saved receipt.
   await page.getByRole('button', {name:'Editează', exact:true}).first().click();
   await expect(textMapper).toBeVisible();
   await expect(textMapper.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('12.10');
+  await expect(description).toHaveValue('Synthetic human correction demonstration');
   const reopenedDate = textMapper.locator('[data-ocr-target="date"]');
   await reopenedDate.click();
   await textMapper.getByRole('searchbox').fill('15.10.2026');
