@@ -30,15 +30,17 @@ const links = [
 ] as const;
 export const isLegalPath = (path: string) => /^\/legal(?:\/(?:terms|privacy|cookies|license|exit|security|third-party|legislation))?\/?$/.test(path);
 
-export function LegalFooter({t}: {t:Translate}) {
+export function LegalFooter({t,newTab=true}: {t:Translate;newTab?:boolean}) {
   // Open legal material separately to preserve a user's unsaved receipt/editor state.
   return <footer className="legal-footer" aria-label={t('Informații juridice','Legal information')}>
     <p>© 2026 TAVRO LABS S.R.L. · {t('Drepturi rezervate asupra componentelor proprii.','Rights reserved in proprietary components.')}</p>
     <nav aria-label={t('Documente juridice','Legal documents')}>
-      <a href="/legal" target="_blank" rel="noopener noreferrer">{t('Informații juridice','Legal information')}</a>
-      <a href="/legal/terms" target="_blank" rel="noopener noreferrer">{t('Termeni și condiții','Terms of use')}</a>
-      <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">{t('Confidențialitate','Privacy')}</a>
-      <a href="/legal/cookies" target="_blank" rel="noopener noreferrer">{t('Cookie-uri','Cookies')}</a>
+      <a href="/legal" target={newTab?'_blank':undefined} rel={newTab?'noopener noreferrer':undefined}>{t('Informații juridice','Legal information')}</a>
+      <a href="/legal/terms" target={newTab?'_blank':undefined} rel={newTab?'noopener noreferrer':undefined}>{t('Termeni și condiții','Terms of use')}</a>
+      <a href="/legal/privacy" target={newTab?'_blank':undefined} rel={newTab?'noopener noreferrer':undefined}>{t('Confidențialitate','Privacy')}</a>
+      <a href="/legal/cookies" target={newTab?'_blank':undefined} rel={newTab?'noopener noreferrer':undefined}>{t('Cookie-uri','Cookies')}</a>
+      <a href="/legal/license" target={newTab?'_blank':undefined} rel={newTab?'noopener noreferrer':undefined}>{t('Licență software','Software license')}</a>
+      <a href="/legal/legislation" target={newTab?'_blank':undefined} rel={newTab?'noopener noreferrer':undefined}>{t('Legislație','Legislation')}</a>
     </nav>
   </footer>;
 }
@@ -177,6 +179,11 @@ export function LegalCenterPage() {
             </dl>
             <p><a href="https://www.dataprotection.ro/" target="_blank" rel="noopener noreferrer">ANSPDCP</a> · {t('Autoritatea de supraveghere în România','Romanian supervisory authority')}</p>
           </section>}
+           {selected==='third-party'&&<section className="panel legal-document">
+            <h2>{t('Notificări ale componentelor frontend','Frontend component notices')}</h2>
+            <p>{t('Inventarul și textele găsite în pachetele instalate sunt generate la build. Acoperă frontend-ul, nu toate imaginile server, OCR și modelele.','Inventory and texts found in installed packages are generated at build time. They cover the frontend, not all server/OCR images and models.')}</p>
+            <p><a href="/legal-assets/frontend-notices.txt" download>{t('Descarcă notificările frontend','Download frontend notices')}</a> · <a href="/legal-assets/frontend-inventory.json" download>{t('Inventar frontend (JSON)','Frontend inventory (JSON)')}</a></p>
+          </section>}
           {(selected==='legislation'||selected==='third-party')&&<section className="panel legal-document">
             <h2>{t('Surse și referințe','Sources and references')}</h2>
             <ul className="legal-source-list">{bundle.sources.filter(s=>selected==='legislation'||s.id==='apex').map(s=><li key={s.id}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.label}<ArrowUpRight size={15}/></a></li>)}</ul>
@@ -194,6 +201,6 @@ export function LegalCenterPage() {
         </>}
       </main>
     </div>
-    <div className="legal-bottom"><LegalFooter t={t}/></div>
+    <div className="legal-bottom"><LegalFooter t={t} newTab={false}/></div>
   </div>;
 }

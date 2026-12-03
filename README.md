@@ -1,5 +1,7 @@
 # Decont — platformă de cheltuieli / expense platform
 
+**© 2026 TAVRO LABS S.R.L.** Drepturile asupra componentelor proprii deținute legal sunt rezervate; clienții primesc drept de utilizare conform contractului B2B. Componentele terților au licențe separate. Vezi [LICENSE.md](LICENSE.md) și [dosarul juridic](docs/legal/README.md). Centrul juridic RO/EN este disponibil la `/legal`. Documentația este propusă pentru avizare; nu este o confirmare a conformității sau licență comercială semnată.
+
 ## Instalare locală cu date demonstrative / Local demo setup
 
 `Start-Local.ps1` activează implicit datele fictive de test în mediul Docker Development, inclusiv la actualizarea unei instalări locale. Nu suprascrie master data existente și nu resetează parolele conturilor existente. Vezi [ghidul de testare](docs/LOCAL-DEMO.md). Pentru instalare fără date demo, setează `DEMO_DATA=false` în `.env` înainte de bootstrap. Nu utiliza datele demo sau codurile ERP fictive în producție.
