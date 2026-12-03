@@ -1,3 +1,4 @@
+import { displayDateTime } from './i18n.mjs';
 import { Input } from './components/ui/input';
 import { NativeSelect } from './components/ui/select';
 import { Textarea } from './components/ui/textarea';
@@ -221,12 +222,12 @@ export default function ReceiptModal({
   const persistDraft = () => {
     if (!draftReady || !draftStorageKey || expense.id) return Promise.resolve();
     if (draftConflicted.current)
-      return Promise.reject(new Error('Draft changed in another tab'));
+      return Promise.reject(new Error(t('Ciorna a fost modificată într-o altă filă. Reîncarcă versiunea salvată înainte de a continua.','The draft was changed in another tab. Reload the saved version before continuing.')));
     const value = latestDraft.current;
     const json = JSON.stringify(value);
     if (lastSaved.current === json) return draftQueue.current;
     const next = draftQueue.current.catch(() => {}).then(async () => {
-      if (draftConflicted.current) throw new Error('Draft changed in another tab');
+      if (draftConflicted.current) throw new Error(t('Ciorna a fost modificată într-o altă filă. Reîncarcă versiunea salvată înainte de a continua.','The draft was changed in another tab. Reload the saved version before continuing.'));
       // Stage before network send, retaining recoverable bytes after a crash.
       if (localDraftScope) try { await stageEncryptedDraft(localDraftScope, value); }
       catch { LocalBackupError(t('Copie criptată indisponibilă', 'Encrypted backup unavailable')); }
@@ -695,7 +696,7 @@ export default function ReceiptModal({
   const difference = reconstructed !== null && expected !== null ? sub(reconstructed, expected) : null;
   const vatDisplayDecimals = validationCurrent ? vatCheck?.calculation?.policy?.exponent ?? 2 : 2;
   const displayVatMoney = (value: string | null) => value === null ? '—' :
-    formatMoney(value, undefined, vatDisplayDecimals) + ' ' + d.currency;
+    formatMoney(value,t('ro-RO','en-GB'),vatDisplayDecimals) + ' ' + d.currency;
   const arithmeticError = difference !== null && compare(difference, '0') !== 0;
   const visibleVatIssues: Any[] = (vatCheck?.issues || []).filter((p: Any) => finance || p.code !== 'vat_mapping');
   const taxError =
@@ -1279,7 +1280,7 @@ export default function ReceiptModal({
                 )}</p>
                 {encryptedBackups.slice(0, 8).map((backup: Any) => (
                   <div className="simple-row" key={backup.id}>
-                    <span>{new Date(backup.updatedAt).toLocaleString()}
+                    <span>{displayDateTime(backup.updatedAt,t)}
                       {' · '}{backup.ownTab ? t('Fila curentă', 'Current tab')
                         : t('Altă filă sau sesiune', 'Another tab/session')}</span>
                     <button type="button" className="secondary"

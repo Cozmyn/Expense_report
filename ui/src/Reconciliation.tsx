@@ -1,3 +1,4 @@
+import { importErrorMessage, uiLabel } from './i18n.mjs';
 import BankCharges from './BankCharges';
 import { minimum, compare, negate } from './decimal.mjs';
 import React, { useEffect, useRef, useState } from 'react';
@@ -21,14 +22,6 @@ export default function Reconciliation({ t, masters, label, run, open }: Any) {
   const allocationRef = useRef<HTMLElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const keys = ['reference', 'date', 'merchant', 'amount', 'currency', 'settledRon'];
-  const names: Any = {
-    reference: 'Referință',
-    date: 'Data',
-    merchant: 'Comerciant',
-    amount: 'Sumă',
-    currency: 'Monedă',
-    settledRon: 'Sumă decontată RON',
-  };
   const load = async () => {
     D(await api('/finance/transactions'));
     L(await api('/finance/lines'));
@@ -116,7 +109,7 @@ export default function Reconciliation({ t, masters, label, run, open }: Any) {
         {headers.length > 0 && (
           <div className="form-grid">
             {keys.map((k) => (
-              <Field key={k} name={t(names[k], k)}>
+              <Field key={k} name={uiLabel('field',k,t)}>
                 <select
                   value={columns[k] || k}
                   onChange={(e) => Cols({ ...columns, [k]: e.target.value })}
@@ -187,7 +180,7 @@ export default function Reconciliation({ t, masters, label, run, open }: Any) {
             </div>
             {preview.errors?.map((e: Any) => (
               <p className="issue blocking" key={e.row}>
-                {t('Rând', 'Row')} {e.row}: {e.message}
+                {t('Rând', 'Row')} {e.row}: {importErrorMessage(e,t)}
               </p>
             ))}
             <div className="table-wrap">

@@ -1,3 +1,4 @@
+import { displayDateTime, uiLabel } from './i18n.mjs';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
@@ -133,10 +134,10 @@ export function JobsPage({ t, run }: Any) {
         <div className="simple-row" key={j.id}>
           <span>
             <strong>
-              {j.kind} · {j.state}
+              {uiLabel('job',j.kind,t)} · {uiLabel('status',j.state,t)}
             </strong>
             <small>
-              {j.attempts} {t('încercări', 'attempts')} · {new Date(j.due).toLocaleString()}
+              {j.attempts} {t('încercări', 'attempts')} · {displayDateTime(j.due,t)}
             </small>
             <small>{j.error}</small>
           </span>
@@ -175,19 +176,9 @@ export function ReportJobs({ report, t, run }: Any) {
       </div>
       {jobs.map((j) => (
         <div className="simple-row" key={j.id}>
-          <strong>{j.kind}</strong>
+          <strong>{uiLabel('job',j.kind,t)}</strong>
           <span>
-            {t(
-              (
-                {
-                  Pending: 'În așteptare',
-                  Processing: 'În procesare',
-                  Completed: 'Finalizat',
-                  Failed: 'Eșuat',
-                } as Record<string, string>
-              )[j.state as string] || j.state,
-              j.state,
-            )}{' '}
+            {uiLabel('status',j.state,t)}{' '}
             · {j.attempts} {t('încercări', 'attempts')}
           </span>
         </div>

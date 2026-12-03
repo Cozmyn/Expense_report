@@ -53,6 +53,10 @@ Separate environment, database and bucket for DEV, UAT and PROD. Production sour
 
 Use a managed HTTPS ingress terminating TLS, enforce HSTS and trusted forwarded headers, serve frontend and API on the same origin, and restrict egress/ingress. There is no included production ingress or certificate setup. Do not enable cross-origin cookie access as a shortcut.
 
+## Legal publication (before commercial use)
+
+See [legal deployment and approval](legal/README.md) and [commercial release gate](legal/RELEASE-GATE.md). Configure and approve the installation-specific public legal profile, archive the exact version and SHA-256, and set `Legal__RequireApprovedProfile=true` for a commercial installation. It is intentionally opt-in to avoid blocking existing development installations; enabling it rejects startup with an incomplete or changed profile. Never use public legal fields for credentials or private data. Acknowledgment is notice-only, not contract signature or GDPR consent.
+
 ## Release gates
 
 1. Restore/compile source and pass all .NET tests; remediate package/security issues using approved versions.
@@ -68,7 +72,7 @@ Use a managed HTTPS ingress terminating TLS, enforce HSTS and trusted forwarded 
 
 ## Retention and integrity
 
-Posting records a retention date five years later. No business endpoint physically deletes originals. Archived lines/documents remain in the database and report packs include clean original files plus their SHA-256 manifest. Legal hold can be recorded by Finance with a reason. There is no automatic deletion job.
+New posting records the advisory minimum of 1 July in the sixth year after the posting calendar year, preserving any later deadline, in line with the default calendar-year interpretation of Article 25 of Law 82/1991. The actual financial year-end, special rules and historical deadlines must be reviewed by Finance/Privacy; historical rows are not rewritten. No business endpoint physically deletes originals. Archived lines/documents remain in the database and report packs include clean original files plus their SHA-256 manifest. Legal hold can be recorded by Finance with a reason. There is no automatic deletion job.
 
 Audit/snapshots/decisions/reviews are protected from updates/deletes through EF SaveChanges; there are no business endpoints to modify them. Bootstrap also installs database triggers for immutable audit, snapshots, decisions, reviews and comments. Keep migration/trigger-owner privileges separate from the production runtime DB role. Export rows and the actual generated XLSX are retained with distinct hashes. Voiding an unposted export requires Finance + FinanceReopen and a reason; a posted batch can be marked Reversed only with Finance + FinanceReopen, reason and an external ERP reversal reference. Its original file/rows/reference remain retained; the report requires fresh approval before a new export. The ERP reversal itself is performed externally.
 

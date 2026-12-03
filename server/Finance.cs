@@ -194,7 +194,7 @@ public static class Finance
                     }
                     catch (DomainException ex)
                     {
-                        errors.Add(new { row = index + 1, message = ex.Message });
+                        errors.Add(new { row = index + 1, message = ex.Message, ro = ex.Message, en = ex.En, code = ex.Code });
                     }
                 }
                 var existing = await db
@@ -519,7 +519,9 @@ public static class Finance
                         b.Reference = i.Reference;
                         b.PostedAt = DateTime.UtcNow;
                         r.State = States.Posted;
-                        r.RetainUntil = DateTime.UtcNow.AddYears(5);
+                        // Use the posting calendar year as the default advisory financial year.
+                        // Preserve any longer historical deadline; no automatic deletion is performed.
+                        r.RetainUntil = AccountingRetention.PreserveMinimum(r.RetainUntil, b.PostedAt ?? DateTime.UtcNow);
                         Reports.Touch(r);
                         svc.Log(c.User, r.Id, b.Id.ToString(), "ERPPosted", after: new { i.Reference, b.Hash });
                         await svc.Notify(r, r.EmployeeId, "Posted");

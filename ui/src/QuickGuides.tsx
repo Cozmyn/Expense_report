@@ -5,17 +5,17 @@ export function ReportHelp({ t }: { t: Translator }) {
     <details className="quick-help lm-guide">
       <summary>{t('Ghid scurt: cum trimit un decont?', 'Quick guide: submitting a report')}</summary>
       <ol>
-        <li>{t('Creează decontul și alege metoda de plată.', 'Create a report and choose how you paid.')}</li>
+        <li>{t('Creează un decont, completează datele obligatorii și alege metoda de plată.', 'Create an expense report, complete the required details and select the payment method.')}</li>
         <li>
           {t(
-            'Adaugă bonurile: prin fotografii, PDF-uri (inclusiv fișiere comune) sau manual.',
-            'Add receipts using photos, PDFs (including combined files) or manual entry.',
+            'Adaugă documentele justificative ca fotografii sau PDF-uri, inclusiv fișiere cu mai multe bonuri. Completează manual datele necesare sau folosește OCR dacă ai acces la această funcție.',
+            'Attach supporting documents as photos or PDFs, including files containing multiple receipts. Enter the required details manually or use OCR if you have access to this feature.',
           )}
         </li>
         <li>
           {t(
-            'Verifică datele, corectează problemele și trimite la aprobare.',
-            'Review the details, fix any issues and submit for approval.',
+            'Compară datele fiecărui bon cu documentul original, rezolvă erorile semnalate și trimite decontul la aprobare.',
+            'Compare each receipt entry with the original document, resolve any flagged errors and submit the report for approval.',
           )}
         </li>
       </ol>
@@ -55,8 +55,8 @@ export function OcrHelp({ t }: { t: Translator }) {
       </ol>
       <p className="small muted">
         {t(
-          'OCR poate greși sau poate rata câmpuri. Nu completează sigur informațiile lipsă și nu trimite singur decontul.',
-          'OCR may misread or miss fields. It cannot reliably fill in missing details and never submits your report.',
+          'OCR poate greși sau poate rata câmpuri. Verifică fiecare valoare propusă în documentul original și completează manual informațiile lipsă. Aplicația nu trimite automat decontul la aprobare.',
+          'OCR may misread or miss fields. Verify every suggested value against the original document and enter missing information manually. The application never submits your report for approval automatically.',
         )}
       </p>
     </details>

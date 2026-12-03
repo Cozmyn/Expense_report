@@ -46,7 +46,7 @@ public static class CostCenterOwnerImports
                 }
                 catch (DomainException error)
                 {
-                    errors.Add(new { row = n + 1, message = error.Message });
+                    errors.Add(new { row = n + 1, message = error.Message, ro = error.Message, en = error.En, code = error.Code });
                 }
             }
             return new { hash, rows = entries, errors, count = entries.Count };

@@ -73,6 +73,8 @@ if (!builder.Environment.IsDevelopment())
             throw new InvalidOperationException("Production requires a persistent absolute Data Protection directory.");
     }
 }
+if (!isMigrationJob && !args.Contains("--bootstrap") && !args.Contains("--init") && !args.Contains("--schema"))
+    LegalCenter.CheckPublication(builder.Configuration);
 var dataRoot = builder.Configuration["Data:Directory"] ?? Path.Combine(builder.Environment.ContentRootPath, ".data");
 Directory.CreateDirectory(dataRoot);
 builder.Services.AddDbContext<Db>(o =>
@@ -409,6 +411,13 @@ app.Use(
     {
         if (c.Request.Path.StartsWithSegments("/api") && c.Request.Method is not ("GET" or "HEAD" or "OPTIONS"))
             await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);
+        // Public legal information must remain accessible before sign-in or password change.
+        if (c.Request.Method is "GET" or "HEAD" &&
+            (c.Request.Path == "/api/legal/public" || c.Request.Path == "/api/legal/public/download"))
+        {
+            await next();
+            return;
+        }
         if (c.User.Identity?.IsAuthenticated == true)
         {
             var db = c.RequestServices.GetRequiredService<Db>();
@@ -564,6 +573,7 @@ app.MapGet(
     )
     .RequireAuthorization();
 var api = app.MapGroup("/api").RequireAuthorization();
+LegalCenter.Map(app, api);
 Api.Map(api);
 Admin.Map(api);
 Finance.Map(api);

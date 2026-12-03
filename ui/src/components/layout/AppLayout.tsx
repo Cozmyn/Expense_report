@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 
 // Presentational slots only. App continues to own all routing, state, and requests.
-export function AppLayout({ sidebar, topbar, notifications, children, skipLabel }: {
+export function AppLayout({ sidebar, topbar, notifications, children, skipLabel, footer }: {
   sidebar: ReactNode;
   topbar: ReactNode;
   notifications: ReactNode;
   children: ReactNode;
   skipLabel: string;
+  footer?: ReactNode;
 }) {
   return (
     <div className="shell lm-shell tw:min-h-screen">
@@ -19,6 +20,7 @@ export function AppLayout({ sidebar, topbar, notifications, children, skipLabel 
         {topbar}
         {notifications}
         <main id="lm-main-content" tabIndex={-1} className="lm-main tw:min-w-0">{children}</main>
+        {footer}
       </div>
     </div>
   );

@@ -39,6 +39,8 @@ import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPane
 import { Breadcrumbs } from './components/layout/Breadcrumbs';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
+import { LegalCenterPage, LegalFooter, isLegalPath } from './LegalCenter';
+import './styles/legal.css';
 import { Icon as LayoutIcon } from './components/ui/Icon';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -82,6 +84,8 @@ import './styles/dashboard.css';
 import './styles/workflows.css';
 import './styles/polish.css';
 import { roleLabel } from './UiLabels';
+import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
+import { useLanguage } from './useLanguage';
 import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals, personalOverviewReports, canSeeFinanceOverview } from './expenseOverview.mjs';
 import { Stat, ReportList } from './ReportList';
@@ -96,59 +100,8 @@ import SupplierTemplates from './SupplierTemplates';
 type Any = Record<string, any>;
 type Master = Any;
 const today = () => new Date().toISOString().slice(0, 10);
-const eventLabels: Record<string, [string, string]> = {
-  OcrReviewReady: [
-    'Documentele sunt pregătite pentru verificare',
-    'Documents are ready for review',
-  ],
-  OcrProcessingFailed: [
-    'Extragerea documentelor necesită intervenție',
-    'Document extraction needs attention',
-  ],
-  HeaderChanged: ['Date generale modificate', 'Report header changed'],
-  DocumentVerified: ['Document verificat', 'Document verified'],
-  HumanCorrectionApplied: ['Valori OCR corectate', 'OCR values corrected'],
-  DocumentGroupsChanged: ['Gruparea documentelor modificată', 'Document grouping changed'],
-  PageDispositionChanged: ['Pagina sursă clasificată', 'Source page classified'],
-  DocumentReviewStarted: ['Verificarea paginilor începută', 'Page review started'],
-  VerifiedSourceReopened: ['Document redeschis pentru verificare', 'Source reopened for review'],
-  ReportDocumentArchived: ['Document arhivat', 'Document archived'],
-  Submitted: ['Trimis la aprobare', 'Submitted for approval'],
-  approve: ['Aprobat', 'Approved'],
-  PartialApproval: ['Aprobare parțială', 'Partial approval'],
-  reject: ['Respins', 'Rejected'],
-  Returned: ['Returnat pentru corecții', 'Returned for correction'],
-  VendorRequired: ['Furnizor de înregistrat', 'Supplier registration required'],
-  VendorResolved: ['Furnizor înregistrat', 'Supplier registered'],
-  ERPReady: ['Gata pentru ERP', 'Ready for ERP'],
-  ReapprovalRequired: ['Reaprobare necesară', 'Reapproval required'],
-  Reminder: ['Reminder de procesare', 'Processing reminder'],
-  Escalation: ['Escalare de procesare', 'Processing escalation'],
-  CriticalJobFailure: ['Operațiune eșuată', 'Failed operation'],
-  Created: ['Decont creat', 'Report created'],
-  PurposeChanged: ['Scop modificat', 'Purpose changed'],
-  LineAdded: ['Bon adăugat', 'Receipt added'],
-  LineChanged: ['Bon modificat', 'Receipt changed'],
-  LineArchived: ['Bon arhivat', 'Receipt archived'],
-  LineDuplicated: ['Bon duplicat', 'Receipt duplicated'],
-  OcrSuggestionsReviewed: ['Propuneri OCR verificate', 'OCR suggestions reviewed'],
-  ExtractionRequested: ['Extragere solicitată', 'Extraction requested'],
-  ERPExported: ['Export ERP generat', 'ERP export generated'],
-  BatchDownloaded: ['Export descărcat', 'Export downloaded'],
-  PostedBatchReopened: ['Decont redeschis după reversare', 'Report reopened after reversal'],
-  ReportRoutingCorrected: ['Angajat sau manager corectat', 'Employee or manager corrected'],
-  CommentAdded: ['Comentariu adăugat', 'Comment added'],
-  complete: ['Verificare Finance finalizată', 'Finance review completed'],
-  close: ['Decont închis', 'Report closed'],
-};
-const eventTitle = (code: string, t: any) =>
-  t(...(eventLabels[code.split(':')[0]] || [code, code]));
 function App() {
-  const [lang, SetLang] = useState(localStorage.getItem('decont.language') === 'en' ? 'en' : 'ro');
-  const L = (value: string) => {
-    localStorage.setItem('decont.language', value);
-    SetLang(value);
-  };
+  const [lang, L] = useLanguage();
   const t = (ro: string, en: string) => (lang === 'ro' ? ro : en);
   const [me, M] = useState<Any | null>(null),
     [loading, Loading] = useState(true),
@@ -374,10 +327,6 @@ function App() {
       .catch(() => {})
       .finally(() => Loading(false));
   }, []);
-  useEffect(() => {
-    document.documentElement.lang = lang;
-    localStorage.setItem('decont.language', lang);
-  }, [lang]);
   async function open(id: string) {
     navigate({page:'detail', reportId:id.toLowerCase(), tab:'expenses'});
   }
@@ -416,10 +365,10 @@ function App() {
     return (
       <AuthLayout t={t}>
         <Card asChild className="tw:block tw:gap-0">
-        <section className="internal-login-panel panel">
+        <div className="internal-login-panel panel">
           <div className="section-heading">
             <h1>{t('Deconturi de cheltuieli', 'Expense reports')}</h1>
-            <button className="language" onClick={() => L(lang === 'ro' ? 'en' : 'ro')}>
+            <button type="button" className="language" aria-label={t('Schimbă limba în engleză','Switch language to Romanian')} title={t('Schimbă limba în engleză','Switch language to Romanian')} onClick={() => L(lang === 'ro' ? 'en' : 'ro')}>
               <Globe size={17} />
               {lang === 'ro' ? 'English' : 'Română'}
             </button>
@@ -486,14 +435,15 @@ function App() {
               'Contact your administrator for access or password resets.',
             )}
           </p>
-        </section>
+          <LegalFooter t={t} />
+        </div>
         </Card>
       </AuthLayout>
     );
   if (me.changePassword)
     return (
       <div className="splash">
-        <button className="language" onClick={() => L(lang === 'ro' ? 'en' : 'ro')}>
+        <button type="button" className="language" aria-label={t('Schimbă limba în engleză','Switch language to Romanian')} title={t('Schimbă limba în engleză','Switch language to Romanian')} onClick={() => L(lang === 'ro' ? 'en' : 'ro')}>
           <Globe size={16} />
           {lang === 'ro' ? 'English' : 'Română'}
         </button>
@@ -540,6 +490,7 @@ function App() {
             {t('Salvează și continuă', 'Save and continue')}
           </button>
         </form>
+        <LegalFooter t={t} />
       </div>
     );
   const globalOverview = canSeeFinanceOverview(me.roles);
@@ -614,6 +565,7 @@ function App() {
   return (
     <AppLayout
       skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
+      footer={<LegalFooter t={t} />}
       sidebar={
       <Sidebar open={mobile} onClose={() => Mobile(false)}>
         <div className="brand">
@@ -710,7 +662,7 @@ function App() {
           </Breadcrumbs>
           <div className="header-actions">
             <ThemeModeButton t={t} compact />
-            <button className="language" onClick={() => L(lang === 'ro' ? 'en' : 'ro')}>
+            <button type="button" className="language" aria-label={t('Schimbă limba în engleză','Switch language to Romanian')} title={t('Schimbă limba în engleză','Switch language to Romanian')} onClick={() => L(lang === 'ro' ? 'en' : 'ro')}>
               <Globe size={16} />
               {lang === 'ro' ? 'RO' : 'EN'}
             </button>
@@ -1902,9 +1854,9 @@ function ReportDetail({
               const companyPrinted = d.hasCompanyCui ?? (d.documentType === 'InvoiceWithCui' ? true : d.documentType === 'InvoiceWithoutCui' ? false : null);
               const vatRows = (d.taxes || []).filter((tax:Any)=>tax.vat != null);
               const printedVat = vatRows.length
-                ? formatOriginal(sum(vatRows.map((tax:Any)=>tax.vat))) + ' ' + (d.taxCurrency || d.currency)
+                ? formatOriginal(sum(vatRows.map((tax:Any)=>tax.vat)),t('ro-RO','en-GB')) + ' ' + (d.taxCurrency || d.currency)
                 : d.vatTreatment && d.vatTreatment !== 'STANDARD' ? vatTreatmentLabel(d.vatTreatment) : '—';
-              const date = /^\d{4}-\d{2}-\d{2}$/.test(d.date || '') ? d.date.split('-').reverse().join('.') : d.date || '—';
+              const date = displayDate(d.date,t);
               return <React.Fragment key={l.id}>
               <tr className="saved-expense-row" data-expense-id={l.id}>
                 <td>{l.position}</td>
@@ -1922,7 +1874,7 @@ function ReportDetail({
                 {mixedExpensePayments && <td>{expensePaymentLabel(d)}</td>}
                 {showLineApprovers && <td>{approvalAssignments.find(a=>a.managerId===(l.approvalManagerId || r.managerId))?.managerName || '—'}</td>}
                 <td className="expense-number">{printedVat}</td>
-                <td className="expense-number"><strong>{formatOriginal(d.amount)} {d.currency}</strong>
+                <td className="expense-number"><strong>{formatOriginal(d.amount,t('ro-RO','en-GB'))} {d.currency}</strong>
                   {showFinancials && d.currency !== 'RON' && <small>{finalRon != null
                     ? t('Final', 'Final') + ': ' + money(finalRon) + ' RON'
                     : t('Estimat', 'Estimated') + ': ' + money(l.estimatedRon) + ' RON'}</small>}
@@ -2041,7 +1993,7 @@ function ReportDetail({
             </section>}
             {r.lines.length > 0 && Object.keys(expenseCurrencyTotals(r.lines)).some(c=>c !== 'RON') && <div className="expense-currency-totals" aria-label={t('Totaluri în moneda documentelor', 'Totals by document currency')}>
               <span>{t('Sume originale:', 'Original amounts:')}</span>
-              {Object.entries(expenseCurrencyTotals(r.lines)).map(([currency,value])=><strong key={currency}>{formatOriginal(value)} {currency}</strong>)}
+              {Object.entries(expenseCurrencyTotals(r.lines)).map(([currency,value])=><strong key={currency}>{formatOriginal(value,t('ro-RO','en-GB'))} {currency}</strong>)}
             </div>}
           </section>
           <aside data-ui-section="review" className="review-panel panel">
@@ -2119,7 +2071,7 @@ function ReportDetail({
                 <span className="timeline-dot" />
                 <strong>{eventTitle(a.action, t)}</strong>
                 <small>
-                  {new Date(a.at).toLocaleString()} · {a.actor}
+                  {displayDateTime(a.at,t)} · {a.actor}
                 </small>
                 {a.reason && <p>{a.reason}</p>}
               </div>
@@ -2135,7 +2087,7 @@ function ReportDetail({
               >
                 {t('Revizia', 'Revision')} {s.revision}
               </a>{' '}
-              · {new Date(s.at).toLocaleString()}
+              · {displayDateTime(s.at,t)}
             </p>
           ))}
         </section>
@@ -2232,4 +2184,4 @@ function ReportDetail({
     </div>
   );
 }
-createRoot(document.getElementById('root')!).render(<ThemeProvider><App /></ThemeProvider>);
+createRoot(document.getElementById('root')!).render(<ThemeProvider>{isLegalPath(window.location.pathname) ? <LegalCenterPage /> : <App />}</ThemeProvider>);

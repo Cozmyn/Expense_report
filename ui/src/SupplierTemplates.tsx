@@ -107,7 +107,7 @@ export default function SupplierTemplates({ t, run }: Any) {
         <label>{t('Cod șablon/filială', 'Layout/branch ID')}
           <Input value={layoutId} onChange={e => Layout(e.target.value)}
             pattern="[A-Za-z0-9_-]{2,40}" maxLength={40}
-            placeholder="factura-filiala-2" />
+            placeholder={t('factura-filiala-2','invoice-branch-2')} />
         </label>
         <label>{t('Denumire șablon', 'Layout name')}
           <Input value={name} onChange={e => Name(e.target.value)} maxLength={100}

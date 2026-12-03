@@ -1,3 +1,4 @@
+import { displayDate, displayDateTime, uiLabel } from './i18n.mjs';
 import { NativeSelect } from './components/ui/select';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
@@ -185,10 +186,10 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
         return (
           <div className="expense" key={p.id}>
             <strong>
-              {rule.company} · {rule.countryGroup} · {rule.documentKind} · {rule.category}
+              {rule.company} · {uiLabel('countryGroup',rule.countryGroup,t)} · {uiLabel('documentKind',rule.documentKind,t)} · {rule.category==='*'?t('Orice categorie','Any category'):rule.category}
             </strong>
             <p>
-              {rule.from} → {rule.to || '∞'} · {rule.authority}
+              {displayDate(rule.from, t)} → {rule.to ? displayDate(rule.to, t) : '∞'} · {rule.authority}
             </p>
             <p>
               {retired
@@ -230,7 +231,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
               .filter((d: Any) => d.policyId === p.id)
               .map((d: Any) => (
                 <p key={d.id}>
-                  {new Date(d.at).toLocaleString()} · {d.actor} · {d.reason}
+                  {displayDateTime(d.at,t)} · {d.actor} · {d.reason}
                 </p>
               ))}
           </div>
@@ -283,7 +284,7 @@ export function ResetPanel({ report, t, run, refresh, editable }: Any) {
       {data.resets.map((reset: Any) => (
         <div className="simple-row" key={reset.id}>
           <span>
-            {new Date(reset.at).toLocaleString()} · {reset.reason}
+            {displayDateTime(reset.at,t)} · {reset.reason}
           </span>
           {editable && !data.restores.some((r: Any) => r.resetId === reset.id) && (
             <button
@@ -325,10 +326,10 @@ export function CalculationVersions({ report, line, t, run }: Any) {
       {data.versions.map((v: Any) => (
         <article className="expense" key={v.id}>
           <strong>
-            {new Date(v.at).toLocaleString()} · {v.actor}
+            {displayDateTime(v.at,t)} · {v.actor}
           </strong>
           <p>
-            {t('Total confirmat', 'Confirmed total')}: {formatMoney(v.summary.finalRon)} RON
+            {t('Total confirmat', 'Confirmed total')}: {formatMoney(v.summary.finalRon,t('ro-RO','en-GB'))} RON
           </p>
           <div className="table-wrap">
             <table>
@@ -469,7 +470,7 @@ export function FinanceAcceptancePanel({ t, run, masters }: Any) {
       {data?.records.map((r: Any) => (
         <div className="simple-row" key={r.id}>
           <span>
-            {new Date(r.at).toLocaleString()} · {r.actor} · {r.reason}
+            {displayDateTime(r.at,t)} · {r.actor} · {r.reason}
           </span>
           <strong>
             {r.configurationHash === data.configurationHash

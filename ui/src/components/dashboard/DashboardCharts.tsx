@@ -44,19 +44,20 @@ export function DashboardCharts({ reports, t, lang }: {
     label: monthFormatter.format(new Date(key + '-01T00:00:00Z')),
     light: '--lm-chart-green-2',
     dark: '--lm-chart-green-3',
+    lightEnd: '--lm-chart-green-1',
+    darkEnd: '--lm-chart-green-4',
   }));
   const common = {
     seriesLabel: t('Deconturi', 'Reports'),
     empty: t('Nu există date de afișat.', 'No data to display.'),
-    unavailable: t('Grafic indisponibil. Valorile sunt afișate mai jos.', 'Chart unavailable. Values are listed below.'),
+    locale,
   };
   return (
     <div className="lm-dashboard-charts">
       <ChartCard {...common} kind="donut"
         title={t('Deconturi pe stări', 'Reports by status')}
         description={t('Distribuția deconturilor din spațiul tău de lucru.', 'Distribution of reports in your workspace.')}
-        locale={locale}
-        highlightHint={t('Selectează o stare pentru evidențiere. Apasă din nou pentru resetare.', 'Select a status to highlight it. Select again to reset.')}
+        highlightHint={t('Selectează o stare pentru detalii. Apasă din nou sau Escape pentru resetare.', 'Select a status for details. Select again or press Escape to reset.')}
         points={statePoints} />
       <ChartCard {...common} kind="bar"
         title={t('Deconturi create pe lună', 'Reports created by month')}

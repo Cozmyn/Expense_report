@@ -1,3 +1,4 @@
+import { displayDateTime, displayDate, uiLabel } from './i18n.mjs';
 import { ShieldCheck } from 'lucide-react';
 import React, { useState } from 'react';
 import DocumentViewer from './DocumentViewer';
@@ -154,14 +155,14 @@ export default function ReceiptAuditReview({
           {!group && <section className="receipt-section">
             <h4>{t('Datele salvate ale bonului','Saved receipt details')}</h4>
             <dl className="manager-receipt-facts">{[
-              [t('Data','Date'),current.data?.date],[t('Furnizor','Supplier'),current.data?.supplier],
+              [t('Data','Date'),displayDate(current.data?.date,t)],[t('Furnizor','Supplier'),current.data?.supplier],
               [t('Număr document','Document number'),current.data?.invoice],[t('Descriere','Description'),current.data?.description],
-              [t('Categorie','Category'),current.data?.category],[t('Plată','Payment'),current.data?.payment==='Personal'?t('Personală','Personal'):current.data?.payment==='CompanyCard'?t('Card companie','Company card'):current.data?.payment]
+              [t('Categorie','Category'),current.data?.category],[t('Plată','Payment'),uiLabel('payment',current.data?.payment,t)]
             ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
           </section>}
           {group && <p className="small muted">
-            {t('Stare OCR', 'OCR state')}: <strong>{group.state || 'Verified'}</strong>
-            {group.verifiedAt && ' · ' + new Date(group.verifiedAt).toLocaleString()}
+            {t('Stare OCR', 'OCR state')}: <strong>{uiLabel('status',group.state || 'Verified',t)}</strong>
+            {group.verifiedAt && ' · ' + displayDateTime(group.verifiedAt,t)}
           </p>}
           {group && <div className="receipt-review-summary" role="status">
             <strong>{ordered.filter(isMatch).length}/{ordered.length}</strong>
@@ -245,7 +246,7 @@ export default function ReceiptAuditReview({
             {history && history.id === group.bundleId && (history.error
               ? <p role="alert" className="error">{history.error}</p>
               : (history.entries || []).map((entry: Any, index: number) => <div key={index} className="receipt-history-entry">
-                <strong>{new Date(entry.at).toLocaleString()} · {entry.actor}</strong>
+                <strong>{displayDateTime(entry.at,t)} · {entry.actor}</strong>
                 {(entry.fields || []).map((field: Any, n: number) => <p key={n}>{ocrFieldLabel(field.field, t)}: {field.raw ?? '—'} → {field.verified ?? '—'}</p>)}
                 {!entry.fields?.length && <p>{t('Confirmat fără corecții.', 'Confirmed without corrections.')}</p>}
               </div>))}

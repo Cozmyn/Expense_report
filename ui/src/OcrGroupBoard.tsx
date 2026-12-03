@@ -1,3 +1,4 @@
+import { uiLabel } from './i18n.mjs';
 import { FileText } from 'lucide-react';
 import DocumentViewer from './DocumentViewer';
 import { normalizeRegions } from './documentGeometry.mjs';
@@ -1009,7 +1010,7 @@ export default function OcrGroupBoard({
           {review.tombstones?.map((g: Any) => (
             <div className="simple-row" key={g.id}>
               <span>
-                {g.state} · {g.id.slice(0, 8)}
+                {uiLabel('status',g.state,t)} · {g.id.slice(0, 8)}
               </span>
               {['Deleted', 'Supporting'].includes(g.state) && (
                 <button

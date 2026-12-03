@@ -144,9 +144,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## ApexCharts
+## ApexCharts (historical releases)
 
-Dashboard charts use the official npm packages apexcharts 5.3.6 and
+Before the TAVRO legal-center release, dashboard charts used the official npm packages apexcharts 5.3.6 and
 react-apexcharts 1.8.0 as pinned in the approved React template's npm
 lockfile. Existing dependency records are preserved. ApexCharts is not
 covered by the template's MIT license. Its applicable Community,
@@ -156,6 +156,8 @@ The project owner approved integrating ApexCharts; this is not evidence
 of license entitlement. Confirm the applicable entitlement before use
 or distribution requiring a paid license. Do not copy upstream chart
 library source or distribute proprietary license keys in this repository.
+
+The current release removes both ApexCharts packages and uses original native SVG charts. The previous licensing obligations remain relevant to any earlier distributed release.
 
 Charts only display counts derived from reports already delivered by the
 existing scoped API. They introduce no financial arithmetic, endpoint,

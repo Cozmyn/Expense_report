@@ -1,4 +1,5 @@
 import { parseFinancialJson } from './decimal.mjs';
+import { translate, requestErrorMessage } from './i18n.mjs';
 let token = '';
 // Keep an operation key after an ambiguous transport/server failure. Retrying the
 // same command in this tab must recover the server's committed response instead of
@@ -86,14 +87,12 @@ function handleExpiredSession(path: string, status: number): boolean {
   return expired;
 }
 function expiredSessionMessage(): string {
-  return localStorage.getItem('decont.language') === 'en'
-    ? 'Session expired. Sign in again.'
-    : 'Sesiunea a expirat. Autentifică-te din nou.';
+  return translate('Sesiunea a expirat. Autentifică-te din nou.', 'Session expired. Sign in again.');
 }
 export async function api<T = any>(path: string, method = 'GET', body?: unknown, options: ApiOptions = {}): Promise<T> {
   if (method !== 'GET' && !token) {
     const r = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
-    if (!r.ok) throw new Error('Conexiunea cu serverul a eșuat. / Server connection failed.');
+    if (!r.ok) throw new Error(translate('Conexiunea cu serverul a eșuat.','Server connection failed.'));
     token = (await r.json()).token;
   }
   const headers: Record<string, string> = { 'X-Money-Format': 'exact-v1' };
@@ -124,13 +123,7 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown,
       || response.status === 429
       || (response.status === 409 && p.code === 'concurrent_write');
     if (operation?.signature && !uncertain) releaseOperation(operation.signature);
-    const lang = localStorage.getItem('decont.language') || 'ro';
-    let message = p[lang] || p.code || response.statusText;
-    try {
-      const issues = JSON.parse(message);
-      if (Array.isArray(issues)) message = issues.map((i) => i[lang]).join('\n');
-    } catch {}
-    throw new Error(message);
+    throw new Error(requestErrorMessage(p,response.status));
   }
   const result = response.status === 204 ? (undefined as T) : parseFinancialJson(await response.text());
   if (operation?.signature) releaseOperation(operation.signature);
@@ -146,7 +139,7 @@ export async function upload(
 ) {
   if (!token) {
     const result = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
-    if (!result.ok) throw new Error('Conexiunea cu serverul a eșuat. / Server connection failed.');
+    if (!result.ok) throw new Error(translate('Conexiunea cu serverul a eșuat.','Server connection failed.'));
     token = (await result.json()).token;
   }
   return new Promise<any>((resolve, reject) => {
@@ -160,7 +153,7 @@ export async function upload(
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) progress(Math.round((event.loaded / event.total) * 100));
     };
-    xhr.onerror = () => reject(new Error('Încărcarea a eșuat. / Upload failed.'));
+    xhr.onerror = () => reject(new Error(translate('Încărcarea a eșuat.','Upload failed.')));
     xhr.onload = () => {
       // Some session-expiry responses are empty; notify before parsing their body.
       if (handleExpiredSession(path, xhr.status)) {
@@ -171,7 +164,7 @@ export async function upload(
       try {
         result = parseFinancialJson(xhr.responseText);
       } catch {
-        reject(new Error('Răspuns invalid. / Invalid response.'));
+        reject(new Error(translate('Răspuns invalid.','Invalid response.')));
         return;
       }
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -180,9 +173,7 @@ export async function upload(
       } else {
         reject(
           new Error(
-            result[localStorage.getItem('decont.language') || 'ro'] ||
-              result.code ||
-              xhr.statusText,
+            requestErrorMessage(result,xhr.status),
           ),
         );
       }
