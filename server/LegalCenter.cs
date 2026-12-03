@@ -122,7 +122,9 @@ public static class LegalCenter
                 var acknowledgedAt = await AcknowledgedAt(db, Reports.Actor(c.User), current.Digest);
                 if (acknowledgedAt is null)
                 {
-                    acknowledgedAt = DateTime.UtcNow;
+                    // PostgreSQL timestamps are stored to microsecond precision; return the persisted precision.
+                    var now = DateTime.UtcNow;
+                    acknowledgedAt = new DateTime(now.Ticks - now.Ticks % 10, DateTimeKind.Utc);
                     db.Audits.Add(new Audit
                     {
                         Actor = Reports.Actor(c.User), Entity = "Legal:" + current.Digest, Action = AcknowledgedAction,

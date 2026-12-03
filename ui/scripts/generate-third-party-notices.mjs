@@ -30,7 +30,7 @@ for (const [path, metadata] of Object.entries(lock.packages).sort(([a],[b])=>a.l
   if (!names.length) chunks.push('No local license/notice file found — verify upstream text and obligations.', '');
   for (const name of names) chunks.push('--- '+name+' ---',readFileSync(resolve(dir,name),'utf8'),'');
 }
-chunks.push('Embedded icon assets: local Tabler Icons, distributed under MIT; see https://github.com/tabler/tabler-icons/blob/main/LICENSE. Preserve the upstream copyright and license in the release evidence.','');
+chunks.push('='.repeat(72),'Embedded assets and adapted component notices (maintained in ui/THIRD_PARTY_NOTICES.md):','',readFileSync(resolve(ui,'THIRD_PARTY_NOTICES.md'),'utf8'),'');
 const out=resolve(ui,'../server/wwwroot/legal-assets');
 mkdirSync(out,{recursive:true});
 writeFileSync(resolve(out,'frontend-notices.txt'),chunks.join('\n'),'utf8');
