@@ -39,7 +39,8 @@ public static class OcrAccess
     // The marker is bound to the exact verification timestamp and actor.
     public static void RecordTrainingVerification(Db db, Report report, DocumentGroup group, ClaimsPrincipal user, bool authorized)
     {
-        if (!authorized || group.VerifiedAt == null || group.VerifiedBy != Reports.Actor(user)) return;
+        // A whole-document slot has no trustworthy per-receipt OCR alignment.
+        if (!authorized || ReceiptCountReview.WholeDocument(group) || group.VerifiedAt == null || group.VerifiedBy != Reports.Actor(user)) return;
         db.Audits.Add(new Audit
         {
             Actor = group.VerifiedBy!,

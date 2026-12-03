@@ -105,7 +105,7 @@ public static class DocumentIntake
                                 "Name and fingerprint are required."
                             );
                             Guard.Require(
-                                input.ReceiptMode is "Single" or "Multiple" or "Manual",
+                                input.ReceiptMode is "Single" or "Multiple" or "Manual" or ReceiptCountReview.Mode,
                                 "receipt_mode",
                                 "Alege un bon, mai multe bonuri sau completare manuală.",
                                 "Choose one receipt, multiple receipts or manual entry."

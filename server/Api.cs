@@ -301,6 +301,7 @@ public static class Api
                                 g.Fields,
                                 g.Taxes,
                                 g.Warnings,
+                                manualCountSlot = g.SourceKey.StartsWith(ReceiptCountReview.SlotPrefix),
                             })
                             .ToListAsync(),
                         issues,

@@ -394,6 +394,7 @@ public class Reports(Db db, Posting? posting = null)
                         g.VerifiedBy,
                         g.VerifiedAt,
                         g.CorrectedExpense,
+                        wholeDocumentReference = ReceiptCountReview.WholeDocument(g),
                     }),
                 Attachments = r
                     .Attachments.Where(e => !e.Archived)

@@ -96,6 +96,8 @@ public static class OcrFieldSelection
                         );
                         var review = await db.DocumentReviews.SingleAsync(r => r.Id == document && r.ReportId == id);
                         var item = await db.DocumentGroups.SingleAsync(g => g.Id == group && g.BundleId == document);
+                        Guard.Require(!ReceiptCountReview.WholeDocument(item), "ocr_manual_slot",
+                            "Completează acest bon manual din original.", "Enter this receipt manually from the original.", 409);
                         var unverified = item.State == "ReviewRequired" && item.ExpenseId == null;
                         var financeCorrection = context.User.IsInRole("Finance")
                             && States.FinanceEdit(report.State)
