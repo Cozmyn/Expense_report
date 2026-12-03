@@ -229,3 +229,20 @@ test('Multipart retries distinguish different files on identical endpoint and re
   assert.notEqual(keys[0], keys[1]);
   assert.equal(keys[0], keys[2]);
 });
+
+test('API errors can be rendered again after switching interface language',async()=>{
+  globalThis.fetch=async()=>Response.json({ro:'Acces interzis',en:'Access denied'},{status:403});
+  const {api,localizeRequestError}=await fresh();
+  let failure;
+  try{await api('/reports');}catch(error){failure=error;}
+  assert.equal(localizeRequestError(failure,(ro)=>ro),'Acces interzis');
+  assert.equal(localizeRequestError(failure,(_ro,en)=>en),'Access denied');
+});
+test('CSRF network failure is bilingual and never submits a mutation',async()=>{
+  let calls=0;globalThis.fetch=async()=>{calls++;throw new TypeError('Raw network stack');};
+  const {api,localizeRequestError}=await fresh();let failure;
+  try{await api('/reports','POST',{});}catch(error){failure=error;}
+  assert.equal(calls,1);
+  assert.equal(localizeRequestError(failure,(ro)=>ro),'Conexiunea cu serverul a eșuat.');
+  assert.equal(localizeRequestError(failure,(_ro,en)=>en),'Server connection failed.');
+});

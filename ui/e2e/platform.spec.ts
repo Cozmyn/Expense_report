@@ -884,7 +884,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const fp = await ctx.newPage();
     await fp.goto('/');
     await fp.getByRole('button', { name: 'Finance', exact: true }).click();
-    await expect(fp.getByRole('heading', { name: 'Verificare financiară' })).toBeVisible();
+    await expect(fp.getByRole('heading', { name: 'Activități Finance',exact:true })).toBeVisible();
     await shot(fp, '06-finance-queue');
     await fp.locator('.report-link:visible').filter({ hasText: report.purpose }).first().click();
     await expect(fp.getByRole('heading', { name: report.purpose, exact: true })).toBeVisible();

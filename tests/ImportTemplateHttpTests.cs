@@ -97,4 +97,31 @@ public class ImportTemplateHttpTests
         var response = await admin.PostAsJsonAsync("/api/admin/users", invalid);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
     }
+
+    [Fact]
+    public async Task EmployeePreviewParsesInactiveValuesAndRejectsUnknownHeaders()
+    {
+        await using var f=new Factory();await f.Seed();
+        using var admin=await Login(f,"admin");
+        async Task<HttpResponseMessage> Preview(string csv)
+        {
+            admin.DefaultRequestHeaders.Remove("Idempotency-Key");
+            admin.DefaultRequestHeaders.Add("Idempotency-Key",Guid.NewGuid().ToString());
+            using var form=new MultipartFormDataContent();
+            form.Add(new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)),"file","employees.csv");
+            return await admin.PostAsync("/api/admin/employee-import/preview",form);
+        }
+        var result=await Preview("username,name,email,worker,active\r\nsynthetic-inactive,Synthetic Inactive,synthetic-inactive@example.invalid,TEST-INACTIVE, FALSE \r\n");
+        Assert.Equal(HttpStatusCode.OK,result.StatusCode);
+        var body=await result.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(body.GetProperty("rows")[0].GetProperty("active").GetBoolean());
+        var invalid=await Preview("username,name,email,worker,active\r\nsynthetic-bad,Synthetic Bad,synthetic-bad@example.invalid,TEST-BAD,maybe\r\n");
+        Assert.Equal(HttpStatusCode.OK,invalid.StatusCode);
+        var errors=(await invalid.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        Assert.Equal("active",errors[0].GetProperty("code").GetString());
+        var header=await Preview("username,name,email,worker,activ\r\nsynthetic-bad,Synthetic Bad,synthetic-bad@example.invalid,TEST-BAD,false\r\n");
+        Assert.False(header.IsSuccessStatusCode);
+        using var scope=f.Services.CreateScope();
+        Assert.False(await scope.ServiceProvider.GetRequiredService<Db>().Users.AnyAsync(u=>u.UserName=="synthetic-inactive"));
+    }
 }

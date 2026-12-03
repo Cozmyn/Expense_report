@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, RefreshCw, Search, ArrowUpRight } from 'lucide-react';
+import { Download, RefreshCw, Search, ArrowUpRight, ListTodo, ClipboardCheck, FileSpreadsheet, Wallet, CheckCircle2, Clock3, Archive, type LucideIcon } from 'lucide-react';
 import { api } from './api';
 import { Field } from './Fields';
 import { ReimbursementWorkspace } from './ReimbursementWorkspace';
@@ -17,6 +17,7 @@ const viewNames:Record<string,[string,string]>={
   waiting:['În așteptare / ciorne','Waiting / drafts'],
   archive:['Arhivă','Archive'],
 };
+const viewIcons:Record<string,LucideIcon>={active:ListTodo,review:ClipboardCheck,erp:FileSpreadsheet,payment:Wallet,finish:CheckCircle2,waiting:Clock3,archive:Archive};
 const emptyFilters={q:'',employee:'',payment:'',from:'',to:'',state:''};
 const pageSize=30;
 
@@ -32,7 +33,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
   const [exporting,Exporting]=useState(false);
   const [erpSelection,ErpSelection]=useState<string[]>([]);
   const [erpResult,ErpResult]=useState<Any[]|null>(null);
-  const [erpError,ErpError]=useState('');
+  const [erpError,ErpError]=useState(false);
   const [erpBusy,ErpBusy]=useState(false);
   const [exportFeedback,ExportFeedback]=useState<Any|null>(null);
   const controller=useRef<AbortController|null>(null);
@@ -71,11 +72,11 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
   const exportErp=async()=>{
     if(!chosen.length||erpBusy||chosen.length>500)return;
     if(!window.confirm(t('Confirmi generarea exporturilor ERP pentru deconturile selectate?','Generate ERP exports for the selected reports?')+' ('+chosen.length+')'))return;
-    ErpBusy(true);ErpError('');ErpResult(null);
+    ErpBusy(true);ErpError(false);ErpResult(null);
     try{
       const response=await api('/finance/exports/selected','POST',{items:chosen.map(r=>({id:r.id,version:r.version})),confirmed:true});
       ErpResult(response.results);ErpSelection([]);await load();
-    }catch{ErpError(t('Exportul nu a putut fi confirmat. Verifică lista și istoricul înainte de a reîncerca.','The export could not be confirmed. Check the list and history before retrying.'));}
+    }catch{ErpError(true);}
     finally{ErpBusy(false);}
   };
   const counts=Object.fromEntries(financeViews.map(v=>[v,list.filter(r=>financeInView(r,v)).length]));
@@ -86,8 +87,8 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
   const paymentType=(r:Any)=>r.payments?.length>1?t('Mixt','Mixed'):
     r.payments?.includes('Personal')?t('Personal','Personal'):
     r.payments?.includes('CompanyCard')?t('Card companie','Company card'):'—';
-  const setFilter=(key:string,value:string)=>{Filters(old=>({...old,[key]:value}));Page(0);Detail(null);ExportFeedback(null);};
-  const selectView=(value:string)=>{ErpSelection([]);ErpResult(null);ErpError('');onView(value);Page(0);Detail(null);ExportFeedback(null);Filters(old=>({...old,state:'',from:'',to:''}));Order(value==='archive'?'recent':'oldest');};
+  const setFilter=(key:string,value:string)=>{ErpSelection([]);Filters(old=>({...old,[key]:value}));Page(0);Detail(null);ExportFeedback(null);};
+  const selectView=(value:string)=>{ErpSelection([]);ErpResult(null);ErpError(false);onView(value);Page(0);Detail(null);ExportFeedback(null);Filters(old=>({...old,state:'',from:'',to:''}));Order(value==='archive'?'recent':'oldest');};
   const currentPage=Math.min(page,Math.max(0,Math.ceil(selected.length/pageSize)-1));
   const shown=selected.slice(currentPage*pageSize,(currentPage+1)*pageSize);
   const openRow=(r:Any)=>open(r.id,['erp','payment','finish'].includes(financeBucket(r))?'erp':'expenses');
@@ -133,11 +134,11 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
     </div>
     {failed&&<p role="alert" className="issue blocking">{t('Nu s-a putut obține lista actuală. Reîncearcă actualizarea înainte de a verifica sau exporta deconturi.','The current list could not be retrieved. Refresh before reviewing or exporting reports.')}</p>}
     <nav className="finance-focus-nav" aria-label={t('Liste de lucru Finance','Finance worklists')}>
-      {financeViews.map(v=><button className={'finance-focus-tab '+(view===v?'is-current':'')} key={v} type="button"
-        aria-pressed={view===v} disabled={exporting} onClick={()=>selectView(v)}>
-        <span>{name(v)}</span><strong>{rows===null?'—':counts[v]}</strong>
+      {financeViews.map(v=>{const Icon=viewIcons[v];return <button className={'finance-focus-tab '+(view===v?'is-current':'')} data-worklist={v} key={v} type="button"
+        aria-pressed={view===v} disabled={exporting||erpBusy} onClick={()=>selectView(v)}>
+        <span className="finance-tab-label"><span className="workflow-icon" aria-hidden="true"><Icon size={18}/></span>{name(v)}</span><strong>{rows===null?'—':counts[v]}</strong>
         {v==='payment'&&rows!==null&&<small>{amount(financeTotals(list).payment)}</small>}
-      </button>)}
+      </button>;})}
     </nav>
     {view==='payment'?<ReimbursementWorkspace t={t} open={(id:string)=>open(id,'erp')} onChanged={load}/>:<div className="finance-focus-content">
       <div className="section-heading">
@@ -162,34 +163,34 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
           <button type="button" className="primary" disabled={erpBusy||!chosen.length||chosen.length>500} onClick={()=>void exportErp()}>{t('Generează exporturile ERP','Generate ERP exports')}</button>
         </div>
         {chosen.length>500&&<p role="alert">{t('Selectează maximum 500 deconturi per operațiune.','Select up to 500 reports per operation.')}</p>}
-        {erpError&&<p role="alert" className="issue blocking">{erpError}</p>}
+        {erpError&&<p role="alert" className="issue blocking">{t('Exportul nu a putut fi confirmat. Verifică lista și istoricul înainte de a reîncerca.','The export could not be confirmed. Check the list and history before retrying.')}</p>}
         {erpResult&&<div role="status"><p>{erpResult.length} {t('exporturi generate. Descarcă fișierele salvate:','exports generated. Download the saved files:')}</p>{erpResult.map(r=><p key={r.batchId}><a href={'/api/batches/'+r.batchId+'/xlsx'}>{t('Descarcă XLSX','Download XLSX')} · {r.report?.number||t('Decont','Report')}</a></p>)}</div>}
       </section>}
       <div className="list-toolbar finance-focus-toolbar">
-        <div className="search"><Search size={17} aria-hidden="true"/><input aria-label={t('Caută deconturi','Search reports')} placeholder={t('Număr, angajat, scop, centru de cost…','Number, employee, purpose, cost centre…')} value={filters.q} onChange={e=>setFilter('q',e.target.value)} disabled={exporting}/></div>
-        <select aria-label={t('Ordonează deconturile','Sort reports')} value={order} disabled={exporting} onChange={e=>{Order(e.target.value);Page(0);}}>
+        <div className="search"><Search size={17} aria-hidden="true"/><input aria-label={t('Caută deconturi','Search reports')} placeholder={t('Număr, angajat, scop, centru de cost…','Number, employee, purpose, cost centre…')} value={filters.q} onChange={e=>setFilter('q',e.target.value)} disabled={exporting||erpBusy}/></div>
+        <select aria-label={t('Ordonează deconturile','Sort reports')} value={order} disabled={exporting||erpBusy} onChange={e=>{Order(e.target.value);Page(0);}}>
           <option value="oldest">{t('Cele mai vechi întâi','Oldest first')}</option>
           <option value="recent">{t('Cele mai recente întâi','Newest first')}</option>
           <option value="amount">{t('Sumă descrescător','Amount, high to low')}</option>
         </select>
-        <button type="button" className="secondary" disabled={exporting} onClick={()=>{Filters({...emptyFilters});Page(0);Detail(null);ExportFeedback(null);}}>{t('Resetează filtrele','Reset filters')}</button>
+        <button type="button" className="secondary" disabled={exporting||erpBusy} onClick={()=>{ErpSelection([]);Filters({...emptyFilters});Page(0);Detail(null);ExportFeedback(null);}}>{t('Resetează filtrele','Reset filters')}</button>
       </div>
       <details className="finance-extra-filters">
         <summary>{t('Filtre suplimentare','Additional filters')}</summary>
         <div className="form-grid finance-workspace-filters">
-          <Field name={t('Angajat','Employee')}><select value={filters.employee} disabled={exporting} onChange={e=>setFilter('employee',e.target.value)}>
+          <Field name={t('Angajat','Employee')}><select value={filters.employee} disabled={exporting||erpBusy} onChange={e=>setFilter('employee',e.target.value)}>
             <option value="">{t('Toți angajații','All employees')}</option>{employees.map(([id,n])=><option key={String(id)} value={String(id)}>{n}</option>)}
           </select></Field>
-          <Field name={t('Tip plată / card','Payment type / card')}><select value={filters.payment} disabled={exporting} onChange={e=>setFilter('payment',e.target.value)}>
+          <Field name={t('Tip plată / card','Payment type / card')}><select value={filters.payment} disabled={exporting||erpBusy} onChange={e=>setFilter('payment',e.target.value)}>
             <option value="">{t('Toate','All')}</option><option value="Personal">{t('Plată personală','Personal payment')}</option><option value="CompanyCard">{t('Toate cardurile companiei','All company cards')}</option>
             {cards.map(id=><option key={id} value={'card:'+id}>{cardName(id)}</option>)}
           </select></Field>
-          <Field name={t('Stare','Status')}><select value={filters.state} disabled={exporting} onChange={e=>setFilter('state',e.target.value)}>
+          <Field name={t('Stare','Status')}><select value={filters.state} disabled={exporting||erpBusy} onChange={e=>setFilter('state',e.target.value)}>
             <option value="">{t('Toate stările listei','All worklist statuses')}</option>
             {Array.from(new Set(list.filter(r=>financeInView(r,view)).map(r=>r.state))).sort().map(s=><option key={s} value={s}>{financeStateLabel(s,t)}</option>)}
           </select></Field>
           <Field name={t('Perioada de la','Period from')} note={view!=='archive'?t('Disponibilă în arhivă; restanțele active nu sunt ascunse.','Available in the archive; active backlog is not hidden.'):undefined}><input type="date" disabled={view!=='archive'||exporting} value={filters.from} max={filters.to||undefined} onChange={e=>setFilter('from',e.target.value)}/></Field>
-          <Field name={t('Perioada până la','Period to')}><input type="date" disabled={exporting} value={filters.to} min={filters.from||undefined} onChange={e=>setFilter('to',e.target.value)}/></Field>
+          <Field name={t('Perioada până la','Period to')}><input type="date" disabled={exporting||erpBusy} value={filters.to} min={filters.from||undefined} onChange={e=>setFilter('to',e.target.value)}/></Field>
         </div>
       </details>
       {!valid&&<p className="issue blocking" role="alert">{t('Data de început trebuie să fie înainte de data finală.','The start date must be on or before the end date.')}</p>}

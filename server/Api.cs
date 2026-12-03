@@ -267,12 +267,19 @@ public static class Api
                     issues.AddRange(await SupplierValidation.ReviewWarnings(db,r));
                 else
                     issues.RemoveAll(p => p.Code is "duplicate_exact" or "duplicate_probable");
+                var payment = await db.PaymentItems.AsNoTracking().Where(p=>p.ReportId==id&&p.State!="Cancelled"&&p.State!="Released")
+                    .Select(p=>new{p.State,p.UpdatedAt}).SingleOrDefaultAsync();
+                if(payment==null&&r.State==States.Closed)
+                {
+                    var recorded=await db.Audits.AsNoTracking().Where(a=>a.ReportId==id&&a.Action=="ExternalPaymentConfirmed")
+                        .OrderByDescending(a=>a.Id).Select(a=>(DateTime?)a.At).FirstOrDefaultAsync();
+                    if(recorded.HasValue)payment=new{State="ExternalPaid",UpdatedAt=recorded.Value};
+                }
                 return Results.Ok(
                     new
                     {
                         report = View(r, OcrAccess.CanReadTools(r, c.User)),
-                        payment = await db.PaymentItems.AsNoTracking().Where(p=>p.ReportId==id&&p.State!="Cancelled"&&p.State!="Released")
-                            .Select(p=>new{p.State,p.UpdatedAt}).SingleOrDefaultAsync(),
+                        payment,
                         financeCanEdit = c.User.IsInRole("Finance") && States.FinanceCanCorrect(r.State)
                             && !await db.Batches.AnyAsync(b=>b.ReportId==id && (b.State=="Exported" || b.State=="Posted")),
                         managerName = await db.Users.Where(u => u.Id == r.ManagerId)

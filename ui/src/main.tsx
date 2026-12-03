@@ -72,7 +72,7 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
-import { api, SESSION_EXPIRED_EVENT } from './api';
+import { api, SESSION_EXPIRED_EVENT, localizeRequestError } from './api';
 import { readRoute, routePath, canVisit, type AppRoute } from './routes.mjs';
 import './styles/tokens.css';
 import './styles/tailwind.css';
@@ -110,7 +110,7 @@ function App() {
     [reports, R] = useState<Any[]>([]),
     [masters, Masters] = useState<Master[]>([]),
     [detail, D] = useState<Any | null>(null),
-    [error, E] = useState(''),
+    [error, E] = useState<Error|string>(''),
     [notice, N] = useState(''),
     [busy, B] = useState(false),
     [mobile, Mobile] = useState(false),
@@ -130,7 +130,7 @@ function App() {
   // Ignore responses from an earlier authenticated identity. In particular,
   // a background report refresh must never restore data after sign-out.
   const authEpoch = useRef(0);
-  const [detailError, DetailError] = useState('');
+  const [detailError, DetailError] = useState<Error|string>('');
   // Keep the selected Finance queue when returning from a report, without
   // persisting employee search data in browser storage.
   const [financeQueueView, FinanceQueueView] = useState('active');
@@ -175,7 +175,7 @@ function App() {
     }).catch(error => {
       if (active && epoch === authEpoch.current && routeRef.current.reportId === id) {
         D(null);
-        DetailError(error.message);
+        DetailError(error instanceof Error?error:localizeRequestError(error,t));
       }
     });
     return () => {active = false;};
@@ -250,7 +250,7 @@ function App() {
     try {
       return await work();
     } catch (e) {
-      E((e as Error).message);
+      E(e instanceof Error?e:localizeRequestError(e,t));
       if (rethrow) throw e;
     } finally {
       B(false);
@@ -423,7 +423,7 @@ function App() {
             </Field>
             {error && (
               <Alert variant="destructive" className="error" role="alert">
-                {error}
+                {localizeRequestError(error,t)}
               </Alert>
             )}
             <Button disabled={busy} className="primary wide">
@@ -489,7 +489,7 @@ function App() {
               required
             />
           </Field>
-          {error && <div className="error">{error}</div>}
+          {error && <div className="error">{localizeRequestError(error,t)}</div>}
           <button className="primary" disabled={busy}>
             {t('Salvează și continuă', 'Save and continue')}
           </button>
@@ -749,7 +749,7 @@ function App() {
           {error && (
             <Alert variant="destructive" className="error" role="alert">
               <AlertCircle size={18} aria-hidden="true" />
-              <span>{error}</span>
+              <span>{localizeRequestError(error,t)}</span>
               <Button variant="ghost" size="icon" onClick={() => E('')} className="icon" aria-label={t('Închide mesajul de eroare', 'Dismiss error message')}>
                 <X size={17} aria-hidden="true" />
               </Button>
@@ -989,7 +989,7 @@ function App() {
           {page === 'detail' && (!detail || detail.report.id !== route.reportId) && (
             <section className="panel" role={detailError ? 'alert' : 'status'}>
               <h1>{detailError ? t('Decont indisponibil', 'Report unavailable') : t('Se încarcă decontul…', 'Loading report…')}</h1>
-              {detailError && <><p>{detailError}</p><button className="secondary" onClick={() => P(route.workspace === 'finance' ? 'finance' : 'reports')}>{route.workspace === 'finance' ? t('Înapoi la Finance','Back to Finance') : t('Înapoi la deconturi', 'Back to reports')}</button></>}
+              {detailError && <><p>{localizeRequestError(detailError,t)}</p><button className="secondary" onClick={() => P(route.workspace === 'finance' ? 'finance' : 'reports')}>{route.workspace === 'finance' ? t('Înapoi la Finance','Back to Finance') : t('Înapoi la deconturi', 'Back to reports')}</button></>}
             </section>
           )}
           {page === 'detail' && detail && detail.report.id === route.reportId && (
@@ -998,6 +998,7 @@ function App() {
               financeWorkspace={route.workspace === 'finance'}
               financeEditing={route.workspace === 'finance' && !!route.edit}
               onFinanceMode={(edit:boolean)=>navigate({...route, edit})}
+              openReimbursements={()=>{FinanceQueueView('payment');P('finance');}}
               detail={detail}
               me={me}
               masters={masters}
@@ -1098,12 +1099,15 @@ function ReportDetail({
   financeWorkspace = false,
   financeEditing = false,
   onFinanceMode,
+  openReimbursements,
 }: Any) {
   const r = detail.report;
   const [purpose, Purpose] = useState(r.purpose),
     [editing, Editing] = useState<Any | null>(null),
     [reason, Reason] = useState(''),
     [headerEditing, HeaderEditing] = useState(false);
+  const [externalReference,ExternalReference]=useState('');
+  const [externalChecked,ExternalChecked]=useState(false);
   const [splitRequest, SplitRequest] = useState<{fileId:string;groupId:string}|null>(null);
   const [financePreview, FinancePreview] = useState<Any|null>(null);
   const [routingDirty, RoutingDirty] = useState(false);
@@ -1198,6 +1202,13 @@ function ReportDetail({
   const version = { version: r.version, reason: own ? '' : reason };
   const action = (a: string, managerId?: string) => change('/reports/' + r.id + '/actions/' + a,
     {...version,approvalManagerId:managerId || null});
+  const personalReimbursement=compare(String(r.personal??'0'),'0')>0;
+  const paymentPending=!!detail.payment&&detail.payment.state!=='Paid';
+  const externalSettlement=personalReimbursement&&!detail.payment;
+  const closeReport=()=>change('/reports/'+r.id+'/actions/close',{
+    ...version,externalPaymentReference:externalSettlement?externalReference.trim():null,
+    checkedExternalPayment:externalSettlement&&externalChecked,
+  });
   const saveHeader = async () => {
     if (headerSaveDisabled) return;
     if (financeCorrection && r.lines.length && (headerPayment!==r.payment || (headerCard||null)!==(r.cardId||null))
@@ -1460,8 +1471,8 @@ function ReportDetail({
       {financeWorkspace && !editing && <section className="report-next-step finance-current-step" aria-label={t('Stare și următorul pas','Status and next step')}>
         <div>
           <strong>{financeStateLabel(r.state,t)}</strong>
-          <p>{financeNextStep(r.state,t)}</p>
-          {detail.payment&&<div role="status"><strong>{paymentStateLabel(detail.payment.state,t)}</strong><p>{paymentNextStep(detail.payment.state,t)}</p></div>}
+          <p>{detail.payment?paymentNextStep(detail.payment.state,t):r.state==='POSTED'&&personalReimbursement?t('Rambursarea personală trebuie confirmată înainte de închidere.','Confirm the personal reimbursement before closing.'):financeNextStep(r.state,t)}</p>
+          {detail.payment&&<span className="finance-payment-status" data-state={detail.payment.state}>{paymentStateLabel(detail.payment.state,t)}</span>}
           {visibleIssues.length > 0 && ['FINANCE_REVIEW','FINANCE_CORRECTION','READY_FOR_ERP','PENDING_VENDOR','PENDING_CARD_MATCH'].includes(r.state) &&
             <small>{visibleIssues.filter((p:Any)=>p.blocking).length} {t('verificări blocante','blocking checks')} · {visibleIssues.filter((p:Any)=>!p.blocking).length} {t('atenționări','warnings')}</small>}
           {selfFinance && <small>{t('Decont propriu: verificarea finală necesită alt utilizator Finance.','Your own report requires an independent Finance reviewer.')}</small>}
@@ -2139,8 +2150,27 @@ function ReportDetail({
           />
           {finance && <BatchPanel report={r} me={me} t={t} run={run} refresh={refresh} />}
           {financeWorkspace && finance && !selfFinance && r.state === 'POSTED' && <div className="finance-close-step">
-            <p className="small muted">{t('Postarea ERP nu confirmă plata bancară. Verifică separat dacă rambursarea personală a fost efectuată, înainte de închiderea decontului.','ERP posting does not confirm bank payment. Separately verify any employee reimbursement before closing the report.')}</p>
-            <button className="primary" disabled={busy} onClick={()=>{if(window.confirm(t('Confirmi închiderea decontului după verificarea operațiunilor externe aplicabile?','Close the report after checking the applicable external operations?')))void action('close');}}>{t('Închide decontul','Close report')}</button>
+            {paymentPending?<div className="workflow-next-card">
+              <strong>{paymentStateLabel(detail.payment.state,t)}</strong>
+              <p>{paymentNextStep(detail.payment.state,t)}</p>
+              <button type="button" className="primary" disabled={busy} onClick={openReimbursements}>{t('Deschide rambursările','Open reimbursements')}</button>
+            </div>:externalSettlement?<div className="workflow-next-card">
+              <strong>{t('Confirmă rambursarea înainte de închidere','Confirm reimbursement before closing')}</strong>
+              <p className="small muted">{t('Postarea ERP nu dovedește plata. Pregătește rambursarea sau înregistrează o plată deja efectuată în afara aplicației.','ERP posting is not proof of payment. Prepare reimbursement or record a payment already made outside the application.')}</p>
+              <button type="button" className="primary" disabled={busy} onClick={openReimbursements}>{t('Deschide rambursările','Open reimbursements')}</button>
+              <details className="external-payment-details">
+                <summary>{t('Decont achitat deja în afara aplicației','Report already paid outside the application')}</summary>
+                <Field name={t('Referință reală din extrasul bancar','Actual bank statement reference')}>
+                  <input value={externalReference} disabled={busy} maxLength={120} onChange={e=>ExternalReference(e.target.value)}/>
+                </Field>
+                <label className="finance-payment-check"><input type="checkbox" checked={externalChecked} disabled={busy} onChange={e=>ExternalChecked(e.target.checked)}/>{t('Am verificat executarea integrală a rambursării și nu voi iniția altă plată.','I verified full settlement and will not initiate another payment.')}</label>
+                <button type="button" className="secondary" disabled={busy||!externalChecked||externalReference.trim().length<3} onClick={()=>void closeReport()}>{t('Înregistrează plata și închide decontul','Record payment and close report')}</button>
+              </details>
+            </div>:<div className="workflow-next-card">
+              <strong>{t('Gata de închidere','Ready to close')}</strong>
+              <p className="small muted">{detail.payment?.state==='Paid'?t('Rambursarea este confirmată.','Reimbursement has been confirmed.'):t('Nu există rambursare personală de efectuat.','There is no personal reimbursement to settle.')}</p>
+              <button className="primary" type="button" disabled={busy} onClick={()=>{if(window.confirm(t('Confirmi închiderea decontului?','Confirm report closure?')))void closeReport();}}>{t('Închide decontul','Close report')}</button>
+            </div>}
           </div>}
         </section>
       )}

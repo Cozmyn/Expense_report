@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
+import { ImportProgress } from './ImportProgress';
+import { financeCsvCell } from './financeWorklist.mjs';
 import { displayDate, displayDateTime, importErrorMessage } from './i18n.mjs';
 
 type Any = Record<string, any>;
@@ -53,11 +55,7 @@ function ErrorTable({ errors, t }: { errors: Any[]; t: Translate }) {
   const [page, Page] = useState(0);
   const download = () => {
     // Treat record identifiers as text, never as spreadsheet formulae.
-    const cell = (value: unknown) => {
-      let text = String(value ?? '');
-      if (/^[=+\-@\t\r\n]/.test(text)) text = "'" + text;
-      return '"' + text.replace(/"/g, '""') + '"';
-    };
+    const cell = (value:unknown)=>financeCsvCell(value);
     const rows = [[t('Rând', 'Row'), t('Înregistrare', 'Record'), t('Ce trebuie corectat', 'What to correct')],
       ...errors.map(e => [e.row, e.recordCode, importErrorMessage(e, t)])];
     const url = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(row => row.map(cell).join(';')).join('\r\n')], {type:'text/csv;charset=utf-8'}));
@@ -80,12 +78,13 @@ function ErrorTable({ errors, t }: { errors: Any[]; t: Translate }) {
   </section>;
 }
 
-export function ConfigurationImport({ kind, kinds, onKindChange, t, run, refresh }: Any) {
+export function ConfigurationImport({ kind, kinds, onKindChange, t, run, refresh, onBusyChange }: Any) {
   const [preview, P] = useState<Any | null>(null);
   const [fileName, FileName] = useState('');
   const [reason, R] = useState('');
   const [receipt, Receipt] = useState<Any | null>(null);
-  const [busy, Busy] = useState(false);
+  const [busy, BusyState] = useState(false);
+  const Busy=(value:boolean)=>{BusyState(value);onBusyChange?.(value);};
   const [phase, Phase] = useState<'idle'|'checking'|'confirming'|'error'>('idle');
   const [filter, Filter] = useState('all');
   const [history, History] = useState<Any[]>([]);
@@ -114,7 +113,7 @@ export function ConfigurationImport({ kind, kinds, onKindChange, t, run, refresh
   };
   return <section className="panel" data-ui-workflow="master-import" aria-label={t('Import nomenclator CSV / XLSX', 'Import master data CSV / XLSX')}>
     <h2>{t('Import nomenclator CSV / XLSX', 'Import master data CSV / XLSX')}</h2>
-    <p>{t('1. Alege și descarcă șablonul. 2. Completează numai înregistrările necesare. 3. Verifică și confirmă.', '1. Choose and download a template. 2. Fill in only the records you need. 3. Review and confirm.')}</p>
+    <ImportProgress t={t} step={receipt?3:preview&&preview.errors.length===0?2:fileName?1:0}/>
     <Field name={t('Nomenclator de import', 'Master type to import')}>
       <select value={kind} disabled={busy} onChange={e => onKindChange(e.target.value)}>
         {Object.keys(kinds).map(k => <option key={k} value={k}>{kindName(k)}</option>)}
@@ -131,7 +130,7 @@ export function ConfigurationImport({ kind, kinds, onKindChange, t, run, refresh
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
-        P(null); Receipt(null); Filter('all'); FileName(file.name); Busy(true); Phase('checking');
+        P(null); Receipt(null); R(''); Filter('all'); FileName(file.name); Busy(true); Phase('checking');
         run(async () => {
           try {
             const body = new FormData(); body.append('file', file); body.append('kind', kind);
@@ -149,9 +148,9 @@ export function ConfigurationImport({ kind, kinds, onKindChange, t, run, refresh
       <h3>{t('Rezultatul verificării', 'Validation results')}</h3>
       <div className="form-grid" role="status">
         <p><strong>{preview.count + preview.errors.length}</strong> {t('rânduri analizate', 'rows checked')}</p>
-        <p><strong>{preview.created}</strong> {t('noi', 'new')}</p>
-        <p><strong>{preview.unchanged}</strong> {t('nemodificate', 'unchanged')}</p>
-        <p><strong>{preview.errors.length}</strong> {t('cu erori', 'with errors')}</p>
+        <p className="import-count" data-tone="success"><strong>{preview.created}</strong> {t('noi', 'new')}</p>
+        <p className="import-count" data-tone="neutral"><strong>{preview.unchanged}</strong> {t('nemodificate', 'unchanged')}</p>
+        <p className="import-count" data-tone={preview.errors.length?'danger':'neutral'}><strong>{preview.errors.length}</strong> {t('cu erori', 'with errors')}</p>
       </div>
       {preview.errors.length > 0 && <ErrorTable errors={preview.errors} t={t} />}
       <Field name={t('Afișează rândurile', 'Show rows')}>

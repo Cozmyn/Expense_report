@@ -70,7 +70,7 @@ test('Romanian and English share report rows, approvals, notifications, reportin
   await expect(page.getByRole('heading',{name:'Audit log'})).toBeVisible();
   await expect(page.getByLabel('Entity / reason',{exact:true})).toBeVisible();
   await expect(page.getByLabel('Name or username',{exact:true})).toBeVisible();
-  await expect(page.getByText('Legal notice acknowledged',{exact:true})).toBeVisible();
+  await expect(page.getByRole('cell',{name:'Legal notice acknowledged',exact:true})).toBeVisible();
   await expect(page.getByText('Audit code: LegalNoticeAcknowledged',{exact:true})).not.toBeVisible();
   await page.getByText('Audit details',{exact:true}).click();
   await expect(page.getByText('Audit code: LegalNoticeAcknowledged',{exact:true})).toBeVisible();
