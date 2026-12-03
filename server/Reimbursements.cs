@@ -53,6 +53,7 @@ public record BankVerificationInput(Guid Version, string Iban, string Beneficiar
 public record PreparePaymentsInput(List<Guid> ReportIds, bool CheckedPriorPayments, string Reason);
 public record PaymentTransitionInput(string Reason, string? Reference, bool CheckedExternalStatus = false);
 public record PaymentRecipient(string Beneficiary, string Iban);
+public record PaymentRetryEvidence(string Reference);
 
 public static class Reimbursements
 {
@@ -192,16 +193,36 @@ public static class Reimbursements
         return value;
     }
 
-    public static async Task RequireCanClose(Db db,Guid reportId)
+    // Returns a validated external settlement reference only when no active payment
+    // item exists. An ERP posting or an ordinary close confirmation is not payment proof.
+    public static async Task<string?> RequireCanClose(Db db,Guid reportId,string? externalReference=null,bool checkedExternal=false)
     {
-        Guard.Require(!await db.PaymentItems.AnyAsync(p=>p.ReportId==reportId && p.State!="Cancelled" && p.State!="Paid"),
-            "payment_pending","Confirmă rezultatul plății înainte de închiderea decontului.",
-            "Confirm the payment outcome before closing the report.",409);
+        var report=await db.Reports.Include(r=>r.Lines).SingleAsync(r=>r.Id==reportId);
+        var payment=await db.PaymentItems.AsNoTracking().SingleOrDefaultAsync(p=>
+            p.ReportId==reportId && p.State!="Cancelled" && p.State!="Released");
+        if(payment!=null)
+        {
+            Guard.Require(payment.State=="Paid"&&payment.Revision==report.Revision&&payment.AmountMinor==PersonalMinor(report),
+                "payment_pending","Confirmă plata integrală a decontului înainte de închidere.",
+                "Confirm the full reimbursement for this report before closing.",409);
+            return null;
+        }
+        if(PersonalMinor(report)<=0)return null;
+        Guard.Require(checkedExternal,"payment_required",
+            "Rambursează decontul din lista Rambursări sau confirmă o plată deja efectuată în afara aplicației, cu referința reală.",
+            "Reimburse the report from the Reimbursements worklist or confirm an actual external payment with its reference.",409);
+        return Ref(externalReference);
     }
+
+    private static string RetryEntity(Guid id)=>"PaymentItem:"+id.ToString("N");
+
+    private static Task<Audit?> RetryRequest(Db db,PaymentItem p) =>
+        db.Audits.AsNoTracking().Where(a=>a.ReportId==p.ReportId&&a.Entity==RetryEntity(p.Id)&&a.Action=="PaymentRetryRequested")
+            .OrderByDescending(a=>a.Id).FirstOrDefaultAsync();
 
     public static async Task RequireCanReopen(Db db,Guid reportId)
     {
-        Guard.Require(!await db.PaymentItems.AnyAsync(p=>p.ReportId==reportId && p.State!="Cancelled"),
+        Guard.Require(!await db.PaymentItems.AnyAsync(p=>p.ReportId==reportId && p.State!="Cancelled" && p.State!="Released"),
             "payment_locked","Decontul are o rambursare înregistrată. Rezolvă situația plății înainte de reversarea contabilă.",
             "This report has a recorded reimbursement. Resolve the payment before accounting reversal.",409);
     }
@@ -218,7 +239,11 @@ public static class Reimbursements
                 if(await PlatformFeatures.Active(db,employee,DateOnly.FromDateTime(DateTime.UtcNow))) employees.Add(employee);
             var accounts=await db.EmployeeBankAccounts.AsNoTracking().ToDictionaryAsync(a=>a.UserId);
             var items=await db.PaymentItems.AsNoTracking().ToListAsync();
-            var active=items.Where(p=>p.State!="Cancelled").ToDictionary(p=>p.ReportId);
+            var active=items.Where(p=>p.State!="Cancelled"&&p.State!="Released").ToDictionary(p=>p.ReportId);
+            var retryKeys=items.Where(p=>p.State=="RetryRequested").Select(p=>RetryEntity(p.Id)).ToList();
+            var requests=(await db.Audits.AsNoTracking().Where(a=>a.Action=="PaymentRetryRequested"&&retryKeys.Contains(a.Entity))
+                .Select(a=>new{a.Id,a.Actor,a.Entity}).ToListAsync()).GroupBy(a=>a.Entity)
+                .ToDictionary(g=>g.Key,g=>g.OrderByDescending(a=>a.Id).First().Actor);
             var reports=await db.Reports.AsNoTracking().Where(r=>r.State==States.Posted).Include(r=>r.Lines).ToListAsync();
             var posted=(await db.Batches.AsNoTracking().Where(b=>b.State=="Posted"&&b.PostedAt!=null&&b.Reference!=null&&b.Reference!="")
                 .Select(b=>new{b.ReportId,b.Revision,b.Id,b.Cycle}).ToListAsync()).ToLookup(b=>b.ReportId);
@@ -249,7 +274,11 @@ public static class Reimbursements
                     bankFormat=l.First().BankFormat,fileHash=l.First().FileHash,
                     items=l.OrderBy(p=>p.Sequence).Select(p=>new{p.Id,p.ReportId,p.ReportNumber,p.EmployeeName,p.LastFour,p.State,p.UpdatedAt,
                         p.ImportReference,p.BankReference,amount=(p.AmountMinor/100m).ToString("0.00",CultureInfo.InvariantCulture),
-                        canConfirm=p.State=="Submitted"&&p.EmployeeId!=actor})
+                        canConfirm=(p.State is "Submitted" or "Rejected" or "RetryRequested")&&p.EmployeeId!=actor,
+                        canReject=p.State=="Submitted"&&p.EmployeeId!=actor,
+                        canRequestRetry=p.State=="Rejected"&&p.EmployeeId!=actor,
+                        canRelease=p.State=="RetryRequested"&&p.EmployeeId!=actor&&requests.TryGetValue(RetryEntity(p.Id),out var requester)&&requester!=actor,
+                        canWithdraw=p.State=="RetryRequested"&&p.EmployeeId!=actor})
                 })
             };
         });
@@ -267,7 +296,7 @@ public static class Reimbursements
                 var beneficiary=BankName(input.Beneficiary);
                 // An outstanding lot must be resolved or cancelled first.
                 Guard.Require(!await db.PaymentItems.AnyAsync(p=>p.EmployeeId==userId&&
-                    (p.State=="Prepared"||p.State=="Exported"||p.State=="Submitted")),
+                    (p.State=="Prepared"||p.State=="Exported"||p.State=="Submitted"||p.State=="RetryRequested")),
                     "account_locked","Angajatul are un lot de plată în curs. Finalizează sau anulează lotul înainte de schimbarea contului.",
                     "This employee has a payment lot in progress. Resolve or cancel it before changing the account.",409);
                 var account=await db.EmployeeBankAccounts.FindAsync(userId);
@@ -311,7 +340,7 @@ public static class Reimbursements
                 foreach(var id in ids.Order())
                 {
                     var r=await Current(db,id);Separate(actor,r.EmployeeId);
-                    Guard.Require(!await db.PaymentItems.AnyAsync(p=>p.ReportId==id&&p.State!="Cancelled"),"payment_duplicate",
+                    Guard.Require(!await db.PaymentItems.AnyAsync(p=>p.ReportId==id&&p.State!="Cancelled"&&p.State!="Released"),"payment_duplicate",
                         "Decontul "+r.Number+" are deja o rambursare înregistrată. Consultă lotul existent.",
                         "Report "+r.Number+" already has a reimbursement. Check the existing lot.",409);
                     var employee=await users.FindByIdAsync(r.EmployeeId);
@@ -421,15 +450,74 @@ public static class Reimbursements
             await Api.Atomic(db,c,input,async()=>{
                 Guard.Reason(input.Reason);var reference=Ref(input.Reference);var actor=Reports.Actor(c.User);
                 var p=await db.PaymentItems.FindAsync(id);
-                Guard.Require(p!=null&&p.State=="Submitted"&&input.CheckedExternalStatus&&outcome is "paid" or "rejected",
+                Guard.Require(p!=null&&input.CheckedExternalStatus&&
+                    ((outcome=="paid"&&p.State is ("Submitted" or "Rejected" or "RetryRequested"))||
+                     (outcome=="rejected"&&p.State=="Submitted")),
                     "payment_outcome","Confirmă rezultatul real din extrasul sau răspunsul băncii, numai pentru o plată transmisă.",
                     "Confirm the actual result from the bank statement or response, only for a submitted payment.",409);
                 Separate(actor,p!.EmployeeId);
+                var prior=new{p.State,p.BankReference};
                 p.State=outcome=="paid"?"Paid":"Rejected";p.BankReference=reference;p.UpdatedAt=DateTime.UtcNow;
                 svc.Log(c.User,p.ReportId,"Reimbursement",outcome=="paid"?"PaymentPaid":"PaymentRejected",
-                    after:new{lot=p.LotId,reference,amount=(p.AmountMinor/100m)},reason:input.Reason);
+                    before:prior,after:new{lot=p.LotId,reference,amount=(p.AmountMinor/100m)},reason:input.Reason);
                 var r=await db.Reports.SingleAsync(r=>r.Id==p.ReportId);
                 await svc.Notify(r,p.EmployeeId,outcome=="paid"?"PaymentPaid":"PaymentRejected");
+                return new{state=p.State};
+            }));
+
+        // Retry is a separate, two-person exception. Never regenerate the old file
+        // or release a report merely because a transfer is delayed or uncertain.
+        group.MapPost("/items/{id:guid}/request-retry",async(Guid id,PaymentTransitionInput input,Db db,HttpContext c,Reports svc)=>
+            await Api.Atomic(db,c,input,async()=>{
+                Guard.Reason(input.Reason);var reference=Ref(input.Reference);var actor=Reports.Actor(c.User);
+                var p=await db.PaymentItems.FindAsync(id);
+                Guard.Require(p!=null&&p.State=="Rejected"&&input.CheckedExternalStatus,"payment_retry",
+                    "Solicită o nouă rambursare numai după confirmarea bancară definitivă a neexecutării sau restituirii integrale.",
+                    "Request another reimbursement only after definitive bank confirmation of non-execution or a full return.",409);
+                Separate(actor,p!.EmployeeId);
+                var report=await Current(db,p.ReportId,p.PostingBatchId);
+                Guard.Require(report.Revision==p.Revision&&PersonalMinor(report)==p.AmountMinor,"payment_changed",
+                    "Decontul nu mai corespunde plății inițiale.","The report no longer matches the original payment.",409);
+                p.State="RetryRequested";p.UpdatedAt=DateTime.UtcNow;
+                svc.Log(c.User,p.ReportId,RetryEntity(p.Id),"PaymentRetryRequested",
+                    before:new{state="Rejected",p.BankReference},after:new PaymentRetryEvidence(reference),reason:input.Reason);
+                return new{state=p.State};
+            }));
+
+        group.MapPost("/items/{id:guid}/release-retry",async(Guid id,PaymentTransitionInput input,Db db,HttpContext c,Reports svc)=>
+            await Api.Atomic(db,c,input,async()=>{
+                Guard.Reason(input.Reason);var reference=Ref(input.Reference);var actor=Reports.Actor(c.User);
+                var p=await db.PaymentItems.FindAsync(id);
+                Guard.Require(p!=null&&p.State=="RetryRequested"&&input.CheckedExternalStatus,"payment_retry",
+                    "Nu există o solicitare de reîncercare care poate fi aprobată.",
+                    "There is no retry request available for approval.",409);
+                Separate(actor,p!.EmployeeId);
+                var request=await RetryRequest(db,p);
+                Guard.Require(request!=null&&request.Actor!=actor&&request.After!=null,"payment_independent",
+                    "Un alt utilizator Finance trebuie să verifice și să aprobe solicitarea.",
+                    "Another Finance user must verify and approve the request.",403);
+                Guard.Require(Serialization.Read<PaymentRetryEvidence>(request!.After!).Reference==reference,"bank_reference",
+                    "Referința documentului bancar nu corespunde solicitării. Verifică documentul original.",
+                    "The bank document reference does not match the request. Check the original document.",409);
+                var report=await Current(db,p.ReportId,p.PostingBatchId);
+                Guard.Require(report.Revision==p.Revision&&PersonalMinor(report)==p.AmountMinor,"payment_changed",
+                    "Decontul nu mai corespunde plății inițiale.","The report no longer matches the original payment.",409);
+                p.State="Released";p.UpdatedAt=DateTime.UtcNow;
+                svc.Log(c.User,p.ReportId,RetryEntity(p.Id),"PaymentRetryReleased",
+                    before:new{state="RetryRequested",p.BankReference},after:new{reference,requestId=request.Id,requester=request.Actor},reason:input.Reason);
+                return new{state=p.State};
+            }));
+
+        group.MapPost("/items/{id:guid}/withdraw-retry",async(Guid id,PaymentTransitionInput input,Db db,HttpContext c,Reports svc)=>
+            await Api.Atomic(db,c,input,async()=>{
+                Guard.Reason(input.Reason);var actor=Reports.Actor(c.User);
+                var p=await db.PaymentItems.FindAsync(id);
+                Guard.Require(p!=null&&p.State=="RetryRequested","payment_retry",
+                    "Solicitarea nu mai este în așteptare.","The request is no longer pending.",409);
+                Separate(actor,p!.EmployeeId);
+                p.State="Rejected";p.UpdatedAt=DateTime.UtcNow;
+                svc.Log(c.User,p.ReportId,RetryEntity(p.Id),"PaymentRetryWithdrawn",
+                    before:"RetryRequested",after:"Rejected",reason:input.Reason);
                 return new{state=p.State};
             }));
     }
@@ -443,7 +531,7 @@ public static class Reimbursements
         var repeat=rule==null?24m:Rules.Number(rule,"repeatHours");
         if(hours<1||repeat<1)return;
         var cutoff=now.AddHours(-(double)hours);
-        var items=await db.PaymentItems.Where(p=>(p.State=="Prepared"||p.State=="Exported"||p.State=="Submitted"||p.State=="Rejected")
+        var items=await db.PaymentItems.Where(p=>(p.State=="Prepared"||p.State=="Exported"||p.State=="Submitted"||p.State=="Rejected"||p.State=="RetryRequested")
             &&p.UpdatedAt<=cutoff).ToListAsync();
         if(items.Count==0)return;
         var recipients=await db.UserRoles.Join(db.Roles,x=>x.RoleId,y=>y.Id,(x,y)=>new{x.UserId,y.Name})

@@ -111,6 +111,12 @@ public class ReimbursementTests
         var verify=new{version=row.GetProperty("version").GetGuid(),account.iban,account.beneficiary,account.reason};
         Assert.False((await Post(finance,root+"/accounts/"+employeeId+"/verify",verify)).IsSuccessStatusCode);
         Assert.Equal(HttpStatusCode.OK,(await Post(reviewerClient,root+"/accounts/"+employeeId+"/verify",verify)).StatusCode);
+        using(var scope=f.Services.CreateScope())
+        {
+            var db=scope.ServiceProvider.GetRequiredService<Db>();
+            await Assert.ThrowsAsync<DomainException>(()=>Reimbursements.RequireCanClose(db,reportId));
+            Assert.Equal("TEST-EXTERNAL",await Reimbursements.RequireCanClose(db,reportId,"TEST-EXTERNAL",true));
+        }
         var prepare=new{reportIds=new[]{reportId},checkedPriorPayments=true,reason="Checked synthetic external history"};
         var first=await Post(finance,root+"/prepare",prepare);
         Assert.Equal(HttpStatusCode.OK,first.StatusCode);
@@ -153,6 +159,30 @@ public class ReimbursementTests
             itemId=(await db.PaymentItems.SingleAsync(p=>p.ReportId==reportId)).Id;
             await Assert.ThrowsAsync<DomainException>(()=>Reimbursements.RequireCanClose(db,reportId));
         }
+        var payment=root+"/items/"+itemId;
+        Assert.Equal(HttpStatusCode.OK,(await Post(finance,payment+"/rejected",
+            new{reason="Synthetic bank rejection",reference="TEST-REJECTION",checkedExternalStatus=true})).StatusCode);
+        Assert.False((await Post(finance,root+"/prepare",prepare)).IsSuccessStatusCode);
+        var retry=new{reason="Synthetic bank confirms no debit",reference="TEST-NO-DEBIT",checkedExternalStatus=true};
+        Assert.Equal(HttpStatusCode.OK,(await Post(finance,payment+"/request-retry",retry)).StatusCode);
+        Assert.False((await Post(finance,payment+"/release-retry",retry)).IsSuccessStatusCode);
+        Assert.False((await Post(reviewerClient,payment+"/release-retry",new{retry.reason,reference="WRONG",retry.checkedExternalStatus})).IsSuccessStatusCode);
+        Assert.False((await Post(finance,root+"/prepare",prepare)).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await Post(reviewerClient,payment+"/release-retry",retry)).StatusCode);
+        Assert.False((await reviewerClient.GetAsync(lot+"/file")).IsSuccessStatusCode);
+        Assert.False((await Post(finance,payment+"/paid",retry)).IsSuccessStatusCode);
+        var second=await Post(finance,root+"/prepare",prepare);
+        Assert.Equal(HttpStatusCode.OK,second.StatusCode);
+        var secondId=(await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("lotId").GetGuid();
+        var secondLot=root+"/lots/"+secondId;
+        Assert.Equal(HttpStatusCode.OK,(await Post(reviewerClient,secondLot+"/export",confirmation)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await Post(finance,secondLot+"/submitted",
+            new{reason="Second synthetic import",reference="TEST-IMPORT-2",checkedExternalStatus=true})).StatusCode);
+        using(var scope=f.Services.CreateScope())
+        {
+            var db=scope.ServiceProvider.GetRequiredService<Db>();
+            itemId=(await db.PaymentItems.SingleAsync(p=>p.ReportId==reportId&&p.LotId==secondId)).Id;
+        }
         Assert.Equal(HttpStatusCode.OK,(await Post(finance,root+"/items/"+itemId+"/paid",
             new{reason="Synthetic bank outcome",reference="TEST-SETTLEMENT",checkedExternalStatus=true})).StatusCode);
         using(var scope=f.Services.CreateScope())
@@ -160,7 +190,9 @@ public class ReimbursementTests
             var db=scope.ServiceProvider.GetRequiredService<Db>();
             await Reimbursements.RequireCanClose(db,reportId);
             await Assert.ThrowsAsync<DomainException>(()=>Reimbursements.RequireCanReopen(db,reportId));
-            Assert.Equal("Paid",(await db.PaymentItems.SingleAsync(p=>p.ReportId==reportId)).State);
+            Assert.Equal("Paid",(await db.PaymentItems.SingleAsync(p=>p.ReportId==reportId&&p.Id==itemId)).State);
+            Assert.Equal("Released",(await db.PaymentItems.SingleAsync(p=>p.ReportId==reportId&&p.State=="Released")).State);
+            Assert.Equal(2,await db.PaymentItems.CountAsync(p=>p.ReportId==reportId));
             var jobs=await db.Jobs.Where(j=>j.Kind=="Email").ToListAsync();
             var job=Assert.Single(jobs);
             Assert.Equal("PaymentSubmitted",JsonDocument.Parse(job.Json).RootElement.GetProperty("action").GetString());

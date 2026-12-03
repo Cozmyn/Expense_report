@@ -271,7 +271,7 @@ public static class Api
                     new
                     {
                         report = View(r, OcrAccess.CanReadTools(r, c.User)),
-                        payment = await db.PaymentItems.AsNoTracking().Where(p=>p.ReportId==id&&p.State!="Cancelled")
+                        payment = await db.PaymentItems.AsNoTracking().Where(p=>p.ReportId==id&&p.State!="Cancelled"&&p.State!="Released")
                             .Select(p=>new{p.State,p.UpdatedAt}).SingleOrDefaultAsync(),
                         financeCanEdit = c.User.IsInRole("Finance") && States.FinanceCanCorrect(r.State)
                             && !await db.Batches.AnyAsync(b=>b.ReportId==id && (b.State=="Exported" || b.State=="Posted")),
@@ -626,7 +626,7 @@ public static class Api
                     async () =>
                     {
                         var r = await svc.Version(id, i.Version, c.User);
-                        await svc.Action(r, c.User, action, i.Reason, i.ApprovalManagerId);
+                        await svc.Action(r, c.User, action, i.Reason, i.ApprovalManagerId, i.ExternalPaymentReference, i.CheckedExternalPayment);
                         return View(r);
                     }
                 )
@@ -783,4 +783,5 @@ public record LineEdit(
     ReceiptFxAdjustment? FinanceFx = null
 );
 
-public record VersionRequest(long Version, string? Reason, string? ApprovalManagerId = null);
+public record VersionRequest(long Version, string? Reason, string? ApprovalManagerId = null,
+    string? ExternalPaymentReference = null, bool CheckedExternalPayment = false);

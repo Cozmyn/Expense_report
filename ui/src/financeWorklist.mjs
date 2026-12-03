@@ -95,6 +95,9 @@ export function paymentStateLabel(state,t) {
     Submitted:['Import bancar confirmat','Bank import confirmed'],
     Paid:['Rambursare confirmată','Reimbursement confirmed'],
     Rejected:['Plată nefinalizată','Payment not completed'],
+    RetryRequested:['Reîncercare de verificat','Retry awaiting verification'],
+    Released:['Reluare autorizată','Retry authorized'],
+    ExternalPaid:['Plată externă confirmată','External payment confirmed'],
     Cancelled:['Lot anulat','Lot cancelled']
   };
   return Object.hasOwn(labels,state)?t(...labels[state]):t('Fără rambursare înregistrată','No reimbursement recorded');
@@ -105,7 +108,10 @@ export function paymentNextStep(state,t) {
     Exported:['Importă o singură dată în ING și înregistrează referința.','Import once in ING and record its reference.'],
     Submitted:['Verifică executarea efectivă în extrasul de cont.','Check actual execution in the bank statement.'],
     Paid:['Rambursarea a fost confirmată; poți finaliza decontul.','Reimbursement confirmed; the report can be closed.'],
-    Rejected:['Verifică răspunsul băncii; nu genera automat o altă plată.','Review the bank response; do not generate another payment automatically.'],
+    Rejected:['Verifică extrasul. Confirmă plata dacă a fost executată sau solicită reluarea numai după dovada neexecutării.','Check the statement. Confirm settlement if executed or request a retry only after proof of non-execution.'],
+    RetryRequested:['Alt operator Finance trebuie să verifice dovada bancară.','Another Finance operator must verify the bank evidence.'],
+    Released:['Lotul original rămâne în istoric. Decontul poate fi pregătit din nou.','The original lot stays in history. The report can be prepared again.'],
+    ExternalPaid:['Plata externă a fost înregistrată în audit.','The external payment was recorded in the audit log.'],
     Cancelled:['Lotul nu a fost exportat; poți pregăti un lot nou.','The lot was never exported; a new lot may be prepared.']
   };
   return Object.hasOwn(steps,state)?t(...steps[state]):t('Verifică dacă rambursarea este necesară.','Check whether reimbursement is required.');

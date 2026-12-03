@@ -173,6 +173,21 @@ public static class WorkflowEmails
             if(report.State!=States.Draft || report.Updated>now.AddDays(-days))return null;
         }
         else if(!EmployeeEvent(action))return null;
+        else
+        {
+            if(data.TryGetProperty("revision",out var revision)&&revision.ValueKind==JsonValueKind.Number
+                &&revision.GetInt32()!=report.Revision)return null;
+            if(action=="approve"&&report.State is (States.Draft or States.Manager or States.Reapproval or States.Rejected or States.Returned))
+                return null;
+            if(action=="PaymentSubmitted")
+            {
+                var state=await db.PaymentItems.AsNoTracking().Where(p=>p.ReportId==report.Id&&p.Revision==report.Revision&&p.State!="Cancelled"&&p.State!="Released")
+                    .Select(p=>p.State).SingleOrDefaultAsync();
+                if(state is not ("Submitted" or "Paid"))return null;
+                if(state=="Paid")
+                    body=$"Rambursarea personală aferentă decontului {report.Number} a fost procesată spre plată și executarea bancară a fost confirmată.\n\nThe personal reimbursement for expense report {report.Number} was processed for payment and bank execution has been confirmed.";
+            }
+        }
         return new WorkflowDelivery(target.Email!,[],null,subject,body);
     }
 }

@@ -58,4 +58,34 @@ public class WorkflowEmailTests
         draft.State=States.Manager;await db.SaveChangesAsync();
         Assert.Null(await WorkflowEmails.PrepareDelivery(db,draftPayload,now));
     }
+
+    [Fact]
+    public async Task ObsoleteEmployeeMessagesAreNotSent()
+    {
+        await using var f=new Factory();await f.Seed();
+        using var scope=f.Services.CreateScope();
+        var db=scope.ServiceProvider.GetRequiredService<Db>();
+        var user=await db.Users.SingleAsync(u=>u.UserName=="alice");
+        var now=DateTime.UtcNow;
+        var report=new Report{EmployeeId=user.Id,Number="TEST-CURRENT",State=States.Finance,Revision=1};
+        db.Reports.Add(report);await db.SaveChangesAsync();
+        await WorkflowEmails.Employee(db,report,"approve");await db.SaveChangesAsync();
+        var approval=JsonDocument.Parse((await db.Jobs.SingleAsync(j=>j.Kind=="Email")).Json).RootElement;
+        Assert.NotNull(await WorkflowEmails.PrepareDelivery(db,approval,now));
+        report.Revision=2;report.State=States.Manager;await db.SaveChangesAsync();
+        Assert.Null(await WorkflowEmails.PrepareDelivery(db,approval,now));
+        report.State=States.Posted;
+        var payment=new PaymentItem{ReportId=report.Id,Revision=2,EmployeeId=user.Id,AmountMinor=100,
+            LotId=Guid.NewGuid(),Sequence=1,State="Submitted"};
+        db.PaymentItems.Add(payment);await db.SaveChangesAsync();
+        await WorkflowEmails.Employee(db,report,"PaymentSubmitted");await db.SaveChangesAsync();
+        var payload=JsonDocument.Parse((await db.Jobs.SingleAsync(j=>j.Kind=="Email"&&j.Json.Contains("PaymentSubmitted"))).Json).RootElement;
+        Assert.NotNull(await WorkflowEmails.PrepareDelivery(db,payload,now));
+        payment.State="Rejected";await db.SaveChangesAsync();
+        Assert.Null(await WorkflowEmails.PrepareDelivery(db,payload,now));
+        payment.State="Paid";await db.SaveChangesAsync();
+        var delivered=await WorkflowEmails.PrepareDelivery(db,payload,now);
+        Assert.NotNull(delivered);
+        Assert.Contains("bank execution has been confirmed",delivered!.Text);
+    }
 }

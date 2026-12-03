@@ -658,7 +658,8 @@ public class Reports(Db db, Posting? posting = null)
     public async Task<bool> Manager(Report r, ClaimsPrincipal u) =>
         (await FinanceApprovalPlan.Authorized(db, r, u)).Count != 0;
 
-    public async Task Action(Report r, ClaimsPrincipal u, string action, string? reason, string? approvalManagerId = null)
+    public async Task Action(Report r, ClaimsPrincipal u, string action, string? reason, string? approvalManagerId = null,
+        string? externalPaymentReference = null, bool checkedExternalPayment = false)
     {
         var before = r.State;
         if (action is "approve" or "reject")
@@ -729,7 +730,9 @@ public class Reports(Db db, Posting? posting = null)
             {
                 Guard.Require(r.State == States.Posted, "state", "Decontul nu este postat.", "Report is not posted.");
                 Guard.Require(r.EmployeeId!=Actor(u),"forbidden","Un alt utilizator Finance trebuie să închidă decontul propriu.","Another Finance user must close your own report.",403);
-                await Reimbursements.RequireCanClose(db, r.Id);
+                var externalReference=await Reimbursements.RequireCanClose(db,r.Id,externalPaymentReference,checkedExternalPayment);
+                if(externalReference!=null)
+                    Log(u,r.Id,"Reimbursement","ExternalPaymentConfirmed",after:new{reference=externalReference,amount=Rules.Personal(r)},reason:reason);
                 r.State = States.Closed;
             }
             else if (action == "return")

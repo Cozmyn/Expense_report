@@ -54,12 +54,12 @@ public class Db(DbContextOptions<Db> options) : IdentityDbContext<User>(options)
     {
         base.OnModelCreating(b);
         b.Entity<EmployeeBankAccount>().HasKey(x => x.UserId);
-        b.Entity<PaymentItem>().HasIndex(x => x.ReportId).IsUnique().HasFilter("\"State\" <> 'Cancelled'");
+        b.Entity<PaymentItem>().HasIndex(x => x.ReportId).IsUnique().HasFilter("\"State\" NOT IN ('Cancelled','Released')");
         b.Entity<PaymentItem>().HasIndex(x => new { x.LotId, x.Sequence }).IsUnique();
         b.Entity<PaymentItem>().ToTable(t =>
         {
             t.HasCheckConstraint("CK_PaymentItems_Positive", "\"AmountMinor\" > 0");
-            t.HasCheckConstraint("CK_PaymentItems_State", "\"State\" IN ('Prepared','Exported','Submitted','Paid','Rejected','Cancelled')");
+            t.HasCheckConstraint("CK_PaymentItems_State", "\"State\" IN ('Prepared','Exported','Submitted','Paid','Rejected','Cancelled','RetryRequested','Released')");
         });
         b.Entity<PostingLineRecord>()
             .ToTable(t =>

@@ -42,6 +42,8 @@ public static class SchemaUpgrades
     private static readonly IReadOnlyDictionary<string, string> SqlHashes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["017-payment-resolution.sqlite.sql"] = "D46C8D124E7828A82498D7881F57E845347D38F1499081B7BA997A1A12006549",
+            ["017-payment-resolution.postgres.sql"] = "F328087C032A1A46794B416E61ED77CED3F084B7D95BC0557417251C2F6992F5",
             ["016-reimbursements.sqlite.sql"] = "DD8A7FEE8886849467BB8125B4A56E38711EB07BA73C5CC49C31ED8A16C7276C",
             ["016-reimbursements.postgres.sql"] = "AFEF2379B08E0998B5C4D3EE10538507830A8E713D006BC41DF29C4A9AC0940F",
             ["015-finance-approval-plan.sqlite.sql"] = "B85C424F9AB75073F93403E83100A7E8BBC7D2969B4618D15ED84370BAA354E6",
@@ -140,10 +142,10 @@ public static class SchemaUpgrades
 
     public static async Task VerifyRuntime(Db db)
     {
-        if (!await HasVerifiedBaseline(db) || !await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id == 16))
+        if (!await HasVerifiedBaseline(db) || !await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id == 17))
             throw new InvalidOperationException(
-                "Database release 16 is required. Apply reviewed schema migrations with the isolated --migrate job.");
-        if (await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id > 16))
+                "Database release 17 is required. Apply reviewed schema migrations with the isolated --migrate job.");
+        if (await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id > 17))
             throw new InvalidOperationException("Database schema is newer than this application image.");
         await VerifyModel(db);
     }
@@ -162,16 +164,16 @@ public static class SchemaUpgrades
         if (hasReleases)
         {
             var version = await db.SchemaReleases.AsNoTracking().MaxAsync(r => (int?)r.Id) ?? 0;
-            if (version > 16)
+            if (version > 17)
                 throw new InvalidOperationException("Refusing to downgrade a newer database schema.");
             if (version >= 13)
             {
                 // Existing verified baselines must never be silently repaired.
-                if (version == 16)
+                if (version == 17)
                     await VerifyModel(db);
                 else
                 {
-                    await VerifyModel(db, beforeApprovalMigration: version < 15, beforePaymentMigration: true);
+                    await VerifyModel(db, beforeApprovalMigration: version < 15, beforePaymentMigration: version < 16);
                     if (version < 15)
                     {
                         await ApplyApprovalMigration(db, unversioned: false);
@@ -179,9 +181,14 @@ public static class SchemaUpgrades
                             db.SchemaReleases.Add(new() { Id = 14, Name = "Explicit, pinned transactional migration baseline" });
                         db.SchemaReleases.Add(new() { Id = 15, Name = "Finance approval plans and per-receipt approvers" });
                     }
-                    await ApplyPaymentMigration(db, unversioned: false);
+                    if (version < 16)
+                    {
+                        await ApplyPaymentMigration(db, unversioned: false);
+                        db.SchemaReleases.Add(new() { Id = 16, Name = "Employee reimbursement accounts and bank payment lots" });
+                    }
+                    await db.Database.ExecuteSqlRawAsync(ReviewedSql(db, "017-payment-resolution"));
                     await VerifyModel(db);
-                    db.SchemaReleases.Add(new() { Id = 16, Name = "Employee reimbursement accounts and bank payment lots" });
+                    db.SchemaReleases.Add(new() { Id = 17, Name = "Independent rejected-payment resolution" });
                     await db.SaveChangesAsync();
                 }
                 await tx.CommitAsync();
@@ -267,6 +274,7 @@ public static class SchemaUpgrades
 
         await ApplyApprovalMigration(db, unversioned: true);
         await ApplyPaymentMigration(db, unversioned: true);
+        await db.Database.ExecuteSqlRawAsync(ReviewedSql(db, "017-payment-resolution"));
         await InstallImmutableGuards(db);
         // Never acknowledge a baseline on partially upgraded financial data.
         await VerifyModel(db);
@@ -286,6 +294,7 @@ public static class SchemaUpgrades
             (14, "Explicit, pinned transactional migration baseline"),
             (15, "Finance approval plans and per-receipt approvers"),
             (16, "Employee reimbursement accounts and bank payment lots"),
+            (17, "Independent rejected-payment resolution"),
         };
         var existing = (await db.SchemaReleases.AsNoTracking().Select(r => r.Id).ToListAsync()).ToHashSet();
         foreach (var (id, name) in releases)
