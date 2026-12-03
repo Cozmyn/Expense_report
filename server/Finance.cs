@@ -194,7 +194,7 @@ public static class Finance
                     }
                     catch (DomainException ex)
                     {
-                        errors.Add(new { row = index + 1, message = ex.Message });
+                        errors.Add(new { row = index + 1, message = ex.Message, ro = ex.Message, en = ex.En, code = ex.Code });
                     }
                 }
                 var existing = await db

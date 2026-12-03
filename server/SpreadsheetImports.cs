@@ -169,7 +169,10 @@ public static class SpreadsheetImports
                     catch (Exception e)
                         when (e is DomainException or FormatException or JsonException or InvalidOperationException)
                     {
-                        errors.Add(new { row = row + 1, message = e.Message });
+                        if (e is DomainException domain)
+                            errors.Add(new { row = row + 1, message = domain.Message, ro = domain.Message, en = domain.En, code = domain.Code });
+                        else
+                            errors.Add(new { row = row + 1, message = "Date de import invalide. Verifică formatul și valorile câmpurilor.", ro = "Date de import invalide. Verifică formatul și valorile câmpurilor.", en = "Invalid import data. Check the field formats and values.", code = "invalid_import_row" });
                     }
                 }
                 return new

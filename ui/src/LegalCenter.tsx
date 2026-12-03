@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Building2, CheckCircle2, ChevronRight, CircleAlert, Cookie, Download, FileText, Globe, KeyRound, LayoutGrid, Package, Printer, Scale, ShieldCheck, Database, LockKeyhole } from 'lucide-react';
 import { ThemeModeButton } from './components/theme/ThemeProvider';
 import { api } from './api';
+import { useLanguage } from './useLanguage';
 
-type Language = 'ro' | 'en';
 type Translate = (ro: string, en: string) => string;
 type Bilingual = { ro: string; en: string };
 type LegalDocument = { id: string; title: Bilingual; sections: { title: Bilingual; body: Bilingual }[] };
@@ -55,11 +55,8 @@ export function LegalFooter({t,newTab=true}: {t:Translate;newTab?:boolean}) {
     </nav>
   </footer>;
 }
-const readLang = (): Language => {
-  try { return localStorage.getItem('decont.language') === 'en' ? 'en' : 'ro'; } catch { return 'ro'; }
-};
 export function LegalCenterPage() {
-  const [lang, Lang] = useState<Language>(readLang);
+  const [lang, Lang] = useLanguage();
   const t: Translate = (ro,en) => lang==='ro'?ro:en;
   const [bundle, Bundle] = useState<Publication|null>(null);
   const [ack, Ack] = useState<Acknowledgment|null>(null);
@@ -95,12 +92,10 @@ export function LegalCenterPage() {
     return ()=>controller.abort();
   },[reload]);
   useEffect(()=>{
-    document.documentElement.lang=lang;
     document.title=(bundle?.documents.find(d=>d.id===selected)?.title[lang] || t('Informații juridice','Legal information'))+' | Decont · TAVRO LABS';
   },[lang,bundle,selected]);
   const changeLang=()=>{
     const next=lang==='ro'?'en':'ro';
-    try{localStorage.setItem('decont.language',next);}catch{}
     Lang(next);
   };
   const submit=async()=>{

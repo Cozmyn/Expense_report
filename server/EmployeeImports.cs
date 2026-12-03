@@ -126,7 +126,7 @@ public static class EmployeeImports
                     }
                     catch (DomainException ex)
                     {
-                        errors.Add(new { row = n + 1, message = ex.Message });
+                        errors.Add(new { row = n + 1, message = ex.Message, ro = ex.Message, en = ex.En, code = ex.Code });
                     }
                 }
                 return new
