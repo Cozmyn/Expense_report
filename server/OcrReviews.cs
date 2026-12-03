@@ -182,8 +182,9 @@ public static class OcrReviews
                 }
             }
         }
-        else if (editable)
+        else if (editable && !await db.DocumentEvents.AnyAsync(e => e.DocumentId == document && e.Type == ReceiptCountReview.EventType))
         {
+            // Preserve later OCR attempts for audit, without adding slots after count confirmation.
             var existing = (await db.DocumentGroups.Where(g => g.BundleId == document).ToListAsync())
                 .Concat(db.DocumentGroups.Local.Where(g => g.BundleId == document))
                 .DistinctBy(g => g.Id)
@@ -266,7 +267,7 @@ public static class OcrReviews
     // The employee's per-page count is an explicit attestation tied to the
     // current group geometry/state. Regrouping automatically invalidates it.
     public static bool RequiresReceiptCoverage(ReportAttachment attachment, IEnumerable<DocumentGroup> groups) =>
-        attachment.Capture &&
+        attachment.Capture && attachment.ReceiptMode != ReceiptCountReview.Mode &&
         (attachment.ReceiptMode != "Single" || groups.Any(g => g.State == "Split") || groups.Count(Active) > 1
             || groups.Any(g => Serialization.Read<List<string>>(g.Warnings).Any(w => w.StartsWith("BOUNDARY_REVIEW:") || w.StartsWith("BOUNDARY_CONFIRMED:")))
             || groups.Any(g => g.State == "Deleted" && Regions(g).Any(r => r.Width < 1 || r.Height < 1)));
@@ -336,6 +337,8 @@ public static class OcrReviews
         var attachment = await db.ReportAttachments.SingleAsync(a => a.Id == review.Id);
         var confirmations = await db.DocumentEvents.AsNoTracking()
             .Where(e => e.DocumentId == review.Id && e.Type == "ReceiptCoverageConfirmed").ToListAsync();
+        var counted = attachment.ReceiptMode == ReceiptCountReview.Mode;
+        var confirmedCount = counted ? ReceiptCountReview.ValidCount(await ReceiptCountReview.Latest(db, review.Id), groups) : null;
         var coverageRequired = RequiresReceiptCoverage(attachment, groups);
         var missingCoverage = coverageRequired ? MissingReceiptCoverage(review, groups, confirmations) : [];
         var hash = attachment.Hash;
@@ -359,6 +362,8 @@ public static class OcrReviews
             review.PageCount,
             version = report.Version,
             duplicateUpload = duplicate,
+            receiptCount = counted ? new { detected = source.Candidates.Count, confirmed = confirmedCount,
+                saved = groups.Count(g => Active(g) && g.ExpenseId != null) } : null,
             coverageRequired,
             missingCoveragePages = missingCoverage,
             pageVisibleGroupCounts = Enumerable.Range(1, review.PageCount)
@@ -372,11 +377,13 @@ public static class OcrReviews
                 .OrderBy(g => Regions(g).Min(r => r.Page))
                 .ThenBy(g => Regions(g).First().Y)
                 .ThenBy(g => Regions(g).First().X)
+                .ThenBy(g => ReceiptCountReview.WholeDocument(g) ? g.SourceKey : "")
                 .ThenBy(g => g.Id)
                 .Select(g => new
                 {
                     g.Id,
                     g.State,
+                    manualCountSlot = ReceiptCountReview.WholeDocument(g),
                     g.ExpenseId,
                     duplicateSource = overlaps[g.Id].Count > 0,
                     existingReceiptId = ExistingReceipt(g),
@@ -396,7 +403,7 @@ public static class OcrReviews
                         .Candidates.FirstOrDefault(c => c.Id.ToString() == g.SourceKey)
                         ?.BoundaryConfidence,
                     alternatives = original
-                        .Candidates.Where(c => includeTools &&
+                        .Candidates.Where(c => includeTools && !ReceiptCountReview.WholeDocument(g) &&
                             (c.Regions ?? c.Pages.Select(p => new SourceRegion(p)).ToList()).Any(a =>
                                 Regions(g).Any(b => Overlap(a, b))
                             )
@@ -409,7 +416,7 @@ public static class OcrReviews
                             c.Alternatives,
                             c.TaxAlternatives,
                         }),
-                    categorySuggestions = DocumentAssistance.Categories(
+                    categorySuggestions = ReceiptCountReview.WholeDocument(g) ? new List<CategorySuggestion>() : DocumentAssistance.Categories(
                         DocumentAssistance.Evidence(original, Regions(g)),
                         masters,
                         DateOnly.TryParse(
@@ -461,6 +468,14 @@ public static class OcrReviews
         {
             var groups = await db.DocumentGroups.Where(g => g.BundleId == review.Id).ToListAsync();
             var attachment = report.Attachments.Single(a => a.Id == review.Id);
+            var counted = attachment.ReceiptMode == ReceiptCountReview.Mode;
+            if (counted && ReceiptCountReview.ValidCount(await ReceiptCountReview.Latest(db, review.Id), groups) == null)
+            {
+                pendingIntake?.Add(review.Id);
+                issues.Add(new("ocr_receipt_count",
+                    "Confirmă numărul total de bonuri din document.",
+                    "Confirm the total receipt count in the document."));
+            }
             if (RequiresReceiptCoverage(attachment, groups))
             {
                 var events = await db.DocumentEvents.AsNoTracking()
@@ -474,7 +489,7 @@ public static class OcrReviews
                         "Confirm the number of visible receipts on every page after checking boundaries."));
                 }
             }
-            if (Unassigned(review, groups).Length > 0)
+            if (!counted && Unassigned(review, groups).Length > 0)
             {
                 pendingIntake?.Add(review.Id);
                 issues.Add(
@@ -543,6 +558,14 @@ public static class OcrReviews
         var review = await db.DocumentReviews.SingleAsync(r => r.Id == document && r.ReportId == report.Id);
         var source = report.Attachments.Single(a => a.Id == document && !a.Archived);
         Guard.Require(source.Scan == "Clean", "scan", "Așteaptă scanarea documentului.", "Wait for document scanning.");
+        var counted = source.ReceiptMode == ReceiptCountReview.Mode;
+        if (counted)
+        {
+            var slots = await db.DocumentGroups.Where(g => g.BundleId == document).ToListAsync();
+            Guard.Require(ReceiptCountReview.ValidCount(await ReceiptCountReview.Latest(db, document), slots) != null,
+                "ocr_receipt_count", "Confirmă mai întâi numărul de bonuri din document.",
+                "Confirm the receipt count before saving.", 409);
+        }
         Guard.Require(
             source.ReceiptMode != "Single"
             || !Serialization.Read<List<string>>(group.Warnings).Any(w => w.StartsWith("MULTIPLE_SECTIONS_SINGLE:")),
@@ -559,7 +582,8 @@ public static class OcrReviews
             .DocumentGroups.Where(g => g.BundleId == document && g.Id != group.Id && g.State == "Verified")
             .ToListAsync();
         Guard.Require(
-            !others.Any(g => Regions(g).Any(a => regions.Any(b => Overlap(a, b)))),
+            !others.Any(g => !(counted && (ReceiptCountReview.WholeDocument(group) || ReceiptCountReview.WholeDocument(g)))
+                && Regions(g).Any(a => regions.Any(b => Overlap(a, b)))),
             "region_overlap",
             "Regiunile se suprapun cu un bon verificat. Corectează delimitarea.",
             "Regions overlap a verified receipt. Correct the boundaries."
@@ -616,6 +640,7 @@ public static class OcrReviews
                 group.Id,
                 group.ExpenseId,
                 pages = regions.Select(r => r.Page).Distinct().ToArray(),
+                wholeDocumentReference = ReceiptCountReview.WholeDocument(group),
             }
         );
         var finalFields = System.Text.Json.JsonSerializer.SerializeToElement(line.Data(), Serialization.Options);
@@ -666,6 +691,7 @@ public static class OcrReviews
                 group.VerifiedAt,
                 group.CorrectedExpense,
                 regions,
+                wholeDocumentReference = ReceiptCountReview.WholeDocument(group),
                 verifiedTaxes = line.Data()
                     .Taxes.Select(t => new
                     {
@@ -870,6 +896,7 @@ public static class OcrReviews
     public static void Map(RouteGroupBuilder api)
     {
         FinanceReceiptOcr.Map(api);
+        ReceiptCountReview.Map(api);
         api.MapPatch(
             "/reports/{id:guid}/documents/{document:guid}/groups/{group:guid}/fields",
             async (Guid id, Guid document, Guid group, OcrDraftCommand input, Db db, Reports svc, HttpContext c) =>
@@ -1034,6 +1061,9 @@ public static class OcrReviews
                         var report = await svc.Version(id, i.Version, c.User);
                         if (i.Action != "discard") OcrAccess.RequireTools(report, c.User);
                         svc.Edit(report, c.User, i.Reason);
+                        Guard.Require(!report.Attachments.Any(a => a.Id == document && a.ReceiptMode == ReceiptCountReview.Mode),
+                            "ocr_counted_mode", "Modifică numărul de bonuri, fără delimitare.",
+                            "Change the receipt count without drawing boundaries.", 409);
                         Guard.Reason(i.Reason);
                         Guard.Require(
                             report.Attachments.Any(a => a.Id == document && !a.Archived && a.Scan == "Clean"),

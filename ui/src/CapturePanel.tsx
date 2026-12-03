@@ -4,13 +4,15 @@ import { Upload, Receipt } from 'lucide-react';
 import { add } from './decimal.mjs';
 import { UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
 import OcrGroupBoard from './OcrGroupBoard';
+import CountedReceiptIntake from './CountedReceiptIntake';
 import DocumentViewer from './DocumentViewer';
 import React, { useEffect, useState } from 'react';
 import { api, upload as transfer } from './api';
 import { newReceipt } from './ReceiptModal';
 import { ocrReceiptCui } from './ocrCorrection.mjs';
 type Any = Record<string, any>;
-type IntakeMode = 'Single' | 'Multiple' | 'Manual';
+type OcrIntakeMode = 'Counted' | 'Single' | 'Multiple';
+type IntakeMode = OcrIntakeMode | 'Manual';
 function manualOriginal(file: Any, reportId: string) {
   return {...file, reportId, url: '/api/report-attachments/' + file.id,
     previewUrl: file.mime === 'image/heic' ? `/api/reports/${reportId}/documents/${file.id}/preview` : null};
@@ -121,6 +123,8 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
         ocrCandidate: candidate,
         hasNextReceipt: latest.review.candidates.some((g: Any) => g.id !== group.id && g.state === 'ReviewRequired'),
         autoNextReceipt: automatic,
+        countedIntake: file.receiptMode === 'Counted',
+        manualCountSlot: !!group.manualCountSlot,
         receiptPosition: latest.review.candidates.findIndex((g: Any) => g.id === group.id) + 1,
         receiptCount: latest.review.candidates.length,
       };
@@ -130,7 +134,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [working, W] = useState(false),
     [progress, Progress] = useState(0),
-    [receiptMode, ReceiptMode] = useState<'Single' | 'Multiple'>('Single'),
+    [receiptMode, ReceiptMode] = useState<OcrIntakeMode>('Counted'),
     [queued, Queued] = useState<Array<{ file: File; mode: IntakeMode }>>([]),
     [entryMode, EntryMode] = useState<'OCR' | 'Manual' | null>(null),
     [manualSourceId, ManualSourceId] = useState<string>(''),
@@ -329,9 +333,10 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       {!editing && <div className="receipt-intake-grid receipt-intake-compact">
         {mode === 'OCR' && <label className="field">
           <span>{t('Ce conține documentul?', 'What does the document contain?')}</span>
-          <NativeSelect aria-label={t('Ce conține documentul?', 'What does the document contain?')} value={receiptMode} disabled={intakeDisabled || manualDisabled} onChange={(e) => ReceiptMode(e.target.value as 'Single' | 'Multiple')}>
-            <option value="Single">{t('Un singur bon / o factură', 'One receipt / one invoice')}</option>
-            <option value="Multiple">{t('Mai multe bonuri', 'Multiple receipts')}</option>
+          <NativeSelect aria-label={t('Ce conține documentul?', 'What does the document contain?')} value={receiptMode} disabled={intakeDisabled || manualDisabled} onChange={(e) => ReceiptMode(e.target.value as OcrIntakeMode)}>
+            <option value="Counted">{t('Detectare automată · fără delimitare', 'Automatic detection · no drawing')}</option>
+            <option value="Single">{t('Un singur bon / o factură (avansat)', 'One receipt / invoice (advanced)')}</option>
+            <option value="Multiple">{t('Mai multe bonuri (avansat)', 'Multiple receipts (advanced)')}</option>
           </NativeSelect>
         </label>}
         <label className="field receipt-upload">
@@ -364,9 +369,10 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                 <span className="small">{t('Conținut fișier', 'File content')}</span>
                 <NativeSelect value={item.mode} onChange={(event) =>
                   Queued((old) => old.map((entry, i) => i === index
-                    ? { ...entry, mode: event.target.value as 'Single' | 'Multiple' } : entry))}>
-                  <option value="Single">{t('Un bon sau o factură', 'One receipt or invoice')}</option>
-                  <option value="Multiple">{t('Mai multe bonuri', 'Multiple receipts')}</option>
+                    ? { ...entry, mode: event.target.value as OcrIntakeMode } : entry))}>
+                  <option value="Counted">{t('Detectare automată · fără delimitare', 'Automatic detection · no drawing')}</option>
+                  <option value="Single">{t('Un bon sau o factură (avansat)', 'One receipt or invoice (advanced)')}</option>
+                  <option value="Multiple">{t('Mai multe bonuri (avansat)', 'Multiple receipts (advanced)')}</option>
                 </NativeSelect>
               </label>}
               <button className="text-button" type="button" onClick={() =>
@@ -508,7 +514,11 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                   })}>{t('Reîncearcă OCR', 'Retry OCR')}</button>
               </div>
             )}
-            {file.scan === 'Clean' && (
+            {file.scan === 'Clean' && (file.receiptMode === 'Counted' ? (
+              <CountedReceiptIntake file={file} report={report} t={t} run={run} refresh={refresh}
+                disabled={intakeDisabled} createDisabled={manualDisabled} authorized={ocrTools} reason={reason}
+                propose={(candidate: Any) => { if (ocrTools && mode === 'Manual') EntryMode('OCR'); return propose(file, candidate, true); }} />
+            ) : (
               <OcrGroupBoard
                 file={file}
                 report={report}
@@ -545,7 +555,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                   })
                 }
               />
-            )}
+            ))}
 
           </div>
         );
