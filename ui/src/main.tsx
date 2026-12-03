@@ -83,6 +83,7 @@ import './styles/layout.css';
 import './styles/dashboard.css';
 import './styles/workflows.css';
 import './styles/polish.css';
+import './styles/report-list.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
@@ -164,6 +165,16 @@ function App() {
     window.addEventListener('popstate', pop);
     return () => window.removeEventListener('popstate', pop);
   }, []);
+  // Reset only on destination changes, not on data refreshes or in-page edits.
+  const navigationPath = routePath(route);
+  useLayoutEffect(() => {
+    const previousRestoration = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+    return () => { window.history.scrollRestoration = previousRestoration; };
+  }, []);
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [navigationPath]);
   useEffect(() => {
     if (!me || me.changePassword || page !== 'detail' || !route.reportId) return;
     let active = true;
@@ -204,7 +215,7 @@ function App() {
       mobileMenuRestoreFocus.current = null;
       // Restore focus after the closing render and the browser's click/tap processing.
       const frame = window.requestAnimationFrame(() => {
-        if (previousFocus.isConnected) previousFocus?.focus();
+        if (previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
       });
       return () => window.cancelAnimationFrame(frame);
     }
@@ -556,9 +567,9 @@ function App() {
     return 'dashboard';
   };
   const state = (s: string) => stateText[s]?.[lang === 'ro' ? 0 : 1] || s;
-  const list = (rows: Any[], managerQueue = false) => (
+  const list = (rows: Any[], managerQueue = false, simplified = false) => (
     <ReportList rows={rows} t={t} state={state} open={open} lang={lang}
-      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} />
+      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} simplified={simplified} />
   );
   const approvals = approvalCounts(overviewReports, me.id);
   const unreadCount = notices.filter(n => !n.read).length;
@@ -911,7 +922,7 @@ function App() {
             <>
               <PageHeader>
                 <div>
-                  <span className="eyebrow">{t('LISTĂ DECONTURI', 'REPORT LIST')}</span>
+                  {page !== 'reports' && <span className="eyebrow">{t('LISTĂ DECONTURI', 'REPORT LIST')}</span>}
                   <h1>
                     {page === 'approvals'
                       ? t('Aprobări', 'Approvals')
@@ -926,13 +937,14 @@ function App() {
                       : page === 'finance'
                         ? t('Rezolvă activitățile curente, pregătește rambursările și urmărește finalizarea. Arhiva este separată.',
                             'Resolve current work, prepare reimbursements and track completion. The archive is separate.')
-                        : t('Deschide un decont pentru documente și istoricul deciziilor.',
-                            'Open a report to review documents and decision history.')}
+                        : t('Găsește și urmărește deconturile disponibile. Deschide unul pentru detalii.',
+                            'Find and track available reports. Open a report for details.')}
                   </p>
                 </div>
                 {role('Employee') && page === 'reports' && (
                   <button
                     className="primary"
+                    disabled={busy}
                     onClick={() =>
                       run(async () => {
                         const r = await api('/reports', 'POST', { purpose: '' });
@@ -965,7 +977,9 @@ function App() {
                   {list(reports.filter(r=>r.employeeId===me.id))}
                 </section>}
               </>}
-              {page === 'reports' && <section className="panel">{list(reports)}</section>}
+              {page === 'reports' && <section className="panel reports-page-list" aria-label={t('Lista deconturilor','Report list')}>
+                {list(reports, false, true)}
+              </section>}
               {page === 'finance' && (
                 <>
                   <FinanceWorklist key={me.id} t={t} open={(id:string,tab:AppRoute['tab'])=>openFinance(id,false,tab)}

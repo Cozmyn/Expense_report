@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Search, ArrowUpRight, Receipt } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Search, ArrowUpRight, Receipt, ChevronLeft, ChevronRight } from 'lucide-react';
 import { money, stateText } from './ReportDisplay';
 import { compare } from './decimal.mjs';
 import { Button } from './components/ui/button';
@@ -17,10 +17,15 @@ export function Stat({ title, value, note, icon, tone }: Any) {
   return <KpiCard title={title} value={value} note={note} icon={icon} tone={tone} />;
 }
 
-export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, reviewAction = false }: Any) {
+const REPORTS_PAGE_SIZE = 10;
+
+export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, reviewAction = false, simplified = false }: Any) {
+  const defaultOrder = simplified ? 'newest' : 'default';
   const [q, Q] = useState(''),
     [filter, F] = useState(''),
-    [order, Order] = useState('default');
+    [order, Order] = useState(defaultOrder),
+    [pageIndex, PageIndex] = useState(0);
+  const resultRef = useRef<HTMLParagraphElement>(null);
   const shown = rows.filter(
     (r: Any) =>
       (r.number + ' ' + r.purpose + ' ' + (r.employeeName || '') + ' ' + (r.managerName || ''))
@@ -34,6 +39,15 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
     if (order === 'amount-low') return compare(a.total ?? '0', b.total ?? '0');
     return 0; // preserve ordering supplied by the caller
   });
+  const pageCount = Math.max(1, Math.ceil(shown.length / REPORTS_PAGE_SIZE));
+  const currentPage = Math.min(pageIndex, pageCount - 1);
+  const start = simplified ? currentPage * REPORTS_PAGE_SIZE : 0;
+  const visibleRows = simplified ? shown.slice(start, start + REPORTS_PAGE_SIZE) : shown;
+  const changePage = (next: number) => {
+    PageIndex(Math.max(0, Math.min(next, pageCount - 1)));
+    resultRef.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  };
   const locale = lang === 'en' ? 'en-GB' : 'ro-RO';
   const updated = (r: Any) => new Date(r.updated).toLocaleDateString(locale);
   const age = (r: Any) =>
@@ -44,6 +58,14 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
     t(age(r) === 1 ? 'zi' : 'zile', age(r) === 1 ? 'day' : 'days');
 
   const roleNote = (r: Any) => viewerId ? (r.employeeId === viewerId ? t('Al meu','Mine') : r.canApprove ? t('Necesită decizia mea','Needs my decision') : '') : '';
+  // Only the dedicated Deconturi page uses this separated identity layout.
+  const identity = (r: Any) => (
+    <div className="report-list-identity">
+      <span className="report-list-number">{r.number}</span>
+      {r.employeeName && <span>{r.employeeName}</span>}
+      {r.managerName && <small>{t('Manager', 'Manager')}: {r.managerName}</small>}
+    </div>
+  );
   return (
     <>
       <div className="list-toolbar">
@@ -53,13 +75,13 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
             aria-label={t('Caută deconturi', 'Search reports')}
             placeholder={t('Caută după număr, scop sau persoană…', 'Search by number, purpose or person…')}
             value={q}
-            onChange={(e) => Q(e.target.value)}
+            onChange={(e) => { Q(e.target.value); PageIndex(0); }}
           />
         </div>
         <NativeSelect
           aria-label={t('Stare', 'Status')}
           value={filter}
-          onChange={(e) => F(e.target.value)}
+          onChange={(e) => { F(e.target.value); PageIndex(0); }}
         >
           <option value="">{t('Toate stările', 'All statuses')}</option>
           {Object.keys(stateText).map((s) => (
@@ -69,30 +91,33 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
           ))}
         </NativeSelect>
         <NativeSelect aria-label={t('Ordonează deconturile', 'Sort reports')}
-          value={order} onChange={(event) => Order(event.target.value)}>
+          value={order} onChange={(event) => { Order(event.target.value); PageIndex(0); }}>
           <option value="default">{t('Ordine implicită', 'Default order')}</option>
           <option value="newest">{t('Actualizate recent', 'Recently updated')}</option>
           <option value="oldest">{t('Actualizate demult', 'Least recently updated')}</option>
           <option value="amount-high">{t('Sumă descrescător', 'Amount, high to low')}</option>
           <option value="amount-low">{t('Sumă crescător', 'Amount, low to high')}</option>
         </NativeSelect>
-        {(q || filter || order !== 'default') && (
+        {(q || filter || order !== defaultOrder) && (
           <Button variant="outline" type="button" className="secondary" onClick={() => {
             Q('');
             F('');
-            Order('default');
+            Order(defaultOrder);
+            PageIndex(0);
           }}>
             {t('Resetează', 'Reset')}
           </Button>
         )}
       </div>
-      <p className="small muted report-list-result" role="status">
-        {shown.length} {t('din', 'of')} {rows.length} {t('deconturi afișate', 'reports shown')}
+      <p className="small muted report-list-result" role="status" ref={resultRef} tabIndex={simplified ? -1 : undefined}>
+        {simplified
+          ? (shown.length ? (start + 1) + '–' + (start + visibleRows.length) : '0') + ' ' + t('din','of') + ' ' + shown.length + ' ' + t('deconturi','reports') + (shown.length !== rows.length ? ' · ' + rows.length + ' ' + t('în total','in total') : '')
+          : <>{shown.length} {t('din', 'of')} {rows.length} {t('deconturi afișate', 'reports shown')}</>}
       </p>
-      <Table containerClassName="table-wrap report-list-table">
+      {(!simplified || shown.length > 0) && <Table containerClassName="table-wrap report-list-table">
           <TableHeader>
             <TableRow>
-              <TableHead>{t('Decont / Scop', 'Report / Purpose')}</TableHead>
+              <TableHead>{simplified ? t('Decont', 'Report') : t('Decont / Scop', 'Report / Purpose')}</TableHead>
               <TableHead>{t('Stare', 'Status')}</TableHead>
               <TableHead>{t('Actualizat', 'Updated')}</TableHead>
               <TableHead className="right">{t('Total', 'Total')}</TableHead>
@@ -100,26 +125,27 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.map((r: Any) => (
+            {visibleRows.map((r: Any) => (
               <TableRow key={r.id}>
                 <TableCell>
                   <button className="report-link" onClick={() => open(r.id)}>
                     {title(r)}
-                    <small>
-                      {people(r)} · {age(r)} {ageLabel(r)}
-                    </small>
+                    {!simplified && <small>{people(r)} · {age(r)} {ageLabel(r)}</small>}
                   </button>
+                  {simplified && identity(r)}
                 </TableCell>
                 <TableCell>
                   <Badge className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</Badge>
                   {roleNote(r) && <small className="report-role-note">{roleNote(r)}</small>}
                 </TableCell>
-                <TableCell className="muted">{updated(r)}</TableCell>
+                <TableCell className="muted report-list-date">{updated(r)}
+                  {simplified && <small>{t('Vechime','Age')}: {age(r)} {ageLabel(r)}</small>}
+                </TableCell>
                 <TableCell className="right amount">
                   {money(r.total)} <small>RON</small>
                 </TableCell>
                 <TableCell>
-                  {reviewAction ? <Button type="button" variant="outline" className="secondary" onClick={()=>open(r.id)} aria-label={t('Verifică decontul ','Review report ')+r.number}>{t('Verifică','Review')} <ArrowUpRight size={16}/></Button> : <Tooltip>
+                  {simplified ? <Button type="button" variant="outline" className="secondary report-list-open" onClick={()=>open(r.id)} aria-label={t('Deschide decontul cu numărul ', 'Open report number ') + r.number}>{t('Deschide','Open')} <ArrowUpRight size={16} aria-hidden="true"/></Button> : reviewAction ? <Button type="button" variant="outline" className="secondary" onClick={()=>open(r.id)} aria-label={t('Verifică decontul ','Review report ')+r.number}>{t('Verifică','Review')} <ArrowUpRight size={16}/></Button> : <Tooltip>
                     <TooltipTrigger asChild>
                       <Button variant="ghost" size="icon"
                         className="icon"
@@ -135,9 +161,9 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
               </TableRow>
             ))}
           </TableBody>
-      </Table>
-      <section className="report-cards" aria-label={t('Deconturi', 'Expense reports')}>
-        {shown.map((r: Any) => (
+      </Table>}
+      {(!simplified || shown.length > 0) && <section className="report-cards" aria-label={t('Deconturi', 'Expense reports')}>
+        {visibleRows.map((r: Any) => (
           <Card key={r.id} asChild className="tw:block tw:gap-0">
           <article className="report-card">
             <div className="report-card-heading">
@@ -146,14 +172,15 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
               </button>
               <Badge className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</Badge>
             </div>
-            <p className="report-card-meta">
+            {simplified ? identity(r) : <p className="report-card-meta">
               {people(r)} · {age(r)} {ageLabel(r)}
-            </p>
+            </p>}
             {roleNote(r) && <small className="report-role-note">{roleNote(r)}</small>}
             <div className="report-card-facts">
               <div>
                 <span>{t('Actualizat', 'Updated')}</span>
                 <strong>{updated(r)}</strong>
+                {simplified && <small>{t('Vechime','Age')}: {age(r)} {ageLabel(r)}</small>}
               </div>
               <div>
                 <span>{t('Total', 'Total')}</span>
@@ -164,7 +191,16 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
           </article>
           </Card>
         ))}
-      </section>
+      </section>}
+      {simplified && pageCount > 1 && <nav className="report-list-pagination" aria-label={t('Paginare deconturi','Report pagination')}>
+        <Button type="button" variant="outline" className="secondary" disabled={currentPage === 0} onClick={() => changePage(currentPage - 1)}>
+          <ChevronLeft size={17} aria-hidden="true"/> {t('Anterior','Previous')}
+        </Button>
+        <span>{t('Pagina','Page')} {currentPage + 1} {t('din','of')} {pageCount}</span>
+        <Button type="button" variant="outline" className="secondary" disabled={currentPage >= pageCount - 1} onClick={() => changePage(currentPage + 1)}>
+          {t('Următor','Next')} <ChevronRight size={17} aria-hidden="true"/>
+        </Button>
+      </nav>}
       {!shown.length && (
         <div className="empty">
           <Receipt size={32} />
