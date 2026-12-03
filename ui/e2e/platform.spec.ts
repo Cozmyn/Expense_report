@@ -970,10 +970,17 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const pack = await employee.get('/api/reports/' + report.id + '/pack');
   expect(pack.ok()).toBeTruthy();
   await page.goto('/dashboard');
+  // Status and ownership are intentionally separate values in the same cell.
+  // Scope the assertion to this report rather than matching any posted expense.
+  const postedList = page.getByRole('region', {name:'Toate deconturile'});
   if (suffix === 'chromium') {
-    await expect(page.getByRole('cell', { name: 'Postat', exact: true })).toBeVisible();
+    const postedRow = postedList.locator('tbody tr').filter({hasText: report.number});
+    await expect(postedRow).toBeVisible();
+    await expect(postedRow.locator('.badge')).toHaveText('Postat');
+    await expect(postedRow.locator('.report-role-note')).toHaveText('Al meu');
+    await expect(postedRow).toContainText('RON');
   } else {
-    const reportCard = page.locator('.report-cards .report-card').filter({ hasText: report.purpose });
+    const reportCard = postedList.locator('.report-cards .report-card').filter({hasText: report.number});
     await expect(reportCard).toBeVisible();
     await expect(reportCard.locator('.badge')).toHaveText('Postat');
     await expect(reportCard).toContainText('RON');
