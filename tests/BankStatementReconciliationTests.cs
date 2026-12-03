@@ -54,6 +54,8 @@ public class BankStatementReconciliationTests
     {
         var card=Guid.NewGuid();var t=Transaction(card,100);var same=Serialization.Read<CardTransaction>(Serialization.Write(t));
         same.Id=Guid.NewGuid();
+        same.Amount=100.000000m;same.SettledRon=501.230000m;
+        Assert.Equal(BankStatementImport.Fingerprint(t),BankStatementImport.Fingerprint(same));
         var plan=BankStatementImport.Compare([same],[t]);
         Assert.Empty(plan.New);Assert.Same(t,Assert.Single(plan.Unchanged));Assert.Empty(plan.Conflicts);
         same.SettledRon=505;
@@ -79,6 +81,10 @@ public class BankStatementReconciliationTests
         db.Reports.Add(r);db.Transactions.Add(t);await db.SaveChangesAsync();
         await BankStatementReconciliation.ConfirmPrincipal(db,svc,actor,[t],"synthetic-file");
         await db.SaveChangesAsync();
+        var persisted=await db.Transactions.AsNoTracking().SingleAsync(x=>x.Id==t.Id);
+        Assert.Equal(BankStatementImport.Fingerprint(t),BankStatementImport.Fingerprint(persisted));
+        Assert.Single(await BankStatementReconciliation.Proofs(db,[persisted]));
+        Assert.Single(BankStatementReconciliation.ExactPairs(await db.Lines.AsNoTracking().Where(x=>x.ReportId==r.Id).ToListAsync(),[persisted],[]));
         Assert.Equal(1,await BankStatementReconciliation.AutoMatch(db,svc,actor,card));
         await db.SaveChangesAsync();
         Assert.Equal(450m,l.EstimatedRon);

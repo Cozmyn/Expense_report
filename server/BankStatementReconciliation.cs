@@ -19,7 +19,7 @@ public static class BankStatementReconciliation
     }
 
     private static bool Proven(CardTransaction t,ILookup<string,Audit> proofs)=>
-        proofs[Entity(t.Id)].Any(a=>a.After!=null&&Serialization.Read<StatementPrincipalProof>(a.After).Fingerprint==BankTreatments.Fingerprint(t));
+        proofs[Entity(t.Id)].Any(a=>a.After!=null&&Serialization.Read<StatementPrincipalProof>(a.After).Fingerprint==BankStatementImport.Fingerprint(t));
 
     public static async Task ConfirmPrincipal(Db db,Reports svc,ClaimsPrincipal actor,List<CardTransaction> transactions,string hash)
     {
@@ -28,7 +28,7 @@ public static class BankStatementReconciliation
         foreach(var t in transactions)
         {
             if(Proven(t,proofs))continue;
-            svc.Log(actor,null,Entity(t.Id),ProofAction,after:new StatementPrincipalProof(BankTreatments.Fingerprint(t),hash),
+            svc.Log(actor,null,Entity(t.Id),ProofAction,after:new StatementPrincipalProof(BankStatementImport.Fingerprint(t),hash),
                 reason:"Principal RON verificat la import / Booked purchase principal verified at import");
         }
     }
