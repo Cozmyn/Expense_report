@@ -1,0 +1,440 @@
+{
+  "version": "2026-12-03.1",
+  "revisionDate": "2026-12-03",
+  "documents": [
+    {
+      "id": "terms",
+      "title": {
+        "ro": "Termeni și condiții de utilizare",
+        "en": "Terms of use"
+      },
+      "sections": [
+        {
+          "title": {
+            "ro": "1. Furnizorul și domeniul de aplicare",
+            "en": "1. Provider and scope"
+          },
+          "body": {
+            "ro": "Decont este o aplicație profesională de gestionare a deconturilor, pusă la dispoziție de TAVRO LABS S.R.L. (TAVRO) pentru utilizarea internă a unui client persoană juridică sau profesionist. Nu există comandă online, conturi de consumatori ori plată în această interfață. Identitatea furnizorului este afișată în centrul juridic. Prețurile, TVA, durata, numărul de utilizatori/instanțe, teritoriul, suportul, găzduirea, actualizările și condițiile de plată sunt stabilite înainte de contractare în oferta și contractul B2B, nu prin accesarea paginii.",
+            "en": "Decont is a professional expense-management application provided by TAVRO LABS S.R.L. (TAVRO) for a business customer's internal use. This interface is not an online checkout, consumer account service or payment facility. Provider details appear in the legal center. Prices, VAT, term, user/instance limits, territory, support, hosting, updates and payment terms are agreed before contracting in the B2B offer and agreement, not by opening this page."
+          }
+        },
+        {
+          "title": {
+            "ro": "2. Licență, fără cesiune de drepturi",
+            "en": "2. License, no assignment of rights"
+          },
+          "body": {
+            "ro": "În limitele contractului, clientul primește o licență de utilizare neexclusivă, limitată la perioada, scopul, entitatea, instalările și utilizatorii autorizați, netransmisibilă și fără drept de sublicențiere, cu excepția acordului scris ori a drepturilor imperative. Accesul, instalarea, plata sau dezvoltarea de adaptări nu transferă drepturile de autor asupra platformei. Titularul păstrează drepturile patrimoniale pe care le deține legal; codul-sursă nu face parte din licență decât dacă este convenit separat. Condițiile componentelor terțe și excepțiile legale aplicabile prevalează pentru acele componente.",
+            "en": "Within the signed agreement, the customer receives a non-exclusive right of use limited to the agreed term, purpose, entity, instances and authorized users, non-transferable and non-sublicensable except with written agreement or mandatory legal rights. Access, installation, payment and customizations do not transfer copyright in the platform. The rights holder retains the economic rights it lawfully holds; source code is not included unless separately agreed. Third-party terms and mandatory legal exceptions continue to apply."
+          }
+        },
+        {
+          "title": {
+            "ro": "3. Conturi, utilizare permisă și securitate",
+            "en": "3. Accounts, permitted use and security"
+          },
+          "body": {
+            "ro": "Clientul desemnează utilizatorii, administratorii și aprobatorii și retrage accesul când nu mai este necesar. Folosiți doar contul propriu, păstrați datele de autentificare confidențiale, raportați incidentele și încărcați doar documente pe care aveți dreptul să le prelucrați. Sunt interzise ocolirea autorizării, accesul nepermis, distribuirea neautorizată a componentelor proprietare, atacurile și încărcarea intenționată de conținut malițios. Nu se restrâng drepturile legale imperative, inclusiv operațiunile permise de lege pentru interoperabilitate, studiere și copii de siguranță.",
+            "en": "The customer assigns users, administrators and approvers, and revokes unnecessary access. Use only your own account, protect credentials, report incidents and upload documents you are entitled to process. Bypassing authorization, unauthorized access or distribution of proprietary components, attacks and deliberate malicious uploads are prohibited. Mandatory legal rights, including lawful interoperability, study and backup exceptions, are unaffected."
+          }
+        },
+        {
+          "title": {
+            "ro": "4. Documente, OCR și decizii",
+            "en": "4. Documents, OCR and decisions"
+          },
+          "body": {
+            "ro": "OCR oferă propuneri care pot conține erori. Utilizatorii verifică originalele și corectează valorile înainte de salvare; aprobările sunt decizii ale persoanelor autorizate. Platforma nu este serviciu de contabilitate, consultanță fiscală sau de plată. Clientul validează regulile, cotele, alocările, conturile și exporturile ERP și păstrează documentele justificative. TAVRO răspunde pentru obligațiile asumate prin contract și prin lege, inclusiv defectele pentru care răspunde; această secțiune nu exonerează furnizorul de răspundere obligatorie.",
+            "en": "OCR supplies suggestions that may contain errors. Users verify originals and correct values before saving; approvals are decisions by authorized people. The platform is not an accounting, tax-advice or payment service. The customer validates rules, tax rates, allocations, accounts and ERP exports and preserves supporting documents. TAVRO remains responsible for its contractual and statutory obligations, including defects for which it is liable; this section does not exclude mandatory liability."
+          }
+        },
+        {
+          "title": {
+            "ro": "5. Date și confidențialitate",
+            "en": "5. Data and confidentiality"
+          },
+          "body": {
+            "ro": "Clientul păstrează controlul datelor sale și drepturile asupra documentelor, fără a aduce atingere drepturilor persoanelor vizate sau ale terților. Accesul TAVRO la date, dacă este necesar pentru găzduire, mentenanță sau suport, se limitează la instrucțiunile documentate, scopurile convenite și acordul GDPR aplicabil. Nu se acordă o licență generală asupra documentelor clientului și nu se autorizează reutilizarea acestora pentru alți clienți sau antrenarea unui model general. Părțile protejează informațiile confidențiale, cu excepțiile legale și divulgările necesare convenite.",
+            "en": "The customer retains control of its data and rights in its documents, subject to data subject and third-party rights. If TAVRO needs access for hosting, maintenance or support, access is limited to documented instructions, agreed purposes and the applicable GDPR agreement. No general license over customer documents or permission to reuse them for other customers or train a general model is granted. Both parties protect confidential information subject to legal exceptions and agreed necessary disclosures."
+          }
+        },
+        {
+          "title": {
+            "ro": "6. Continuitate, actualizări și încetare",
+            "en": "6. Continuity, updates and termination"
+          },
+          "body": {
+            "ro": "Nivelurile de disponibilitate, timpii de remediere, ferestrele de mentenanță, copiile de siguranță, schimbarea versiunilor, taxele și încetarea sunt stabilite în contract și SLA. Suspendarea pentru risc real de securitate sau încălcarea contractului trebuie să fie proporțională și să respecte obligațiile legale și drepturile de recuperare a datelor. La încetare, licența expiră conform contractului; datele exportabile se predau/recuperează și se returnează ori se șterg potrivit instrucțiunilor, retenției obligatorii și acordului de prelucrare. Drepturile imperative de portabilitate, schimbare a furnizorului și acces la date rămân aplicabile.",
+            "en": "Availability, remediation times, maintenance windows, backups, versions, fees and termination are governed by the contract and SLA. Suspension for genuine security risks or breach must be proportionate and respect statutory duties and data recovery rights. At termination the license ends as agreed; exportable data is handed over or recovered and returned or deleted according to instructions, mandatory retention and the processing agreement. Mandatory portability, switching and data access rights remain applicable."
+          }
+        },
+        {
+          "title": {
+            "ro": "7. Răspundere, lege aplicabilă și versiuni",
+            "en": "7. Liability, governing law and versions"
+          },
+          "body": {
+            "ro": "Contractul B2B stabilește garanțiile, limitele de răspundere permise, procedura de notificare, remediile și competența. Nicio clauză nu înlătură răspunderea pentru intenție, culpă gravă sau alte drepturi care nu pot fi limitate legal. Legea română și dreptul UE aplicabil guvernează relația, cu respectarea normelor imperative de competență. Contractul și acordul GDPR semnate prevalează asupra acestor reguli de utilizare în caz de conflict, în limitele legii. Versiunile sunt identificate și pot fi descărcate; modificările contractuale necesită procedura convenită. Confirmarea de luare la cunoștință a utilizatorului nu este semnarea contractului de către client și nu este consimțământ GDPR.",
+            "en": "The B2B agreement defines warranties, lawful liability limits, notice, remedies and jurisdiction. Nothing excludes liability for intent, gross negligence or other non-excludable rights. Romanian law and applicable EU law govern, subject to mandatory jurisdiction rules. Signed agreements and the GDPR agreement take precedence over these use rules in a conflict, within the law. Versions are identified and downloadable; contractual changes follow the agreed procedure. An individual user's acknowledgment is not execution of the customer agreement or GDPR consent."
+          }
+        }
+      ]
+    },
+    {
+      "id": "privacy",
+      "title": {
+        "ro": "Confidențialitate și protecția datelor",
+        "en": "Privacy and data protection"
+      },
+      "sections": [
+        {
+          "title": {
+            "ro": "1. Cine este operatorul",
+            "en": "1. Who is the controller"
+          },
+          "body": {
+            "ro": "În utilizarea obișnuită a deconturilor, clientul care decide scopul și mijloacele este operatorul datelor angajaților și documentelor. Datele de identificare, contactul și detaliile aplicabile acestei instalări sunt afișate mai jos, dacă sunt configurate. TAVRO este persoană împuternicită numai în măsura în care efectuează prelucrare în numele clientului, pe baza acordului art. 28 GDPR. Pentru o instalare fără acces la date de către TAVRO, simpla licențiere nu o face automat persoană împuternicită. TAVRO poate fi operator distinct pentru contactele comerciale, facturarea, executarea contractului și apărarea drepturilor proprii. Rolurile se stabilesc după fapte, nu doar denumirea contractului.",
+            "en": "In ordinary expense processing, the customer deciding the purposes and means is the controller of employee and document data. The installation-specific identity, contacts and details are shown below when configured. TAVRO acts as processor only to the extent it processes on the customer's behalf under an Article 28 GDPR agreement. Licensing alone does not automatically make TAVRO a processor if it has no data access. TAVRO may be an independent controller for business contacts, invoicing, contract performance and legal claims. Roles depend on facts, not merely contract labels."
+          }
+        },
+        {
+          "title": {
+            "ro": "2. Date și surse",
+            "en": "2. Data and sources"
+          },
+          "body": {
+            "ro": "Pot fi prelucrate date de identificare profesională (nume, cont, e-mail, cod angajat, manager, departament), deconturi, bonuri/facturi, sume, valute, detalii de card și tranzacții importate, documente originale, date ale furnizorilor, informații OCR, aprobări, notificări, configurații și jurnale de securitate/audit. Datele provin de la utilizator, administrator, importurile clientului, documente și registre fiscale consultate punctual. Nu introduceți date personale inutile, date sensibile sau ale terților care nu sunt necesare; dacă documentul le include inevitabil, cereți instrucțiunile operatorului. Datele obligatorii pentru verificare sunt marcate în formular; lipsa lor poate împiedica decontarea sau aprobarea. Datele de contact B2B provin de la client/reprezentanți sau din surse profesionale.",
+            "en": "Processing may cover professional identity (name, account, email, worker code, manager, department), expense reports, receipts/invoices, amounts, currencies, card and imported transaction details, original documents, suppliers, OCR information, approvals, notifications, settings and security/audit logs. Sources are users, administrators, customer imports, documents and specific tax-registry queries. Do not enter unnecessary personal, sensitive or third-party data; if unavoidable, ask the controller for instructions. Fields needed for verification are identified in the form; omission may prevent reimbursement or approval. B2B contacts come from customers/representatives or professional sources."
+          }
+        },
+        {
+          "title": {
+            "ro": "3. Scopuri și temeiuri",
+            "en": "3. Purposes and legal bases"
+          },
+          "body": {
+            "ro": "Clientul documentează separat temeiurile aplicabile: administrarea raporturilor de muncă/decontare, obligații contabile și fiscale, audit, securitate și soluționarea cererilor. Temeiurile pot include art. 6 alin. (1) lit. b), c) sau f) GDPR, după scop și raport juridic; nu presupunem consimțământul angajaților ca temei general. Interesele legitime și evaluarea proporționalității trebuie stabilite de operator. TAVRO, pentru propriile contacte comerciale, poate utiliza executarea contractului cu persoana fizică (b), obligații legale (c) și interese legitime de comunicare B2B, securitate și apărarea drepturilor (f). Detaliile aprobate pentru această instalare sunt furnizate în profilul de mai jos.",
+            "en": "The customer separately documents applicable bases for employment/expense administration, accounting and tax duties, audit, security and requests. Article 6(1)(b), (c) or (f) may apply according to purpose and legal relationship; employee consent is not presumed as a general basis. The controller must establish legitimate interests and proportionality. For its own business contacts, TAVRO may rely on contract performance with an individual (b), legal duties (c) and legitimate interests in B2B communications, security and legal claims (f). Approved installation-specific details are provided in the profile below."
+          }
+        },
+        {
+          "title": {
+            "ro": "4. Destinatari, găzduire și transferuri",
+            "en": "4. Recipients, hosting and transfers"
+          },
+          "body": {
+            "ro": "Accesul în aplicație este delimitat de rol și atribuții: angajat, manager/delegat, Finance, Admin, Auditor. Destinatarii externi pot include furnizorii de infrastructură, stocare, e-mail și suport autorizați, destinatarii ERP, autoritățile competente și furnizorii de verificare fiscală, în funcție de configurație. La solicitarea explicită a utilizatorului, verificarea ANAF poate transmite CUI-ul furnizorului și data consultării, nu întregul bon. OCR rulează prin motorul configurat; locația, accesul furnizorilor și transferurile în afara SEE trebuie declarate pentru instalarea efectivă. Orice transfer relevant trebuie acoperit de mecanismul GDPR aplicabil și garanțiile documentate; nu se presupune că găzduirea este în România sau UE.",
+            "en": "Access is limited by role and assignment: employee, manager/delegate, Finance, Admin and Auditor. External recipients may include authorized infrastructure, storage, email and support providers, ERP recipients, competent authorities and tax-check providers depending on configuration. An explicit ANAF check may send a supplier tax ID and query date, not the entire receipt. OCR runs via the configured engine; locations, vendor access and transfers outside the EEA must be disclosed for the actual installation. Relevant transfers require an applicable GDPR mechanism and documented safeguards; Romanian or EU hosting is not assumed."
+          }
+        },
+        {
+          "title": {
+            "ro": "5. Păstrarea și ștergerea",
+            "en": "5. Retention and deletion"
+          },
+          "body": {
+            "ro": "Termenele sunt stabilite de operator pe categorii, conform obligațiilor legale și necesității. Pentru registrele/documentele justificative vizate de art. 25 din Legea nr. 82/1991, termenul general este de 5 ani de la 1 iulie a anului următor celui în care se încheie exercițiul financiar relevant, fără a exclude termene speciale ori litigii. Arhivarea în aplicație nu înseamnă ștergere fizică. În prezent nu există purjare automată a originalelor; operatorul trebuie să organizeze revizuirea, exportul, ștergerea controlată și expirarea copiilor de siguranță. Ciornele locale criptate au expirare logică după 7 zile și sunt curățate la utilizarea funcțiilor de recuperare; închiderea browserului nu garantează ștergerea imediată. Termenele specifice, inclusiv loguri și date comerciale TAVRO, se completează în profilul instalării.",
+            "en": "The controller sets periods by category according to legal duties and necessity. For accounting records/supporting documents subject to Article 25 of Romanian Law 82/1991, the general period is five years from 1 July of the year following the relevant financial year-end, subject to special periods and litigation. Archiving in the app is not physical deletion. Originals are not currently automatically purged; the controller must organize review, export, controlled deletion and backup expiry. Encrypted local drafts have a logical seven-day expiry and are cleaned when recovery functions run; closing the browser does not guarantee immediate erasure. Specific periods, including logs and TAVRO business data, are supplied in the installation profile."
+          }
+        },
+        {
+          "title": {
+            "ro": "6. Drepturi și cereri",
+            "en": "6. Rights and requests"
+          },
+          "body": {
+            "ro": "În condițiile GDPR, aveți dreptul la informare, acces, rectificare, ștergere, restricționare, portabilitate, opoziție și retragerea consimțământului când acesta este temeiul. Retragerea nu afectează prelucrarea anterioară legală. Aceste drepturi nu sunt absolute; retenția obligatorie și drepturile altora pot limita cererea. Contactați operatorul clientului pentru datele deconturilor sau TAVRO pentru datele prelucrate în calitate de operator propriu. Operatorul răspunde de regulă în maximum o lună și poate prelungi motivat potrivit art. 12 GDPR; poate verifica identitatea proporțional. Puteți depune plângere la ANSPDCP (www.dataprotection.ro) ori la altă autoritate competentă și aveți dreptul la cale judiciară. Nu trimiteți bonuri sau parole în mesaje nesecurizate.",
+            "en": "Subject to GDPR conditions, you have rights to information, access, rectification, erasure, restriction, portability, objection and withdrawal of consent where consent is the basis. Withdrawal does not affect prior lawful processing. These rights are not absolute; mandatory retention and others' rights may limit a request. Contact the customer's controller for expense data or TAVRO for data processed as its own controller. The controller generally responds within one month and may extend with reasons under Article 12 GDPR; proportionate identity verification may be required. You may complain to ANSPDCP (www.dataprotection.ro) or another competent authority and seek judicial relief. Do not send receipts or passwords through insecure messages."
+          }
+        },
+        {
+          "title": {
+            "ro": "7. OCR, audit și confirmarea informării",
+            "en": "7. OCR, audit and acknowledgment"
+          },
+          "body": {
+            "ro": "OCR extrage și propune date, nu decide singur rambursarea. Aprobările și corecțiile sunt atribuite persoanelor autorizate. În aplicație, antrenarea prin verificări autorizate este limitată la utilizatorii OCR Trainer și Finance în contextul permis. Nu se acordă implicit drept de reutilizare între clienți. Jurnalele includ acțiuni și utilizatori pentru trasabilitate; nu sunt destinate monitorizării ascunse a performanței angajaților. Confirmarea voluntară că ați consultat informarea înregistrează identificatorul contului, versiunea/amprenta documentelor și ora serverului; nu este consimțământ, nu renunță la drepturi și nu înlocuiește informarea de către angajator. Eventualele utilizări pentru evaluare de personal necesită o analiză juridică separată.",
+            "en": "OCR extracts and proposes data; it does not independently decide reimbursement. Approvals and corrections are attributed to authorized people. Learning from authorized reviews is limited in the application to OCR Trainer and Finance in the permitted context. Cross-customer reuse is not implicitly authorized. Logs record actions and users for traceability, not covert employee-performance monitoring. Voluntary acknowledgment of reading records the account identifier, document version/fingerprint and server time; it is not consent, waives no rights and does not replace employer notice. Any use for personnel evaluation requires separate legal analysis."
+          }
+        }
+      ]
+    },
+    {
+      "id": "cookies",
+      "title": {
+        "ro": "Cookie-uri și stocare în browser",
+        "en": "Cookies and browser storage"
+      },
+      "sections": [
+        {
+          "title": {
+            "ro": "1. Stocare necesară funcționării",
+            "en": "1. Storage required for operation"
+          },
+          "body": {
+            "ro": "Cookie-ul de sesiune decont.session identifică sesiunea autentificată (expirare/inactivitate configurată; implicit 30 minute). Cookie-ul antifalsificare ASP.NET Core (.AspNetCore.Antiforgery.*) și tokenul aferent protejează cererile de modificare împotriva CSRF; cookie-ul de sesiune și cel antifalsificare sunt HttpOnly și SameSite Strict, Secure în producție. Nu sunt cookie-uri de publicitate. Aceste mecanisme sunt necesare serviciului solicitat și securității lui.",
+            "en": "The decont.session cookie identifies the authenticated session (configured expiry/inactivity, default 30 minutes). The ASP.NET Core anti-forgery cookie (.AspNetCore.Antiforgery.*) and related token protect mutations from CSRF; both session and anti-forgery cookies are HttpOnly and SameSite Strict, Secure in production. These are not advertising cookies. They are necessary for the requested service and its security."
+          }
+        },
+        {
+          "title": {
+            "ro": "2. Preferințe și recuperare",
+            "en": "2. Preferences and recovery"
+          },
+          "body": {
+            "ro": "localStorage păstrează limba (decont.language) și tema (decont.theme) alese, până la ștergere. sessionStorage (decont.operation.*) păstrează un identificator aleatoriu și amprenta operațiunilor incerte pentru a evita duplicatele; valabilitate logică maximum 24 ore sau durata tabului. IndexedDB decont-encrypted-receipt-recovery păstrează ciorne criptate AES-GCM și cheia locală neexportabilă; expirare logică 7 zile. Nu păstrează câmpurile financiare în localStorage/sessionStorage. Ștergerea datelor site-ului în browser poate elimina ciornele nesincronizate și preferințele; datele deja salvate pe server nu sunt șterse prin această acțiune. Folosiți un profil de browser protejat.",
+            "en": "localStorage stores selected language (decont.language) and theme (decont.theme) until cleared. sessionStorage (decont.operation.*) stores a random identifier and fingerprint of uncertain operations to prevent duplicates; logical lifetime up to 24 hours or tab lifetime. IndexedDB decont-encrypted-receipt-recovery stores AES-GCM encrypted drafts and a non-extractable local key; logical expiry seven days. Financial fields are not stored in localStorage/sessionStorage. Clearing site data may remove unsynced drafts and preferences; it does not delete data already saved on the server. Use a protected browser profile."
+          }
+        },
+        {
+          "title": {
+            "ro": "3. Opțiuni și tehnologii opționale",
+            "en": "3. Choices and optional technologies"
+          },
+          "body": {
+            "ro": "Codul aplicației nu introduce în acest modul taguri de marketing, publicitate sau analiză comportamentală și nu cere consimțământ pentru autentificare. Preferințele de limbă/temă și recuperarea sunt funcții locale pentru serviciul utilizatorului, nu urmărire între site-uri. Operatorul verifică în instalarea efectivă dacă fiecare stocare este strict necesară serviciului solicitat; orice tehnologie neesențială nouă trebuie blocată până la o alegere informată conform Legii nr. 506/2004 art. 4 și GDPR. Configurarea proxy-ului, a furnizorilor și a integrărilor poate adăuga alte mecanisme: inventarul trebuie actualizat înainte de publicare. Nu prezentăm un banner de consimțământ fictiv pentru tehnologii inexistente.",
+            "en": "This module does not add marketing, advertising or behavioral analytics tags and does not ask for consent to authenticate. Language/theme preferences and recovery are local user-service features, not cross-site tracking. The controller verifies whether each storage operation is strictly necessary for the requested service in the actual deployment; any new nonessential technology must be blocked until an informed choice under Law 506/2004 Article 4 and GDPR. Proxy, vendor and integration configuration may introduce other mechanisms: update the inventory before publication. No fictitious consent banner is presented for nonexistent technologies."
+          }
+        }
+      ]
+    },
+    {
+      "id": "license",
+      "title": {
+        "ro": "Licență software și proprietate intelectuală",
+        "en": "Software license and intellectual property"
+      },
+      "sections": [
+        {
+          "title": {
+            "ro": "Drepturi rezervate",
+            "en": "Reserved rights"
+          },
+          "body": {
+            "ro": "© 2026 TAVRO LABS S.R.L. Toate drepturile patrimoniale asupra componentelor proprii Decont deținute legal de TAVRO sunt rezervate. Clientul primește drept de utilizare conform contractului de licență B2B, nu drept de proprietate asupra codului, mărcilor, documentației sau îmbunătățirilor proprietare, cu excepția cesiunilor scrise expres. Marca, conținutul și datele clientului rămân ale titularilor lor. Nu se pretinde un drept de autor asupra ideilor, metodelor, legislației, datelor brute ori elementelor protejate de drepturile terților.",
+            "en": "© 2026 TAVRO LABS S.R.L. All economic rights in Decont proprietary components lawfully held by TAVRO are reserved. The customer receives a right of use under the B2B license, not ownership of code, marks, documentation or proprietary improvements, unless expressly assigned in writing. Customer branding, content and data remain with their holders. No copyright is claimed in ideas, methods, legislation, raw data or third-party protected elements."
+          }
+        },
+        {
+          "title": {
+            "ro": "Condițiile licenței",
+            "en": "License conditions"
+          },
+          "body": {
+            "ro": "Clientul poate utiliza versiunea licențiată pentru activitățile interne convenite, permite accesul personalului autorizat, efectua copiile necesare legal și exporta propriile date. Nu poate revinde, sublicenția sau publica componentele proprietare ori elimina mențiunile de drepturi, în afara autorizării scrise sau normelor imperative. Nicio clauză nu limitează excepțiile de la art. 77–79 din Legea nr. 8/1996 ori alte drepturi obligatorii. Licențele preexistente și drepturile acordate legal de alți titulari nu sunt revocate prin această pagină.",
+            "en": "The customer may use the licensed version for agreed internal activities, allow authorized personnel access, make legally necessary copies and export its data. It may not resell, sublicense, publish proprietary components or remove rights notices except with written permission or mandatory law. Nothing limits exceptions under Articles 77–79 of Law 8/1996 or other mandatory rights. Pre-existing licenses and rights lawfully granted by other holders are not revoked by this page."
+          }
+        },
+        {
+          "title": {
+            "ro": "Componente și drepturi terțe",
+            "en": "Third-party components and rights"
+          },
+          "body": {
+            "ro": "Bibliotecile, fonturile, modelele OCR, instrumentele de sistem și componentele terților sunt licențiate separat. Se păstrează notificările și obligațiile lor; termenii TAVRO nu extind și nu restrâng aceste licențe. Consultă pagina Componente terțe și documentația distribuției. Înainte de livrarea comercială este necesară verificarea drepturilor asupra codului propriu, contribuțiilor, mărcilor, modelelor și dependențelor.",
+            "en": "Libraries, fonts, OCR models, system tools and other third-party components have separate licenses. Their notices and obligations are preserved; TAVRO terms do not enlarge or restrict those licenses. See Third-party components and distribution documentation. Before commercial delivery, rights in proprietary code, contributions, marks, models and dependencies must be verified."
+          }
+        }
+      ]
+    },
+    {
+      "id": "exit",
+      "title": {
+        "ro": "Datele clientului și încetarea licenței",
+        "en": "Customer data and exit"
+      },
+      "sections": [
+        {
+          "title": {
+            "ro": "Acces și export",
+            "en": "Access and export"
+          },
+          "body": {
+            "ro": "Datele clientului nu sunt contraprestație pentru licență. Utilizatorii autorizați au exporturi și pachete de decont (date, PDF, documente originale și exporturi contabile), potrivit rolurilor. Exportul unui singur decont nu este un export complet al instanței. Contractul trebuie să prevadă predarea integrală a datelor exportabile, formatul, inventarul, testul de restaurare, asistența, continuitatea, responsabilitățile și ștergerea/returnarea, fără divulgarea datelor altor clienți. Administratorii nu trebuie să folosească ștergerea conturilor drept substitut pentru predarea datelor.",
+            "en": "Customer data is not consideration for the license. Authorized users can export report data, PDF, original documents and accounting exports according to role. A single report export is not a full instance export. The agreement must define full handover of exportable data, formats, inventory, restore testing, assistance, continuity, responsibilities and erasure/return without disclosing other customers' data. Administrators must not use account deletion as a substitute for data handover."
+          }
+        },
+        {
+          "title": {
+            "ro": "Schimbarea furnizorului, unde se aplică Data Act",
+            "en": "Switching providers where the Data Act applies"
+          },
+          "body": {
+            "ro": "Dacă serviciul furnizat intră în definiția serviciilor de prelucrare a datelor din Regulamentul (UE) 2023/2854, se aplică obligațiile de schimbare a furnizorului și portare relevante. Contractul scris trebuie să includă preavizul, perioada de tranziție, asistența, datele/activele exportabile, excluderile justificate, perioada de recuperare și ștergerea după aceasta, conform art. 23–31 și excepțiilor legale. Nu se percep taxe de schimbare începând cu 12 ianuarie 2027, unde art. 29 se aplică. Prevederile contractuale nu pot împiedica drepturi imperative. Pentru o instalare locală fără serviciu cloud, se analizează separat aplicabilitatea.",
+            "en": "If the actual service falls within the definition of data processing services in Regulation (EU) 2023/2854, relevant switching and portability obligations apply. A written agreement must cover notice, transition, assistance, exportable data/assets, justified exclusions, retrieval period and subsequent deletion under Articles 23–31 and statutory exceptions. No switching charges may be imposed from 12 January 2027 where Article 29 applies. Contract terms must not obstruct mandatory rights. Applicability to a local installation without cloud services must be assessed separately."
+          }
+        },
+        {
+          "title": {
+            "ro": "Retenție și închiderea accesului",
+            "en": "Retention and closing access"
+          },
+          "body": {
+            "ro": "Încetarea licenței nu transferă datele către TAVRO și nu justifică distrugerea documentelor supuse retenției sau unui legal hold. Clientul și furnizorul confirmă exportul și integritatea, revocă accesul, stabilesc perioadele de păstrare obligatorie și emit dovada returnării/ștergerii conform acordului. Procedura, termenele, formatele și eventualele costuri permise se stabilesc în contract înainte de livrare; nu există o promisiune de migrare automată între orice sisteme ERP.",
+            "en": "License termination does not transfer data to TAVRO or justify destruction of retained or legally held records. Customer and provider confirm export and integrity, revoke access, establish mandatory retention and evidence return/deletion under the agreement. Procedure, timing, formats and permitted fees are agreed before delivery; no automatic migration between arbitrary ERP systems is promised."
+          }
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "title": {
+        "ro": "Securitate, OCR și utilizare responsabilă",
+        "en": "Security, OCR and responsible use"
+      },
+      "sections": [
+        {
+          "title": {
+            "ro": "Controale tehnice",
+            "en": "Technical controls"
+          },
+          "body": {
+            "ro": "Aplicația are autentificare, autorizare pe rol/decont, protecție CSRF, validări server, scanare ClamAV înainte de utilizarea originalelor, audit și verificări de versiune. Producția necesită configurare HTTPS, PostgreSQL TLS, stocare privată, protecția cheilor, copii de siguranță și monitorizare, conform runbook-ului. Aceste controale nu sunt o certificare ISO, garanție de securitate sau dovadă că infrastructura particulară a clientului este configurată corect.",
+            "en": "The application has authentication, role/report authorization, CSRF protection, server validation, ClamAV scanning before use of originals, audit and version checks. Production requires HTTPS, PostgreSQL TLS, private storage, key protection, backups and monitoring under the runbook. These controls are not ISO certification, a security guarantee or evidence that a specific customer's infrastructure is correctly configured."
+          }
+        },
+        {
+          "title": {
+            "ro": "Incidente, acces și intervenții",
+            "en": "Incidents, access and interventions"
+          },
+          "body": {
+            "ro": "Raportați pierderea accesului, suspiciunile de acces neautorizat și erorile de integritate prin contactul de suport configurat. Nu includeți date sensibile sau credențiale în raportări publice. Clientul definește canalele de urgență și responsabilitățile, iar o persoană împuternicită notifică operatorul fără întârzieri nejustificate la incident GDPR. Operatorul evaluează obligațiile art. 33–34 GDPR, inclusiv termenul de 72 ore pentru autoritate când este aplicabil. Obligațiile de securitate și raportare sectoriale se analizează separat.",
+            "en": "Report lost access, suspected unauthorized access and integrity errors through the configured support contact. Do not include sensitive data or credentials in public reports. The customer defines emergency channels and responsibilities; a processor notifies the controller without undue delay of GDPR breaches. The controller assesses Article 33–34 GDPR obligations, including the 72-hour authority deadline when applicable. Sectoral security and reporting obligations require separate assessment."
+          }
+        },
+        {
+          "title": {
+            "ro": "OCR asistat și limitări",
+            "en": "Assisted OCR and limitations"
+          },
+          "body": {
+            "ro": "Citirea automată nu garantează corectitudinea. Câmpurile pot fi editate, iar persoanele autorizate verifică originalul. Antrenarea locală din feedback trebuie folosită numai în scopul aprobat de operator; transferarea exemplelor la alt client necesită analiză și autorizare distinctă. Instruiți personalul în privința limitelor OCR și nu folosiți aplicația pentru decizii exclusiv automatizate cu efect juridic ori pentru evaluarea angajaților fără analiză distinctă. Dacă sunt aplicabile AI Act sau Cyber Resilience Act, furnizorul și clientul își documentează rolurile, clasificarea, riscurile și măsurile obligatorii înainte de punerea pe piață.",
+            "en": "Automated extraction is not guaranteed accurate. Fields can be edited and authorized people check the original. Local learning from feedback must be limited to controller-approved purposes; transferring examples to another customer requires separate assessment and authorization. Train staff on OCR limitations and do not use the application for solely automated legally significant decisions or personnel evaluation without separate assessment. Where the AI Act or Cyber Resilience Act applies, provider and customer document roles, classification, risks and mandatory measures before market placement."
+          }
+        }
+      ]
+    },
+    {
+      "id": "third-party",
+      "title": {
+        "ro": "Componente terțe și licențe",
+        "en": "Third-party components and licenses"
+      },
+      "sections": [
+        {
+          "title": {
+            "ro": "Mențiuni și inventar",
+            "en": "Notices and inventory"
+          },
+          "body": {
+            "ro": "Decont utilizează componente ale terților, inclusiv React, Radix UI, Iconify/Tabler, Lucide, Tailwind, ApexCharts și react-apexcharts, ASP.NET Core/EF Core, Npgsql, SQLite, ClosedXML, AWS SDK, MailKit, PDFsharp, PostgreSQL, ClamAV, Tesseract, Poppler, ImageMagick, libheif, DejaVu, PaddleOCR/PaddlePaddle și modele OCR. Fiecare componentă rămâne supusă licenței versiunii efectiv distribuite. Pentru fiecare release trebuie păstrate textele licențelor, atribuirea, SBOM, notificările și eventualele oferte de cod-sursă cerute de licențe; lista aceasta nu reprezintă un inventar exhaustiv sau o confirmare de licențiere.",
+            "en": "Decont uses third-party components including React, Radix UI, Iconify/Tabler, Lucide, Tailwind, ApexCharts and react-apexcharts, ASP.NET Core/EF Core, Npgsql, SQLite, ClosedXML, AWS SDK, MailKit, PDFsharp, PostgreSQL, ClamAV, Tesseract, Poppler, ImageMagick, libheif, DejaVu, PaddleOCR/PaddlePaddle and OCR models. Each component remains subject to the license of the actual distributed version. Each release must retain license texts, attribution, SBOM, notices and any required source offers; this list is neither exhaustive nor confirmation of licensing."
+          }
+        },
+        {
+          "title": {
+            "ro": "Verificarea redistribuirii comerciale",
+            "en": "Commercial redistribution review"
+          },
+          "body": {
+            "ro": "ApexCharts și wrapperul React din proiect indică o licență proprie în lockfile, nu o licență MIT generală. Utilizarea comercială și distribuirea către clienți, în special instalarea on-premise sau la mai mulți clienți, necesită verificarea termenilor versiunii și licența aplicabilă ori înlocuirea componentei. Disponibilitatea sursei nu înseamnă permisiune de redistribuire. Condițiile terților prevalează pentru acele componente. Contactați TAVRO pentru inventarul și notificările complete ale distribuției efective.",
+            "en": "ApexCharts and its React wrapper in the project indicate their own license in the lockfile, not a general MIT license. Commercial use and distribution to customers, especially on-premises or multiple-customer distribution, require review of the version terms and applicable licensing or replacement. Public source does not imply redistribution permission. Third-party terms prevail for those components. Contact TAVRO for the complete inventory and notices of the actual distribution."
+          }
+        }
+      ]
+    },
+    {
+      "id": "legislation",
+      "title": {
+        "ro": "Legislație și documente aplicabile",
+        "en": "Applicable legislation and documents"
+      },
+      "sections": [
+        {
+          "title": {
+            "ro": "Dreptul de autor și contractul B2B",
+            "en": "Copyright and the B2B agreement"
+          },
+          "body": {
+            "ro": "Legea nr. 8/1996, cap. IX, inclusiv art. 73–79 privind programele pentru calculator și drepturile imperative; Codul civil (Legea nr. 287/2009), inclusiv contracte, bună-credință și răspundere; Legea nr. 365/2002, art. 5 și regulile aplicabile contractelor electronice. Contractul de licență, oferta, SLA, anexa tehnică și acordul GDPR sunt documente separate; o confirmare în aplicație nu le înlocuiește.",
+            "en": "Law 8/1996, Chapter IX including Articles 73–79 on computer programs and mandatory rights; Civil Code (Law 287/2009) on contracts, good faith and liability; Law 365/2002, Article 5 and applicable electronic contracting rules. The license agreement, offer, SLA, technical annex and GDPR agreement are separate documents; in-app acknowledgment does not replace them."
+          }
+        },
+        {
+          "title": {
+            "ro": "Protecția datelor și contabilitate",
+            "en": "Data protection and accounting"
+          },
+          "body": {
+            "ro": "Regulamentul (UE) 2016/679, art. 5–6, 12–22, 24–25, 28, 30, 32–35 și cap. V; Legea nr. 190/2018, inclusiv analiza condițiilor monitorizării la locul de muncă când este cazul; Legea nr. 506/2004, art. 4 privind accesul/stocarea pe terminal; Legea nr. 82/1991, art. 25 privind documentele contabile; normele fiscale și contabile aplicabile clientului.",
+            "en": "Regulation (EU) 2016/679, Articles 5–6, 12–22, 24–25, 28, 30, 32–35 and Chapter V; Law 190/2018 including analysis of workplace monitoring where relevant; Law 506/2004, Article 4 on terminal storage/access; Law 82/1991, Article 25 on accounting records; applicable customer tax and accounting rules."
+          }
+        },
+        {
+          "title": {
+            "ro": "Reglementări UE în funcție de produs și serviciu",
+            "en": "EU rules depending on product and service"
+          },
+          "body": {
+            "ro": "Regulamentul (UE) 2023/2854 (Data Act), cap. VI pentru serviciile de prelucrare a datelor acoperite; Regulamentul (UE) 2024/1689 (AI Act), evaluarea rolurilor și riscurilor OCR și alfabetizare AI unde se aplică; Regulamentul (UE) 2024/2847 (CRA), evaluarea produselor cu elemente digitale, inclusiv obligațiile de raportare aplicabile din 11 septembrie 2026 și cerințele generale din 11 decembrie 2027, sub rezerva domeniului și tranzițiilor. Aplicabilitatea NIS2, regulilor sectoriale, eIDAS și cerințelor de accesibilitate se verifică în funcție de client, serviciu, distribuție și semnare. Acesta nu este certificat de conformitate.",
+            "en": "Regulation (EU) 2023/2854 (Data Act), Chapter VI for covered data processing services; Regulation (EU) 2024/1689 (AI Act), assessment of OCR roles/risks and AI literacy where applicable; Regulation (EU) 2024/2847 (CRA), assessment of products with digital elements including reporting obligations applicable from 11 September 2026 and general requirements from 11 December 2027, subject to scope and transitional rules. NIS2, sector rules, eIDAS and accessibility applicability depend on customer, service, distribution and signing. This is not a compliance certificate."
+          }
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "copyright",
+      "label": "Legea nr. 8/1996",
+      "url": "https://legislatie.just.ro/Public/DetaliiDocumentAfis/259087"
+    },
+    {
+      "id": "commerce",
+      "label": "Legea nr. 365/2002",
+      "url": "https://legislatie.just.ro/Public/DetaliiDocumentAfis/288595"
+    },
+    {
+      "id": "gdpr",
+      "label": "GDPR – Regulamentul (UE) 2016/679",
+      "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj?locale=ro"
+    },
+    {
+      "id": "cookies",
+      "label": "Legea nr. 506/2004",
+      "url": "https://legislatie.just.ro/Public/DetaliiDocumentAfis/288598"
+    },
+    {
+      "id": "accounting",
+      "label": "Legea nr. 82/1991",
+      "url": "https://legislatie.just.ro/Public/DetaliiDocumentAfis/291549"
+    },
+    {
+      "id": "data-act",
+      "label": "Data Act – Regulamentul (UE) 2023/2854",
+      "url": "https://eur-lex.europa.eu/eli/reg/2023/2854/oj?locale=ro"
+    },
+    {
+      "id": "ai-act",
+      "label": "AI Act – Regulamentul (UE) 2024/1689",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1689"
+    },
+    {
+      "id": "cra",
+      "label": "CRA – Regulamentul (UE) 2024/2847",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/2847/oj"
+    },
+    {
+      "id": "authority",
+      "label": "ANSPDCP",
+      "url": "https://www.dataprotection.ro/"
+    },
+    {
+      "id": "apex",
+      "label": "ApexCharts – License terms",
+      "url": "https://apexcharts.com/license/"
+    }
+  ]
+}
