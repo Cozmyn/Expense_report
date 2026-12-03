@@ -7,7 +7,7 @@ async function fresh() {
   const source = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8').replace(
     "'./decimal.mjs'",
     JSON.stringify(new URL('../src/decimal.mjs', import.meta.url).href),
-  );
+  ).replace("'./i18n.mjs'", JSON.stringify(new URL('../src/i18n.mjs', import.meta.url).href));
   const js = ts.transpile(source, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 });
   return import(
     'data:text/javascript;base64,' + Buffer.from(js + '\n//' + Math.random()).toString('base64')

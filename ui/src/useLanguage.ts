@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { getLanguage, languageKey, normalizeLanguage, type Language } from './i18n.mjs';
+import { getLanguage, languageKey, normalizeLanguage, rememberLanguage, type Language } from './i18n.mjs';
 
 // Keep the selected language across the workspace, legal tabs and reloads.
 // Do not remount editors or clear unsaved drafts when changing language.
@@ -7,6 +7,7 @@ export function useLanguage() {
   const [language, set] = useState<Language>(getLanguage);
   const setLanguage = (value: string) => {
     const next=normalizeLanguage(value);
+    rememberLanguage(next);
     try { localStorage.setItem(languageKey,next); } catch { /* browser storage may be disabled */ }
     set(next);
   };

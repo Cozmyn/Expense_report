@@ -1,10 +1,12 @@
 // UI labels are presentation only. Stable API codes and user-supplied values
 // must never be translated in a request, persisted record or accounting export.
 export const languageKey = 'decont.language';
+let memoryLanguage = 'ro';
+export function rememberLanguage(value) { memoryLanguage=normalizeLanguage(value); }
 export function normalizeLanguage(value) { return value === 'en' ? 'en' : 'ro'; }
 export function getLanguage() {
-  try { return normalizeLanguage(globalThis.localStorage?.getItem(languageKey)); }
-  catch { return 'ro'; }
+  try { const stored=globalThis.localStorage?.getItem(languageKey); return stored==='ro'||stored==='en'?stored:memoryLanguage; }
+  catch { return memoryLanguage; }
 }
 export function localeFor(language) { return normalizeLanguage(language) === 'en' ? 'en-GB' : 'ro-RO'; }
 export function translate(ro, en, language = getLanguage()) { return normalizeLanguage(language) === 'en' ? en : ro; }

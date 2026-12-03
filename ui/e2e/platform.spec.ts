@@ -248,9 +248,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Autentificare' })).toBeVisible();
   await shot(page, '01-login');
-  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.getByRole('button', { name: 'Schimbă limba în engleză', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await page.getByRole('button', { name: 'Română', exact: true }).click();
+  await page.getByRole('button', { name: 'Switch language to Romanian', exact: true }).click();
   await page.getByLabel('Utilizator', { exact: true }).fill('employee-' + suffix);
   await page.getByLabel('Parolă', { exact: true }).fill(initial);
   await browserLogin(page);
@@ -299,10 +299,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await ocrHelp.locator('summary').click();
   await expect(ocrHelp.getByText(/OCR poate greși sau poate rata câmpuri/)).toBeVisible();
   await ocrHelp.locator('summary').click();
-  await page.getByRole('button', { name: 'RO', exact: true }).click();
+  await page.getByRole('button', { name: 'Schimbă limba în engleză', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await expect(page.getByText('How does receipt scanning work?', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'EN', exact: true }).click();
+  await page.getByRole('button', { name: 'Switch language to Romanian', exact: true }).click();
   await page.getByRole('button', { name: 'Decont nou', exact: true }).click();
   const confirmHeader = page.getByRole('button', { name: 'Confirmă și treci la cheltuieli', exact: true });
   const lockedExpenses = page.getByRole('region', { name: 'Cheltuieli blocate', exact: true });
@@ -798,11 +798,11 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(
     financePage.getByRole('heading', { name: 'Calcul și curs valutar', exact: true }),
   ).toBeVisible();
-  await financePage.getByRole('button', { name: 'RO', exact: true }).click();
+  await financePage.getByRole('button', { name: 'Schimbă limba în engleză', exact: true }).click();
   await expect(
     financePage.getByRole('heading', { name: 'Calculations & exchange rates', exact: true }),
   ).toBeVisible();
-  await financePage.getByRole('button', { name: 'EN', exact: true }).click();
+  await financePage.getByRole('button', { name: 'Switch language to Romanian', exact: true }).click();
   if (suffix === 'mobile') await financePage.setViewportSize({ width: 390, height: 844 });
   const fxRow = financePage
     .locator('article.expense')

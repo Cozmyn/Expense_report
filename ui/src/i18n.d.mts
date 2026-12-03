@@ -12,3 +12,5 @@ export const vocabulary: Record<string,Record<string,[string,string]>>;
 export function uiLabel(group: string,key: unknown,t:Translate): string;
 export function importErrorMessage(issue:unknown,t?:Translate): string;
 export function requestErrorMessage(problem:unknown,status:number,t?:Translate): string;
+
+export function rememberLanguage(value: unknown): void;

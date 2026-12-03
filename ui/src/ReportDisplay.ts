@@ -1,7 +1,8 @@
 import { formatMoney } from './decimal.mjs';
+import { getLanguage, localeFor } from './i18n.mjs';
 
 export const money = (n: any) =>
-  formatMoney(n ?? '0', localStorage.getItem('decont.language') === 'en' ? 'en-GB' : 'ro-RO');
+  formatMoney(n ?? '0', localeFor(getLanguage()));
 export const stateText: Record<string, [string, string]> = {
   DRAFT: ['Ciornă', 'Draft'],
   MANAGER_REVIEW: ['La manager', 'Manager review'],

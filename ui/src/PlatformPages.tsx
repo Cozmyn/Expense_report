@@ -533,7 +533,7 @@ export function Reporting({ t, run, open }: Any) {
   const totals: Any = {};
   for (const row of scoped) {
     const key = String(row[group] || t('Nealocat', 'Unassigned'));
-    totals[key] = (totals[key] || 0) + row.finalRon;
+    totals[key] = sum([totals[key] ?? '0', row.finalRon ?? '0']);
   }
   const download = () => {
     const keys = [
