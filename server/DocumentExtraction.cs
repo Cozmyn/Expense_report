@@ -853,6 +853,7 @@ public static class DocumentCapture
                     async () =>
                     {
                         var r = await svc.Version(id, i.Version, c.User);
+                        OcrAccess.RequireTools(r, c.User);
                         svc.Edit(r, c.User, i.Reason);
                         IOriginalDocument? file =
                             r.Attachments.FirstOrDefault(e => e.Id == document && !e.Archived)

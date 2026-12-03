@@ -192,6 +192,7 @@ public static class OcrTextSelection
         api.MapGet(path + "/text-lines", async (Guid id, Guid document, Guid group, Db db, Reports svc, HttpContext c) =>
         {
             var report = await svc.Get(id, c.User);
+            OcrAccess.RequireReadTools(report, c.User);
             var context = await Load(db, report, document, group);
             return new
             {
@@ -208,11 +209,12 @@ public static class OcrTextSelection
             await Api.Atomic(db, c, input, async () =>
             {
                 var report = await svc.Version(id, input.Version, c.User);
+                OcrAccess.RequireTools(report, c.User);
                 svc.Edit(report, c.User, input.Reason);
                 var context = await Load(db, report, document, group);
                 var item = context.Group;
                 var unverified = item.State == "ReviewRequired" && item.ExpenseId == null;
-                var linked = item.State == "Verified" && item.ExpenseId != null
+                var linked = (item.State == "Verified" || (item.State == "ReviewRequired" && Reports.CanFinanceEdit(report, c.User))) && item.ExpenseId != null
                     && report.Lines.Any(l => l.Id == item.ExpenseId && !l.Archived);
                 var employee = linked && c.User.IsInRole("Employee")
                     && report.EmployeeId == Reports.Actor(c.User) && States.EmployeeEdit(report.State);

@@ -7,7 +7,7 @@ namespace Decont;
 
 public static class Api
 {
-    public static object View(Report r) =>
+    public static object View(Report r, bool includeRawOcr = false) =>
         new
         {
             r.Id,
@@ -29,7 +29,12 @@ public static class Api
             r.Updated,
             r.RetainUntil,
             r.LegalHold,
-            attachments = r.Attachments.Where(e => !e.Archived),
+            attachments = r.Attachments.Where(e => !e.Archived).Select(e => new
+            {
+                e.Capture, e.ReceiptMode, e.UploadedBy, e.Id, e.ReportId, e.CoveredLines,
+                e.Name, e.Mime, e.Size, e.Hash, e.Scan, e.Archived,
+                Ocr = includeRawOcr ? e.Ocr : OcrAccess.StatusOnly(e.Ocr), e.Created,
+            }),
             total = r.Lines.Where(l => !l.Archived).Sum(l => l.Final()),
             personal = Rules.Personal(r),
             lines = r
@@ -52,7 +57,11 @@ public static class Api
                     l.FxDecisionId,
                     l.CalculationId,
                     l.RoundingRon,
-                    evidence = l.Evidence.Where(e => !e.Archived),
+                    evidence = l.Evidence.Where(e => !e.Archived).Select(e => new
+                    {
+                        e.Id, e.LineId, e.Name, e.Mime, e.Size, e.Hash, e.Scan, e.Archived,
+                        Ocr = includeRawOcr ? e.Ocr : OcrAccess.StatusOnly(e.Ocr), e.Created,
+                    }),
                 }),
         };
 
@@ -261,7 +270,7 @@ public static class Api
                 return Results.Ok(
                     new
                     {
-                        report = View(r),
+                        report = View(r, OcrAccess.CanReadTools(r, c.User)),
                         financeCanEdit = c.User.IsInRole("Finance") && States.FinanceCanCorrect(r.State)
                             && !await db.Batches.AnyAsync(b=>b.ReportId==id && (b.State=="Exported" || b.State=="Posted")),
                         managerName = await db.Users.Where(u => u.Id == r.ManagerId)

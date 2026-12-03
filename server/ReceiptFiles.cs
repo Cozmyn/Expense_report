@@ -227,6 +227,8 @@ public static class ReceiptFiles
             async () =>
             {
                 var r = await svc.Version(id, version, c.User);
+                if ((grant != null && grant.ReceiptMode != "Manual") || c.Request.Path.Value?.EndsWith("/capture") == true)
+                    OcrAccess.RequireTools(r, c.User);
                 svc.Edit(r, c.User, form["reason"]);
                 var line = lineId == null ? null : r.Lines.SingleOrDefault(l => l.Id == lineId && !l.Archived);
                 Guard.Require(lineId == null || line != null, "line", "Bon inexistent.", "Receipt not found.", 404);

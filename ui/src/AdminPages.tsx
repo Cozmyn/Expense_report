@@ -577,7 +577,7 @@ export function UsersPage({ t, run }: Any) {
             </Field>
           </div>
           <div className="role-picker">
-            {['Employee', 'Manager', 'Finance', 'Admin', 'Auditor', 'FinanceReopen'].map((role) => (
+            {['Employee', 'Manager', 'Finance', 'Admin', 'Auditor', 'FinanceReopen', 'OcrTrainer'].map((role) => (
               <label key={role}>
                 <input
                   type="checkbox"
@@ -591,10 +591,11 @@ export function UsersPage({ t, run }: Any) {
                     )
                   }
                 />
-                {role}
+                {role === 'OcrTrainer' ? t('OCR Trainer – acces avansat OCR', 'OCR Trainer – advanced OCR access') : role}
               </label>
             ))}
           </div>
+          <p className="small muted">{t('OCR Trainer este opțional și implicit dezactivat. Permite lucrul cu textul OCR și învățarea numai pe deconturile proprii editabile. Nu acordă drepturi Finance sau acces la alte deconturi.', 'OCR Trainer is optional and disabled by default. It enables OCR text tools and learning only on the user’s own editable reports. It does not grant Finance or access to other reports.')}</p>
           <div className="actions">
             <button className="primary">{t('Salvează contul', 'Save account')}</button>
             {id && (
@@ -690,7 +691,7 @@ export function UsersPage({ t, run }: Any) {
             <Field name={t('Rol', 'Role')}>
               <select value={userRole} onChange={(event) => UserRole(event.target.value)}>
                 <option value="">{t('Toate rolurile', 'All roles')}</option>
-                {['Employee', 'Manager', 'Finance', 'Admin', 'Auditor', 'FinanceReopen'].map((role) => (
+                {['Employee', 'Manager', 'Finance', 'Admin', 'Auditor', 'FinanceReopen', 'OcrTrainer'].map((role) => (
                   <option value={role} key={role}>{role}</option>
                 ))}
               </select>

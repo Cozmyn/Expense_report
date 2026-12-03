@@ -28,8 +28,10 @@ async function login(c: APIRequestContext, name: string, password: string) {
   return r;
 }
 async function openReport(p: any, purpose: string) {
-  await p.goto('/');
-  await expect(p.getByRole('heading', { name: 'Privire de ansamblu', exact: true })).toBeVisible();
+  // The personal dashboard intentionally excludes other employees' reports.
+  // The scoped reports list is the supported entry point for this Finance workflow.
+  await p.goto('/reports');
+  await expect(p.getByRole('heading', { name: 'Deconturi', exact: true })).toBeVisible();
   await p.locator('.report-link:visible').filter({ hasText: purpose }).first().click();
   await expect(p.getByRole('heading', { name: purpose, exact: true })).toBeVisible();
 }

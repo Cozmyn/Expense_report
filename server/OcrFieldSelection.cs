@@ -80,6 +80,7 @@ public static class OcrFieldSelection
                     async () =>
                     {
                         var report = await svc.Version(id, input.Version, context.User);
+                        OcrAccess.RequireTools(report, context.User);
                         svc.Edit(report, context.User, input.Reason);
                         Guard.Require(
                             Supported(input.Field),
@@ -98,7 +99,7 @@ public static class OcrFieldSelection
                         var unverified = item.State == "ReviewRequired" && item.ExpenseId == null;
                         var financeCorrection = context.User.IsInRole("Finance")
                             && States.FinanceEdit(report.State)
-                            && item.State == "Verified"
+                            && (item.State is "Verified" or "ReviewRequired")
                             && item.ExpenseId != null
                             && report.Lines.Any(l => l.Id == item.ExpenseId && !l.Archived);
                         Guard.Require(

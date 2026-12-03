@@ -244,7 +244,7 @@ if (args.Contains("--init") || args.Contains("--bootstrap") || args.Contains("--
     else
         await SchemaUpgrades.VerifyRuntime(db);
     var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-    foreach (var role in new[] { "Employee", "Manager", "Finance", "Admin", "Auditor", "FinanceReopen" })
+    foreach (var role in Admin.Roles)
         if (!await roles.RoleExistsAsync(role))
             await roles.CreateAsync(new(role));
     if (args.Contains("--bootstrap"))

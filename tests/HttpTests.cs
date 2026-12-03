@@ -19,6 +19,7 @@ namespace Decont.Tests;
 public sealed class Factory : WebApplicationFactory<Program>
 {
     readonly string root = Path.Combine(Path.GetTempPath(), "decont-tests-" + Guid.NewGuid());
+    internal IDocumentExtractor? TestExtractor { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -43,6 +44,11 @@ public sealed class Factory : WebApplicationFactory<Program>
         }
         builder.ConfigureServices(services =>
         {
+            if (TestExtractor is not null)
+            {
+                services.RemoveAll<IDocumentExtractor>();
+                services.AddSingleton<IDocumentExtractor>(TestExtractor);
+            }
             services.RemoveAll<IDataProtectionProvider>();
             services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
             foreach (

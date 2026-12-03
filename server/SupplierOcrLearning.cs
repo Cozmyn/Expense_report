@@ -168,9 +168,7 @@ public static class SupplierOcrLearning
         var implicitVendors = detected.Except(curatedVendors).ToHashSet(StringComparer.Ordinal);
         if (implicitVendors.Count == 0)
             return Suggest(result, examples);
-        var verified = db.DocumentGroups
-            .AsNoTracking()
-            .Where(g => g.State == "Verified" && g.CorrectedExpense != null)
+        var verified = OcrAccess.TrainingGroups(db)
             .OrderByDescending(g => g.VerifiedAt)
             .Select(g => new { g.BundleId, g.Regions, g.Fields, g.CorrectedExpense,
                 Hash=db.ReportAttachments.Where(a=>a.Id==g.BundleId).Select(a=>a.Hash).FirstOrDefault() })

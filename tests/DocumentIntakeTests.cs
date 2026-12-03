@@ -57,10 +57,10 @@ public class DocumentIntakeTests
     static BundleRequest Request(long version = 1) =>
         new(version, "receipt.png", Png.Length, "image/png", Convert.ToHexString(SHA256.HashData(Png)));
 
-    static async Task<JsonElement> Intent(HttpClient c, Guid report)
+    static async Task<JsonElement> Intent(HttpClient c, Guid report, string mode = "Manual")
     {
         Key(c);
-        var response = await c.PostAsJsonAsync($"/api/reports/{report}/document-bundles", Request());
+        var response = await c.PostAsJsonAsync($"/api/reports/{report}/document-bundles", Request() with { ReceiptMode = mode });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
@@ -77,13 +77,44 @@ public class DocumentIntakeTests
     }
 
     [Fact]
+    public async Task OcrIntakeRequiresExplicitTrainingPermission()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var id = await Report(f);
+        var ordinary = await Login(f, "alice");
+        Assert.Equal("Manual", Request().ReceiptMode);
+        foreach (var mode in new[] { "Single", "Multiple" })
+        {
+            Key(ordinary);
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await ordinary.PostAsJsonAsync($"/api/reports/{id}/document-bundles",
+                    Request() with { ReceiptMode = mode })).StatusCode);
+        }
+        Key(ordinary);
+        Assert.True((await ordinary.PostAsJsonAsync($"/api/reports/{id}/document-bundles", Request())).IsSuccessStatusCode);
+        await OcrTestAccess.Grant(f);
+        var trainer = await Login(f, "alice");
+        Key(trainer);
+        Assert.True((await trainer.PostAsJsonAsync($"/api/reports/{id}/document-bundles",
+            Request() with { ReceiptMode = "Single" })).IsSuccessStatusCode);
+        await OcrTestAccess.Grant(f, "bob");
+        var other = await Login(f, "bob");
+        Key(other);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await other.PostAsJsonAsync($"/api/reports/{id}/document-bundles",
+                Request() with { ReceiptMode = "Single" })).StatusCode);
+    }
+
+    [Fact]
     public async Task SignedUploadDoesNotQueueScanningUntilCompletionAndCanResume()
     {
         await using var f = new Factory();
         await f.Seed();
         var id = await Report(f);
+        await OcrTestAccess.Grant(f);
         var alice = await Login(f, "alice");
-        var grant = await Intent(alice, id);
+        var grant = await Intent(alice, id, "Single");
         var document = grant.GetProperty("documentId").GetGuid();
         Key(alice);
         var response = await Content(alice, id, grant);
@@ -212,6 +243,7 @@ public class DocumentIntakeTests
             Request() with
             {
                 Reason = "Review original receipt",
+                ReceiptMode = "Single",
             }
         );
         Assert.True(accepted.IsSuccessStatusCode, await accepted.Content.ReadAsStringAsync());

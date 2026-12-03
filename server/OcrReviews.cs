@@ -322,7 +322,7 @@ public static class OcrReviews
             db.ReportAttachments.Any(a => a.Id == g.BundleId && a.Id != source.Id &&
                 a.Hash == source.Hash && !a.Archived)).ToListAsync();
 
-    public static async Task<object> View(Db db, DocumentReview review)
+    public static async Task<object> View(Db db, DocumentReview review, bool includeTools = true)
     {
         var groups = await db.DocumentGroups.Where(g => g.BundleId == review.Id).ToListAsync();
         var latest = await db
@@ -396,7 +396,7 @@ public static class OcrReviews
                         .Candidates.FirstOrDefault(c => c.Id.ToString() == g.SourceKey)
                         ?.BoundaryConfidence,
                     alternatives = original
-                        .Candidates.Where(c =>
+                        .Candidates.Where(c => includeTools &&
                             (c.Regions ?? c.Pages.Select(p => new SourceRegion(p)).ToList()).Any(a =>
                                 Regions(g).Any(b => Overlap(a, b))
                             )
@@ -429,8 +429,8 @@ public static class OcrReviews
                             ? allocationDate
                             : DateOnly.FromDateTime(DateTime.UtcNow)
                     ),
-                    fields = Serialization.Read<Dictionary<string, OcrField>>(g.Fields),
-                    taxes = Serialization.Read<List<OcrTax>>(g.Taxes),
+                    fields = OcrAccess.ProposalFields(g.Fields, includeTools),
+                    taxes = OcrAccess.ProposalTaxes(g.Taxes, includeTools),
                     warnings = Serialization.Read<List<string>>(g.Warnings),
                 }),
             historyCount = await db.Audits.CountAsync(a => a.Entity == review.Id.ToString()),
@@ -602,6 +602,8 @@ public static class OcrReviews
         group.VerifiedBy = Reports.Actor(context.User);
         group.VerifiedAt = DateTime.UtcNow;
         group.CorrectedExpense = line.Json;
+        OcrAccess.RecordTrainingVerification(db, report, group, context.User,
+            OcrAccess.CanEditTools(report, context.User));
         DocumentEvents.Emit(
             db,
             report.Id,
@@ -867,6 +869,7 @@ public static class OcrReviews
 
     public static void Map(RouteGroupBuilder api)
     {
+        FinanceReceiptOcr.Map(api);
         api.MapPatch(
             "/reports/{id:guid}/documents/{document:guid}/groups/{group:guid}/fields",
             async (Guid id, Guid document, Guid group, OcrDraftCommand input, Db db, Reports svc, HttpContext c) =>
@@ -945,7 +948,7 @@ public static class OcrReviews
                 var review = await db.DocumentReviews.SingleOrDefaultAsync(r => r.Id == document && r.ReportId == id);
                 return review == null
                     ? Results.Ok(new { available = false })
-                    : Results.Ok(new { available = true, review = await View(db, review) });
+                    : Results.Ok(new { available = true, review = await View(db, review, OcrAccess.CanReadTools(report, c.User)) });
             }
         );
         api.MapPost(
@@ -967,6 +970,7 @@ public static class OcrReviews
                     async () =>
                     {
                         var report = await svc.Version(id, i.Version, c.User);
+                        OcrAccess.RequireTools(report, c.User);
                         svc.Edit(report, c.User, i.Reason);
                         var source = report.Attachments.Single(a => a.Id == document && !a.Archived);
                         Guard.Require(
@@ -1028,6 +1032,7 @@ public static class OcrReviews
                     async () =>
                     {
                         var report = await svc.Version(id, i.Version, c.User);
+                        if (i.Action != "discard") OcrAccess.RequireTools(report, c.User);
                         svc.Edit(report, c.User, i.Reason);
                         Guard.Reason(i.Reason);
                         Guard.Require(
@@ -1049,7 +1054,7 @@ public static class OcrReviews
                         Guard.Require(
                             selected.Count == ids.Length
                                 && selected.All(g =>
-                                    g.State == "ReviewRequired"
+                                    (g.State == "ReviewRequired" && g.ExpenseId == null)
                                     || i.Action == "restore" && (g.State is "Deleted" or "Supporting")
                                 ),
                             "group_state",
@@ -1458,6 +1463,7 @@ public static class OcrReviews
                     async () =>
                     {
                         var report = await svc.Version(id, i.Version, c.User);
+                        OcrAccess.RequireTools(report, c.User);
                         svc.Edit(report, c.User, i.Reason);
                         Guard.Reason(i.Reason);
                         Guard.Require(
@@ -1498,6 +1504,7 @@ public static class OcrReviews
             async (Guid id, Guid document, Db db, Reports svc, HttpContext c) =>
             {
                 var report = await svc.Get(id, c.User);
+                OcrAccess.RequireAudit(report, c.User);
                 Guard.Require(
                     report.Attachments.Any(a => a.Id == document),
                     "missing",
@@ -1513,6 +1520,7 @@ public static class OcrReviews
             async (Guid id, Guid document, Db db, Reports svc, HttpContext c) =>
             {
                 var report = await svc.Get(id, c.User);
+                OcrAccess.RequireReadTools(report, c.User);
                 Guard.Require(
                     report.Attachments.Any(a => a.Id == document),
                     "missing",

@@ -10,8 +10,9 @@ namespace Decont.Tests;
 
 public class OcrReviewTests
 {
-    static async Task<HttpClient> Login(Factory f, string name)
+    static async Task<HttpClient> Login(Factory f, string name, bool trainer = true)
     {
+        if (trainer && name == "alice") await OcrTestAccess.Grant(f, name);
         var c = f.CreateClient(new() { HandleCookies = true, AllowAutoRedirect = false });
         var csrf = await c.GetFromJsonAsync<JsonElement>("/api/auth/csrf");
         c.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
@@ -551,8 +552,107 @@ public class OcrReviewTests
         }
     }
 
+    sealed class SingleReceiptExtractor : IDocumentExtractor
+    {
+        public Task<OcrResult> Extract(byte[] bytes, string name, string mime, string? companyCui, CancellationToken ct) =>
+            Task.FromResult(ReceiptParser.Parse(
+                [new OcrPage(1, "INVOICE NO A1\n01.01.2026\nTOTAL 10.00 RON")], companyCui));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FinanceOcrOnManualOriginalPreservesSavedExpenseAndRejectsSharedDocuments(bool shared)
+    {
+        await using var f = new Factory { TestExtractor = new SingleReceiptExtractor() };
+        await f.Seed();
+        Guid id, line, doc;
+        var bytes = System.Text.Encoding.UTF8.GetBytes("synthetic original");
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            var alice = await db.Users.SingleAsync(u => u.UserName == "alice");
+            var manager = await db.Users.SingleAsync(u => u.UserName == "manager");
+            var report = new Report { EmployeeId = alice.Id, ManagerId = manager.Id,
+                Purpose = "Manual receipt", State = States.Finance };
+            var expense = new Line { Position = 1, ReportId = report.Id,
+                EstimatedRon = 42, Json = Serialization.Write(Data() with { Amount = 42 }) };
+            report.Lines.Add(expense);
+            if (shared) report.Lines.Add(new Line { Position = 2, ReportId = report.Id,
+                EstimatedRon = 42, Json = Serialization.Write(Data() with { Amount = 42 }) });
+            var source = new ReportAttachment { ReportId = report.Id, ReceiptMode = "Manual",
+                Name = "manual.pdf", Key = "finance-manual", Mime = "application/pdf", Scan = "Clean",
+                Size = bytes.Length, Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
+                CoveredLines = Serialization.Write(report.Lines.Select(l => l.Id).ToList()) };
+            report.Attachments.Add(source);
+            db.Reports.Add(report);
+            await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<IStore>().Put(source.Key, bytes, source.Mime);
+            id = report.Id; line = expense.Id; doc = source.Id;
+        }
+        var path = $"/api/reports/{id}/lines/{line}/ocr-prepare";
+        var owner = await Login(f, "alice", trainer: false);
+        Key(owner);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(path,
+            new FinanceOcrPrepare(1, doc, "Verify original"))).StatusCode);
+        var finance = await Login(f, "finance");
+        Key(finance);
+        var response = await finance.PostAsJsonAsync(path, new FinanceOcrPrepare(1, doc, "Verify original"));
+        Assert.True(response.StatusCode == (shared ? HttpStatusCode.Conflict : HttpStatusCode.OK),
+            await response.Content.ReadAsStringAsync());
+        using var check = f.Services.CreateScope();
+        var verify = check.ServiceProvider.GetRequiredService<Db>();
+        Assert.Equal(42m, (await verify.Lines.SingleAsync(l => l.Id == line)).Data().Amount);
+        Assert.Equal(shared ? 2 : 1, await verify.Lines.CountAsync());
+        Assert.Equal("Manual", (await verify.ReportAttachments.SingleAsync(a => a.Id == doc)).ReceiptMode);
+        if (shared) Assert.False(await verify.DocumentGroups.AnyAsync());
+        else
+        {
+            var group = await verify.DocumentGroups.SingleAsync();
+            Assert.Equal(line, group.ExpenseId);
+            Assert.Equal("ReviewRequired", group.State);
+            Assert.Null(group.VerifiedAt);
+            Assert.False(await verify.Audits.AnyAsync(a => a.Action == OcrAccess.TrainingAction));
+            Assert.Equal(HttpStatusCode.OK, (await finance.GetAsync(
+                $"/api/reports/{id}/documents/{doc}/groups/{group.Id}/text-lines")).StatusCode);
+        }
+    }
+
     [Fact]
-    public async Task EmployeeCanRemapAlreadySavedReceiptInOwnDraft()
+    public async Task OrdinaryOwnerCanSaveExistingOcrProposalWithoutAccessToTrainingTools()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 1);
+        var owner = await Login(f, "alice", trainer: false);
+        var reportDetail = await owner.GetFromJsonAsync<JsonElement>($"/api/reports/{r}");
+        using var status = JsonDocument.Parse(reportDetail.GetProperty("report").GetProperty("attachments")[0]
+            .GetProperty("ocr").GetString()!);
+        Assert.True(status.RootElement.TryGetProperty("state", out _));
+        Assert.False(status.RootElement.TryGetProperty("text", out _));
+        Assert.False(status.RootElement.TryGetProperty("pages", out _));
+        var view = await View(owner, r, d);
+        var candidate = view.GetProperty("review").GetProperty("candidates")[0];
+        Assert.Equal(0, candidate.GetProperty("alternatives").GetArrayLength());
+        Assert.Equal("10.00", candidate.GetProperty("fields").GetProperty("amount").GetProperty("value").GetString());
+        var group = view.GetProperty("review").GetProperty("candidates")[0].GetProperty("id").GetGuid();
+        var path = $"/api/reports/{r}/documents/{d}/groups/{group}";
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(path + "/text-lines")).StatusCode);
+        Key(owner);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(path + "/select-text",
+            new OcrTextChoice(2, "amount", 1, 0, 0, null, null, "12.00"))).StatusCode);
+        Key(owner);
+        var created = await owner.PostAsJsonAsync($"/api/reports/{r}/lines",
+            new LineEdit(2, Data(), null, d, group));
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        Assert.False(await OcrAccess.TrainingGroups(db).AnyAsync());
+        Assert.False(await db.Audits.AnyAsync(a => a.Action == OcrAccess.TrainingAction));
+    }
+
+    [Fact]
+    public async Task TrainerCanRemapAlreadySavedReceiptInOwnDraft()
     {
         await using var f = new Factory();
         await f.Seed();

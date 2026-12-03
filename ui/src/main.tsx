@@ -18,7 +18,6 @@ import {
   Reporting,
   RevisionComparison,
   AuditSearch,
-  FinanceDashboard,
   FinanceRouting,
 } from './PlatformPages';
 import CapturePanel, { prepareReceipt } from './CapturePanel';
@@ -82,9 +81,10 @@ import './styles/workflows.css';
 import './styles/polish.css';
 import { roleLabel } from './UiLabels';
 import { money, stateText } from './ReportDisplay';
-import { approvalCounts, expenseCurrencyTotals } from './expenseOverview.mjs';
+import { approvalCounts, expenseCurrencyTotals, personalOverviewReports, canSeeFinanceOverview } from './expenseOverview.mjs';
 import { Stat, ReportList } from './ReportList';
 import { DashboardCharts } from './components/dashboard/DashboardCharts';
+import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview';
 import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
 import { FinanceQueue, BatchPanel } from './FinanceQueues';
@@ -474,12 +474,15 @@ function App() {
         </form>
       </div>
     );
+  const globalOverview = canSeeFinanceOverview(me.roles);
+  const overviewReports = personalOverviewReports(reports, me.id, me.roles);
   const nav = [
     ['dashboard', LayoutDashboard, t('Privire de ansamblu', 'Overview')],
     ['reports', Receipt, t('Deconturi', 'Expense reports')],
     ['reporting', FileText, t('Raportare', 'Reporting')],
     ['profile', Users, t('Profilul meu', 'My profile')],
     ...(role('Manager') ? [['approvals', CheckCheck, t('Aprobări', 'Approvals')]] : []),
+    ...(globalOverview ? [['finance-overview', LayoutDashboard, t('Finance · Status live', 'Finance · Live status')]] : []),
     ...(role('Finance')
       ? [
           ['finance', Building2, 'Finance'],
@@ -511,7 +514,7 @@ function App() {
     },
     {
       title: t('Analiză și control', 'Insights & controls'),
-      ids: ['reporting', 'posting', 'audit'],
+      ids: ['finance-overview', 'reporting', 'posting', 'audit'],
     },
     {
       title: t('Administrare', 'Administration'),
@@ -533,16 +536,7 @@ function App() {
   const list = (rows: Any[]) => (
     <ReportList rows={rows} t={t} state={state} open={open} lang={lang} />
   );
-  const unfinishedReports = role('Employee')
-    ? reports
-        .filter((r) =>
-          r.employeeId === me.id &&
-          ['DRAFT', 'REJECTED', 'EMPLOYEE_CORRECTION'].includes(r.state))
-        .sort((a, b) => new Date(b.updated || b.created).getTime() -
-          new Date(a.updated || a.created).getTime())
-    : [];
-  const unfinishedReport = unfinishedReports[0] || null;
-  const approvals = approvalCounts(reports, me.id);
+  const approvals = approvalCounts(overviewReports, me.id);
   return (
     <AppLayout
       skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
@@ -788,8 +782,8 @@ function App() {
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
                   <p>
                     {t(
-                      'Deconturi, aprobări și situația documentelor.',
-                      'Reports, approvals and document status.',
+                      'Deconturile proprii și aprobările care îți revin.',
+                      'Your own reports and approvals assigned to you.',
                     )}
                   </p>
                 </div>
@@ -810,51 +804,11 @@ function App() {
                   </button>
                 )}
               </PageHeader>
-              {unfinishedReport && (
-                <section className="panel dashboard-next-step lm-dashboard-hero">
-                  <div>
-                    <h2>{t('Ai un decont de completat', 'You have a report to finish')}</h2>
-                    <p className="muted">
-                      {t(
-                        'Continuă de unde ai rămas. Datele existente sunt păstrate.',
-                        'Pick up where you left off. Your existing details are kept.',
-                      )}
-                    </p>
-                  </div>
-                  <button className="secondary" onClick={() => open(unfinishedReport.id)}>
-                    {t('Continuă decontul', 'Continue report')}
-                    <ArrowUpRight size={17} />
-                  </button>
-                </section>
-              )}
-              {unfinishedReports.length > 1 && (
-                <section className="panel dashboard-drafts">
-                  <div className="section-heading">
-                    <h2>{t('Alte deconturi începute', 'Other reports in progress')}</h2>
-                    <button type="button" className="text-button" onClick={() => P('reports')}>
-                      {t('Vezi toate deconturile', 'See all reports')}
-                      <ArrowUpRight size={16} aria-hidden="true" />
-                    </button>
-                  </div>
-                  <div className="dashboard-drafts-list">
-                    {unfinishedReports.slice(1, 4).map((report) => (
-                      <button type="button" className="simple-row row-button"
-                        key={report.id} onClick={() => open(report.id)}>
-                        <span>
-                          <strong>{report.purpose || report.number}</strong>
-                          <small>{report.number} · {state(report.state)}</small>
-                        </span>
-                        <span>{money(report.total)} RON</span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
               <div className="stats dashboard-stats">
                 <Stat
                   title={t('Total deconturi', 'Total reports')}
                   tone="green"
-                  value={String(reports.length)}
+                  value={String(overviewReports.length)}
                   icon={<Receipt />}
                   note={t('În spațiul tău de lucru', 'In your workspace')}
                 />
@@ -872,17 +826,10 @@ function App() {
                   icon={<CheckCheck />}
                   note={t('Deconturi alocate sau delegate', 'Assigned or delegated reports')}
                 />}
-                {!role('Employee') && !role('Manager') && <Stat
-                  title={t('În curs de aprobare', 'Awaiting approval')}
-                  tone="orange"
-                  value={String(approvals.visible)}
-                  icon={<Clock />}
-                  note={t('Deconturi vizibile la manager', 'Visible reports awaiting manager')}
-                />}
                 <Stat
                   title={t('Valoare totală', 'Total amount')}
                   tone="blue"
-                  value={money(sum(reports.map((r) => r.total))) + ' RON'}
+                  value={money(sum(overviewReports.map((r) => r.total))) + ' RON'}
                   icon={<WalletCards />}
                   note={t('Valori estimate sau reconciliate', 'Estimated or reconciled values')}
                 />
@@ -893,7 +840,7 @@ function App() {
                     value={
                       money(
                         sum(
-                          reports
+                          overviewReports
                             .filter(
                               (r) =>
                                 r.employeeId === me.id &&
@@ -913,7 +860,7 @@ function App() {
                     tone="brown"
                     value={
                       String(
-                        Math.max(0, ...reports.filter((r) => r.canApprove).map((r) => r.ageDays)),
+                        Math.max(0, ...overviewReports.filter((r) => r.canApprove).map((r) => r.ageDays)),
                       ) + t(' zile', ' days')
                     }
                     icon={<Clock />}
@@ -922,31 +869,29 @@ function App() {
                 )}
               </div>
               {role('Manager') && (
-                <ManagerNextActions reports={reports} open={open} t={t} />
+                <ManagerNextActions reports={overviewReports} open={open} t={t} />
               )}
-              {role('Finance') && (
-                <FinanceDashboard t={t} run={run} openQueue={() => P('finance')} />
-              )}
-              <DashboardCharts reports={reports} t={t} lang={lang} />
+              <DashboardCharts reports={overviewReports} t={t} lang={lang} />
               <div className="dashboard-grid">
-                <section className="panel lm-data-view">
+                <section className="panel lm-data-view dashboard-reports" aria-labelledby="dashboard-reports-heading">
                   <div className="section-heading">
-                    <h2>{t('Deconturi recente', 'Recent reports')}</h2>
-                    <button className="text-button" onClick={() => P('reports')}>
-                      {t('Vezi toate', 'View all')}
-                      <ArrowUpRight size={16} />
-                    </button>
+                    <h2 id="dashboard-reports-heading">{t('Toate deconturile', 'All reports')}</h2>
                   </div>
-                  {list(reports.slice(0, 5))}
+                  {list(overviewReports)}
                 </section>
                 <section className="panel report-instructions">
                   <h2>{t('Ghiduri', 'Help guides')}</h2>
                   
                   <ReportHelp t={t} />
-                  <OcrHelp t={t} />
+                  {(role('OcrTrainer') || role('Finance')) && <OcrHelp t={t} />}
                 </section>
               </div>
             </>
+          )}
+          {page === 'finance-overview' && globalOverview && !sessionExpired && (
+            <FinanceLiveOverview key={me.id} t={t} lang={lang}
+              open={role('Finance') ? (id: string) => openFinance(id) : open}
+              openWorkspace={role('Finance') ? () => P('finance') : undefined} />
           )}
           {['reports', 'approvals', 'finance'].includes(page) && (
             <>
@@ -992,6 +937,12 @@ function App() {
               </section>}
               {page === 'finance' && (
                 <>
+                  <section className="panel lm-data-view">
+                    <div className="section-heading">
+                      <div><h2>{t('Monitorizare globală', 'Global monitoring')}</h2><p className="muted">{t('Toate deconturile, stările și valorile actualizate automat.', 'All reports, statuses and amounts refreshed automatically.')}</p></div>
+                      <button type="button" className="secondary" onClick={() => P('finance-overview')}>{t('Deschide status live', 'Open live status')}</button>
+                    </div>
+                  </section>
                   <FinanceWorklist t={t} run={run} open={(id:string)=>openFinance(id)} edit={(id:string)=>openFinance(id,true)} masters={masters} label={label} />
                   <FinanceQueue t={t} run={run} />
                 </>
@@ -1198,6 +1149,8 @@ function ReportDetail({
   const approvalAssignments: Any[] = detail.approvalAssignments || [];
   const myApprovalAssignments = approvalAssignments.filter((assignment:Any)=>assignment.canApprove);
   const editable = own || financeReview;
+  // Finance's full OCR tools apply to authorized Finance edits, not personal drafts.
+  const ocrTools = financeReview || (own && me.roles.includes('OcrTrainer'));
   const decision = !financeWorkspace && myApprovalAssignments.length > 0;
   // Unlock expenses only after all required header fields have been saved.
   const headerReady = !!String(r.purpose || '').trim() && ['Personal','CompanyCard'].includes(r.payment) && !!r.costCenter?.trim()
@@ -1320,6 +1273,7 @@ function ReportDetail({
               onEditReportDetails={openHeader}
               employeeCostCenter={detail.employeeCostCenter || ''}
               finance={financeReview}
+              ocrTools={ocrTools}
               financeReason={financeReview ? reason : ''}
               draftStorageKey={
                 editing.sourceGroupId ? 'ocr-draft:' + editing.sourceGroupId : 'receipt-draft:' + r.id
@@ -1333,7 +1287,7 @@ function ReportDetail({
               t={t}
               busy={busy}
               onClose={() => Editing(null)}
-              onSeparateReceipts={!editing.id && editing.sourceGroupId && editing.sourceAttachmentId && r.attachments?.some((a:Any) => a.id === editing.sourceAttachmentId && a.receiptMode !== 'Single' && a.receiptMode !== 'Manual') ? () => {
+              onSeparateReceipts={ocrTools && !editing.id && editing.sourceGroupId && editing.sourceAttachmentId && r.attachments?.some((a:Any) => a.id === editing.sourceAttachmentId && a.receiptMode !== 'Single' && a.receiptMode !== 'Manual') ? () => {
                 SplitRequest({fileId:editing.sourceAttachmentId, groupId:editing.sourceGroupId});
                 Editing(null);
               } : undefined}
@@ -1764,6 +1718,7 @@ function ReportDetail({
         <CapturePanel
           report={r}
           compactFinance={financeWorkspace}
+          ocrTools={ocrTools}
           sectionRef={captureRef}
           t={t}
           run={run}
@@ -1846,6 +1801,10 @@ function ReportDetail({
                 const page = group ? JSON.parse(group.regions || '[]')[0]?.page : null;
                 return {...a, url: '/api/report-attachments/' + a.id + (page && a.mime === 'application/pdf' ? '#page=' + page : '')};
               }), ...l.evidence.map((e: Any) => ({...e, url:'/api/evidence/' + e.id}))];
+              const manualOcrOriginal = financeReview && !detail.sourceGroups?.some((g: Any) => g.expenseId === l.id)
+                ? originals.find((o: Any) => o.receiptMode === 'Manual' && o.scan === 'Clean'
+                    && r.lines.filter((other: Any) => JSON.parse(o.coveredLines || '[]').includes(other.id)).length === 1)
+                : undefined;
               const finalRon = l.financeRon ?? (l.reconciled ? l.settledRon : null);
               const supplier = d.supplier || '—';
               const companyPrinted = d.hasCompanyCui ?? (d.documentType === 'InvoiceWithCui' ? true : d.documentType === 'InvoiceWithoutCui' ? false : null);
@@ -1892,6 +1851,11 @@ function ReportDetail({
                     <button className="secondary" disabled={busy || !!editing} onClick={() => { HeaderEditing(false); FinancePreview(null); Editing(l); }}>
                       {t('Editează', 'Edit')}
                     </button>
+                    {manualOcrOriginal && <button className="secondary" disabled={busy || !!editing || reason.trim().length < 3}
+                      onClick={async () => {
+                        const prepared = await change(`/reports/${r.id}/lines/${l.id}/ocr-prepare`, {...version, documentId: manualOcrOriginal.id});
+                        if (prepared) { HeaderEditing(false); FinancePreview(null); Editing(l); }
+                      }}>{t('Activează OCR', 'Enable OCR')}</button>}
                     <button className="icon danger" title={t('Arhivează', 'Archive')} aria-label={t('Arhivează', 'Archive')} disabled={busy || !!editing}
                       onClick={() => { if (window.confirm(t('Arhivezi această cheltuială?', 'Archive this expense?')))
                         change(`/reports/${r.id}/lines/${l.id}/archive`, version); }}>

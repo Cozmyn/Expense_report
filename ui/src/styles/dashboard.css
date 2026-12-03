@@ -233,3 +233,8 @@
   .lm-donut-composition .apexcharts-pie-area,
   .lm-donut-breakdown .lm-chart-values > div { transition: none; }
 }
+
+/* Global live status: use the same accessible KPI/table tokens as Overview. */
+.finance-live-refresh { margin-bottom: 16px; }
+.finance-live-refresh .section-heading { align-items: center; flex-wrap: wrap; gap: 12px; }
+.finance-live-refresh .section-heading p { margin: 4px 0 0; }

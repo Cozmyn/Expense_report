@@ -58,8 +58,9 @@ public class SupplierTemplateHttpTests
                 report.Attachments.Add(file);
                 db.DocumentReviews.Add(new DocumentReview { Id = file.Id,
                     ReportId = report.Id, PageCount = 1 });
-                db.DocumentGroups.Add(new DocumentGroup {
+                var group = new DocumentGroup {
                     BundleId = file.Id, State = "Verified",
+                    VerifiedBy = alice.Id,
                     VerifiedAt = DateTime.UtcNow,
                     CorrectedExpense = Serialization.Write(expense),
                     Regions = Serialization.Write(new[] { new SourceRegion(1) }),
@@ -68,7 +69,11 @@ public class SupplierTemplateHttpTests
                             Source: "HumanSelected",
                             Box: new SourceBox(.1m, .72m, .5m, .04m))
                     })
-                });
+                };
+                db.DocumentGroups.Add(group);
+                db.Audits.Add(new Audit { Actor = alice.Id, ReportId = report.Id,
+                    Entity = group.Id.ToString("D"), At = group.VerifiedAt!.Value,
+                    Action = OcrAccess.TrainingAction });
                 documents.Add(file.Id);
             }
             db.Reports.Add(report);
