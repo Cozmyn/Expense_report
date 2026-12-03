@@ -58,14 +58,14 @@ public static class LegalCenter
         var revisionDate = Content.GetProperty("revisionDate").GetString()!;
         var documents = Content.GetProperty("documents");
         var sources = Content.GetProperty("sources");
+        // Bind approval and acknowledgment to the exact content AND installation profile.
+        // A change to a contact, legal notice or deployment detail requires fresh approval.
+        var canonical = JsonSerializer.Serialize(new { version, revisionDate, provider, profile, documents, sources }, Json);
+        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
         var published = config.GetValue<bool>("Legal:Approved")
-            && Read("ApprovedVersion") == version
+            && Read("ApprovedVersion") == version && Read("ApprovedDigest") == digest
             && !string.IsNullOrWhiteSpace(Read("ApprovalReference"))
             && Complete(profile);
-        // Bind acknowledgment to the exact content AND installation profile.
-        // Changes to contacts, notices or approval status invalidate the old acknowledgment.
-        var canonical = JsonSerializer.Serialize(new { version, revisionDate, provider, profile, published, documents, sources }, Json);
-        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
         return new(version, revisionDate, provider, profile, published, digest, documents, sources);
     }
 
@@ -99,8 +99,11 @@ public static class LegalCenter
     {
         app.MapGet("/api/legal/public", (IConfiguration config) => Results.Json(Build(config), Json)).AllowAnonymous();
         app.MapGet("/api/legal/public/download", (IConfiguration config) =>
-            Results.File(JsonSerializer.SerializeToUtf8Bytes(Build(config), new JsonSerializerOptions(Json) { WriteIndented = true }),
-                "application/json; charset=utf-8", "decont-legal-" + Build(config).Version + ".json")).AllowAnonymous();
+        {
+            var current = Build(config);
+            return Results.File(JsonSerializer.SerializeToUtf8Bytes(current, new JsonSerializerOptions(Json) { WriteIndented = true }),
+                "application/json; charset=utf-8", "decont-legal-" + current.Version + ".json");
+        }).AllowAnonymous();
         api.MapGet("/legal/acknowledgment", async (IConfiguration config, Db db, HttpContext c) =>
         {
             var current = Build(config);

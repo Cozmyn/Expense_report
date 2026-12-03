@@ -39,6 +39,8 @@ import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPane
 import { Breadcrumbs } from './components/layout/Breadcrumbs';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
+import { LegalCenterPage, LegalFooter, isLegalPath } from './LegalCenter';
+import './styles/legal.css';
 import { Icon as LayoutIcon } from './components/ui/Icon';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -486,6 +488,7 @@ function App() {
               'Contact your administrator for access or password resets.',
             )}
           </p>
+          <LegalFooter t={t} />
         </section>
         </Card>
       </AuthLayout>
@@ -540,6 +543,7 @@ function App() {
             {t('Salvează și continuă', 'Save and continue')}
           </button>
         </form>
+        <LegalFooter t={t} />
       </div>
     );
   const globalOverview = canSeeFinanceOverview(me.roles);
@@ -614,6 +618,7 @@ function App() {
   return (
     <AppLayout
       skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
+      footer={<LegalFooter t={t} />}
       sidebar={
       <Sidebar open={mobile} onClose={() => Mobile(false)}>
         <div className="brand">
@@ -2232,4 +2237,4 @@ function ReportDetail({
     </div>
   );
 }
-createRoot(document.getElementById('root')!).render(<ThemeProvider><App /></ThemeProvider>);
+createRoot(document.getElementById('root')!).render(<ThemeProvider>{isLegalPath(window.location.pathname) ? <LegalCenterPage /> : <App />}</ThemeProvider>);
