@@ -37,3 +37,12 @@ test('Finance report view/edit paths preserve workspace across tabs and require 
   assert.equal(readRoute('/finance/reports/'+id+'/edit/invalid').page,'not-found');
   assert.equal(readRoute('/reports/'+id+'/approvals').page,'not-found');
 });
+
+test('Finance live overview is read-only and available to Finance, Admin and Auditor, not ordinary employees or managers', () => {
+  const route=readRoute('/finance-overview');
+  assert.equal(routePath(route), '/finance-overview');
+  for (const role of ['Finance','Admin','Auditor']) assert.equal(canVisit(route,[role]),true);
+  for (const roles of [[],['Employee'],['Manager'],['Employee','Manager'],['FinanceReopen']]) assert.equal(canVisit(route,roles),false);
+  assert.equal(canVisit(readRoute('/finance'),['Admin','Auditor']),false);
+  assert.equal(canVisit(readRoute('/finance'),['Finance']),true);
+});

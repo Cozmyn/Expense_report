@@ -1,7 +1,7 @@
 // Same-origin application routes; an address never grants access to data.
 const rules = {
   dashboard: [], reports: [], reporting: [], profile: [],
-  approvals: ['Manager'], finance: ['Finance'], posting: ['Finance'],
+  approvals: ['Manager'], finance: ['Finance'], 'finance-overview': ['Finance', 'Admin', 'Auditor'], posting: ['Finance'],
   cards: ['Finance'], 'finance-settings': ['Finance'],
   settings: ['Finance', 'Admin'], users: ['Admin'], delegations: ['Admin'],
   assignments: ['Admin'], jobs: ['Admin'], audit: ['Finance', 'Admin', 'Auditor'],

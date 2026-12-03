@@ -18,7 +18,6 @@ import {
   Reporting,
   RevisionComparison,
   AuditSearch,
-  FinanceDashboard,
   FinanceRouting,
 } from './PlatformPages';
 import CapturePanel, { prepareReceipt } from './CapturePanel';
@@ -82,9 +81,10 @@ import './styles/workflows.css';
 import './styles/polish.css';
 import { roleLabel } from './UiLabels';
 import { money, stateText } from './ReportDisplay';
-import { approvalCounts, expenseCurrencyTotals } from './expenseOverview.mjs';
+import { approvalCounts, expenseCurrencyTotals, personalOverviewReports, canSeeFinanceOverview } from './expenseOverview.mjs';
 import { Stat, ReportList } from './ReportList';
 import { DashboardCharts } from './components/dashboard/DashboardCharts';
+import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview';
 import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
 import { FinanceQueue, BatchPanel } from './FinanceQueues';
@@ -474,12 +474,15 @@ function App() {
         </form>
       </div>
     );
+  const globalOverview = canSeeFinanceOverview(me.roles);
+  const overviewReports = personalOverviewReports(reports, me.id, me.roles);
   const nav = [
     ['dashboard', LayoutDashboard, t('Privire de ansamblu', 'Overview')],
     ['reports', Receipt, t('Deconturi', 'Expense reports')],
     ['reporting', FileText, t('Raportare', 'Reporting')],
     ['profile', Users, t('Profilul meu', 'My profile')],
     ...(role('Manager') ? [['approvals', CheckCheck, t('Aprobări', 'Approvals')]] : []),
+    ...(globalOverview ? [['finance-overview', LayoutDashboard, t('Finance · Status live', 'Finance · Live status')]] : []),
     ...(role('Finance')
       ? [
           ['finance', Building2, 'Finance'],
@@ -511,7 +514,7 @@ function App() {
     },
     {
       title: t('Analiză și control', 'Insights & controls'),
-      ids: ['reporting', 'posting', 'audit'],
+      ids: ['finance-overview', 'reporting', 'posting', 'audit'],
     },
     {
       title: t('Administrare', 'Administration'),
@@ -533,7 +536,7 @@ function App() {
   const list = (rows: Any[]) => (
     <ReportList rows={rows} t={t} state={state} open={open} lang={lang} />
   );
-  const approvals = approvalCounts(reports, me.id);
+  const approvals = approvalCounts(overviewReports, me.id);
   return (
     <AppLayout
       skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
@@ -779,8 +782,8 @@ function App() {
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
                   <p>
                     {t(
-                      'Deconturi, aprobări și situația documentelor.',
-                      'Reports, approvals and document status.',
+                      'Deconturile proprii și aprobările care îți revin.',
+                      'Your own reports and approvals assigned to you.',
                     )}
                   </p>
                 </div>
@@ -805,7 +808,7 @@ function App() {
                 <Stat
                   title={t('Total deconturi', 'Total reports')}
                   tone="green"
-                  value={String(reports.length)}
+                  value={String(overviewReports.length)}
                   icon={<Receipt />}
                   note={t('În spațiul tău de lucru', 'In your workspace')}
                 />
@@ -823,17 +826,10 @@ function App() {
                   icon={<CheckCheck />}
                   note={t('Deconturi alocate sau delegate', 'Assigned or delegated reports')}
                 />}
-                {!role('Employee') && !role('Manager') && <Stat
-                  title={t('În curs de aprobare', 'Awaiting approval')}
-                  tone="orange"
-                  value={String(approvals.visible)}
-                  icon={<Clock />}
-                  note={t('Deconturi vizibile la manager', 'Visible reports awaiting manager')}
-                />}
                 <Stat
                   title={t('Valoare totală', 'Total amount')}
                   tone="blue"
-                  value={money(sum(reports.map((r) => r.total))) + ' RON'}
+                  value={money(sum(overviewReports.map((r) => r.total))) + ' RON'}
                   icon={<WalletCards />}
                   note={t('Valori estimate sau reconciliate', 'Estimated or reconciled values')}
                 />
@@ -844,7 +840,7 @@ function App() {
                     value={
                       money(
                         sum(
-                          reports
+                          overviewReports
                             .filter(
                               (r) =>
                                 r.employeeId === me.id &&
@@ -864,7 +860,7 @@ function App() {
                     tone="brown"
                     value={
                       String(
-                        Math.max(0, ...reports.filter((r) => r.canApprove).map((r) => r.ageDays)),
+                        Math.max(0, ...overviewReports.filter((r) => r.canApprove).map((r) => r.ageDays)),
                       ) + t(' zile', ' days')
                     }
                     icon={<Clock />}
@@ -873,18 +869,15 @@ function App() {
                 )}
               </div>
               {role('Manager') && (
-                <ManagerNextActions reports={reports} open={open} t={t} />
+                <ManagerNextActions reports={overviewReports} open={open} t={t} />
               )}
-              {role('Finance') && (
-                <FinanceDashboard t={t} run={run} openQueue={() => P('finance')} />
-              )}
-              <DashboardCharts reports={reports} t={t} lang={lang} />
+              <DashboardCharts reports={overviewReports} t={t} lang={lang} />
               <div className="dashboard-grid">
                 <section className="panel lm-data-view dashboard-reports" aria-labelledby="dashboard-reports-heading">
                   <div className="section-heading">
                     <h2 id="dashboard-reports-heading">{t('Toate deconturile', 'All reports')}</h2>
                   </div>
-                  {list(reports)}
+                  {list(overviewReports)}
                 </section>
                 <section className="panel report-instructions">
                   <h2>{t('Ghiduri', 'Help guides')}</h2>
@@ -894,6 +887,11 @@ function App() {
                 </section>
               </div>
             </>
+          )}
+          {page === 'finance-overview' && globalOverview && !sessionExpired && (
+            <FinanceLiveOverview key={me.id} t={t} lang={lang}
+              open={role('Finance') ? (id: string) => openFinance(id) : open}
+              openWorkspace={role('Finance') ? () => P('finance') : undefined} />
           )}
           {['reports', 'approvals', 'finance'].includes(page) && (
             <>
@@ -939,6 +937,12 @@ function App() {
               </section>}
               {page === 'finance' && (
                 <>
+                  <section className="panel lm-data-view">
+                    <div className="section-heading">
+                      <div><h2>{t('Monitorizare globală', 'Global monitoring')}</h2><p className="muted">{t('Toate deconturile, stările și valorile actualizate automat.', 'All reports, statuses and amounts refreshed automatically.')}</p></div>
+                      <button type="button" className="secondary" onClick={() => P('finance-overview')}>{t('Deschide status live', 'Open live status')}</button>
+                    </div>
+                  </section>
                   <FinanceWorklist t={t} run={run} open={(id:string)=>openFinance(id)} edit={(id:string)=>openFinance(id,true)} masters={masters} label={label} />
                   <FinanceQueue t={t} run={run} />
                 </>
