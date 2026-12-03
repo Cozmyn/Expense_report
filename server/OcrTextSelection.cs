@@ -214,7 +214,7 @@ public static class OcrTextSelection
                 var context = await Load(db, report, document, group);
                 var item = context.Group;
                 var unverified = item.State == "ReviewRequired" && item.ExpenseId == null;
-                var linked = item.State == "Verified" && item.ExpenseId != null
+                var linked = (item.State == "Verified" || (item.State == "ReviewRequired" && Reports.CanFinanceEdit(report, c.User))) && item.ExpenseId != null
                     && report.Lines.Any(l => l.Id == item.ExpenseId && !l.Archived);
                 var employee = linked && c.User.IsInRole("Employee")
                     && report.EmployeeId == Reports.Actor(c.User) && States.EmployeeEdit(report.State);

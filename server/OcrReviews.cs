@@ -869,6 +869,7 @@ public static class OcrReviews
 
     public static void Map(RouteGroupBuilder api)
     {
+        FinanceReceiptOcr.Map(api);
         api.MapPatch(
             "/reports/{id:guid}/documents/{document:guid}/groups/{group:guid}/fields",
             async (Guid id, Guid document, Guid group, OcrDraftCommand input, Db db, Reports svc, HttpContext c) =>
@@ -1053,7 +1054,7 @@ public static class OcrReviews
                         Guard.Require(
                             selected.Count == ids.Length
                                 && selected.All(g =>
-                                    g.State == "ReviewRequired"
+                                    (g.State == "ReviewRequired" && g.ExpenseId == null)
                                     || i.Action == "restore" && (g.State is "Deleted" or "Supporting")
                                 ),
                             "group_state",

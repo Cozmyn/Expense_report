@@ -1801,6 +1801,10 @@ function ReportDetail({
                 const page = group ? JSON.parse(group.regions || '[]')[0]?.page : null;
                 return {...a, url: '/api/report-attachments/' + a.id + (page && a.mime === 'application/pdf' ? '#page=' + page : '')};
               }), ...l.evidence.map((e: Any) => ({...e, url:'/api/evidence/' + e.id}))];
+              const manualOcrOriginal = financeReview && !detail.sourceGroups?.some((g: Any) => g.expenseId === l.id)
+                ? originals.find((o: Any) => o.receiptMode === 'Manual' && o.scan === 'Clean'
+                    && r.lines.filter((other: Any) => JSON.parse(o.coveredLines || '[]').includes(other.id)).length === 1)
+                : undefined;
               const finalRon = l.financeRon ?? (l.reconciled ? l.settledRon : null);
               const supplier = d.supplier || '—';
               const companyPrinted = d.hasCompanyCui ?? (d.documentType === 'InvoiceWithCui' ? true : d.documentType === 'InvoiceWithoutCui' ? false : null);
@@ -1847,6 +1851,11 @@ function ReportDetail({
                     <button className="secondary" disabled={busy || !!editing} onClick={() => { HeaderEditing(false); FinancePreview(null); Editing(l); }}>
                       {t('Editează', 'Edit')}
                     </button>
+                    {manualOcrOriginal && <button className="secondary" disabled={busy || !!editing || reason.trim().length < 3}
+                      onClick={async () => {
+                        const prepared = await change(`/reports/${r.id}/lines/${l.id}/ocr-prepare`, {...version, documentId: manualOcrOriginal.id});
+                        if (prepared) { HeaderEditing(false); FinancePreview(null); Editing(l); }
+                      }}>{t('Activează OCR', 'Enable OCR')}</button>}
                     <button className="icon danger" title={t('Arhivează', 'Archive')} aria-label={t('Arhivează', 'Archive')} disabled={busy || !!editing}
                       onClick={() => { if (window.confirm(t('Arhivezi această cheltuială?', 'Archive this expense?')))
                         change(`/reports/${r.id}/lines/${l.id}/archive`, version); }}>

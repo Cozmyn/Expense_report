@@ -99,7 +99,7 @@ public static class OcrFieldSelection
                         var unverified = item.State == "ReviewRequired" && item.ExpenseId == null;
                         var financeCorrection = context.User.IsInRole("Finance")
                             && States.FinanceEdit(report.State)
-                            && item.State == "Verified"
+                            && (item.State is "Verified" or "ReviewRequired")
                             && item.ExpenseId != null
                             && report.Lines.Any(l => l.Id == item.ExpenseId && !l.Archived);
                         Guard.Require(
