@@ -81,7 +81,7 @@ test('Romanian and English share report rows, approvals, notifications, reportin
   await page.goto('/profile');
   await expect(page.getByRole('heading',{name:'My profile'})).toBeVisible();
   await expect(page.getByLabel('Interface language',{exact:true})).toHaveValue('en');
-  await expect(page.getByText(/OCR Trainer/)).toBeVisible();
+  await expect(page.locator('#lm-main-content').getByText(/OCR Trainer/)).toBeVisible();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang','en');
   await expect(page.getByRole('heading',{name:'My profile'})).toBeVisible();

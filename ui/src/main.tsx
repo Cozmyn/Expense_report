@@ -365,7 +365,7 @@ function App() {
     return (
       <AuthLayout t={t}>
         <Card asChild className="tw:block tw:gap-0">
-        <section className="internal-login-panel panel">
+        <div className="internal-login-panel panel">
           <div className="section-heading">
             <h1>{t('Deconturi de cheltuieli', 'Expense reports')}</h1>
             <button type="button" className="language" aria-label={t('Schimbă limba în engleză','Switch language to Romanian')} title={t('Schimbă limba în engleză','Switch language to Romanian')} onClick={() => L(lang === 'ro' ? 'en' : 'ro')}>
@@ -436,7 +436,7 @@ function App() {
             )}
           </p>
           <LegalFooter t={t} />
-        </section>
+        </div>
         </Card>
       </AuthLayout>
     );

@@ -87,9 +87,7 @@ function handleExpiredSession(path: string, status: number): boolean {
   return expired;
 }
 function expiredSessionMessage(): string {
-  return localStorage.getItem('decont.language') === 'en'
-    ? 'Session expired. Sign in again.'
-    : 'Sesiunea a expirat. Autentifică-te din nou.';
+  return translate('Sesiunea a expirat. Autentifică-te din nou.', 'Session expired. Sign in again.');
 }
 export async function api<T = any>(path: string, method = 'GET', body?: unknown, options: ApiOptions = {}): Promise<T> {
   if (method !== 'GET' && !token) {

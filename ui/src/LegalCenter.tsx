@@ -43,7 +43,7 @@ export const isLegalPath = (path: string) => /^\/legal(?:\/(?:terms|privacy|cook
 
 export function LegalFooter({t,newTab=true}: {t:Translate;newTab?:boolean}) {
   // Open legal material separately to preserve a user's unsaved receipt/editor state.
-  return <footer className="legal-footer" aria-label={t('Informații juridice','Legal information')}>
+  return <footer role="contentinfo" className="legal-footer" aria-label={t('Informații juridice','Legal information')}>
     <p>© 2026 TAVRO LABS S.R.L. · {t('Drepturi rezervate asupra componentelor proprii.','Rights reserved in proprietary components.')}</p>
     <nav aria-label={t('Documente juridice','Legal documents')}>
       <a href="/legal" target={newTab?'_blank':undefined} rel={newTab?'noopener noreferrer':undefined}>{t('Informații juridice','Legal information')}</a>
