@@ -46,8 +46,8 @@ test('dashboard uses the locked official ApexCharts packages without export or n
   assert.match(chart, /prefers-reduced-motion: reduce/);
   assert.match(chart, /<dl className="lm-chart-values">/);
   assert.doesNotMatch(chart + dashboard, /\b(?:api|fetch)\s*\(/);
-  assert.match(read('src/main.tsx'), /<DashboardCharts reports=\{reports\} t=\{t\} lang=\{lang\} \/>/);
-  assert.match(read('src/main.tsx'), /money\(sum\(reports\.map\(\(r\) => r\.total\)\)\)/);
+  assert.match(read('src/main.tsx'), /<DashboardCharts reports=\{overviewReports\} t=\{t\} lang=\{lang\} \/>/);
+  assert.match(read('src/main.tsx'), /money\(sum\(overviewReports\.map\(\(r\) => r\.total\)\)\)/);
   assert.match(read('src/PlatformPages.tsx'), /Object\.entries\(totals\)\.map/);
 });
 

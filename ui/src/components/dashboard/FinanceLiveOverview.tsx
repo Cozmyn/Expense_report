@@ -64,7 +64,7 @@ export function FinanceLiveOverview({ t, lang, open, openWorkspace }: Props) {
     };
   }, [refreshVersion]);
 
-  const status = (s: string) => stateText[s] ? t(...stateText[s]) : s;
+  const status = (s: string) => Object.hasOwn(stateText, s) ? t(...stateText[s]) : s;
   const totals = rows ? financeOverviewTotals(rows, Object.keys(stateText)) : null;
   const refreshed = lastUpdated === null ? '' : new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'ro-RO', {
     dateStyle: 'short', timeStyle: 'medium',
