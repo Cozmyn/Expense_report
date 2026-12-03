@@ -533,15 +533,6 @@ function App() {
   const list = (rows: Any[]) => (
     <ReportList rows={rows} t={t} state={state} open={open} lang={lang} />
   );
-  const unfinishedReports = role('Employee')
-    ? reports
-        .filter((r) =>
-          r.employeeId === me.id &&
-          ['DRAFT', 'REJECTED', 'EMPLOYEE_CORRECTION'].includes(r.state))
-        .sort((a, b) => new Date(b.updated || b.created).getTime() -
-          new Date(a.updated || a.created).getTime())
-    : [];
-  const unfinishedReport = unfinishedReports[0] || null;
   const approvals = approvalCounts(reports, me.id);
   return (
     <AppLayout
@@ -810,46 +801,6 @@ function App() {
                   </button>
                 )}
               </PageHeader>
-              {unfinishedReport && (
-                <section className="panel dashboard-next-step lm-dashboard-hero">
-                  <div>
-                    <h2>{t('Ai un decont de completat', 'You have a report to finish')}</h2>
-                    <p className="muted">
-                      {t(
-                        'Continuă de unde ai rămas. Datele existente sunt păstrate.',
-                        'Pick up where you left off. Your existing details are kept.',
-                      )}
-                    </p>
-                  </div>
-                  <button className="secondary" onClick={() => open(unfinishedReport.id)}>
-                    {t('Continuă decontul', 'Continue report')}
-                    <ArrowUpRight size={17} />
-                  </button>
-                </section>
-              )}
-              {unfinishedReports.length > 1 && (
-                <section className="panel dashboard-drafts">
-                  <div className="section-heading">
-                    <h2>{t('Alte deconturi începute', 'Other reports in progress')}</h2>
-                    <button type="button" className="text-button" onClick={() => P('reports')}>
-                      {t('Vezi toate deconturile', 'See all reports')}
-                      <ArrowUpRight size={16} aria-hidden="true" />
-                    </button>
-                  </div>
-                  <div className="dashboard-drafts-list">
-                    {unfinishedReports.slice(1, 4).map((report) => (
-                      <button type="button" className="simple-row row-button"
-                        key={report.id} onClick={() => open(report.id)}>
-                        <span>
-                          <strong>{report.purpose || report.number}</strong>
-                          <small>{report.number} · {state(report.state)}</small>
-                        </span>
-                        <span>{money(report.total)} RON</span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
               <div className="stats dashboard-stats">
                 <Stat
                   title={t('Total deconturi', 'Total reports')}
@@ -929,15 +880,11 @@ function App() {
               )}
               <DashboardCharts reports={reports} t={t} lang={lang} />
               <div className="dashboard-grid">
-                <section className="panel lm-data-view">
+                <section className="panel lm-data-view dashboard-reports" aria-labelledby="dashboard-reports-heading">
                   <div className="section-heading">
-                    <h2>{t('Deconturi recente', 'Recent reports')}</h2>
-                    <button className="text-button" onClick={() => P('reports')}>
-                      {t('Vezi toate', 'View all')}
-                      <ArrowUpRight size={16} />
-                    </button>
+                    <h2 id="dashboard-reports-heading">{t('Toate deconturile', 'All reports')}</h2>
                   </div>
-                  {list(reports.slice(0, 5))}
+                  {list(reports)}
                 </section>
                 <section className="panel report-instructions">
                   <h2>{t('Ghiduri', 'Help guides')}</h2>
