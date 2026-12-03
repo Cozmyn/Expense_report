@@ -51,6 +51,38 @@ public static class OcrAccess
         });
     }
 
+    // Normal report responses need progress, not the original extraction.
+    // Keep originals and full extraction evidence intact in storage.
+    public static string? StatusOnly(string? raw)
+    {
+        if (raw == null) return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(raw);
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+            var result = new Dictionary<string, System.Text.Json.JsonElement>();
+            foreach (var key in new[] { "state", "stage", "completedPages", "totalPages", "failedPages" })
+                if (doc.RootElement.TryGetProperty(key, out var value)) result[key] = value.Clone();
+            return Serialization.Write(result);
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    public static Dictionary<string, OcrField> ProposalFields(string json, bool full)
+    {
+        var fields = Serialization.Read<Dictionary<string, OcrField>>(json);
+        return full ? fields : fields.ToDictionary(kv => kv.Key, kv => kv.Value with
+        {
+            Evidence = "", RawValue = null, TextAnchor = null, TextValueIndex = null, TextValueCount = null
+        });
+    }
+
+    public static List<OcrTax> ProposalTaxes(string json, bool full)
+    {
+        var taxes = Serialization.Read<List<OcrTax>>(json);
+        return full ? taxes : taxes.Select(t => t with { Evidence = "" }).ToList();
+    }
+
     public static IQueryable<DocumentGroup> TrainingGroups(Db db) =>
         db.DocumentGroups.AsNoTracking().Where(g =>
             g.State == "Verified" && g.CorrectedExpense != null && g.VerifiedAt != null && g.VerifiedBy != null

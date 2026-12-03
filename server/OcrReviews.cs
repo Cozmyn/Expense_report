@@ -322,7 +322,7 @@ public static class OcrReviews
             db.ReportAttachments.Any(a => a.Id == g.BundleId && a.Id != source.Id &&
                 a.Hash == source.Hash && !a.Archived)).ToListAsync();
 
-    public static async Task<object> View(Db db, DocumentReview review)
+    public static async Task<object> View(Db db, DocumentReview review, bool includeTools = true)
     {
         var groups = await db.DocumentGroups.Where(g => g.BundleId == review.Id).ToListAsync();
         var latest = await db
@@ -396,7 +396,7 @@ public static class OcrReviews
                         .Candidates.FirstOrDefault(c => c.Id.ToString() == g.SourceKey)
                         ?.BoundaryConfidence,
                     alternatives = original
-                        .Candidates.Where(c =>
+                        .Candidates.Where(c => includeTools &&
                             (c.Regions ?? c.Pages.Select(p => new SourceRegion(p)).ToList()).Any(a =>
                                 Regions(g).Any(b => Overlap(a, b))
                             )
@@ -429,8 +429,8 @@ public static class OcrReviews
                             ? allocationDate
                             : DateOnly.FromDateTime(DateTime.UtcNow)
                     ),
-                    fields = Serialization.Read<Dictionary<string, OcrField>>(g.Fields),
-                    taxes = Serialization.Read<List<OcrTax>>(g.Taxes),
+                    fields = OcrAccess.ProposalFields(g.Fields, includeTools),
+                    taxes = OcrAccess.ProposalTaxes(g.Taxes, includeTools),
                     warnings = Serialization.Read<List<string>>(g.Warnings),
                 }),
             historyCount = await db.Audits.CountAsync(a => a.Entity == review.Id.ToString()),
@@ -948,7 +948,7 @@ public static class OcrReviews
                 var review = await db.DocumentReviews.SingleOrDefaultAsync(r => r.Id == document && r.ReportId == id);
                 return review == null
                     ? Results.Ok(new { available = false })
-                    : Results.Ok(new { available = true, review = await View(db, review) });
+                    : Results.Ok(new { available = true, review = await View(db, review, OcrAccess.CanReadTools(report, c.User)) });
             }
         );
         api.MapPost(

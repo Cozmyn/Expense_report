@@ -625,7 +625,16 @@ public class OcrReviewTests
         await f.Seed();
         var (r, d) = await Fixture(f, 1);
         var owner = await Login(f, "alice", trainer: false);
+        var reportDetail = await owner.GetFromJsonAsync<JsonElement>($"/api/reports/{r}");
+        using var status = JsonDocument.Parse(reportDetail.GetProperty("report").GetProperty("attachments")[0]
+            .GetProperty("ocr").GetString()!);
+        Assert.True(status.RootElement.TryGetProperty("state", out _));
+        Assert.False(status.RootElement.TryGetProperty("text", out _));
+        Assert.False(status.RootElement.TryGetProperty("pages", out _));
         var view = await View(owner, r, d);
+        var candidate = view.GetProperty("review").GetProperty("candidates")[0];
+        Assert.Equal(0, candidate.GetProperty("alternatives").GetArrayLength());
+        Assert.Equal("10.00", candidate.GetProperty("fields").GetProperty("amount").GetProperty("value").GetString());
         var group = view.GetProperty("review").GetProperty("candidates")[0].GetProperty("id").GetGuid();
         var path = $"/api/reports/{r}/documents/{d}/groups/{group}";
         Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(path + "/text-lines")).StatusCode);
