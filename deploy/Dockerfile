@@ -3,6 +3,8 @@ WORKDIR /src/ui
 COPY ui/package*.json ./
 RUN npm ci
 COPY ui/ ./
+# The bilingual UI regression test reads the canonical server-side legal content.
+COPY server/Legal/legal-content.json /src/server/Legal/legal-content.json
 RUN npm test && npm run build
 FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
 COPY deploy/install-image-dependencies.sh /tmp/install-image-dependencies.sh

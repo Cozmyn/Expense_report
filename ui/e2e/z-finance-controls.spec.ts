@@ -275,9 +275,22 @@ test('Reversible reset, statement charges and independent Finance policy approva
     .getByLabel('Motiv politică', { exact: true })
     .fill('Independent policy approval demonstration');
   await fp.getByRole('button', { name: 'Salvează ciorna politicii', exact: true }).click();
+  const policyTitleRo = 'CI-' + tag + ' · România · Orice tip · Orice categorie';
+  const policyTitleEn = 'CI-' + tag + ' · Romania · Any document type · Any category';
   const policy = fp
     .locator('.expense')
-    .filter({ has: fp.getByText('CI-' + tag + ' · RO · * · *', { exact: true }) });
+    .filter({ has: fp.getByText(policyTitleRo, { exact: true }) });
+  await expect(policy).toContainText('01.01.2020 → ∞');
+  await expect(policy.getByRole('button', { name: 'Aprobă politica', exact: true })).toBeDisabled();
+  // A locale change must not discard the policy editor or change approval rights.
+  await fp.getByRole('button', { name: 'Schimbă limba în engleză', exact: true }).click();
+  const englishPolicy = fp
+    .locator('.expense')
+    .filter({ has: fp.getByText(policyTitleEn, { exact: true }) });
+  await expect(englishPolicy).toContainText('01/01/2020 → ∞');
+  await expect(fp.getByLabel('Policy reason', { exact: true })).toHaveValue('Independent policy approval demonstration');
+  await expect(englishPolicy.getByRole('button', { name: 'Approve policy', exact: true })).toBeDisabled();
+  await fp.getByRole('button', { name: 'Switch language to Romanian', exact: true }).click();
   await expect(policy.getByRole('button', { name: 'Aprobă politica', exact: true })).toBeDisabled();
   await fp.screenshot({ path: info.outputPath('04-policy-draft.png'), fullPage: true });
   const reviewerContext = await browser.newContext({ storageState: await reviewer.storageState() });
@@ -290,8 +303,16 @@ test('Reversible reset, statement charges and independent Finance policy approva
     .fill('Independent Finance reviewer checked policy');
   const reviewed = rp
     .locator('.expense')
-    .filter({ has: rp.getByText('CI-' + tag + ' · RO · * · *', { exact: true }) });
-  await reviewed.getByRole('button', { name: 'Aprobă politica', exact: true }).click();
+    .filter({ has: rp.getByText(policyTitleRo, { exact: true }) });
+  await expect(reviewed.getByRole('button', { name: 'Aprobă politica', exact: true })).toBeEnabled();
+  await rp.getByRole('button', { name: 'Schimbă limba în engleză', exact: true }).click();
+  const reviewedEn = rp
+    .locator('.expense')
+    .filter({ has: rp.getByText(policyTitleEn, { exact: true }) });
+  await expect(rp.getByLabel('Policy reason', { exact: true })).toHaveValue('Independent Finance reviewer checked policy');
+  await reviewedEn.getByRole('button', { name: 'Approve policy', exact: true }).click();
+  await expect(reviewedEn.getByRole('button', { name: 'Retire policy', exact: true })).toBeVisible();
+  await rp.getByRole('button', { name: 'Switch language to Romanian', exact: true }).click();
   await expect(
     reviewed.getByRole('button', { name: 'Închide politica', exact: true }),
   ).toBeVisible();

@@ -1,4 +1,4 @@
-import { displayDateTime, uiLabel } from './i18n.mjs';
+import { displayDate, displayDateTime, uiLabel } from './i18n.mjs';
 import { NativeSelect } from './components/ui/select';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
@@ -189,7 +189,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
               {rule.company} · {uiLabel('countryGroup',rule.countryGroup,t)} · {uiLabel('documentKind',rule.documentKind,t)} · {rule.category==='*'?t('Orice categorie','Any category'):rule.category}
             </strong>
             <p>
-              {rule.from} → {rule.to || '∞'} · {rule.authority}
+              {displayDate(rule.from, t)} → {rule.to ? displayDate(rule.to, t) : '∞'} · {rule.authority}
             </p>
             <p>
               {retired
