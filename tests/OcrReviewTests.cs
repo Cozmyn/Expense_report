@@ -74,6 +74,7 @@ public class OcrReviewTests
             Scan = "Clean",
             Hash = "SYNTHETIC",
             ReceiptMode = receiptMode,
+            Capture = receiptMode == ReceiptCountReview.Mode,
         };
         report.Attachments.Add(source);
         db.Reports.Add(report);
@@ -156,6 +157,80 @@ public class OcrReviewTests
         Assert.False(source.Archived);
         Assert.Equal("Verified", (await db.DocumentGroups.SingleAsync(g => g.Id == first)).State);
         Assert.Equal("Deleted", (await db.DocumentGroups.SingleAsync(g => g.Id == second)).State);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task CountCorrectionCreatesExactlyTheConfirmedManualSlotsWithoutDrawing(int count)
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 2, receiptMode: ReceiptCountReview.Mode);
+        var alice = await Login(f, "alice");
+        var review = (await View(alice, r, d)).GetProperty("review");
+        Assert.Equal(2, review.GetProperty("receiptCount").GetProperty("detected").GetInt32());
+        Assert.Equal(JsonValueKind.Null, review.GetProperty("receiptCount").GetProperty("confirmed").ValueKind);
+        var initial = review.GetProperty("candidates").EnumerateArray().ToArray();
+        Key(alice);
+        var rejected = await alice.PostAsJsonAsync($"/api/reports/{r}/lines",
+            new LineEdit(review.GetProperty("version").GetInt64(), Data(), null, d, initial[0].GetProperty("id").GetGuid()));
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+        Key(alice);
+        var accepted = await alice.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/receipt-count",
+            new ReceiptCountCommand(review.GetProperty("version").GetInt64(), count));
+        Assert.True(accepted.IsSuccessStatusCode, await accepted.Content.ReadAsStringAsync());
+        review = (await View(alice, r, d)).GetProperty("review");
+        Assert.Equal(count, review.GetProperty("receiptCount").GetProperty("confirmed").GetInt32());
+        var slots = review.GetProperty("candidates").EnumerateArray().ToArray();
+        Assert.Equal(count, slots.Length);
+        foreach (var slot in slots)
+        {
+            Assert.True(slot.GetProperty("manualCountSlot").GetBoolean());
+            Assert.Empty(slot.GetProperty("fields").EnumerateObject());
+            Assert.Empty(slot.GetProperty("taxes").EnumerateArray());
+            Assert.Equal(2, slot.GetProperty("pages").GetArrayLength());
+        }
+        var denied = await Login(f, "bob");
+        Key(denied);
+        Assert.Equal(HttpStatusCode.NotFound, (await denied.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/receipt-count",
+            new ReceiptCountCommand(review.GetProperty("version").GetInt64(), 2))).StatusCode);
+        for (var n = 0; n < count; n++)
+        {
+            var id = slots[n].GetProperty("id").GetGuid();
+            Key(alice);
+            var saved = await alice.PostAsJsonAsync($"/api/reports/{r}/lines",
+                new LineEdit(review.GetProperty("version").GetInt64(), Data() with { Invoice = "MANUAL-" + n, Amount = 10 + n }, null, d, id));
+            Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+            review = (await View(alice, r, d)).GetProperty("review");
+            Assert.Equal(n + 1, review.GetProperty("receiptCount").GetProperty("saved").GetInt32());
+        }
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var report = await db.Reports.Include(x => x.Lines).Include(x => x.Attachments).SingleAsync(x => x.Id == r);
+        Assert.Equal(count, report.Lines.Count(l => !l.Archived));
+        Assert.Equal(count, Serialization.Read<List<Guid>>(report.Attachments.Single().CoveredLines).Count);
+        Assert.Empty(await OcrReviews.Problems(db, report));
+        Assert.Equal(0, await db.Audits.CountAsync(a => a.ReportId == r && a.Action == OcrAccess.TrainingAction));
+    }
+
+    [Fact]
+    public async Task MatchingReceiptCountPreservesReliableOcrSuggestions()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 2, receiptMode: ReceiptCountReview.Mode);
+        var alice = await Login(f, "alice");
+        var review = (await View(alice, r, d)).GetProperty("review");
+        var ids = review.GetProperty("candidates").EnumerateArray().Select(g => g.GetProperty("id").GetGuid()).ToArray();
+        Key(alice);
+        var accepted = await alice.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/receipt-count",
+            new ReceiptCountCommand(review.GetProperty("version").GetInt64(), 2));
+        Assert.True(accepted.IsSuccessStatusCode, await accepted.Content.ReadAsStringAsync());
+        review = (await View(alice, r, d)).GetProperty("review");
+        Assert.Equal(2, review.GetProperty("receiptCount").GetProperty("confirmed").GetInt32());
+        Assert.Equal(ids, review.GetProperty("candidates").EnumerateArray().Select(g => g.GetProperty("id").GetGuid()).ToArray());
+        Assert.All(review.GetProperty("candidates").EnumerateArray(), g => Assert.True(g.GetProperty("fields").TryGetProperty("amount", out _)));
     }
 
     [Fact]

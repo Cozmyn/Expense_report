@@ -364,6 +364,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   let receiptSequence = 0;
   const begin = async () => {
     await expect(dialog).toHaveCount(0);
+    await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Single');
     const [chooser] = await Promise.all([
       page.waitForEvent('filechooser'),
       page.getByRole('button', { name: 'Adaugă bon / document', exact: true }).click(),
@@ -1156,6 +1157,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     ].forEach((line, n) => ctx.fillText(line, 80, 100 + n * 120));
     return canvas.toDataURL('image/png').split(',')[1];
   }, suffix);
+  await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Single');
   await page
     .getByLabel('Adaugă PDF sau fotografie', { exact: true })
     .setInputFiles({
@@ -1237,6 +1239,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       },
       { mode, tag: suffix },
     );
+    await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Single');
     await page
       .getByLabel('Adaugă PDF sau fotografie', { exact: true })
       .setInputFiles({
@@ -1366,6 +1369,43 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     return r.attachments.filter((a:any) => !a.archived).length;
   }).toBe(1);
   expect((await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report.lines.length).toBe(3);
+  // Normal intake: correct the detected count without drawing any region.
+  const countedReport = await mutation(employee, '/api/reports', {purpose:'Counted receipts ' + suffix});
+  await page.goto('/reports/' + countedReport.id);
+  await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
+  await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+  await page.getByRole('button',{name:'Confirmă și treci la cheltuieli'}).click();
+  await expect(page.getByRole('combobox',{name:'Ce conține documentul?',exact:true})).toHaveValue('Counted');
+  await page.getByLabel('Adaugă PDF sau fotografie',{exact:true}).setInputFiles({
+    name:'counted-'+suffix+'.pdf',mimeType:'application/pdf',
+    buffer:pdf([['INVOICE NO COUNT-A-'+suffix,printedDate,'TOTAL 12.00 RON'],['INVOICE NO COUNT-B-'+suffix,printedDate,'TOTAL 23.00 RON']])
+  });
+  const countPanel=page.getByRole('region',{name:'Confirmarea numărului de bonuri',exact:true});
+  await expect(countPanel.getByRole('heading',{name:'OCR a găsit 2 bonuri',exact:true})).toBeVisible({timeout:90000});
+  await expect(dialog).toHaveCount(0);
+  await countPanel.getByRole('button',{name:'Nu, modific numărul',exact:true}).click();
+  await countPanel.getByLabel('Numărul real de bonuri',{exact:true}).fill('3');
+  await countPanel.getByRole('button',{name:'Confirmă și începe completarea',exact:true}).click();
+  for(const [index,amount] of ['12','23','34'].entries()){
+    await expect(dialog).toBeVisible({timeout:30000});
+    await expect(dialog.locator('.receipt-position')).toHaveText('Bonul '+(index+1)+' din 3');
+    await expect(dialog.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toHaveCount(0);
+    await expect(dialog.getByLabel('Total bon în moneda documentului',{exact:true})).toHaveValue('');
+    await dialog.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
+    await dialog.getByLabel('Data bonului / documentului',{exact:true}).fill('2026-10-15');
+    await dialog.getByLabel('Moneda bonului',{exact:true}).fill('RON');
+    await dialog.getByLabel('Total bon în moneda documentului',{exact:true}).fill(amount);
+    await dialog.getByLabel('Tip cheltuială',{exact:true}).selectOption(cat);
+    await dialog.getByLabel('Descriere / justificare',{exact:true}).fill('Counted receipt '+index);
+    await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
+    await dialog.getByRole('button',{name:index<2?'Salvează și următorul':'Salvează bonul',exact:true}).click();
+    await expect.poll(async () => (await (await employee.get('/api/reports/'+countedReport.id)).json()).report.lines.length).toBe(index+1);
+  }
+  await expect(dialog).not.toBeVisible();
+  const countedSaved=await (await employee.get('/api/reports/'+countedReport.id)).json();
+  expect(countedSaved.report.attachments).toHaveLength(1);
+  expect(JSON.parse(countedSaved.report.attachments[0].coveredLines)).toHaveLength(3);
+  expect(countedSaved.pendingIntake).toEqual([]);
   // Manual mode uploads a reusable original before any expense, never queues
   // recognition, and leaves the same viewer mounted after each saved expense.
   const manualReport = await mutation(employee, '/api/reports', {purpose:'Manual originals ' + suffix});

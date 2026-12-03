@@ -84,7 +84,7 @@ public class DocumentIntakeTests
         var id = await Report(f);
         var ordinary = await Login(f, "alice");
         Assert.Equal("Manual", Request().ReceiptMode);
-        foreach (var mode in new[] { "Single", "Multiple" })
+        foreach (var mode in new[] { "Single", "Multiple", ReceiptCountReview.Mode })
         {
             Key(ordinary);
             Assert.Equal(HttpStatusCode.Forbidden,
