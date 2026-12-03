@@ -106,7 +106,7 @@ export default function ReceiptModal({
   const [ocrSelecting, OcrSelecting] = useState(false);
   const manualEdits = useRef<Record<string, number>>({});
   const financeReasonReady = !finance || financeReason.trim().length >= 3;
-  const canMapText = !!ocrTools && !!(expense.sourceGroupId && expense.sourceAttachmentId);
+  const canMapText = !!ocrTools && !expense.manualCountSlot && !!(expense.sourceGroupId && expense.sourceAttachmentId);
   const [lookup, Lookup] = useState<Any | null>(null);
   const [looking, Looking] = useState(false);
   useEffect(() => {
@@ -1037,8 +1037,8 @@ export default function ReceiptModal({
                 ? t('Editează bonul / documentul', 'Edit receipt / document')
                 : t('Adaugă un bon / document', 'Add receipt / document')}
             </h2>
-            {ocrTools && !expense.id && expense.sourceOriginal?.receiptMode !== 'Single' && expense.receiptCount > 0 && <div className="receipt-detected-summary">
-              <strong>{t('OCR a detectat', 'OCR detected')} {expense.receiptCount} {expense.receiptCount === 1 ? t('bon', 'receipt') : t('bonuri', 'receipts')}</strong>
+            {!expense.id && (expense.countedIntake || ocrTools && expense.sourceOriginal?.receiptMode !== 'Single') && expense.receiptCount > 0 && <div className="receipt-detected-summary">
+              <strong>{expense.countedIntake ? t('Număr confirmat:', 'Confirmed count:') : t('OCR a detectat', 'OCR detected')} {expense.receiptCount} {expense.receiptCount === 1 ? t('bon', 'receipt') : t('bonuri', 'receipts')}</strong>
               <p className="receipt-position" role="status">
                 {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
               </p>
@@ -1048,7 +1048,7 @@ export default function ReceiptModal({
             {onEditReportDetails && <button type="button" className="secondary"
               disabled={busy || submitting || ocrSelecting}
               onClick={onEditReportDetails}>{t('Editează datele generale','Edit general details')}</button>}
-            {onSeparateReceipts && !expense.id && canMapText && <button type="button" className="primary"
+            {onSeparateReceipts && !expense.countedIntake && !expense.id && canMapText && <button type="button" className="primary"
               disabled={ocrSelecting || busy || submitting || !draftReady}
               onClick={() => void requestClose(onSeparateReceipts)}>
               {t('Selectează manual bonurile', 'Select receipts manually')}
@@ -1058,6 +1058,7 @@ export default function ReceiptModal({
             </button>
           </div>
         </div>
+        {expense.manualCountSlot && <p className="receipt-hint">{t('Completează acest bon direct din original. Nu este necesară delimitarea OCR.', 'Enter this receipt directly from the original. No OCR drawing is needed.')}</p>}
         {ocrTools && !expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
           f.source === 'ReceiptTextTemplate' || f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (
           <p className="receipt-hint" role="status">{t(
@@ -1070,7 +1071,7 @@ export default function ReceiptModal({
           {!canMapText && original && !expense.manualEntry && (
             <aside className="receipt-original">
               <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
-                regions={expense.ocrCandidate?.regions || []} isolateReceipt focus={focusedSource}
+                regions={expense.manualCountSlot ? [] : expense.ocrCandidate?.regions || []} isolateReceipt={!expense.manualCountSlot} focus={focusedSource}
                 focusPage={focusedPage} focusToken={focusedToken} />
             </aside>
           )}
@@ -1210,7 +1211,7 @@ export default function ReceiptModal({
                   : t('OCR: CUI-ul companiei nu a fost identificat. Confirmă pe original.', 'OCR: company VAT ID was not detected. Confirm on original.')}</p>
               )}
             </section>}
-            {ocrTools && expense.ocrCandidate && !canMapText && (
+            {ocrTools && expense.ocrCandidate && !expense.manualCountSlot && !canMapText && (
               <div className={'issue ' + (needsAttention.length ? 'warning' : 'success')}
                 role="status" aria-live="polite">
                 <strong>{needsAttention.length
@@ -1230,7 +1231,7 @@ export default function ReceiptModal({
                 )}
               </div>
             )}
-            {ocrTools && expense.ocrCandidate && !canMapText && (
+            {ocrTools && expense.ocrCandidate && !expense.manualCountSlot && !canMapText && (
               <details className="receipt-ocr-review" aria-label={t('Propuneri OCR', 'OCR suggestions')}>
                 <summary>{t('Propuneri OCR', 'OCR suggestions')}</summary>
                 <p className="small muted">{t('Selectează o propunere pentru a ajunge la câmp.', 'Choose a suggestion to jump to its field.')}</p>
@@ -1864,8 +1865,8 @@ export default function ReceiptModal({
                 <input data-ocr-field="ocrVerified" type="checkbox" required checked={ocrVerified}
                   onChange={(event) => OcrVerified(event.target.checked)} />
                 {t(
-                  'Am verificat gruparea paginilor, valorile și TVA-ul pe documentul original.',
-                  'I verified the page grouping, values and VAT against the original document.',
+                  expense.manualCountSlot ? 'Am verificat valorile și TVA-ul pe documentul original.' : 'Am verificat gruparea paginilor, valorile și TVA-ul pe documentul original.',
+                  expense.manualCountSlot ? 'I verified the values and VAT against the original document.' : 'I verified the page grouping, values and VAT against the original document.',
                 )}
               </label>
             )}
@@ -1981,7 +1982,7 @@ export default function ReceiptModal({
             </div>
             {original && <div className="receipt-original">
               <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
-                regions={expense.ocrCandidate?.regions || []} isolateReceipt focus={focusedSource}
+                regions={expense.manualCountSlot ? [] : expense.ocrCandidate?.regions || []} isolateReceipt={!expense.manualCountSlot} focus={focusedSource}
                 focusPage={focusedPage} focusToken={focusedToken} />
 
             </div>}

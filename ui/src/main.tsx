@@ -1083,6 +1083,8 @@ function receiptWithSource(editing: Any, r: Any, detail: Any) {
     sourceOriginal,
     sourceAttachmentId: editing.sourceAttachmentId || group?.bundleId,
     sourceGroupId: editing.sourceGroupId || group?.id,
+    countedIntake: editing.countedIntake || attachment?.receiptMode === 'Counted',
+    manualCountSlot: editing.manualCountSlot || group?.manualCountSlot,
     ocrCandidate:
       (group
         ? {
@@ -1342,11 +1344,11 @@ function ReportDetail({
               t={t}
               busy={busy}
               onClose={() => Editing(null)}
-              onSeparateReceipts={ocrTools && !editing.id && editing.sourceGroupId && editing.sourceAttachmentId && r.attachments?.some((a:Any) => a.id === editing.sourceAttachmentId && a.receiptMode !== 'Single' && a.receiptMode !== 'Manual') ? () => {
+              onSeparateReceipts={ocrTools && !editing.id && editing.sourceGroupId && editing.sourceAttachmentId && r.attachments?.some((a:Any) => a.id === editing.sourceAttachmentId && a.receiptMode !== 'Single' && a.receiptMode !== 'Manual' && a.receiptMode !== 'Counted') ? () => {
                 SplitRequest({fileId:editing.sourceAttachmentId, groupId:editing.sourceGroupId});
                 Editing(null);
               } : undefined}
-              onDiscard={editing.manualEntry && !editing.id ? async () => {} : !editing.id && editing.sourceGroupId && editing.sourceAttachmentId ? async () => {
+              onDiscard={editing.countedIntake ? undefined : editing.manualEntry && !editing.id ? async () => {} : !editing.id && editing.sourceGroupId && editing.sourceAttachmentId ? async () => {
                 await api('/reports/' + r.id + '/documents/' + editing.sourceAttachmentId + '/groups', 'POST', {
                   version: r.version, action: 'discard', groups: [editing.sourceGroupId],
                   reason: own ? 'Receipt explicitly discarded by employee' : reason,
