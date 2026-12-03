@@ -267,7 +267,11 @@ test('Reversible reset, statement charges and independent Finance policy approva
   await navigate(fp, 'Configurare Finance');
   await fp.getByText('Politici TVA și aprobare', { exact: true }).click();
   await fp.getByLabel('Companie', { exact: true }).fill('CI-' + tag);
-  await fp.getByLabel('Valabil din', { exact: true }).first().fill('2020-01-01');
+  // Scope the effective-date field to the policy editor, not another Finance panel.
+  const effectiveFrom = fp.locator('[data-ui-workflow="finance-policy"]').getByLabel('Valabil din', { exact: true });
+  await effectiveFrom.fill('2020-01-01');
+  await effectiveFrom.blur();
+  await expect(effectiveFrom).toHaveValue('2020-01-01');
   await fp
     .getByLabel('Referință autoritate', { exact: true })
     .fill('Synthetic Accounting policy reference');

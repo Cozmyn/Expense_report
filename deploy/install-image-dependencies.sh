@@ -78,7 +78,7 @@ install_dependencies() {
   # Do not install against stale/partial indexes. On an outage, fail explicitly
   # rather than returning success or silently dropping required packages.
   run_apt "$directory" 240s -o 'APT::Update::Error-Mode=any' update || return $?
-  DEBIAN_FRONTEND=noninteractive run_apt "$directory" 300s install -y --no-install-recommends "$@"
+  DEBIAN_FRONTEND=noninteractive run_apt "$directory" 600s install -y --no-install-recommends "$@"
 }
 
 main() {
@@ -89,7 +89,9 @@ main() {
   . /etc/os-release
   local directory
   directory=$(mktemp -d)
-  trap 'rm -rf "$directory"' EXIT
+  # Expand the validated mktemp path while the local variable is in scope.
+  # The EXIT trap can run after main has returned under set -u.
+  trap "$(printf 'rm -rf -- %q' "$directory")" EXIT
   configure_sources "$directory" "$ID" "$VERSION_CODENAME" "$(dpkg --print-architecture)"
   install_dependencies "$directory" "$@"
   rm -rf /var/lib/apt/lists/*
