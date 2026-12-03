@@ -86,9 +86,32 @@ public static class FinanceApprovalPlan
         return (await Authorized(db, report, actor)).Where(id => !approved.Contains(id)).ToList();
     }
 
+    public static async Task<List<string>> PendingRecipients(Db db, Report report, DateOnly day)
+    {
+        var approved = await Approved(db, report);
+        var pending = Required(report).Where(id => !approved.Contains(id)).ToList();
+        var recipients = new HashSet<string>(StringComparer.Ordinal);
+        // Match the decision authority: the assigned manager and valid current
+        // delegates, excluding the employee. A delegate may cover several owners
+        // but gets one message for the report.
+        foreach (var managerId in pending)
+        {
+            if (await ValidManager(db, managerId, report.EmployeeId) == null)
+                continue;
+            recipients.Add(managerId);
+            var delegates = await db.Delegations.AsNoTracking()
+                .Where(d => d.ManagerId == managerId && d.From <= day && d.To >= day)
+                .Select(d => d.DelegateId).Distinct().ToListAsync();
+            foreach (var id in delegates)
+                if (await ValidManager(db, id, report.EmployeeId) != null)
+                    recipients.Add(id);
+        }
+        return recipients.Order(StringComparer.Ordinal).ToList();
+    }
+
     public static async Task Notify(Db db, Reports svc, Report report, string action)
     {
-        foreach (var id in Required(report))
+        foreach (var id in await PendingRecipients(db, report, DateOnly.FromDateTime(DateTime.UtcNow)))
             await svc.Notify(report, id, action);
     }
 

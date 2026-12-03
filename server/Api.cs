@@ -715,25 +715,7 @@ public static class Api
                     )
                     .ToListAsync()
         );
-        api.MapGet(
-            "/notices",
-            async (Db db, HttpContext c) =>
-                await db
-                    .Notices.Where(n => n.UserId == Reports.Actor(c.User) && !n.Hidden)
-                    .OrderByDescending(n => n.At)
-                    .Take(100)
-                    .ToListAsync()
-        );
-        api.MapPost(
-            "/notices/{id:guid}/read",
-            async (Guid id, Db db, HttpContext c) =>
-            {
-                await db
-                    .Notices.Where(n => n.Id == id && n.UserId == Reports.Actor(c.User))
-                    .ExecuteUpdateAsync(s => s.SetProperty(n => n.Read, true));
-                return Results.NoContent();
-            }
-        );
+        NotificationInbox.Map(api);
         api.MapPost(
             "/reports/{id:guid}/lines/{lineId:guid}/evidence",
             async (Guid id, Guid lineId, HttpContext c, Db db, Reports svc, IStore store) =>
