@@ -68,6 +68,9 @@ public static class PostingWorkflow
     {
         // Retry after a lost response may use a new HTTP key, but never creates a second batch.
         var report = await svc.Get(id, c.User);
+        Guard.Require(report.EmployeeId != Reports.Actor(c.User),"self_export",
+            "Un alt utilizator Finance trebuie să exporte decontul propriu.",
+            "Another Finance user must export your own report.",403);
         var existing = await db.Batches.SingleOrDefaultAsync(b =>
             b.ReportId == id && b.State != "Voided" && b.State != "Reversed"
         );

@@ -170,7 +170,20 @@ export function MasterPage({ t, run, refresh }: Any) {
     }),
     [values, V] = useState<Any>({}),
     [retireDate, RD] = useState(today()),
-    [people, People] = useState<Any[]>([]);
+    [people, People] = useState<Any[]>([]),
+    [mode, Mode] = useState<'manual'|'import'>('manual'),
+    [query, Query] = useState(''),
+    [showHistory, ShowHistory] = useState(false),
+    [editorOpen, EditorOpen] = useState(false);
+  const icons:Record<string,string>={costCenters:'▦',projects:'▤',expenseTypes:'▧',cards:'▰',vat:'%',fx:'↔',accounting:'≡',suppliers:'▣',fieldRules:'✓',erpSettings:'⚙',countries:'◎',documentTypes:'▤',organizationUnits:'▦',policies:'✓',notificationRules:'◷'};
+  const active=(m:Any)=>m.active&&m.from<=today()&&(!m.to||m.to>=today());
+  const resetEditor=(next:string)=>{K(next);V({});F({code:'',nameRo:'',nameEn:'',from:today(),to:'',active:true,reason:''});Query('');EditorOpen(false);};
+  const prepareVersion=(m:Any)=>{
+    let data:Any={};try{data=JSON.parse(m.json||'{}');}catch{}
+    V({...data,...(data.conditions||{})});
+    F({code:m.code,nameRo:m.nameRo,nameEn:m.nameEn,from:today(),to:'',active:true,reason:''});
+    EditorOpen(true);
+  };
   const load = () => api('/configuration/masters').then(R);
   useEffect(() => {
     run(async () => {
@@ -193,7 +206,11 @@ export function MasterPage({ t, run, refresh }: Any) {
           </p>
         </div>
       </div>
-      <details className="panel admin-import"><summary>{t('Import nomenclatoare', 'Import master data')}</summary><ConfigurationImport
+      <div className="actions master-mode-tabs">
+        <button type="button" className={mode==='manual'?'primary':'secondary'} aria-pressed={mode==='manual'} onClick={()=>Mode('manual')}>{t('Administrare manuală','Manual administration')}</button>
+        <button type="button" className={mode==='import'?'primary':'secondary'} aria-pressed={mode==='import'} onClick={()=>Mode('import')}>{t('Import nomenclatoare','Import master data')}</button>
+      </div>
+      {mode==='import'?<ConfigurationImport
         key={kind}
         kind={kind}
         kinds={masterKinds}
@@ -204,16 +221,18 @@ export function MasterPage({ t, run, refresh }: Any) {
           await load();
           await refresh();
         }}
-      /></details>
-      <section className="panel master-data-panel lm-data-view">
+      />:<>
+      <div className="master-kind-grid" aria-label={t('Tipuri de nomenclatoare','Master data types')}>
+        {Object.entries(masterKinds).map(([k,n])=><button type="button" key={k} className={'master-kind-card '+(kind===k?'is-current':'')} aria-pressed={kind===k} onClick={()=>resetEditor(k)}>
+          <span className="master-kind-icon" aria-hidden="true">{icons[k]}</span><span>{t(...n)}</span><strong>{rows.filter(m=>m.kind===k&&active(m)).length}</strong>
+        </button>)}
+      </div>
+      <section className="panel master-data-panel master-compact lm-data-view">
         <div className="master-data-editor">
         <Field name={t('Nomenclator', 'Master type')}>
           <select
             value={kind}
-            onChange={(e) => {
-              K(e.target.value);
-              V({});
-            }}
+            onChange={(e) => resetEditor(e.target.value)}
           >
             {Object.entries(masterKinds).map(([k, n]) => (
               <option key={k} value={k}>
@@ -235,6 +254,8 @@ export function MasterPage({ t, run, refresh }: Any) {
                 )}
           </p>
         )}
+        <button type="button" className="secondary" aria-expanded={editorOpen} onClick={()=>EditorOpen(!editorOpen)}><Plus size={16}/>{editorOpen?t('Ascunde formularul','Hide form'):t('Adaugă versiune','Add version')}</button>
+        <div hidden={!editorOpen}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -257,6 +278,7 @@ export function MasterPage({ t, run, refresh }: Any) {
               });
               await load();
               await refresh();
+              EditorOpen(false);
             });
           }}
         >
@@ -376,31 +398,39 @@ export function MasterPage({ t, run, refresh }: Any) {
           </button>
         </form>
         </div>
+        </div>
         <div className="queue">
           <h2>{t("Înregistrări existente", "Existing records")}</h2>
+          <Field name={t('Caută după cod sau denumire','Search by code or name')}><input value={query} onChange={e=>Query(e.target.value)}/></Field>
+          <label className="master-history-toggle"><input type="checkbox" checked={showHistory} onChange={e=>ShowHistory(e.target.checked)}/>{t('Include versiunile istorice și viitoare','Include historical and future versions')}</label>
           <Field name={t('Închidere perioadă la', 'Close period on')}>
             <input type="date" value={retireDate} onChange={(e) => RD(e.target.value)} />
           </Field>
           {rows
-            .filter((m) => m.kind === kind)
+            .filter(m=>m.kind===kind&&(showHistory||active(m))&&[m.code,m.nameRo,m.nameEn].some(v=>String(v||'').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
+            .sort((a,b)=>a.code.localeCompare(b.code)||b.from.localeCompare(a.from))
             .map((m) => (
-              <div className="simple-row" key={m.id}>
+              <div className="simple-row master-record-row" key={m.id}>
                 <span>
                   <strong>
                     {m.code} · {t(m.nameRo, m.nameEn || m.nameRo)}
                   </strong>
                   <small>
-                    {displayDate(m.from,t)} → {m.to ? displayDate(m.to,t) : t('Fără termen', 'No end date')}
+                    <span className={'master-state '+(active(m)?'master-state-active':'master-state-archived')}>{active(m)?t('Activ','Active'):t('În afara valabilității','Outside effective period')}</span> · {displayDate(m.from,t)} → {m.to ? displayDate(m.to,t) : t('Fără termen', 'No end date')}
                   </small>
                 </span>
+                <div className="actions">
+                <button type="button" className="secondary" onClick={()=>prepareVersion(m)}>{t('Pregătește versiune nouă','Prepare new version')}</button>
                 <button
                   className="secondary"
-                  disabled={form.reason.length < 3}
+                  disabled={!m.active || (!!m.to&&retireDate>=m.to)}
                   onClick={() =>
                     run(async () => {
+                      const reason=window.prompt(t('Motivul închiderii perioadei','Reason for closing this period'))?.trim();
+                      if(!reason||reason.length<3)return;
                       await api('/configuration/masters/' + m.id + '/retire', 'POST', {
                         to: retireDate,
-                        reason: form.reason,
+                        reason,
                       });
                       await load();
                       await refresh();
@@ -409,10 +439,11 @@ export function MasterPage({ t, run, refresh }: Any) {
                 >
                   {t('Închide perioada', 'Close period')}
                 </button>
+                </div>
               </div>
             ))}
         </div>
-      </section>
+      </section></>}
     </>
   );
 }

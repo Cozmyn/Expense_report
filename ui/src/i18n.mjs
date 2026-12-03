@@ -164,8 +164,11 @@ export function requestErrorMessage(problem,status,t=translate) {
     :status===403?t('Nu ai permisiunea necesară pentru această operațiune.','You do not have permission to perform this operation.')
     :status===404?t('Resursa nu a fost găsită.','Resource not found.')
     :status===429?t('Prea multe cereri. Încearcă din nou mai târziu.','Too many requests. Please try again later.')
-    :status>=500?t('Serverul nu a putut finaliza operațiunea. Încearcă din nou.','The server could not complete the operation. Please try again.')
+    :status===409?t('Datele s-au modificat. Reîncarcă înregistrarea înainte de a reîncerca.','Data has changed. Refresh the record before retrying.')
+    :status===413?t('Fișierul sau cererea depășește limita permisă.','The file or request exceeds the permitted size.')
+    :status>=500?t('Rezultatul nu a putut fi confirmat. Verifică starea înainte de a reîncerca.','The result could not be confirmed. Check the status before retrying.')
     :t('Operațiunea nu a putut fi finalizată. Verifică datele și încearcă din nou.','The operation could not be completed. Check the details and try again.');
+  if(status>=500&&problem?.code!=='scan_unavailable')return fallback;
   const message=t(problem?.ro,problem?.en);
   if(typeof message!=='string'||!message.trim())return fallback;
   try {

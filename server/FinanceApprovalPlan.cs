@@ -179,7 +179,7 @@ public static class FinanceApprovalPlan
                 return new {
                     r.Id,r.Number,r.Purpose,r.EmployeeId,r.EmployeeWorker,r.CostCenter,
                     employeeName=users.GetValueOrDefault(r.EmployeeId)??r.EmployeeName,
-                    r.State,r.Created,r.Updated,closedAt,
+                    r.State,r.Version,r.Created,r.Updated,closedAt,
                     postedAt=posted?.PostedAt,erpReference=posted?.Reference,paymentCandidate,
                     canEdit=States.FinanceCanCorrect(r.State) && !activeBatches.Contains(r.Id),
                     r.Payment,r.CardId,

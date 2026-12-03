@@ -731,8 +731,8 @@ export function FinanceDashboard({ t, run, openQueue }: Any) {
       <button className="secondary" onClick={openQueue}>{t('Deschide Finance','Open Finance')}</button></div>
     <div className="finance-approval-totals">
       <div><small>{t('Deconturi active','Active reports')}</small><strong>{active.length}</strong></div>
-      <div><small>{t('Personal de aprobat','Personal awaiting approval')}</small><strong>{financeAmount(sum(active.map(r=>r.pendingPersonal)),t)}</strong></div>
-      <div><small>{t('Card de aprobat','Card awaiting approval')}</small><strong>{financeAmount(sum(active.map(r=>r.pendingCard)),t)}</strong></div>
+      <div><small>{t('Personal de aprobat','Personal awaiting approval')}</small><strong>{formatMoney(sum(active.map(r=>r.pendingPersonal)),t('ro-RO','en-GB'))+' RON'}</strong></div>
+      <div><small>{t('Card de aprobat','Card awaiting approval')}</small><strong>{formatMoney(sum(active.map(r=>r.pendingCard)),t('ro-RO','en-GB'))+' RON'}</strong></div>
     </div>
   </section>;
 }

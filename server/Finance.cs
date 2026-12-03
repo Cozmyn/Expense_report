@@ -490,6 +490,27 @@ public static class Finance
             async (Guid id, VersionRequest i, Db db, Reports svc, Posting posting, IStore store, HttpContext c) =>
                 await Api.Atomic(db, c, i, async () => await PostingWorkflow.Export(id, i, db, svc, posting, store, c))
         );
+        f.MapPost("/exports/selected",
+            async (ErpExportSelection input, Db db, Reports svc, Posting posting, IStore store, HttpContext c) =>
+                await Api.Atomic(db,c,input,async()=>{
+                    Guard.Require(input.Items.Count is >0 and <=500 && input.Items.Select(x=>x.Id).Distinct().Count()==input.Items.Count,
+                        "selection","Selectează între 1 și 500 de deconturi distincte.","Select between 1 and 500 distinct reports.");
+                    Guard.Require(input.Confirmed,"confirmation","Confirmă selecția înainte de export.","Confirm your selection before exporting.");
+                    // All selected reports must be eligible. The existing per-report export
+                    // handles accepted posting fingerprints and serializable retry semantics.
+                    foreach(var item in input.Items)
+                    {
+                        var r=await svc.Get(item.Id,c.User);
+                        Guard.Require(r.EmployeeId!=Reports.Actor(c.User),"self_export","Un alt utilizator Finance trebuie să exporte decontul propriu.","Another Finance user must export your own report.",403);
+                        Guard.Require(r.Version==item.Version && r.State==States.Ready &&
+                            !await db.Batches.AnyAsync(b=>b.ReportId==item.Id&&b.State!="Voided"&&b.State!="Reversed"),
+                            "export_conflict","Selecția s-a modificat sau conține un decont deja exportat. Actualizează lista.","The selection changed or includes an already exported report. Refresh the list.",409);
+                    }
+                    var results=new List<object>();
+                    foreach(var item in input.Items)
+                        results.Add(await PostingWorkflow.Export(item.Id,new VersionRequest(item.Version),db,svc,posting,store,c));
+                    return new {count=results.Count,results};
+                }));
         f.MapPost(
             "/batches/{id:guid}/posted",
             async (Guid id, PostingInput i, Db db, Reports svc, HttpContext c) =>
@@ -768,3 +789,6 @@ public static class Csv
 }
 
 public record ReopenInput(long Version, string Reason, string ReversalReference);
+
+public record ErpExportSelectionItem(Guid Id,long Version);
+public record ErpExportSelection(List<ErpExportSelectionItem> Items,bool Confirmed);
