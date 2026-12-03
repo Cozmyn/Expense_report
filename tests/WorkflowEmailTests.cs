@@ -78,7 +78,7 @@ public class WorkflowEmailTests
         var payment=new PaymentItem{ReportId=report.Id,Revision=2,EmployeeId=user.Id,AmountMinor=100,
             LotId=Guid.NewGuid(),Sequence=1,State="Submitted"};
         db.PaymentItems.Add(payment);await db.SaveChangesAsync();
-        await WorkflowEmails.Employee(db,report,"PaymentSubmitted");await db.SaveChangesAsync();
+        await WorkflowEmails.Employee(db,report,"PaymentSubmitted",payment.Id);await db.SaveChangesAsync();
         var payload=JsonDocument.Parse((await db.Jobs.SingleAsync(j=>j.Kind=="Email"&&j.Json.Contains("PaymentSubmitted"))).Json).RootElement;
         Assert.NotNull(await WorkflowEmails.PrepareDelivery(db,payload,now));
         payment.State="Rejected";await db.SaveChangesAsync();

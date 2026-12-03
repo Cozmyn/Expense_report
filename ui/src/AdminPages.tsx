@@ -539,7 +539,7 @@ export function UsersPage({ t, run }: Any) {
               <select value={userRole} onChange={(event) => {UserRole(event.target.value);UserPage(0);}}>
                 <option value="">{t('Toate rolurile', 'All roles')}</option>
                 {['Employee', 'Manager', 'Finance', 'Admin', 'Auditor', 'FinanceReopen', 'OcrTrainer'].map((role) => (
-                  <option value={role} key={role}>{role}</option>
+                  <option value={role} key={role}>{roleLabel(role,t)}</option>
                 ))}
               </select>
             </Field>
@@ -561,7 +561,33 @@ export function UsersPage({ t, run }: Any) {
               {t('Resetează filtrele', 'Reset filters')}
             </button>
           </div>
-          {editorOpen&&<div className="admin-users-editor">
+        </section>
+        <div className="queue">
+          {shown.map((u) => (
+            <button
+              className={'simple-row row-button user-account-row '+(editorOpen&&u.id===id?'is-selected':'')}
+              key={u.id} type="button" disabled={saving} aria-pressed={editorOpen&&u.id===id}
+              onClick={()=>selectUser(u)}
+            >
+              <span>
+                <strong>
+                  {u.name} <span className="user-activity" data-active={u.active}>{u.active?t('Activ','Active'):t('Dezactivat','Disabled')}</span>
+                </strong>
+                <small>
+                  {u.userName} · {u.email} · {t('Centru de cost', 'Cost centre')}: {u.costCenter || '—'} · {u.approvalMode === 'Fixed'
+                    ? t('Aprobator fix', 'Fixed approver') + ': ' + (users.find((m) => m.id === u.fixedApproverId)?.name || '—')
+                    : t('Aprobare după centru', 'Cost-centre approval')}
+                </small>
+              </span>
+              <span>{u.roles.map((r: string) => roleLabel(r, t)).join(' · ')}</span>
+              <ArrowUpRight size={16} />
+            </button>
+          ))}
+          {!shown.length&&<p className="muted">{t('Nu există utilizatori pentru filtrele selectate.','No users match the selected filters.')}</p>}
+        </div>
+        {visibleUsers.length>pageSize&&<div className="actions finance-pagination"><button type="button" className="secondary" disabled={currentPage===0} onClick={()=>UserPage(currentPage-1)}>{t('Anterior','Previous')}</button><span>{currentPage*pageSize+1}–{Math.min(visibleUsers.length,(currentPage+1)*pageSize)} / {visibleUsers.length}</span><button type="button" className="secondary" disabled={(currentPage+1)*pageSize>=visibleUsers.length} onClick={()=>UserPage(currentPage+1)}>{t('Următor','Next')}</button></div>}
+      </div>
+        {editorOpen&&<div className="admin-users-editor">
         <div className="section-heading"><h2>{id ? t('Editează contul', 'Edit account') : t('Creează un cont', 'Create an account')}</h2>
           <button type="button" className="text-button" disabled={saving} onClick={closeEditor}>{t('Închide editorul','Close editor')}</button></div>
         {saved&&<p role="status" className="success">{t('Contul a fost salvat.','Account saved.')}</p>}
@@ -703,7 +729,7 @@ export function UsersPage({ t, run }: Any) {
             <summary>{t('Securitate și recuperarea accesului','Security and account recovery')}</summary>
             {locked&&<div className="workflow-next-card">
               <p>{t('Contul este blocat.','Account is locked.')}</p>
-              <button type="button" className="secondary" disabled={saving||form.reason.trim().length<3} onClick={()=>run(async()=>{await api('/admin/users/'+id+'/unlock','POST',{reason:form.reason.trim()});await load();})}>{t('Deblochează contul','Unlock account')}</button>
+              <button type="button" className="secondary" disabled={saving||form.reason.trim().length<3} onClick={()=>{Saving(true);run(async()=>{try{await api('/admin/users/'+id+'/unlock','POST',{reason:form.reason.trim()});await load();}finally{Saving(false);}});}}>{t('Deblochează contul','Unlock account')}</button>
             </div>}
             <h3>{t('Resetare parolă – acțiune separată', 'Password reset – separate action')}</h3>
             <p className="small muted">
@@ -743,32 +769,6 @@ export function UsersPage({ t, run }: Any) {
           </details>
         )}
         </div>}
-      </section>
-        <div className="queue">
-          {shown.map((u) => (
-            <button
-              className={'simple-row row-button user-account-row '+(editorOpen&&u.id===id?'is-selected':'')}
-              key={u.id} type="button" disabled={saving} aria-pressed={editorOpen&&u.id===id}
-              onClick={()=>selectUser(u)}
-            >
-              <span>
-                <strong>
-                  {u.name} <span className="user-activity" data-active={u.active}>{u.active?t('Activ','Active'):t('Dezactivat','Disabled')}</span>
-                </strong>
-                <small>
-                  {u.userName} · {u.email} · {t('Centru de cost', 'Cost centre')}: {u.costCenter || '—'} · {u.approvalMode === 'Fixed'
-                    ? t('Aprobator fix', 'Fixed approver') + ': ' + (users.find((m) => m.id === u.fixedApproverId)?.name || '—')
-                    : t('Aprobare după centru', 'Cost-centre approval')}
-                </small>
-              </span>
-              <span>{u.roles.map((r: string) => roleLabel(r, t)).join(' · ')}</span>
-              <ArrowUpRight size={16} />
-            </button>
-          ))}
-          {!shown.length&&<p className="muted">{t('Nu există utilizatori pentru filtrele selectate.','No users match the selected filters.')}</p>}
-        </div>
-        {visibleUsers.length>pageSize&&<div className="actions finance-pagination"><button type="button" className="secondary" disabled={currentPage===0} onClick={()=>UserPage(currentPage-1)}>{t('Anterior','Previous')}</button><span>{currentPage*pageSize+1}–{Math.min(visibleUsers.length,(currentPage+1)*pageSize)} / {visibleUsers.length}</span><button type="button" className="secondary" disabled={(currentPage+1)*pageSize>=visibleUsers.length} onClick={()=>UserPage(currentPage+1)}>{t('Următor','Next')}</button></div>}
-      </div>
       </section>
     </>
   );

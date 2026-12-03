@@ -194,8 +194,13 @@ public class ReimbursementTests
             Assert.Equal("Released",(await db.PaymentItems.SingleAsync(p=>p.ReportId==reportId&&p.State=="Released")).State);
             Assert.Equal(2,await db.PaymentItems.CountAsync(p=>p.ReportId==reportId));
             var jobs=await db.Jobs.Where(j=>j.Kind=="Email").ToListAsync();
-            var job=Assert.Single(jobs);
-            Assert.Equal("PaymentSubmitted",JsonDocument.Parse(job.Json).RootElement.GetProperty("action").GetString());
+            Assert.Equal(2,jobs.Count);
+            var payloads=jobs.Select(job=>JsonDocument.Parse(job.Json).RootElement).ToList();
+            Assert.All(payloads,payload=>Assert.Equal("PaymentSubmitted",payload.GetProperty("action").GetString()));
+            var current=payloads.Single(p=>p.GetProperty("paymentId").GetGuid()==itemId);
+            var obsolete=payloads.Single(p=>p.GetProperty("paymentId").GetGuid()!=itemId);
+            Assert.Null(await WorkflowEmails.PrepareDelivery(db,obsolete,DateTime.UtcNow));
+            Assert.NotNull(await WorkflowEmails.PrepareDelivery(db,current,DateTime.UtcNow));
         }
     }
 

@@ -537,7 +537,7 @@ public class Reports(Db db, Posting? posting = null)
         return problems;
     }
 
-    public async Task Notify(Report r, string userId, string action)
+    public async Task Notify(Report r, string userId, string action, Guid? paymentId = null)
     {
         var (inApp, email) = await NotificationPolicies.Channels(db, action);
         if (inApp)
@@ -550,7 +550,7 @@ public class Reports(Db db, Posting? posting = null)
                 }
             );
         if (email && userId == r.EmployeeId && WorkflowEmails.EmployeeEvent(action))
-            await WorkflowEmails.Employee(db, r, action);
+            await WorkflowEmails.Employee(db, r, action, paymentId);
         if (!inApp && (action.StartsWith("Reminder:") || action.StartsWith("Escalation:") || action.StartsWith("PaymentReminder:")))
             db.Notices.Add(
                 new()

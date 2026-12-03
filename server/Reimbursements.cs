@@ -222,7 +222,8 @@ public static class Reimbursements
 
     public static async Task RequireCanReopen(Db db,Guid reportId)
     {
-        Guard.Require(!await db.PaymentItems.AnyAsync(p=>p.ReportId==reportId && p.State!="Cancelled" && p.State!="Released"),
+        Guard.Require(!await db.Audits.AnyAsync(a=>a.ReportId==reportId&&a.Action=="ExternalPaymentConfirmed") &&
+            !await db.PaymentItems.AnyAsync(p=>p.ReportId==reportId && p.State!="Cancelled" && p.State!="Released"),
             "payment_locked","Decontul are o rambursare înregistrată. Rezolvă situația plății înainte de reversarea contabilă.",
             "This report has a recorded reimbursement. Resolve the payment before accounting reversal.",409);
     }
@@ -441,7 +442,7 @@ public static class Reimbursements
                     p.State="Submitted";p.ImportReference=reference;p.UpdatedAt=DateTime.UtcNow;
                     svc.Log(c.User,p.ReportId,"Reimbursement","PaymentSubmitted",after:new{lot=id,reference},reason:input.Reason);
                     var r=await db.Reports.SingleAsync(r=>r.Id==p.ReportId);
-                    await svc.Notify(r,p.EmployeeId,"PaymentSubmitted");
+                    await svc.Notify(r,p.EmployeeId,"PaymentSubmitted",p.Id);
                 }
                 return new{submitted=true};
             }));

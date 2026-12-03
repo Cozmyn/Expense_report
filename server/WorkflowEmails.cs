@@ -23,7 +23,7 @@ public static class WorkflowEmails
             &&await PlatformFeatures.Active(db,user,day)?user:null;
     }
     static async Task Queue(Db db,string key,string userId,Guid reportId,string action,DateTime now,
-        string to,string[] additionalTo,string? cc,string subject,string body,int? revision=null)
+        string to,string[] additionalTo,string? cc,string subject,string body,int? revision=null,Guid? paymentId=null)
     {
         var id=Marker(key);
         if(db.Jobs.Local.Any(j=>j.Id==id)||await db.Jobs.AnyAsync(j=>j.Id==id))return;
@@ -31,7 +31,7 @@ public static class WorkflowEmails
         // Durable deterministic marker; no automatic resend after uncertain SMTP delivery.
         db.Notices.Add(new Notice{Id=id,UserId=userId,ReportId=reportId,Event="EmailQueued:"+action,At=now,Read=true,Hidden=true});
         db.Jobs.Add(new Job{Id=id,Kind="Email",Due=now,Json=Serialization.Write(new{
-            to,additionalTo,cc,reportId,userId,action,subject,text=body,workflowPolicy=1,createdAt=now,revision})});
+            to,additionalTo,cc,reportId,userId,action,subject,text=body,workflowPolicy=1,createdAt=now,revision,paymentId})});
     }
     public static async Task ApprovalRequest(Db db,Report r,IEnumerable<string> recipients,string action)
     {
@@ -50,16 +50,16 @@ public static class WorkflowEmails
             addresses[0],addresses.Skip(1).ToArray(),cc,$"Decont / Expense report {r.Number} — aprobare / approval",
             $"Decontul {r.Number} necesită aprobarea managerului. Accesează platforma pentru verificare.\n\nExpense report {r.Number} requires manager approval. Open the platform to review.",r.Revision);
     }
-    public static async Task Employee(Db db,Report r,string action)
+    public static async Task Employee(Db db,Report r,string action,Guid? paymentId=null)
     {
         if(!EmployeeEvent(action))return;
         var now=DateTime.UtcNow;var user=await Recipient(db,r.EmployeeId,DateOnly.FromDateTime(Local(now)));
         if(user==null)return;
         var approved=action=="approve";
-        await Queue(db,$"employee:{r.Id}:{r.Revision}:{action}",user.Id,r.Id,action,now,user.Email!,[],null,
+        await Queue(db,$"employee:{r.Id}:{r.Revision}:{action}"+(paymentId.HasValue?":"+paymentId.Value.ToString("N"):""),user.Id,r.Id,action,now,user.Email!,[],null,
             $"Decont / Expense report {r.Number} — "+(approved?"aprobat / approved":"procesat spre plată / processed for payment"),
             approved?$"Decontul {r.Number} a fost aprobat de manager. Urmează verificarea Finance.\n\nExpense report {r.Number} has received manager approval. Finance review is next."
-            :$"Rambursarea personală aferentă decontului {r.Number} a fost procesată spre plată. Executarea bancară nu este încă confirmată.\n\nThe personal reimbursement for expense report {r.Number} has been processed for payment. Bank execution has not yet been confirmed.",r.Revision);
+            :$"Rambursarea personală aferentă decontului {r.Number} a fost procesată spre plată. Executarea bancară nu este încă confirmată.\n\nThe personal reimbursement for expense report {r.Number} has been processed for payment. Bank execution has not yet been confirmed.",r.Revision,paymentId);
     }
     public static async Task FollowUp(Db db,DateTime now)
     {
@@ -181,8 +181,12 @@ public static class WorkflowEmails
                 return null;
             if(action=="PaymentSubmitted")
             {
-                var state=await db.PaymentItems.AsNoTracking().Where(p=>p.ReportId==report.Id&&p.Revision==report.Revision&&p.State!="Cancelled"&&p.State!="Released")
-                    .Select(p=>p.State).SingleOrDefaultAsync();
+                var items=db.PaymentItems.AsNoTracking().Where(p=>p.ReportId==report.Id&&p.Revision==report.Revision&&p.State!="Cancelled"&&p.State!="Released");
+                if(data.TryGetProperty("paymentId",out var attempt)&&attempt.ValueKind==JsonValueKind.String&&attempt.TryGetGuid(out var paymentId))
+                    items=items.Where(p=>p.Id==paymentId);
+                else if(await db.PaymentItems.AnyAsync(p=>p.ReportId==report.Id&&p.Revision==report.Revision&&p.State=="Released"))
+                    return null; // Legacy attempt-less jobs cannot be safely attributed to a retried payment.
+                var state=await items.Select(p=>p.State).SingleOrDefaultAsync();
                 if(state is not ("Submitted" or "Paid"))return null;
                 if(state=="Paid")
                     body=$"Rambursarea personală aferentă decontului {report.Number} a fost procesată spre plată și executarea bancară a fost confirmată.\n\nThe personal reimbursement for expense report {report.Number} was processed for payment and bank execution has been confirmed.";
