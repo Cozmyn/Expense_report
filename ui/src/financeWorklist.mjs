@@ -87,3 +87,26 @@ export function financeCsvCell(value,numeric=false) {
   if(/^[\s]*[=+\-@]|^[\t\r\n]/.test(text))text="'"+text;
   return '"'+text.replace(/"/g,'""')+'"';
 }
+
+export function paymentStateLabel(state,t) {
+  const labels={
+    Prepared:['Lot pregătit','Lot prepared'],
+    Exported:['Fișier pregătit pentru ING','File ready for ING'],
+    Submitted:['Import bancar confirmat','Bank import confirmed'],
+    Paid:['Rambursare confirmată','Reimbursement confirmed'],
+    Rejected:['Plată nefinalizată','Payment not completed'],
+    Cancelled:['Lot anulat','Lot cancelled']
+  };
+  return Object.hasOwn(labels,state)?t(...labels[state]):t('Fără rambursare înregistrată','No reimbursement recorded');
+}
+export function paymentNextStep(state,t) {
+  const steps={
+    Prepared:['Verificare independentă și aprobare export.','Independent review and export approval.'],
+    Exported:['Importă o singură dată în ING și înregistrează referința.','Import once in ING and record its reference.'],
+    Submitted:['Verifică executarea efectivă în extrasul de cont.','Check actual execution in the bank statement.'],
+    Paid:['Rambursarea a fost confirmată; poți finaliza decontul.','Reimbursement confirmed; the report can be closed.'],
+    Rejected:['Verifică răspunsul băncii; nu genera automat o altă plată.','Review the bank response; do not generate another payment automatically.'],
+    Cancelled:['Lotul nu a fost exportat; poți pregăti un lot nou.','The lot was never exported; a new lot may be prepared.']
+  };
+  return Object.hasOwn(steps,state)?t(...steps[state]):t('Verifică dacă rambursarea este necesară.','Check whether reimbursement is required.');
+}

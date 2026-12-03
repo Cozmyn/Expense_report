@@ -116,6 +116,13 @@ Object.assign(eventLabels,{
   PaymentPaid:['Rambursare confirmată','Reimbursement confirmed'],
   PaymentRejected:['Rambursare nefinalizată','Payment not completed'],
 });
+Object.assign(eventLabels,{
+  BankAccountChanged:['Cont bancar actualizat','Bank account updated'],
+  BankAccountVerified:['Cont bancar verificat','Bank account verified'],
+  PaymentPrepared:['Lot de rambursare pregătit','Reimbursement lot prepared'],
+  PaymentExported:['Fișier bancar pregătit','Bank file prepared'],
+  PaymentCancelled:['Lot anulat înainte de export','Lot cancelled before export'],
+});
 export const auditActions = Object.keys(eventLabels);
 export function eventTitle(code,t) {
   return pick(eventLabels,String(code??'').split(':')[0],t,t('Altă acțiune înregistrată','Other recorded action'));

@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, RefreshCw, Search, ArrowUpRight } from 'lucide-react';
 import { api } from './api';
 import { Field } from './Fields';
+import { ReimbursementWorkspace } from './ReimbursementWorkspace';
 import { displayDate, displayDateTime } from './i18n.mjs';
 import { formatMoney, compare } from './decimal.mjs';
-import { financeViews, financeBucket, financeInView, financeStateLabel, financeNextStep, financeFilter, financeTotals, financeCsvCell } from './financeWorklist.mjs';
+import { financeViews, financeBucket, financeInView, financeStateLabel, financeNextStep, financeFilter, financeTotals, financeCsvCell, paymentStateLabel, paymentNextStep } from './financeWorklist.mjs';
 
 type Any = Record<string,any>;
 const viewNames:Record<string,[string,string]>={
   active:['Active','Active'],
   review:['De revizuit','To review'],
   erp:['ERP de procesat','ERP work'],
-  payment:['De plată / verificat plata','Reimbursements to check'],
+  payment:['Rambursări','Reimbursements'],
   finish:['De finalizat','To close'],
   waiting:['În așteptare / ciorne','Waiting / drafts'],
   archive:['Arhivă','Archive'],
@@ -109,7 +110,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
         t('Card RON','Card RON'),t('Total RON','Total RON'),t('Închis la','Closed on'),
       ];
       const values=current.map(r=>[
-        r.number,r.employeeName,r.employeeWorker,r.costCenter,r.purpose,financeStateLabel(r.state,t),financeNextStep(r.state,t),
+        r.number,r.employeeName,r.employeeWorker,r.costCenter,r.purpose,financeStateLabel(r.state,t)+(r.paymentState?' / '+paymentStateLabel(r.paymentState,t):''),r.paymentState?paymentNextStep(r.paymentState,t):financeNextStep(r.state,t),
         r.updated?displayDateTime(r.updated,t):'',r.postedAt?displayDateTime(r.postedAt,t):'',r.erpReference,
         r.personal??'0',r.card??'0',r.total??'0',r.closedAt?displayDateTime(r.closedAt,t):'',
       ]);
@@ -138,7 +139,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
         {v==='payment'&&rows!==null&&<small>{amount(financeTotals(list).payment)}</small>}
       </button>)}
     </nav>
-    <div className="finance-focus-content">
+    {view==='payment'?<ReimbursementWorkspace t={t} open={(id:string)=>open(id,'erp')} onChanged={load}/>:<div className="finance-focus-content">
       <div className="section-heading">
         <div>
           <h3>{view==='active'?t('Deconturi active','Active reports'):view==='archive'?t('Arhivă deconturi','Report archive'):name(view)}</h3>
@@ -203,7 +204,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
           <th className="right">{view==='payment'?t('Rambursare RON','Reimbursement RON'):t('Total RON','Total RON')}</th><th>{t('Acțiuni','Actions')}</th></tr></thead>
         <tbody>{shown.map(r=><tr key={r.id}>
           <td>{view==='erp'&&r.state==='READY_FOR_ERP'&&<label className="master-history-toggle"><input type="checkbox" checked={erpSelection.includes(r.id)} disabled={erpBusy} onChange={e=>ErpSelection(old=>e.target.checked?[...old,r.id]:old.filter(id=>id!==r.id))} aria-label={t('Selectează decontul ','Select report ')+r.number}/></label>}<button className="report-link" type="button" onClick={()=>openRow(r)}><strong>{r.number}</strong><small>{r.purpose||t('Decont fără titlu','Untitled report')}</small></button><small>{r.employeeName||'—'}{r.employeeWorker?' · '+r.employeeWorker:''}</small></td>
-          <td><span className={'badge '+String(r.state).toLowerCase()}>{financeStateLabel(r.state,t)}</span><small className="finance-row-next">{financeNextStep(r.state,t)}</small></td>
+          <td><span className={'badge '+String(r.state).toLowerCase()}>{financeStateLabel(r.state,t)}</span>{r.paymentState&&<small>{paymentStateLabel(r.paymentState,t)}</small>}<small className="finance-row-next">{r.paymentState?paymentNextStep(r.paymentState,t):financeNextStep(r.state,t)}</small></td>
           <td>{date(view==='archive'?r.closedAt||r.updated:view==='payment'?r.postedAt:r.updated)}</td>
           <td className="right amount">{amount(view==='payment'?r.personal:r.total)}{view!=='payment'&&<small>{paymentType(r)}</small>}</td>
           <td><div className="finance-row-actions">
@@ -223,6 +224,6 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
       {selected.length>pageSize&&<div className="actions finance-pagination"><button type="button" className="secondary" disabled={currentPage===0} onClick={()=>{Page(currentPage-1);Detail(null);}}>{t('Anterior','Previous')}</button>
         <span>{currentPage*pageSize+1}–{Math.min(selected.length,(currentPage+1)*pageSize)} / {selected.length}</span>
         <button type="button" className="secondary" disabled={(currentPage+1)*pageSize>=selected.length} onClick={()=>{Page(currentPage+1);Detail(null);}}>{t('Următor','Next')}</button></div>}
-    </div>
+    </div>}
   </section>;
 }

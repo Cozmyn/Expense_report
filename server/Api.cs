@@ -271,6 +271,8 @@ public static class Api
                     new
                     {
                         report = View(r, OcrAccess.CanReadTools(r, c.User)),
+                        payment = await db.PaymentItems.AsNoTracking().Where(p=>p.ReportId==id&&p.State!="Cancelled")
+                            .Select(p=>new{p.State,p.UpdatedAt}).SingleOrDefaultAsync(),
                         financeCanEdit = c.User.IsInRole("Finance") && States.FinanceCanCorrect(r.State)
                             && !await db.Batches.AnyAsync(b=>b.ReportId==id && (b.State=="Exported" || b.State=="Posted")),
                         managerName = await db.Users.Where(u => u.Id == r.ManagerId)

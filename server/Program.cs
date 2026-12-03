@@ -603,6 +603,7 @@ LegalCenter.Map(app, api);
 Api.Map(api);
 Admin.Map(api);
 Finance.Map(api);
+Reimbursements.Map(api);
 FinancialCalculations.Map(api);
 TaxPolicies.Map(api);
 SupplierOcrTemplates.Map(api);

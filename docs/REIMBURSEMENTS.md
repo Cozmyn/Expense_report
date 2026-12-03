@@ -1,0 +1,22 @@
+# Employee reimbursements / Rambursări angajați
+
+Finance prepares lots from current ERP-posted, unclosed reports with positive personal amounts. Company card amounts are excluded. Verify external payment history, including payments predating this release. Bank details are restricted to Finance, validated and independently verified; lists and audit show only the last four IBAN characters. Protected snapshots and exact exported files use the application Data Protection key ring. Back up the key ring securely.
+
+## ING MT100 domestic RON
+
+Official format: https://business.ing.ro/ing2/ingdocuments/MT100-file-formats.pdf (sections File header and Domestic payment).
+
+The serializer emits a header with exact total and count, followed by orders with references, value date, RON amount, payer, ING debit IBAN, beneficiary IBAN/name and remittance. ASCII, CRLF. No budget or foreign-currency orders. Export is disabled unless deployment has configured and validated these settings:
+
+- Payments__BankFormat=ING_MT100_DOMESTIC_V1
+- Payments__DebitIban (actual authorised ING RON account)
+- Payments__PayerName (actual company account holder)
+- Payments__BankTemplateVerified=true (only after controlled synthetic import acceptance)
+
+The date is the Romanian local date at approval. The approved file is stored encrypted and its SHA-256 verified on every download; changes to configuration do not change a previously approved file. No direct bank submission or automatic transfer is implemented. Import once in ING Business under Administration and Tools / Import templates / MT100 domestic payments, then record acceptance and separately verify each actual payment. Do not retry an uncertain or rejected transfer automatically. Only never-exported lots can be cancelled.
+
+Run the reviewed additive schema release 16 migration before runtime, on SQLite or PostgreSQL. Existing records are not overwritten. Test with synthetic recipients before using real employee accounts.
+
+## Notifications
+
+One approval request with employee in CC, a final manager approval message and processed-for-payment confirmation upon recorded ING import. Daily manager digests start at 08:00 Europe/Bucharest and only include pending reports. Draft reminders occur after 3 and 7 days of inactivity, at most twice. Other status changes remain in the application. SMTP configuration and delivery must be validated in deployment.

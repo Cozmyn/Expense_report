@@ -728,6 +728,8 @@ public class Reports(Db db, Posting? posting = null)
             if (action == "close")
             {
                 Guard.Require(r.State == States.Posted, "state", "Decontul nu este postat.", "Report is not posted.");
+                Guard.Require(r.EmployeeId!=Actor(u),"forbidden","Un alt utilizator Finance trebuie să închidă decontul propriu.","Another Finance user must close your own report.",403);
+                await Reimbursements.RequireCanClose(db, r.Id);
                 r.State = States.Closed;
             }
             else if (action == "return")

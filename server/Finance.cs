@@ -508,7 +508,7 @@ public static class Finance
                     }
                     var results=new List<object>();
                     foreach(var item in input.Items)
-                        results.Add(await PostingWorkflow.Export(item.Id,new VersionRequest(item.Version),db,svc,posting,store,c));
+                        results.Add(await PostingWorkflow.Export(item.Id,new VersionRequest(item.Version,null,null),db,svc,posting,store,c));
                     return new {count=results.Count,results};
                 }));
         f.MapPost(
@@ -583,6 +583,7 @@ public static class Finance
                             "Se poate redeschide numai un export postat.",
                             "Only a posted export can be reopened."
                         );
+                        await Reimbursements.RequireCanReopen(db, r.Id);
                         b.State = "Reversed";
                         svc.Snapshot(r, c.User);
                         r.State = States.Reapproval;

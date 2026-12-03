@@ -94,7 +94,7 @@ import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview'
 import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
 import { FinanceQueue, BatchPanel } from './FinanceQueues';
-import { financeNextStep, financeStateLabel } from './financeWorklist.mjs';
+import { financeNextStep, financeStateLabel, paymentStateLabel, paymentNextStep } from './financeWorklist.mjs';
 import { ManagerNextActions } from './ManagerFinanceActions';
 import { MasterPage, UsersPage, CardsPage, DelegationPage, DataPage } from './AdminPages';
 import SupplierTemplates from './SupplierTemplates';
@@ -1461,6 +1461,7 @@ function ReportDetail({
         <div>
           <strong>{financeStateLabel(r.state,t)}</strong>
           <p>{financeNextStep(r.state,t)}</p>
+          {detail.payment&&<div role="status"><strong>{paymentStateLabel(detail.payment.state,t)}</strong><p>{paymentNextStep(detail.payment.state,t)}</p></div>}
           {visibleIssues.length > 0 && ['FINANCE_REVIEW','FINANCE_CORRECTION','READY_FOR_ERP','PENDING_VENDOR','PENDING_CARD_MATCH'].includes(r.state) &&
             <small>{visibleIssues.filter((p:Any)=>p.blocking).length} {t('verificări blocante','blocking checks')} · {visibleIssues.filter((p:Any)=>!p.blocking).length} {t('atenționări','warnings')}</small>}
           {selfFinance && <small>{t('Decont propriu: verificarea finală necesită alt utilizator Finance.','Your own report requires an independent Finance reviewer.')}</small>}
@@ -1468,6 +1469,7 @@ function ReportDetail({
         {['READY_FOR_ERP','ERP_EXPORTED','POSTED'].includes(r.state) && tab!=='erp' && <button className="secondary" type="button"
           onClick={()=>{if(routingDirty && !window.confirm(t('Renunți la planul nesalvat?','Discard the unsaved approval plan?')))return;T('erp');}}>{t('Deschide etapa ERP','Open ERP stage')}</button>}
       </section>}
+      {!financeWorkspace&&!editing&&detail.payment&&<section className="report-next-step" aria-label={t('Stare rambursare','Reimbursement status')}><strong>{paymentStateLabel(detail.payment.state,t)}</strong><p>{displayDateTime(detail.payment.updatedAt,t)}</p></section>}
       {nextStep && !headerSetup && !financeWorkspace && (
         <section className="report-next-step" aria-label={t('Următorul pas', 'Next step')}>
           <strong>{t('Următorul pas', 'Next step')}</strong>

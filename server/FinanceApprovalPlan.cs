@@ -157,6 +157,8 @@ public static class FinanceApprovalPlan
                 .Where(b=>ids.Contains(b.ReportId) && (b.State=="Exported" || b.State=="Posted"))
                 .Select(b=>new {b.ReportId,b.State,b.Revision,b.Cycle,b.Reference,b.PostedAt}).ToListAsync();
             var activeBatches=batches.Select(b=>b.ReportId).ToHashSet();
+            var paymentStates=await db.PaymentItems.AsNoTracking().Where(p=>ids.Contains(p.ReportId)&&p.State!="Cancelled")
+                .ToDictionaryAsync(p=>p.ReportId,p=>p.State);
             var postedBatches=batches.Where(b=>b.State=="Posted").ToLookup(b=>b.ReportId);
             var users=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.Name);
             var approvals=(await db.Decisions.AsNoTracking().Where(d=>ids.Contains(d.ReportId) && d.Action=="approve")
@@ -183,7 +185,9 @@ public static class FinanceApprovalPlan
                     r.Id,r.Number,r.Purpose,r.EmployeeId,r.EmployeeWorker,r.CostCenter,
                     employeeName=users.GetValueOrDefault(r.EmployeeId)??r.EmployeeName,
                     r.State,r.Version,r.Created,r.Updated,closedAt,
-                    postedAt=posted?.PostedAt,erpReference=posted?.Reference,paymentCandidate,
+                    postedAt=posted?.PostedAt,erpReference=posted?.Reference,
+                    paymentCandidate=paymentCandidate && paymentStates.GetValueOrDefault(r.Id)!="Paid",
+                    paymentState=paymentStates.GetValueOrDefault(r.Id),
                     canEdit=States.FinanceCanCorrect(r.State) && !activeBatches.Contains(r.Id),
                     r.Payment,r.CardId,
                     payments=lines.Select(l=>l.Data().Payment).Append(r.Payment).Where(p=>!string.IsNullOrEmpty(p)).Distinct(),

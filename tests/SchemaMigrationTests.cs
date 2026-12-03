@@ -18,6 +18,7 @@ public class SchemaMigrationTests
         await SchemaUpgrades.VerifyRuntime(db);
         Assert.True(await db.SchemaReleases.AnyAsync(x => x.Id == 14));
         Assert.True(await db.SchemaReleases.AnyAsync(x => x.Id == 15));
+        Assert.True(await db.SchemaReleases.AnyAsync(x => x.Id == 16));
         Assert.True(await db.SchemaReleases.AnyAsync(x => x.Id == 13));
         // Re-running the privileged job is harmless and does not touch data.
         await SchemaUpgrades.Apply(db);
@@ -36,7 +37,9 @@ public class SchemaMigrationTests
         db.Reports.Add(report);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        await db.Database.ExecuteSqlRawAsync("DELETE FROM \"SchemaReleases\" WHERE \"Id\" = 15");
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM \"SchemaReleases\" WHERE \"Id\" IN (15,16)");
+        await db.Database.ExecuteSqlRawAsync("DROP TABLE \"PaymentItems\"");
+        await db.Database.ExecuteSqlRawAsync("DROP TABLE \"EmployeeBankAccounts\"");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Reports\" DROP COLUMN \"ApprovalOverrideManagerId\"");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Lines\" DROP COLUMN \"ApprovalManagerId\"");
         await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Decisions\" DROP COLUMN \"ApprovalManagerId\"");
@@ -68,7 +71,7 @@ public class SchemaMigrationTests
         var userAfter = await db.Users.AsNoTracking()
             .OrderBy(u => u.UserName).Select(u => new { u.Id, u.UserName, u.PasswordHash }).ToListAsync();
         Assert.Equal(userBefore, userAfter);
-        Assert.Equal(15, await db.SchemaReleases.MaxAsync(x => x.Id));
+        Assert.Equal(16, await db.SchemaReleases.MaxAsync(x => x.Id));
         await SchemaUpgrades.Apply(db);
         await SchemaUpgrades.VerifyRuntime(db);
     }
@@ -146,6 +149,12 @@ public class SchemaMigrationTests
             Assert.DoesNotContain("NOT NULL", column);
         foreach (var column in newColumns.Distinct())
             generated = generated.Replace(column + "\n", "");
+        // Remove only the new release-16 table and index statements; the
+        // historical baseline remains byte-for-byte checked.
+        generated = System.Text.RegularExpressions.Regex.Replace(generated,
+            @"(?ms)^CREATE TABLE ""(?:EmployeeBankAccounts|PaymentItems)"" \(.*?^\);\n\n", "");
+        generated = System.Text.RegularExpressions.Regex.Replace(generated,
+            @"(?m)^CREATE (?:UNIQUE )?INDEX ""IX_PaymentItems_[^""]+""[^;]*;\n\n", "");
         Assert.Equal(generated.Trim(), baseline.Replace("\r\n", "\n").Trim());
         await SchemaUpgrades.Apply(db);
         await SchemaUpgrades.VerifyRuntime(db);

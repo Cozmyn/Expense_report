@@ -42,6 +42,8 @@ public static class SchemaUpgrades
     private static readonly IReadOnlyDictionary<string, string> SqlHashes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["016-reimbursements.sqlite.sql"] = "DD8A7FEE8886849467BB8125B4A56E38711EB07BA73C5CC49C31ED8A16C7276C",
+            ["016-reimbursements.postgres.sql"] = "AFEF2379B08E0998B5C4D3EE10538507830A8E713D006BC41DF29C4A9AC0940F",
             ["015-finance-approval-plan.sqlite.sql"] = "B85C424F9AB75073F93403E83100A7E8BBC7D2969B4618D15ED84370BAA354E6",
             ["015-finance-approval-plan.postgres.sql"] = "B85C424F9AB75073F93403E83100A7E8BBC7D2969B4618D15ED84370BAA354E6",
             ["001-baseline.sqlite.sql"] = "A79ADBF1DD44568B1C378FAE7AF7EE62B2DE761401F629FB2DA48CC6746E6B22",
@@ -123,12 +125,25 @@ public static class SchemaUpgrades
         await db.Database.ExecuteSqlRawAsync(ReviewedSql(db, "015-finance-approval-plan"));
     }
 
+    private static readonly string[] PaymentTables = ["EmployeeBankAccounts", "PaymentItems"];
+
+    private static async Task ApplyPaymentMigration(Db db, bool unversioned)
+    {
+        var existing = 0;
+        foreach (var table in PaymentTables)
+            if (await TableExists(db, table)) existing++;
+        if (existing == PaymentTables.Length && unversioned) return;
+        if (existing != 0)
+            throw new InvalidOperationException("Unexpected partial or unstamped reimbursement schema.");
+        await db.Database.ExecuteSqlRawAsync(ReviewedSql(db, "016-reimbursements"));
+    }
+
     public static async Task VerifyRuntime(Db db)
     {
-        if (!await HasVerifiedBaseline(db) || !await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id == 15))
+        if (!await HasVerifiedBaseline(db) || !await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id == 16))
             throw new InvalidOperationException(
-                "Database release 15 is required. Apply reviewed schema migrations with the isolated --migrate job.");
-        if (await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id > 15))
+                "Database release 16 is required. Apply reviewed schema migrations with the isolated --migrate job.");
+        if (await db.SchemaReleases.AsNoTracking().AnyAsync(x => x.Id > 16))
             throw new InvalidOperationException("Database schema is newer than this application image.");
         await VerifyModel(db);
     }
@@ -147,21 +162,26 @@ public static class SchemaUpgrades
         if (hasReleases)
         {
             var version = await db.SchemaReleases.AsNoTracking().MaxAsync(r => (int?)r.Id) ?? 0;
-            if (version > 15)
+            if (version > 16)
                 throw new InvalidOperationException("Refusing to downgrade a newer database schema.");
             if (version >= 13)
             {
                 // Existing verified baselines must never be silently repaired.
-                if (version == 15)
+                if (version == 16)
                     await VerifyModel(db);
                 else
                 {
-                    await VerifyModel(db, beforeApprovalMigration: true);
-                    await ApplyApprovalMigration(db, unversioned: false);
+                    await VerifyModel(db, beforeApprovalMigration: version < 15, beforePaymentMigration: true);
+                    if (version < 15)
+                    {
+                        await ApplyApprovalMigration(db, unversioned: false);
+                        if (version == 13)
+                            db.SchemaReleases.Add(new() { Id = 14, Name = "Explicit, pinned transactional migration baseline" });
+                        db.SchemaReleases.Add(new() { Id = 15, Name = "Finance approval plans and per-receipt approvers" });
+                    }
+                    await ApplyPaymentMigration(db, unversioned: false);
                     await VerifyModel(db);
-                    if (version == 13)
-                        db.SchemaReleases.Add(new() { Id = 14, Name = "Explicit, pinned transactional migration baseline" });
-                    db.SchemaReleases.Add(new() { Id = 15, Name = "Finance approval plans and per-receipt approvers" });
+                    db.SchemaReleases.Add(new() { Id = 16, Name = "Employee reimbursement accounts and bank payment lots" });
                     await db.SaveChangesAsync();
                 }
                 await tx.CommitAsync();
@@ -246,6 +266,7 @@ public static class SchemaUpgrades
         }
 
         await ApplyApprovalMigration(db, unversioned: true);
+        await ApplyPaymentMigration(db, unversioned: true);
         await InstallImmutableGuards(db);
         // Never acknowledge a baseline on partially upgraded financial data.
         await VerifyModel(db);
@@ -264,6 +285,7 @@ public static class SchemaUpgrades
             (13, "Verified schema baseline"),
             (14, "Explicit, pinned transactional migration baseline"),
             (15, "Finance approval plans and per-receipt approvers"),
+            (16, "Employee reimbursement accounts and bank payment lots"),
         };
         var existing = (await db.SchemaReleases.AsNoTracking().Select(r => r.Id).ToListAsync()).ToHashSet();
         foreach (var (id, name) in releases)
@@ -387,7 +409,7 @@ public static class SchemaUpgrades
     /// Compare real columns/indexes with the EF model, including after upgrading
     /// a legacy database. A partially upgraded DB must not start as healthy.
     /// </summary>
-    public static async Task VerifyModel(Db db, bool beforeApprovalMigration = false)
+    public static async Task VerifyModel(Db db, bool beforeApprovalMigration = false, bool beforePaymentMigration = false)
     {
         var connection = db.Database.GetDbConnection();
         var close = connection.State != ConnectionState.Open;
@@ -404,6 +426,7 @@ public static class SchemaUpgrades
                 .ToList();
             foreach (var table in tables)
             {
+                if (beforePaymentMigration && PaymentTables.Contains(table.Key.Name)) continue;
                 var store = StoreObjectIdentifier.Table(table.Key.Name, table.Key.Schema);
                 var expectedColumns = table.SelectMany(e => e.GetProperties())
                     .Select(p => p.GetColumnName(store))
