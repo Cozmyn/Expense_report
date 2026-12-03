@@ -107,7 +107,7 @@ export function LegalCenterPage() {
   const email=(s:string)=>/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s)?<a href={'mailto:'+s}>{s}</a>:value(s);
   const mode=(p:Profile)=>(({'client-managed':t('Infrastructură administrată de client','Customer-managed infrastructure'),'tavro-managed':t('Infrastructură administrată de TAVRO','TAVRO-managed infrastructure'),'third-party-managed':t('Infrastructură administrată de terț','Third-party managed infrastructure')} as Record<string,string>)[p.hostingMode]||value(p.hostingMode));
   const role=(p:Profile)=>(({'licensor-only':t('Licențiator fără acces la deconturi','Licensor without access to expense data'),'processor':t('Persoană împuternicită, conform acordului aplicabil','Processor under the applicable agreement')} as Record<string,string>)[p.tavroRole]||value(p.tavroRole));
-  const document=bundle?.documents.find(d=>d.id===selected);
+  const selectedDocument=bundle?.documents.find(d=>d.id===selected);
   return <div className="legal-shell">
     <a className="legal-skip" href="#legal-main">{t('Sari la conținut','Skip to content')}</a>
     <header className="legal-topbar">
@@ -125,7 +125,7 @@ export function LegalCenterPage() {
       <main id="legal-main" className="legal-main" tabIndex={-1}>
         <div className="legal-heading">
           <span className="eyebrow">{t('JURIDIC ȘI CONFORMITATE','LEGAL AND COMPLIANCE')}</span>
-          <h1>{document?.title[lang] || t('Centrul juridic Decont','Decont legal center')}</h1>
+          <h1>{selectedDocument?.title[lang] || t('Centrul juridic Decont','Decont legal center')}</h1>
           <p>{t('Software profesional licențiat. Informații despre furnizor, drepturi, utilizare și protecția datelor.','Licensed professional software. Information on the provider, rights, use and data protection.')}</p>
         </div>
         {loadError && <p className="panel error" role="alert">{t('Documentele nu au putut fi încărcate.','Legal documents could not be loaded.')} <button type="button" className="secondary" onClick={()=>Reload(n=>n+1)}>{t('Reîncearcă','Retry')}</button></p>}
@@ -158,8 +158,8 @@ export function LegalCenterPage() {
             <div className="legal-document-list">{bundle.documents.map(d=><a key={d.id} href={'/legal/'+d.id}><FileText size={22} aria-hidden="true"/><strong>{d.title[lang]}</strong><ArrowUpRight size={17}/></a>)}</div>
             <p>{t('Accesul la documente este gratuit și nu necesită autentificare. Descărcarea nu încheie contractul B2B.','Documents are freely accessible without authentication. Downloading them does not execute the B2B agreement.')}</p>
           </section>}
-          {document&&<article className="panel legal-document" aria-label={document.title[lang]}>
-            {document.sections.map((section,i)=><section key={i}><h2>{section.title[lang]}</h2><p>{section.body[lang]}</p></section>)}
+          {selectedDocument&&<article className="panel legal-document" aria-label={selectedDocument.title[lang]}>
+            {selectedDocument.sections.map((section,i)=><section key={i}><h2>{section.title[lang]}</h2><p>{section.body[lang]}</p></section>)}
           </article>}
           {selected==='privacy'&&<section className="panel legal-document" aria-labelledby="client-profile-heading">
             <h2 id="client-profile-heading">{t('Informare specifică instalării clientului','Customer-specific installation notice')}</h2>

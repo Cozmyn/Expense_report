@@ -80,8 +80,8 @@ public static class LegalCenter
         return Email(p.ProviderEmail) && Text(p.ProviderPhone) && Email(p.ProviderPrivacyContact)
             && Pair(p.ProviderRetention) && Text(p.ClientName) && Text(p.ClientAddress)
             && Email(p.ClientPrivacyContact) && Text(p.ClientDpoContact)
-            && p.HostingMode is "client-managed" or "tavro-managed" or "third-party-managed"
-            && Text(p.HostingLocation) && p.TavroRole is "licensor-only" or "processor"
+            && (p.HostingMode is "client-managed" or "tavro-managed" or "third-party-managed")
+            && Text(p.HostingLocation) && (p.TavroRole is "licensor-only" or "processor")
             && Pair(p.ClientPurposesAndBases) && Pair(p.ClientRecipients) && Pair(p.ClientRetention) && Pair(p.ClientTransfers);
     }
 
@@ -111,7 +111,7 @@ public static class LegalCenter
             return Results.Ok(new { current.Version, current.Digest, current.Published, acknowledgedAt });
         });
         api.MapPost("/legal/acknowledgment", async (AcknowledgeInput input, IConfiguration config,
-            Db db, Reports svc, HttpContext c) =>
+            Db db, HttpContext c) =>
         {
             var current = Build(config);
             Guard.Require(current.Published && input.Confirmed && input.Version == current.Version && input.Digest == current.Digest,
