@@ -116,14 +116,14 @@ export function FinanceQueue({ t, run }: Any) {
       {!vendors.some((vendor) => vendor.state === 'Pending') && (
         <p className="muted">{t('Nicio solicitare în așteptare.', 'No pending requests.')}</p>
       )}
-      <section>
-        <h4>{t('Istoric conturi furnizori ERP', 'Supplier ERP account history')}</h4>
+      <details>
+        <summary>{t('Istoric conturi furnizori ERP', 'Supplier ERP account history')} ({accountHistory.length})</summary>
         {accountHistory.map((account) => (
           <p key={account.id}>
             CUI {account.cui} · {account.account} · {account.from} → {account.to || '∞'}
           </p>
         ))}
-      </section>
+      </details>
     </section>
   );
 }

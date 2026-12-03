@@ -1,4 +1,5 @@
 using System.Text;
+using ClosedXML.Excel;
 
 namespace Decont;
 
@@ -69,6 +70,26 @@ public static class ImportExamples
 
     public static (string[] Headers, string[][] Examples) For(string kind) =>
         Templates.TryGetValue(kind, out var template) ? template : Templates["generic"];
+
+    public static IResult Excel(string kind)
+    {
+        var (headers, _) = For(kind);
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.AddWorksheet("Import");
+        for (var n = 0; n < headers.Length; n++)
+        {
+            sheet.Column(n + 1).Style.NumberFormat.Format = "@";
+            sheet.Column(n + 1).Width = Math.Clamp(headers[n].Length + 5, 16, 36);
+            sheet.Cell(1, n + 1).Value = headers[n];
+        }
+        sheet.Row(1).Style.Font.Bold = true;
+        sheet.Row(1).Style.Fill.BackgroundColor = XLColor.LightSteelBlue;
+        sheet.SheetView.FreezeRows(1);
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return Results.File(stream.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", kind + "-import-template.xlsx");
+    }
 
     public static IResult Download(string kind)
     {

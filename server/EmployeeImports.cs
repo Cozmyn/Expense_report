@@ -87,6 +87,8 @@ public static class EmployeeImports
     {
         var admin = api.MapGroup("/admin/employee-import").RequireAuthorization(p => p.RequireRole("Admin"));
         admin.MapGet("/template", () => ImportExamples.Download("employees"));
+        admin.MapGet("/template/{kind}/xlsx", (string kind) =>
+            kind is "employees" or "managers" ? ImportExamples.Excel(kind) : Results.NotFound());
         admin.MapGet("/template/{kind}", (string kind) =>
             kind is "employees" or "managers"
                 ? ImportExamples.Download(kind)
@@ -222,6 +224,8 @@ public static class EmployeeImports
                             );
                             created.Add(new { row.Username, user.Id });
                         }
+                        svc.Log(c.User, null, "Employees", "EmployeeBatchImported",
+                            after: new { count = input.Rows.Count }, reason: input.Reason);
                         return new { count = input.Rows.Count, created };
                     }
                 )

@@ -7,6 +7,7 @@ export function localeFor(language: unknown): string;
 export function translate(ro: string, en: string, language?: unknown): string;
 export function displayDateTime(value: unknown,t?:Translate): string;
 export function displayDate(value: unknown,t?:Translate): string;
+export const auditActions: string[];
 export function eventTitle(code: unknown,t:Translate): string;
 export const vocabulary: Record<string,Record<string,[string,string]>>;
 export function uiLabel(group: string,key: unknown,t:Translate): string;

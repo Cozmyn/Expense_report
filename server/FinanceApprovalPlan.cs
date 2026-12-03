@@ -150,8 +150,11 @@ public static class FinanceApprovalPlan
         {
             var reports=await svc.Scope(c.User).AsNoTracking().Include(r=>r.Lines).ToListAsync();
             var ids=reports.Select(r=>r.Id).ToList();
-            var activeBatches=(await db.Batches.AsNoTracking().Where(b=>ids.Contains(b.ReportId) && (b.State=="Exported" || b.State=="Posted"))
-                .Select(b=>b.ReportId).ToListAsync()).ToHashSet();
+            var batches=await db.Batches.AsNoTracking()
+                .Where(b=>ids.Contains(b.ReportId) && (b.State=="Exported" || b.State=="Posted"))
+                .Select(b=>new {b.ReportId,b.State,b.Revision,b.Cycle,b.Reference,b.PostedAt}).ToListAsync();
+            var activeBatches=batches.Select(b=>b.ReportId).ToHashSet();
+            var postedBatches=batches.Where(b=>b.State=="Posted").ToLookup(b=>b.ReportId);
             var users=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.Name);
             var approvals=(await db.Decisions.AsNoTracking().Where(d=>ids.Contains(d.ReportId) && d.Action=="approve")
                 .ToListAsync()).ToLookup(d=>d.ReportId);
@@ -166,17 +169,25 @@ public static class FinanceApprovalPlan
                 var pending=waiting?lines.Where(l=>!approved.Contains(Effective(r,l))).ToList():new List<Line>();
                 decimal Amount(IEnumerable<Line> set,string payment)=>Rules.Money(set.Where(l=>l.Data().Payment==payment).Sum(l=>l.Final()));
                 DateTime? closedAt=r.State==States.Closed?closures[r.Id].Select(a=>(DateTime?)a.At).Max():null;
+                var posted=postedBatches[r.Id].Where(b=>b.Revision==r.Revision)
+                    .OrderByDescending(b=>b.Cycle).FirstOrDefault();
+                var personal=Amount(lines,"Personal");
+                // ERP posting is not proof of bank payment. This flag identifies
+                // only a current, posted, positive employee reimbursement for review.
+                var paymentCandidate=r.State==States.Posted && personal>0
+                    && posted?.PostedAt!=null && !string.IsNullOrWhiteSpace(posted.Reference);
                 return new {
-                    r.Id,r.Number,r.Purpose,r.EmployeeId,
+                    r.Id,r.Number,r.Purpose,r.EmployeeId,r.EmployeeWorker,r.CostCenter,
                     employeeName=users.GetValueOrDefault(r.EmployeeId)??r.EmployeeName,
                     r.State,r.Created,r.Updated,closedAt,
+                    postedAt=posted?.PostedAt,erpReference=posted?.Reference,paymentCandidate,
                     canEdit=States.FinanceCanCorrect(r.State) && !activeBatches.Contains(r.Id),
                     r.Payment,r.CardId,
                     payments=lines.Select(l=>l.Data().Payment).Append(r.Payment).Where(p=>!string.IsNullOrEmpty(p)).Distinct(),
                     cardIds=lines.Select(l=>l.Data().CardId).Append(r.CardId).Where(card=>card!=null).Distinct(),
                     approvers=required.Select(id=>new{id,name=users.GetValueOrDefault(id)??id,approved=approved.Contains(id)}),
                     receipts=lines.Count,
-                    personal=Amount(lines,"Personal"),card=Amount(lines,"CompanyCard"),
+                    personal,card=Amount(lines,"CompanyCard"),
                     total=Rules.Money(lines.Sum(l=>l.Final())),
                     pendingPersonal=Amount(pending,"Personal"),pendingCard=Amount(pending,"CompanyCard")
                 };

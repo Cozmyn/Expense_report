@@ -94,6 +94,7 @@ import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview'
 import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
 import { FinanceQueue, BatchPanel } from './FinanceQueues';
+import { financeNextStep, financeStateLabel } from './financeWorklist.mjs';
 import { ManagerNextActions } from './ManagerFinanceActions';
 import { MasterPage, UsersPage, CardsPage, DelegationPage, DataPage } from './AdminPages';
 import SupplierTemplates from './SupplierTemplates';
@@ -130,6 +131,9 @@ function App() {
   // a background report refresh must never restore data after sign-out.
   const authEpoch = useRef(0);
   const [detailError, DetailError] = useState('');
+  // Keep the selected Finance queue when returning from a report, without
+  // persisting employee search data in browser storage.
+  const [financeQueueView, FinanceQueueView] = useState('active');
   const resumeAfterLogin = useRef<{ userId: string } | null>(null);
   const page = me && !canVisit(route, me.roles) ? 'forbidden' : route.page;
   const acceptRoute = (next: AppRoute) => {
@@ -330,8 +334,8 @@ function App() {
   async function open(id: string) {
     navigate({page:'detail', reportId:id.toLowerCase(), tab:'expenses'});
   }
-  const openFinance = (id: string, edit = false) =>
-    navigate({page:'detail', workspace:'finance', edit, reportId:id.toLowerCase(), tab:'expenses'});
+  const openFinance = (id: string, edit = false, tab: AppRoute['tab'] = 'expenses') =>
+    navigate({page:'detail', workspace:'finance', edit, reportId:id.toLowerCase(), tab});
   async function refresh(id?: string) {
     const epoch = authEpoch.current;
     await load();
@@ -912,7 +916,7 @@ function App() {
                     {page === 'approvals'
                       ? t('Aprobări', 'Approvals')
                       : page === 'finance'
-                        ? t('Verificare financiară', 'Finance review')
+                        ? t('Spațiu de lucru Finance', 'Finance workspace')
                         : t('Deconturi', 'Expense reports')}
                   </h1>
                   <p>
@@ -920,8 +924,8 @@ function App() {
                       ? t('Verifică bonurile și justificările înainte să aprobi sau să respingi.',
                           'Review receipts and explanations before approving or rejecting.')
                       : page === 'finance'
-                        ? t('Identifică excepțiile, verifică documentele și continuă spre ERP.',
-                            'Find exceptions, review evidence and prepare reports for ERP.')
+                        ? t('Rezolvă activitățile curente, pregătește rambursările și urmărește finalizarea. Arhiva este separată.',
+                            'Resolve current work, prepare reimbursements and track completion. The archive is separate.')
                         : t('Deschide un decont pentru documente și istoricul deciziilor.',
                             'Open a report to review documents and decision history.')}
                   </p>
@@ -964,14 +968,13 @@ function App() {
               {page === 'reports' && <section className="panel">{list(reports)}</section>}
               {page === 'finance' && (
                 <>
-                  <section className="panel lm-data-view">
-                    <div className="section-heading">
-                      <div><h2>{t('Monitorizare globală', 'Global monitoring')}</h2><p className="muted">{t('Toate deconturile, stările și valorile actualizate automat.', 'All reports, statuses and amounts refreshed automatically.')}</p></div>
-                      <button type="button" className="secondary" onClick={() => P('finance-overview')}>{t('Deschide status live', 'Open live status')}</button>
-                    </div>
-                  </section>
-                  <FinanceWorklist t={t} run={run} open={(id:string)=>openFinance(id)} edit={(id:string)=>openFinance(id,true)} masters={masters} label={label} />
-                  <FinanceQueue t={t} run={run} />
+                  <FinanceWorklist key={me.id} t={t} open={(id:string,tab:AppRoute['tab'])=>openFinance(id,false,tab)}
+                    edit={(id:string)=>openFinance(id,true)} masters={masters} label={label}
+                    view={financeQueueView} onView={FinanceQueueView}
+                    openOverview={()=>P('finance-overview')} />
+                  <details className="panel finance-supplier-work"><summary>{t('Furnizori de completat și conturi ERP','Suppliers to resolve and ERP accounts')}</summary>
+                    <FinanceQueue t={t} run={run} />
+                  </details>
                 </>
               )}
             </>
@@ -1454,6 +1457,17 @@ function ReportDetail({
           )}
         </div>}
       </PageHeader>
+      {financeWorkspace && !editing && <section className="report-next-step finance-current-step" aria-label={t('Stare și următorul pas','Status and next step')}>
+        <div>
+          <strong>{financeStateLabel(r.state,t)}</strong>
+          <p>{financeNextStep(r.state,t)}</p>
+          {visibleIssues.length > 0 && ['FINANCE_REVIEW','FINANCE_CORRECTION','READY_FOR_ERP','PENDING_VENDOR','PENDING_CARD_MATCH'].includes(r.state) &&
+            <small>{visibleIssues.filter((p:Any)=>p.blocking).length} {t('verificări blocante','blocking checks')} · {visibleIssues.filter((p:Any)=>!p.blocking).length} {t('atenționări','warnings')}</small>}
+          {selfFinance && <small>{t('Decont propriu: verificarea finală necesită alt utilizator Finance.','Your own report requires an independent Finance reviewer.')}</small>}
+        </div>
+        {['READY_FOR_ERP','ERP_EXPORTED','POSTED'].includes(r.state) && tab!=='erp' && <button className="secondary" type="button"
+          onClick={()=>{if(routingDirty && !window.confirm(t('Renunți la planul nesalvat?','Discard the unsaved approval plan?')))return;T('erp');}}>{t('Deschide etapa ERP','Open ERP stage')}</button>}
+      </section>}
       {nextStep && !headerSetup && !financeWorkspace && (
         <section className="report-next-step" aria-label={t('Următorul pas', 'Next step')}>
           <strong>{t('Următorul pas', 'Next step')}</strong>
@@ -2122,7 +2136,10 @@ function ReportDetail({
             change={change}
           />
           {finance && <BatchPanel report={r} me={me} t={t} run={run} refresh={refresh} />}
-          {financeWorkspace && finance && !selfFinance && r.state === 'POSTED' && <button className="primary" disabled={busy} onClick={()=>action('close')}>{t('Închide decontul','Close report')}</button>}
+          {financeWorkspace && finance && !selfFinance && r.state === 'POSTED' && <div className="finance-close-step">
+            <p className="small muted">{t('Postarea ERP nu confirmă plata bancară. Verifică separat dacă rambursarea personală a fost efectuată, înainte de închiderea decontului.','ERP posting does not confirm bank payment. Separately verify any employee reimbursement before closing the report.')}</p>
+            <button className="primary" disabled={busy} onClick={()=>{if(window.confirm(t('Confirmi închiderea decontului după verificarea operațiunilor externe aplicabile?','Close the report after checking the applicable external operations?')))void action('close');}}>{t('Închide decontul','Close report')}</button>
+          </div>}
         </section>
       )}
       {!editing && decision && <ManagerDecisionPanel report={{id:r.id,number:r.number,version:Number(r.version),revision:Number(r.revision),purpose:r.purpose,employeeName:r.employeeName}}

@@ -18,6 +18,7 @@ public static class CostCenterOwnerImports
             .RequireAuthorization(p => p.RequireRole("Admin"));
 
         root.MapGet("/template", () => ImportExamples.Download("cost-center-owners"));
+        root.MapGet("/template/xlsx", () => ImportExamples.Excel("cost-center-owners"));
         root.MapPost("/import/preview", async (HttpContext c, Db db) =>
         {
             var (rows, hash) = await SpreadsheetImports.Upload(c);
@@ -65,9 +66,12 @@ public static class CostCenterOwnerImports
                     foreach (var entry in input.Rows)
                         assignments.Add((entry, await Validate(entry, db)));
 
+                    var changed = new HashSet<string>();
                     foreach (var (entry, manager) in assignments)
                     {
                         var owner = await db.CostCenterOwners.FindAsync(entry.CostCenterCode);
+                        if (owner?.ManagerId == manager.Id) continue;
+                        changed.Add(entry.CostCenterCode);
                         var before = owner == null ? null : new { owner.ManagerId, owner.UpdatedAt, owner.UpdatedBy };
                         if (owner == null)
                         {
@@ -83,7 +87,7 @@ public static class CostCenterOwnerImports
                     // Flush under the atomic transaction so the route resolver reads
                     // the complete new mapping before updating pending approvals.
                     await db.SaveChangesAsync();
-                    var changed = input.Rows.Select(x => x.CostCenterCode).ToHashSet();
+                    // Only changed ownership needs re-routing; reimporting identical owners is a no-op.
                     var pending = await db.Reports.Where(r =>
                             r.State == States.Manager || r.State == States.Reapproval)
                         .Include(r => r.Lines).ToListAsync();
@@ -101,7 +105,10 @@ public static class CostCenterOwnerImports
                             input.Reason);
                         await svc.Notify(report, report.ManagerId, "ReapprovalRequired");
                     }
-                    return new { count = assignments.Count };
+                    svc.Log(c.User, null, "CostCentreOwners", "CostCenterOwnerBatchImported",
+                        after: new { count = assignments.Count, changed = changed.Count, unchanged = assignments.Count - changed.Count },
+                        reason: input.Reason);
+                    return new { count = assignments.Count, changed = changed.Count, unchanged = assignments.Count - changed.Count };
                 })
         );
     }

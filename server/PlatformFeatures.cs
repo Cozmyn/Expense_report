@@ -360,21 +360,36 @@ public static class PlatformFeatures
     public static IQueryable<Audit> AuditQuery(Db db, HttpContext c)
     {
         var q = db.Audits.AsQueryable();
-        var search = c.Request.Query["q"].ToString();
-        var actor = c.Request.Query["actor"].ToString();
+        var search = c.Request.Query["q"].ToString().Trim();
+        var actor = c.Request.Query["actor"].ToString().Trim();
         var action = c.Request.Query["action"].ToString();
         if (search != "")
-            q = q.Where(a => a.Entity.Contains(search) || (a.Reason != null && a.Reason.Contains(search)));
+        {
+            var term = search.ToUpperInvariant();
+            q = q.Where(a => a.Entity.ToUpper().Contains(term)
+                || (a.Reason != null && a.Reason.ToUpper().Contains(term))
+                || db.Reports.Any(r => r.Id == a.ReportId && r.Number.ToUpper().Contains(term)));
+        }
         if (actor != "")
-            q = q.Where(a => a.Actor == actor);
+        {
+            var term = actor.ToUpperInvariant();
+            q = q.Where(a => a.Actor == actor || db.Users.Any(u => u.Id == a.Actor
+                && (u.Name.ToUpper().Contains(term) || (u.NormalizedUserName != null && u.NormalizedUserName.Contains(term)))));
+        }
         if (action != "")
             q = q.Where(a => a.Action == action);
-        if (DateTime.TryParse(c.Request.Query["from"], out var from))
-            q = q.Where(a => a.At >= from);
-        if (DateTime.TryParse(c.Request.Query["to"], out var to))
+        if (DateOnly.TryParseExact(c.Request.Query["from"].ToString(), "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var from))
         {
-            to = to.Date.AddDays(1);
-            q = q.Where(a => a.At < to);
+            var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            q = q.Where(a => a.At >= start);
+        }
+        if (DateOnly.TryParseExact(c.Request.Query["to"].ToString(), "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var to)
+            && to < DateOnly.MaxValue)
+        {
+            var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            q = q.Where(a => a.At < end);
         }
         return q;
     }

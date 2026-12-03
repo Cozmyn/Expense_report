@@ -296,7 +296,8 @@ public static class Api
                             .ToListAsync(),
                         issues,
                         pendingIntake,
-                        timeline = await db.Audits.Where(a => a.ReportId == id).OrderBy(a => a.At).ToListAsync(),
+                        timeline = await AuditViews.Read(db, await db.Audits.Where(a => a.ReportId == id)
+                            .OrderBy(a => a.At).ThenBy(a => a.Id).ToListAsync()),
                         decisions = await db.Decisions.Where(d => d.ReportId == id).ToListAsync(),
                         comments = await db.Comments.Where(x => x.ReportId == id).OrderBy(x => x.At).ToListAsync(),
                         snapshots = await db

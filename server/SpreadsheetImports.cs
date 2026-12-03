@@ -9,7 +9,7 @@ namespace Decont;
 
 public static class SpreadsheetImports
 {
-    public static List<string[]> Read(string name, byte[] bytes)
+    public static List<string[]> Read(string name, byte[] bytes, bool preserveEmptyRows = false)
     {
         Guard.Require(
             bytes.Length <= 5 * 1024 * 1024,
@@ -22,7 +22,8 @@ public static class SpreadsheetImports
             var text = Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
             return Csv.Read(
                 text,
-                text.Split('\n')[0].Count(c => c == ';') > text.Split('\n')[0].Count(c => c == ',') ? ';' : ','
+                text.Split('\n')[0].Count(c => c == ';') > text.Split('\n')[0].Count(c => c == ',') ? ';' : ',',
+                preserveEmptyRows
             );
         }
         Guard.Require(
@@ -79,7 +80,7 @@ public static class SpreadsheetImports
                     : cell.GetString()
                 );
             }
-            if (values.Any(x => x != ""))
+            if (preserveEmptyRows || values.Any(x => x != ""))
                 rows.Add(values.ToArray());
         }
         return rows;
@@ -91,7 +92,7 @@ public static class SpreadsheetImports
             rows.Select(row => string.Join(",", row.Select(x => "\"" + x.Replace("\"", "\"\"") + "\"")))
         );
 
-    public static async Task<(List<string[]>, string)> Upload(HttpContext c)
+    public static async Task<(List<string[]>, string)> Upload(HttpContext c, bool preserveEmptyRows = false)
     {
         var form = await c.Request.ReadFormAsync();
         var file =
@@ -99,132 +100,37 @@ public static class SpreadsheetImports
         using var ms = new MemoryStream();
         Guard.Require(file.Length <= 5 * 1024 * 1024, "size", "Fișier prea mare.", "File too large.");
         await file.CopyToAsync(ms);
-        Guard.Require(
-            await c.RequestServices.GetRequiredService<IDocumentScanner>().Clean(ms.ToArray(), c.RequestAborted),
-            "scan",
-            "Fișier respins de scanare.",
-            "File rejected by security scan."
-        );
-        return (Read(file.FileName, ms.ToArray()), Serialization.Hash(Convert.ToBase64String(ms.ToArray())));
+        bool clean;
+        try
+        {
+            clean = await c.RequestServices.GetRequiredService<IDocumentScanner>().Clean(ms.ToArray(), c.RequestAborted);
+        }
+        catch (Exception ex) when (!c.RequestAborted.IsCancellationRequested &&
+            (ex is IOException or System.Net.Sockets.SocketException or OperationCanceledException))
+        {
+            throw new DomainException("scan_unavailable",
+                "Verificarea de securitate nu este disponibilă momentan. Fișierul nu a fost importat. Reîncearcă mai târziu sau contactează administratorul.",
+                "Security scanning is temporarily unavailable. The file was not imported. Try again later or contact your administrator.", 503);
+        }
+        Guard.Require(clean, "scan",
+            "Fișierul nu a trecut verificarea de securitate. Nu îl importa; contactează administratorul.",
+            "The file did not pass the security check. Do not import it; contact your administrator.");
+        try
+        {
+            return (Read(file.FileName, ms.ToArray(), preserveEmptyRows), Serialization.Hash(Convert.ToBase64String(ms.ToArray())));
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or FormatException or InvalidOperationException or System.Xml.XmlException or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException)
+        {
+            throw new DomainException("file_format",
+                "Fișierul nu poate fi citit. Deschide-l în Excel și salvează-l din nou ca XLSX sau CSV UTF-8.",
+                "The file cannot be read. Open it in Excel and save it again as XLSX or UTF-8 CSV.");
+        }
     }
 
     public static void Map(RouteGroupBuilder api)
     {
         var config = api.MapGroup("/configuration/import").RequireAuthorization(p => p.RequireRole("Finance", "Admin"));
-        config.MapPost(
-            "/preview",
-            async (HttpContext c, Db db) =>
-            {
-                var (rows, hash) = await Upload(c);
-                var kind = c.Request.Form["kind"].ToString();
-                Guard.Require(rows.Count > 1, "rows", "Fișierul este gol.", "File is empty.");
-                List<MasterInput> items = [];
-                List<object> errors = [];
-                for (int row = 1; row < rows.Count; row++)
-                {
-                    try
-                    {
-                        string Get(string k, string fallback = "")
-                        {
-                            var index = Array.IndexOf(rows[0], k);
-                            return index >= 0 && index < rows[row].Length ? rows[row][index] : fallback;
-                        }
-                        var json = Get("json", "{}");
-                        if (kind == "costCenters" && Array.IndexOf(rows[0], "erpCode") >= 0)
-                            json = Serialization.Write(new { erpCode = Get("erpCode") });
-                        if (kind == "cards" && Array.IndexOf(rows[0], "lastFour") >= 0)
-                        {
-                            var cardData = new Dictionary<string, string>
-                            {
-                                ["lastFour"] = Get("lastFour"),
-                                ["issuer"] = Get("issuer"),
-                                ["currency"] = Get("currency", "RON"),
-                            };
-                            var ownerUsername = Get("ownerUsername");
-                            if (ownerUsername != "")
-                            {
-                                var owner = await db.Users.SingleOrDefaultAsync(u =>
-                                    u.NormalizedUserName == ownerUsername.Trim().ToUpperInvariant());
-                                Guard.Require(owner != null, "owner",
-                                    "Titularul cardului nu există: " + ownerUsername,
-                                    "Card owner does not exist: " + ownerUsername);
-                                cardData["ownerId"] = owner!.Id;
-                            }
-                            json = Serialization.Write(cardData);
-                        }
-                        var i = new MasterInput(
-                            kind,
-                            Get("code"),
-                            Get("nameRo"),
-                            Get("nameEn", Get("nameRo")),
-                            json,
-                            DateOnly.Parse(Get("from")),
-                            Get("to") == "" ? null : DateOnly.Parse(Get("to")),
-                            Get("active", "true").ToLowerInvariant() != "false",
-                            "Import preview"
-                        );
-                        await Validate(i, db, items);
-                        items.Add(i);
-                    }
-                    catch (Exception e)
-                        when (e is DomainException or FormatException or JsonException or InvalidOperationException)
-                    {
-                        if (e is DomainException domain)
-                            errors.Add(new { row = row + 1, message = domain.Message, ro = domain.Message, en = domain.En, code = domain.Code });
-                        else
-                            errors.Add(new { row = row + 1, message = "Date de import invalide. Verifică formatul și valorile câmpurilor.", ro = "Date de import invalide. Verifică formatul și valorile câmpurilor.", en = "Invalid import data. Check the field formats and values.", code = "invalid_import_row" });
-                    }
-                }
-                return new
-                {
-                    hash,
-                    rows = items,
-                    errors,
-                    count = items.Count,
-                };
-            }
-        );
-        config.MapPost(
-            "/confirm",
-            async (MasterBatch i, HttpContext c, Db db, Reports svc) =>
-                await Api.Atomic(
-                    db,
-                    c,
-                    i,
-                    async () =>
-                    {
-                        Guard.Reason(i.Reason);
-                        Guard.Require(
-                            i.Rows.Count is > 0 and <= 10000,
-                            "rows",
-                            "Import gol sau prea mare.",
-                            "Empty or oversized import."
-                        );
-                        List<MasterInput> validated = [];
-                        foreach (var row in i.Rows)
-                        {
-                            await Validate(row, db, validated);
-                            validated.Add(row);
-                        }
-                        foreach (var row in validated)
-                            await Create(row with { Reason = i.Reason }, db, svc, c);
-                        svc.Log(
-                            c.User,
-                            null,
-                            "Masters",
-                            "MasterBatchImported",
-                            after: new { count = i.Rows.Count },
-                            reason: i.Reason
-                        );
-                        return new { count = i.Rows.Count };
-                    }
-                )
-        );
-        config.MapGet("/template", () => ImportExamples.Download("generic"));
-        config.MapGet("/template/{kind}", (string kind) =>
-            Admin.Kinds.Contains(kind)
-                ? ImportExamples.Download(kind)
-                : Results.NotFound());
+        MasterDataImports.Map(config);
         api.MapGet("/finance/transactions/template",
             () => ImportExamples.Download("bank-statement"))
             .RequireAuthorization(p => p.RequireRole("Finance"));
@@ -575,4 +481,4 @@ public static class SpreadsheetImports
     }
 }
 
-public record MasterBatch(List<MasterInput> Rows, string Reason);
+public record MasterBatch(List<MasterInput> Rows, string Reason, string? FileName = null);

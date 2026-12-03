@@ -749,12 +749,16 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const financeMenu = financePage.getByRole('button', { name: 'Deschide meniul', exact: true });
   if (await financeMenu.isVisible()) await financeMenu.click();
   await financePage.getByRole('button', { name: 'Finance', exact: true }).click();
+  await expect(financePage.getByRole('heading',{name:/Deconturi active/})).toBeVisible();
+  await expect(financePage.getByRole('heading',{name:/Deconturi închise în perioadă/})).toHaveCount(0);
+  await financePage.getByText('Filtre suplimentare',{exact:true}).click();
   await expect(financePage.getByLabel('Angajat',{exact:true})).toBeVisible();
   await expect(financePage.getByLabel('Tip plată / card',{exact:true})).toBeVisible();
   await expect(financePage.getByLabel('Perioada de la',{exact:true})).toBeVisible();
   await expect(financePage.getByLabel('Perioada până la',{exact:true})).toBeVisible();
-  await expect(financePage.getByRole('heading',{name:/Deconturi active/})).toBeVisible();
-  await expect(financePage.getByRole('heading',{name:/Deconturi închise în perioadă/})).toBeVisible();
+  await financePage.getByRole('button',{name:/Arhivă/}).click();
+  await expect(financePage.getByRole('heading',{name:'Arhivă deconturi',exact:true})).toBeVisible();
+  await financePage.getByRole('button',{name:/Active/}).click();
   const financeRow=financePage.locator('.finance-ledger tbody tr').filter({hasText:report.purpose}).first();
   await financeRow.locator('.report-link').click();
   await expect(financePage).toHaveURL(new RegExp('/finance/reports/' + report.id + '$'));
@@ -846,6 +850,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   // must not fall through to the employee workspace or its edit permissions.
   const ownReport = await mutation(fin, '/api/reports', {purpose:'Own Finance correction '+suffix});
   await financePage.getByRole('button',{name:'Înapoi la Finance',exact:true}).click();
+  await financePage.getByRole('button',{name:/În așteptare/}).click();
   const ownRow=financePage.locator('.finance-ledger tbody tr').filter({hasText:ownReport.purpose}).first();
   await ownRow.locator('.report-link').click();
   await expect(financePage).toHaveURL(new RegExp('/finance/reports/'+ownReport.id+'$'));

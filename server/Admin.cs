@@ -401,7 +401,8 @@ public static class Admin
         api.MapGet(
                 "/audit",
                 async (Db db, HttpContext c) =>
-                    await PlatformFeatures.AuditQuery(db, c).OrderByDescending(a => a.At).Take(1000).ToListAsync()
+                    await AuditViews.Read(db, await PlatformFeatures.AuditQuery(db, c)
+                        .OrderByDescending(a => a.At).ThenByDescending(a => a.Id).Take(1000).ToListAsync())
             )
             .RequireAuthorization(p => p.RequireRole("Finance", "Admin", "Auditor"));
         admin.MapGet(

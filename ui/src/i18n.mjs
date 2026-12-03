@@ -92,6 +92,11 @@ Object.assign(eventLabels,{
   DelegationCreated:['Delegare creată','Delegation created'],
   DelegationRevoked:['Delegare revocată','Delegation revoked'],
   MasterPeriodClosed:['Perioadă de nomenclator închisă','Master data period closed'],
+  MasterVersionCreated:['Versiune de nomenclator creată','Master data version created'],
+  MasterBatchImported:['Import nomenclatoare finalizat','Master data import completed'],
+  EmployeeImported:['Cont importat','Account imported'],
+  EmployeeBatchImported:['Import conturi finalizat','Account import completed'],
+  CostCenterOwnerBatchImported:['Import responsabili finalizat','Owner import completed'],
   JobRetried:['Operațiune relansată','Job retried'],
   ReceiptCoverageConfirmed:['Număr de bonuri confirmat','Receipt coverage confirmed'],
   EvidenceArchived:['Document justificativ arhivat','Supporting document archived'],
@@ -104,6 +109,7 @@ Object.assign(eventLabels,{
   ExtractionCompleted:['Extragere document finalizată','Document extraction completed'],
   Retried:['Operațiune relansată','Operation retried'],
 });
+export const auditActions = Object.keys(eventLabels);
 export function eventTitle(code,t) {
   return pick(eventLabels,String(code??'').split(':')[0],t,t('Altă acțiune înregistrată','Other recorded action'));
 }
@@ -138,7 +144,7 @@ export const vocabulary = {
     documentType:['Tip document','Document type'],hasCompanyCui:['CUI companie pe document','Company VAT ID on document'],
     reference:['Referință','Reference'],merchant:['Comerciant','Merchant'],settledRon:['Sumă decontată RON','Settled amount (RON)'],
     month:['Lună','Month'],employee:['Angajat','Employee'],gl:['Cont GL','GL account'],state:['Stare','Status'],
-    q:['Entitate / motiv','Entity / reason'],actor:['ID utilizator','User ID'],action:['Acțiune','Action'],
+    q:['Entitate / motiv','Entity / reason'],actor:['Nume sau utilizator','Name or username'],action:['Acțiune','Action'],
     from:['Din data','From date'],to:['Până la data','To date'],code:['Cod','Code'],nameRo:['Denumire în română','Romanian name'],
     nameEn:['Denumire în engleză','English name'],
   },
@@ -149,9 +155,9 @@ export function uiLabel(group,key,t) { return pick(vocabulary[group]||{},key,t);
 export function importErrorMessage(issue,t=translate) {
   const ro=issue?.ro??issue?.message;
   const en=issue?.en;
-  if (typeof ro==='string' && typeof en==='string') return t(ro,en);
-  return t('Rând invalid. Verifică datele și șablonul de import.','Invalid row. Check the data and the import template.')
-    +(typeof issue?.code==='string'?' ('+issue.code+')':'');
+  const message=t(ro,en);
+  if (typeof message==='string' && message.trim()) return message;
+  return t('Rând invalid. Verifică datele și șablonul de import.','Invalid row. Check the data and the import template.');
 }
 export function requestErrorMessage(problem,status,t=translate) {
   const fallback = status===401?t('Autentificarea este necesară.','Authentication is required.')
@@ -161,7 +167,7 @@ export function requestErrorMessage(problem,status,t=translate) {
     :status>=500?t('Serverul nu a putut finaliza operațiunea. Încearcă din nou.','The server could not complete the operation. Please try again.')
     :t('Operațiunea nu a putut fi finalizată. Verifică datele și încearcă din nou.','The operation could not be completed. Check the details and try again.');
   const message=t(problem?.ro,problem?.en);
-  if(typeof message!=='string'||!message.trim())return fallback+(typeof problem?.code==='string'?' ('+problem.code+')':'');
+  if(typeof message!=='string'||!message.trim())return fallback;
   try {
     const issues=JSON.parse(message);
     if(Array.isArray(issues))return issues.map(i=>typeof t(i?.ro,i?.en)==='string'?t(i.ro,i.en):fallback).join('\n');

@@ -43,6 +43,9 @@ test('row-level import validation and API errors select the same language as the
   assert.equal(importErrorMessage(error,ro),'Utilizator duplicat.');
   assert.equal(importErrorMessage(error,en),'Duplicate username.');
   assert.match(importErrorMessage({message:'Old Romanian-only message',code:'old'},en),/^Invalid row/);
+  assert.doesNotMatch(importErrorMessage({code:'internal_failure'},en),/internal_failure/);
+  assert.doesNotMatch(requestErrorMessage({code:'internal_failure'},500,en),/internal_failure/);
+  assert.equal(eventTitle('MasterBatchImported',en),'Master data import completed');
   assert.equal(requestErrorMessage(error,422,en),'Duplicate username.');
   assert.match(requestErrorMessage({},403,en),/permission/);
   assert.equal(requestErrorMessage({en:JSON.stringify([{en:'First issue'},{en:'Second issue'}])},422,en),'First issue\nSecond issue');

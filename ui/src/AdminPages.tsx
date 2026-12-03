@@ -1,4 +1,4 @@
-import { displayDateTime, eventTitle } from './i18n.mjs';
+import { displayDate, displayDateTime, eventTitle } from './i18n.mjs';
 import { useEffect, useState } from 'react';
 import { Plus, ArrowUpRight, Upload, Download } from 'lucide-react';
 import { api } from './api';
@@ -194,7 +194,10 @@ export function MasterPage({ t, run, refresh }: Any) {
         </div>
       </div>
       <details className="panel admin-import"><summary>{t('Import nomenclatoare', 'Import master data')}</summary><ConfigurationImport
+        key={kind}
         kind={kind}
+        kinds={masterKinds}
+        onKindChange={(next: string) => { K(next); V({}); }}
         t={t}
         run={run}
         refresh={async () => {
@@ -387,7 +390,7 @@ export function MasterPage({ t, run, refresh }: Any) {
                     {m.code} · {t(m.nameRo, m.nameEn || m.nameRo)}
                   </strong>
                   <small>
-                    {m.from} → {m.to || '∞'}
+                    {displayDate(m.from,t)} → {m.to ? displayDate(m.to,t) : t('Fără termen', 'No end date')}
                   </small>
                 </span>
                 <button

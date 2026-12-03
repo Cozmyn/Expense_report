@@ -714,7 +714,7 @@ public record PostingInput(long Version, string Reference);
 
 public static class Csv
 {
-    public static List<string[]> Read(string source, char delimiter = ',')
+    public static List<string[]> Read(string source, char delimiter = ',', bool preserveEmptyRows = false)
     {
         List<string[]> rows = [];
         List<string> row = [];
@@ -742,7 +742,7 @@ public static class Csv
             {
                 row.Add(field.ToString().TrimEnd('\r'));
                 field.Clear();
-                if (row.Any(x => x != ""))
+                if (preserveEmptyRows || row.Any(x => x != ""))
                     rows.Add(row.ToArray());
                 row.Clear();
             }
