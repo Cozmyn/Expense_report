@@ -302,16 +302,16 @@ export default function ReceiptModal({
         ) {
           D((current: Any) => {
             const merged = { ...current, ...saved.data };
-            // A stale or incomplete private draft must not erase a new
-            // structured OCR suggestion from the same source version.
+            // Only fill missing keys from an old draft schema. An explicitly
+            // cleared value is a user decision, not a missing OCR proposal.
             for (const [key, source] of Object.entries(expense.ocrCandidate?.fields || {}) as [string, Any][]) {
               // Classification must remain an explicit boolean or null. OCR
               // text cannot turn an unanswered draft into a tax decision.
               if (key === 'hasCompanyCui' || key === 'description' || key === 'supplier') continue;
-              if ((merged[key] === '' || merged[key] == null) && source.value != null)
+              if (!Object.prototype.hasOwnProperty.call(saved.data, key) && (merged[key] === '' || merged[key] == null) && source.value != null)
                 merged[key] = source.value;
             }
-            if (merged.supplier === expense.ocrCandidate?.fields?.supplier?.value) merged.supplier = '';
+            if (!Object.prototype.hasOwnProperty.call(saved.data, 'supplier') && merged.supplier === expense.ocrCandidate?.fields?.supplier?.value) merged.supplier = '';
             if (merged.country === 'RO' && typeof merged.hasCompanyCui !== 'boolean') merged.hasCompanyCui = null;
             if (expense.sourceGroupId && typeof merged.cui === 'string' && /^R0/i.test(merged.cui.trim()))
               merged.cui = ocrReceiptCui(merged.cui) ?? merged.cui;

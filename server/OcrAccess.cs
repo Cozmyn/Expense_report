@@ -39,10 +39,10 @@ public static class OcrAccess
     // The marker is bound to the exact verification timestamp and actor.
     public static void RecordTrainingVerification(Db db, Report report, DocumentGroup group, ClaimsPrincipal user, bool authorized)
     {
-        if (!authorized || group.VerifiedAt == null || group.VerifiedBy == null) return;
+        if (!authorized || group.VerifiedAt == null || group.VerifiedBy != Reports.Actor(user)) return;
         db.Audits.Add(new Audit
         {
-            Actor = group.VerifiedBy,
+            Actor = group.VerifiedBy!,
             ReportId = report.Id,
             Entity = group.Id.ToString("D"),
             Action = TrainingAction,

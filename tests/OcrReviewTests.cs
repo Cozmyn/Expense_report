@@ -552,6 +552,72 @@ public class OcrReviewTests
         }
     }
 
+    sealed class SingleReceiptExtractor : IDocumentExtractor
+    {
+        public Task<OcrResult> Extract(byte[] bytes, string name, string mime, string? companyCui, CancellationToken ct) =>
+            Task.FromResult(ReceiptParser.Parse(
+                [new OcrPage(1, "INVOICE NO A1\n01.01.2026\nTOTAL 10.00 RON")], companyCui));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FinanceOcrOnManualOriginalPreservesSavedExpenseAndRejectsSharedDocuments(bool shared)
+    {
+        await using var f = new Factory { TestExtractor = new SingleReceiptExtractor() };
+        await f.Seed();
+        Guid id, line, doc;
+        var bytes = System.Text.Encoding.UTF8.GetBytes("synthetic original");
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            var alice = await db.Users.SingleAsync(u => u.UserName == "alice");
+            var manager = await db.Users.SingleAsync(u => u.UserName == "manager");
+            var report = new Report { EmployeeId = alice.Id, ManagerId = manager.Id,
+                Purpose = "Manual receipt", State = States.Finance };
+            var expense = new Line { Position = 1, ReportId = report.Id,
+                EstimatedRon = 42, Json = Serialization.Write(Data() with { Amount = 42 }) };
+            report.Lines.Add(expense);
+            if (shared) report.Lines.Add(new Line { Position = 2, ReportId = report.Id,
+                EstimatedRon = 42, Json = Serialization.Write(Data() with { Amount = 42 }) });
+            var source = new ReportAttachment { ReportId = report.Id, ReceiptMode = "Manual",
+                Name = "manual.pdf", Key = "finance-manual", Mime = "application/pdf", Scan = "Clean",
+                Size = bytes.Length, Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
+                CoveredLines = Serialization.Write(report.Lines.Select(l => l.Id).ToList()) };
+            report.Attachments.Add(source);
+            db.Reports.Add(report);
+            await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<IStore>().Put(source.Key, bytes, source.Mime);
+            id = report.Id; line = expense.Id; doc = source.Id;
+        }
+        var path = $"/api/reports/{id}/lines/{line}/ocr-prepare";
+        var owner = await Login(f, "alice", trainer: false);
+        Key(owner);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(path,
+            new FinanceOcrPrepare(1, doc, "Verify original"))).StatusCode);
+        var finance = await Login(f, "finance");
+        Key(finance);
+        var response = await finance.PostAsJsonAsync(path, new FinanceOcrPrepare(1, doc, "Verify original"));
+        Assert.True(response.StatusCode == (shared ? HttpStatusCode.Conflict : HttpStatusCode.OK),
+            await response.Content.ReadAsStringAsync());
+        using var check = f.Services.CreateScope();
+        var verify = check.ServiceProvider.GetRequiredService<Db>();
+        Assert.Equal(42m, (await verify.Lines.SingleAsync(l => l.Id == line)).Data().Amount);
+        Assert.Equal(shared ? 2 : 1, await verify.Lines.CountAsync());
+        Assert.Equal("Manual", (await verify.ReportAttachments.SingleAsync(a => a.Id == doc)).ReceiptMode);
+        if (shared) Assert.False(await verify.DocumentGroups.AnyAsync());
+        else
+        {
+            var group = await verify.DocumentGroups.SingleAsync();
+            Assert.Equal(line, group.ExpenseId);
+            Assert.Equal("ReviewRequired", group.State);
+            Assert.Null(group.VerifiedAt);
+            Assert.False(await verify.Audits.AnyAsync(a => a.Action == OcrAccess.TrainingAction));
+            Assert.Equal(HttpStatusCode.OK, (await finance.GetAsync(
+                $"/api/reports/{id}/documents/{doc}/groups/{group.Id}/text-lines")).StatusCode);
+        }
+    }
+
     [Fact]
     public async Task OrdinaryOwnerCanSaveExistingOcrProposalWithoutAccessToTrainingTools()
     {
