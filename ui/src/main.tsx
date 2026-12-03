@@ -34,6 +34,8 @@ import { Separator } from './components/ui/separator';
 import { AppLayout } from './components/layout/AppLayout';
 import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
+import { NotificationCenter } from './components/layout/NotificationCenter';
+import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPanel';
 import { Breadcrumbs } from './components/layout/Breadcrumbs';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
@@ -113,6 +115,7 @@ const eventLabels: Record<string, [string, string]> = {
   ReportDocumentArchived: ['Document arhivat', 'Document archived'],
   Submitted: ['Trimis la aprobare', 'Submitted for approval'],
   approve: ['Aprobat', 'Approved'],
+  PartialApproval: ['Aprobare parțială', 'Partial approval'],
   reject: ['Respins', 'Rejected'],
   Returned: ['Returnat pentru corecții', 'Returned for correction'],
   VendorRequired: ['Furnizor de înregistrat', 'Supplier registration required'],
@@ -160,6 +163,13 @@ function App() {
     [notices, Notices] = useState<Any[]>([]),
     [showNotices, SN] = useState(false),
     [sessionExpired, SessionExpired] = useState(false);
+  const [inboxStale, InboxStale] = useState(false);
+  const noticeSequence = useRef(0);
+  const reportSequence = useRef(0);
+  const inboxTrigger = useRef<HTMLButtonElement>(null);
+  const inboxReadInProgress = useRef(false);
+  const workspaceBusy = useRef(busy);
+  workspaceBusy.current = busy;
   // The URL is only a destination. All report access still goes through
   // the existing authenticated, scoped API, including after reload/login.
   const routeRef = useRef(route);
@@ -271,7 +281,7 @@ function App() {
     return () => document.removeEventListener('keydown', escape);
   }, [mobile]);
   useEffect(() => {
-    const onExpired = () => SessionExpired(true);
+    const onExpired = () => { SessionExpired(true); SN(false); noticeSequence.current++; reportSequence.current++; };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
@@ -291,12 +301,70 @@ function App() {
   }
   async function load() {
     const epoch = authEpoch.current;
+    const reportSeq = ++reportSequence.current;
+    const noticeSeq = ++noticeSequence.current;
     const [rs, ms, ns] = await Promise.all([api('/reports'), api('/masters'), api('/notices')]);
     if (epoch !== authEpoch.current) return;
-    R(rs);
+    if (reportSeq === reportSequence.current) R(rs);
     Masters(ms);
-    Notices(ns);
+    if (noticeSeq === noticeSequence.current) { Notices(ns); InboxStale(false); }
   }
+  async function refreshInbox(signal?: AbortSignal) {
+    const epoch = authEpoch.current;
+    const sequence = ++noticeSequence.current;
+    try {
+      const rows = await api<Any[]>('/notices', 'GET', undefined, {signal});
+      if (epoch === authEpoch.current && sequence === noticeSequence.current && !signal?.aborted) {
+        Notices(rows);
+        InboxStale(false);
+      }
+    } catch (e) {
+      if (epoch === authEpoch.current && sequence === noticeSequence.current && !signal?.aborted) InboxStale(true);
+      throw e;
+    }
+  }
+  async function refreshReportList(signal?: AbortSignal) {
+    const epoch = authEpoch.current;
+    const sequence = ++reportSequence.current;
+    const rows = await api<Any[]>('/reports', 'GET', undefined, {signal});
+    if (epoch === authEpoch.current && sequence === reportSequence.current && !signal?.aborted) R(rows);
+  }
+  async function readNotice(id?: string) {
+    if (inboxReadInProgress.current) return;
+    inboxReadInProgress.current = true;
+    const epoch = authEpoch.current;
+    ++noticeSequence.current;
+    try {
+      await api(id ? '/notices/' + id + '/read' : '/notices/read-all', 'POST');
+      if (epoch === authEpoch.current) await refreshInbox();
+    } finally { inboxReadInProgress.current = false; }
+  }
+  useEffect(() => {
+    if (!me || me.changePassword || sessionExpired || loading) return;
+    const controller = new AbortController();
+    let pending = false;
+    const tick = async () => {
+      if (document.hidden || pending || controller.signal.aborted) return;
+      pending = true;
+      try {
+        const requests: Promise<unknown>[] = [];
+        if (!inboxReadInProgress.current) requests.push(refreshInbox(controller.signal));
+        if (!workspaceBusy.current && ['dashboard', 'approvals', 'reports'].includes(routeRef.current.page))
+          requests.push(refreshReportList(controller.signal));
+        await Promise.allSettled(requests);
+      } finally { pending = false; }
+    };
+    const timer = window.setInterval(() => void tick(), 30000);
+    const visibility = () => { if (!document.hidden) void tick(); };
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('focus', visibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('focus', visibility);
+      controller.abort();
+    };
+  }, [me?.id, me?.changePassword, sessionExpired, loading]);
   useEffect(() => {
     api('/me')
       .then(async (u) => {
@@ -533,10 +601,16 @@ function App() {
     return 'dashboard';
   };
   const state = (s: string) => stateText[s]?.[lang === 'ro' ? 0 : 1] || s;
-  const list = (rows: Any[]) => (
-    <ReportList rows={rows} t={t} state={state} open={open} lang={lang} />
+  const list = (rows: Any[], managerQueue = false) => (
+    <ReportList rows={rows} t={t} state={state} open={open} lang={lang}
+      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} />
   );
   const approvals = approvalCounts(overviewReports, me.id);
+  const unreadCount = notices.filter(n => !n.read).length;
+  const closeInbox = (restoreFocus = true) => {
+    SN(false);
+    if (restoreFocus) inboxTrigger.current?.focus({preventScroll: true});
+  };
   return (
     <AppLayout
       skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
@@ -576,6 +650,8 @@ function App() {
                   >
                     <span className="lm-nav-icon" aria-hidden="true"><LayoutIcon name={id} fallback={Icon} /></span>
                     <span className="lm-nav-label">{text}</span>
+                    {id === 'approvals' && approvals.actionable > 0 &&
+                      <span className="nav-approval-count" aria-hidden="true">{approvals.actionable > 99 ? '99+' : approvals.actionable}</span>}
                   </button>
                 ))}
               </div>
@@ -639,15 +715,23 @@ function App() {
               {lang === 'ro' ? 'RO' : 'EN'}
             </button>
             <button
+              type="button"
               className="icon bell"
+              ref={inboxTrigger}
               aria-label={t('Notificări', 'Notifications')}
+              aria-describedby="notification-unread-label"
               aria-expanded={showNotices}
-              aria-controls="notification-list"
-              onClick={() => SN((current) => !current)}
+              aria-controls={showNotices ? 'notification-list' : undefined}
+              disabled={sessionExpired}
+              onClick={() => {
+                if (showNotices) closeInbox();
+                else { SN(true); if (!inboxReadInProgress.current) void refreshInbox().catch(() => {}); }
+              }}
             >
-              <Bell size={20} />
-              {notices.some((n) => !n.read) && <i />}
+              <Bell size={20} aria-hidden="true" />
+              {unreadCount > 0 && <span className="notification-count" data-testid="notification-count" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>}
             </button>
+            <span id="notification-unread-label" className="tw:sr-only" role="status">{unreadCount} {t('notificări necitite', 'unread notifications')}{inboxStale ? ' · ' + t('Actualizare indisponibilă', 'Refresh unavailable') : ''}</span>
             <button
               className="avatar small-avatar"
               aria-label={t('Profilul meu', 'My profile')}
@@ -658,45 +742,15 @@ function App() {
           </div>
         </Topbar>
       }
-      notifications={showNotices && (
-          <section className="notifications panel" id="notification-list" aria-label={t('Notificări', 'Notifications')}>
-            <div className="section-heading">
-              <h3>{t('Notificări', 'Notifications')}</h3>
-              <button type="button" className="icon"
-                aria-label={t('Închide notificările', 'Close notifications')} onClick={() => SN(false)}>
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
-            {!notices.length && <p>{t('Nu ai notificări noi.', 'No notifications yet.')}</p>}
-            {notices.map((n) => (
-              <button
-                key={n.id}
-                type="button"
-                className={n.read ? 'notification-item' : 'notification-item unread'}
-                onClick={() => {
-                  void run(async () => {
-                    const hasReport = !!n.reportId &&
-                      n.reportId !== '00000000-0000-0000-0000-000000000000';
-                    if (hasReport) {
-                      // Fetch the accessible report first; do not expose stale data.
-                      await open(n.reportId);
-                    } else {
-                      P(noticeDestination());
-                    }
-                    await api('/notices/' + n.id + '/read', 'POST');
-                    SN(false);
-                    await load();
-                  });
-                }}
-              >
-                <span>
-                  <strong>{eventTitle(n.event, t)}</strong>
-                  <small>{new Date(n.at).toLocaleString(lang === 'ro' ? 'ro-RO' : 'en-GB')}</small>
-                </span>
-                <ArrowUpRight size={16} aria-hidden="true" />
-              </button>
-            ))}
-          </section>
+      notifications={showNotices && !sessionExpired && (
+        <NotificationCenter notices={notices} t={t} lang={lang} stale={inboxStale}
+          trigger={inboxTrigger} close={closeInbox} eventTitle={(event:string) => eventTitle(event,t)}
+          stateLabel={state} read={readNotice}
+          refresh={() => refreshInbox()}
+          open={n => {
+            if (n.reportId && n.reportId !== '00000000-0000-0000-0000-000000000000') void open(n.reportId);
+            else P(noticeDestination());
+          }} />
       )}
     >
           {sessionExpired && (
@@ -869,7 +923,7 @@ function App() {
                 )}
               </div>
               {role('Manager') && (
-                <ManagerNextActions reports={overviewReports} open={open} t={t} />
+                <ManagerNextActions reports={overviewReports} open={open} t={t} onAll={() => P('approvals')} />
               )}
               <DashboardCharts reports={overviewReports} t={t} lang={lang} />
               <div className="dashboard-grid">
@@ -916,7 +970,7 @@ function App() {
                             'Open a report to review documents and decision history.')}
                   </p>
                 </div>
-                {role('Employee') && page !== 'finance' && (
+                {role('Employee') && page === 'reports' && (
                   <button
                     className="primary"
                     onClick={() =>
@@ -932,9 +986,26 @@ function App() {
                   </button>
                 )}
               </PageHeader>
-              {page !== 'finance' && <section className="panel">
-                {list(reports.filter((r)=>page==='approvals'?r.canApprove:true))}
-              </section>}
+              {page === 'approvals' && <>
+                <div className="stats dashboard-stats manager-approval-stats">
+                  <Stat title={t('De aprobat de mine','My pending approvals')} value={String(approvals.actionable)} note={t('Alocate sau delegate, fără propriile deconturi','Assigned or delegated, excluding your own reports')} icon={<CheckCheck/>} tone="violet"/>
+                  <Stat title={t('Cea mai veche aprobare','Oldest pending approval')} value={String(Math.max(0,...reports.filter(r=>r.canApprove).map(r=>r.ageDays || 0))) + t(' zile',' days')} note={t('Vechimea decontului, de la creare','Report age since creation')} icon={<Clock/>} tone="orange"/>
+                  {role('Employee') && <Stat title={t('Deconturile mele în curs de aprobare','My reports awaiting approval')} value={String(approvals.own)} note={t('Decizia aparține altui manager','Decision belongs to another manager')} icon={<Receipt/>} tone="blue"/>}
+                </div>
+                <section className="panel" aria-labelledby="manager-queue-heading">
+                  <div className="section-heading">
+                    <div><h2 id="manager-queue-heading">{t('Deconturi de aprobat','Reports to approve')}</h2><p className="muted">{t('Deschide decontul, verifică documentele originale și confirmă decizia. Lista include aprobările delegate active.','Open the report, review the originals and confirm your decision. Active delegated approvals are included.')}</p></div>
+                    <button className="secondary" type="button" disabled={busy} onClick={()=>void run(()=>refreshReportList())}>{t('Actualizează lista','Refresh list')}</button>
+                  </div>
+                  {list(reports.filter(r=>r.canApprove).sort((a,b)=>(b.ageDays||0)-(a.ageDays||0)), true)}
+                </section>
+                {role('Employee') && <section className="panel manager-own-reports" aria-labelledby="manager-own-reports-heading">
+                  <h2 id="manager-own-reports-heading">{t('Deconturile mele','My expense reports')}</h2>
+                  <p className="muted">{t('Urmărește propriile deconturi, inclusiv cele trimise, aprobate și returnate. Nu le poți aproba singur.','Track your own reports, including submitted, approved and returned reports. You cannot approve them yourself.')}</p>
+                  {list(reports.filter(r=>r.employeeId===me.id))}
+                </section>}
+              </>}
+              {page === 'reports' && <section className="panel">{list(reports)}</section>}
               {page === 'finance' && (
                 <>
                   <section className="panel lm-data-view">
@@ -1433,6 +1504,23 @@ function ReportDetail({
           <p>{nextStep}</p>
         </section>
       )}
+      {decision && !editing && <section className="panel manager-review-shortcuts" aria-label={t('Verificare manager','Manager review')}>
+        <div><strong>{t('Decont care necesită decizia ta','Report awaiting your decision')}</strong>
+          <p className="small muted">{t('Verifică sumele și originalele. Poți decide numai pentru aprobările atribuite.','Review amounts and originals. You may decide only assigned approvals.')}</p></div>
+        <div className="actions">
+          <button type="button" className="secondary" onClick={() => {
+            if (tab !== 'expenses') T('expenses');
+            requestAnimationFrame(()=>requestAnimationFrame(()=>{
+              const section = document.getElementById('manager-receipt-review');
+              section?.focus({preventScroll:true}); section?.scrollIntoView({block:'start'});
+            }));
+          }}>{t('Verifică bonurile','Review receipts')}</button>
+          <button type="button" className="primary" onClick={()=>{
+            const section=document.getElementById('manager-decision');
+            section?.focus({preventScroll:true});section?.scrollIntoView({block:'start'});
+          }}>{t('Mergi la decizie','Go to decision')}</button>
+        </div>
+      </section>}
       <div className="report-summary">
         <div>
           <small>{t('Total decont', 'Report total')}</small>
@@ -1838,7 +1926,7 @@ function ReportDetail({
                     <small>{t('Final', 'Final')}: {money(finalRon)} RON</small>}
                 </td>
                 <td><div className="expense-row-actions">
-                  {auditFinance && !editing && originals.some((o:Any)=>o.scan==='Clean') && <button type="button" className="secondary"
+                  {(auditFinance || decision) && !editing && originals.some((o:Any)=>o.scan==='Clean') && <button type="button" className="secondary"
                     aria-expanded={financePreview?.id===l.id}
                     aria-controls={financePreview?.id===l.id?'finance-inline-preview':undefined}
                     onClick={()=>FinancePreview(financePreview?.id===l.id?null:{...l,originals:originals.filter((o:Any)=>o.scan==='Clean')})}>
@@ -1937,7 +2025,7 @@ function ReportDetail({
               </tr></tfoot>
             </table>
             </div>}
-            {financePreview && auditFinance && !editing && <section id="finance-inline-preview" className="finance-inline-preview" aria-label={t('Previzualizare bon','Receipt preview')}>
+            {financePreview && (auditFinance || decision) && !editing && <section id="finance-inline-preview" className="finance-inline-preview" aria-label={t('Previzualizare bon','Receipt preview')}>
               <div className="section-heading finance-preview-heading">
                 <h3 title={financePreview.data.supplier || financePreview.data.description}>{t('Bon','Receipt')} {financePreview.position} · {financePreview.data.supplier || financePreview.data.description}</h3>
                 <div className="actions">
@@ -2009,8 +2097,10 @@ function ReportDetail({
         </div>
       )}
       {((financeWorkspace && tab === 'history') || (!financeWorkspace && tab === 'expenses')) && !editing && (decision || auditFinance) && (
-        <ReceiptAuditReview report={r} detail={detail} masters={masters} t={t}
-          editable={financeReview && headerReady} finance={auditFinance} onEdit={(line:Any)=>{FinancePreview(null); T('expenses'); Editing(line);}} />
+        <div id="manager-receipt-review" tabIndex={-1} className="manager-review-target">
+          <ReceiptAuditReview report={r} detail={detail} masters={masters} t={t}
+            editable={financeReview && headerReady} finance={auditFinance} onEdit={(line:Any)=>{FinancePreview(null); T('expenses'); Editing(line);}} />
+        </div>
       )}
       {(!financeWorkspace || tab === 'history') && ((detail.comments || []).length > 0 || decision || finance) && <Comments detail={detail} t={t} run={run} refresh={refresh} allowed={decision || (finance && financeContextEdit)} />}
       {tab === 'history' && <RevisionComparison detail={detail} t={t} run={run} />}{' '}
@@ -2079,7 +2169,10 @@ function ReportDetail({
           {financeWorkspace && finance && !selfFinance && r.state === 'POSTED' && <button className="primary" disabled={busy} onClick={()=>action('close')}>{t('Închide decontul','Close report')}</button>}
         </section>
       )}
-      {!editing && (decision || financeDecisions) && (!financeWorkspace || (tab === 'expenses' && ['FINANCE_REVIEW','READY_FOR_ERP'].includes(r.state))) && (
+      {!editing && decision && <ManagerDecisionPanel report={r} assignments={myApprovalAssignments} assignmentCount={approvalAssignments.length}
+        reason={reason} setReason={Reason} blocked={blockingCount > 0} busy={busy} t={t}
+        decide={(kind:string, managerId:string)=>action(kind,managerId)} />}
+      {!editing && !decision && financeDecisions && (!financeWorkspace || (tab === 'expenses' && ['FINANCE_REVIEW','READY_FOR_ERP'].includes(r.state))) && (
         <section data-ui-section="decision" className="panel decision-panel">
           {(!financeWorkspace || decision) && <Field name={t('Motiv / observații', 'Reason / comments')}>
             <Textarea
@@ -2092,18 +2185,6 @@ function ReportDetail({
             />
           </Field>}
           <div className="actions">
-            {decision && myApprovalAssignments.map(a=>(
-              <div className="actions" key={a.managerId}>
-                {approvalAssignments.length>1 && <strong>{a.managerName} · {t('Bonuri','Receipts')} {a.positions.join(', ')} · {money(a.total)} RON</strong>}
-                <button className="primary" disabled={busy} onClick={() => action('approve',a.managerId)}>
-                  <CheckCheck size={18} />
-                  {approvalAssignments.length===1?t('Aprobă revizia','Approve revision'):t('Aprobă bonurile alocate','Approve assigned receipts')}
-                </button>
-                <button className="secondary danger" disabled={busy || reason.trim().length<3} onClick={()=>action('reject',a.managerId)}>
-                  {t('Respinge','Reject')}
-                </button>
-              </div>
-            ))}
             {financeDecisions && ['FINANCE_REVIEW', 'READY_FOR_ERP'].includes(r.state) && (
               <>
                 <button className="primary" disabled={busy} onClick={() => action('complete')}>

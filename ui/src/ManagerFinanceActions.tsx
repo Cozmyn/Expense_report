@@ -6,8 +6,8 @@ type Translate = (ro: string, en: string) => string;
 
 /** The actionable set comes from the server's canApprove flag; we never infer permissions from state. */
 export function ManagerNextActions({
-  reports, open, t,
-}: { reports: Any[]; open: (id: string) => void; t: Translate }) {
+  reports, open, t, onAll,
+}: { reports: Any[]; open: (id: string) => void; t: Translate; onAll?: () => void }) {
   const [showAll, ShowAll] = useState(false);
   const pending = reports
     .filter((report) => report.canApprove)
@@ -46,6 +46,7 @@ export function ManagerNextActions({
           </span>
         </button>
       ))}
+      {onAll && <button type="button" className="secondary" onClick={onAll}>{t('Deschide lista de aprobări','Open approval queue')} <ArrowUpRight size={16}/></button>}
       {pending.length > 4 && (
         <button
           type="button"
