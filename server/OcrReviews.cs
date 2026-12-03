@@ -363,7 +363,9 @@ public static class OcrReviews
             version = report.Version,
             duplicateUpload = duplicate,
             receiptCount = counted ? new { detected = source.Candidates.Count, confirmed = confirmedCount,
-                saved = groups.Count(g => Active(g) && g.ExpenseId != null) } : null,
+                saved = groups.Count(g => Active(g) && g.ExpenseId != null),
+                readablePages = source.Pages.Count(p => !string.IsNullOrWhiteSpace(p.Text)),
+                failedPages = source.Pages.Count(p => p.Error != null) } : null,
             coverageRequired,
             missingCoveragePages = missingCoverage,
             pageVisibleGroupCounts = Enumerable.Range(1, review.PageCount)
