@@ -1,3 +1,5 @@
+import { Input } from './components/ui/input';
+import { Button } from './components/ui/button';
 import React, { useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
@@ -11,7 +13,7 @@ export default function PasswordRecovery({ t }: any) {
   const token = params.get('resetToken'),
     userId = params.get('resetUser');
   return (
-    <div className="password-recovery">
+    <div data-ui-workflow="password-recovery" className="password-recovery">
       {!token && !open ? (
         <button className="text-button" type="button" onClick={() => O(true)}>
           {t('Ai uitat parola?', 'Forgot password?')}
@@ -44,7 +46,7 @@ export default function PasswordRecovery({ t }: any) {
           }}
         >
           <Field name={token ? t('Parolă nouă', 'New password') : t('Utilizator', 'Username')}>
-            <input
+            <Input
               required
               type={token ? 'password' : 'text'}
               minLength={token ? 12 : 1}
@@ -52,11 +54,11 @@ export default function PasswordRecovery({ t }: any) {
               onChange={(e) => (token ? P(e.target.value) : U(e.target.value))}
             />
           </Field>
-          <button type="submit" className="secondary" disabled={busy}>
+          <Button variant="outline" type="submit" className="secondary" disabled={busy}>
             {token
               ? t('Schimbă parola', 'Reset password')
               : t('Solicită linkul de resetare', 'Request reset link')}
-          </button>
+          </Button>
         </form>
       )}
       {message && <p role="status">{message}</p>}

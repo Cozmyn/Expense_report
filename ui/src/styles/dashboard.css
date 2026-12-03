@@ -1,0 +1,235 @@
+/* Step 4: presentation of existing dashboard values and read-only views. */
+.lm-kpi {
+  --kpi-ink: var(--lm-success);
+  --kpi-bg: var(--lm-success-surface);
+  --kpi-stripe: var(--lm-chart-green-2);
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-top: 3px solid var(--kpi-stripe);
+}
+.lm-kpi[data-tone="blue"] { --kpi-ink: var(--lm-info); --kpi-bg: var(--lm-info-surface); --kpi-stripe: var(--lm-chart-blue-2); }
+.lm-kpi[data-tone="orange"] { --kpi-ink: var(--lm-warning); --kpi-bg: var(--lm-warning-surface); --kpi-stripe: var(--lm-chart-orange-2); }
+.lm-kpi[data-tone="violet"] { --kpi-ink: var(--lm-review); --kpi-bg: var(--lm-review-surface); --kpi-stripe: var(--lm-chart-violet-3); }
+.lm-kpi[data-tone="brown"] { --kpi-ink: var(--lm-warning); --kpi-bg: var(--lm-warning-surface); --kpi-stripe: var(--lm-chart-brown-2); }
+.lm-kpi .stat-icon {
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border-radius: 12px;
+  color: var(--kpi-ink);
+  background: var(--kpi-bg);
+  align-items: center;
+  justify-content: center;
+}
+.lm-kpi .stat-icon svg { width: 24px; height: 24px; }
+.lm-kpi .stat-top { color: var(--lm-text); font-size: var(--font-body); }
+.lm-kpi > strong { color: var(--lm-text); font-size: clamp(1.75rem, 2.4vw, 2.125rem); }
+.lm-kpi small { color: var(--lm-muted); font-size: var(--font-secondary); }
+.lm-dashboard-hero {
+  border-inline-start: 5px solid var(--lm-green-field);
+  background: var(--lm-accent-surface);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: clamp(16px, 2vw, 26px);
+}
+.lm-dashboard-hero::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: -10%;
+  bottom: -96px;
+  width: 58%;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 30% 0%, var(--lm-green-harvest), transparent 70%);
+  opacity: .30;
+  z-index: -1;
+  pointer-events: none;
+}
+.lm-dashboard-hero h2 { color: var(--lm-brand-ink); }
+.lm-dashboard-hero p { color: var(--lm-text); }
+.lm-dashboard-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+  margin: 18px 0;
+}
+.lm-chart-card { min-width: 0; padding: 18px; overflow: hidden; }
+.lm-chart-card h2 { margin: 0 0 6px; color: var(--lm-text); }
+.lm-chart-card p { margin: 0; font-size: var(--font-secondary); color: var(--lm-muted); }
+.lm-chart-plot { min-width: 0; max-width: 100%; }
+.lm-chart-plot .apexcharts-canvas { max-width: 100%; }
+.lm-chart-plot .apexcharts-tooltip { font-size: var(--font-secondary); }
+.lm-chart-plot .apexcharts-tooltip-title { font-size: var(--font-secondary) !important; }
+.lm-chart-plot .apexcharts-tooltip-text { font-size: var(--font-secondary) !important; }
+.lm-chart-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 8px 14px;
+  margin: 0;
+  padding: 0;
+}
+.lm-chart-values > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  border-bottom: 1px solid var(--lm-border);
+  padding-block: 8px;
+}
+.lm-chart-values dt { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; color: var(--lm-muted); font-size: var(--font-secondary); }
+.lm-chart-values dd { margin: 0; color: var(--lm-text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.lm-chart-swatch { display: inline-block; flex: 0 0 12px; height: 12px; border-radius: 4px; }
+.lm-chart-empty { display: grid; min-height: 84px; place-content: center; padding: 12px; text-align: center; background: var(--lm-surface-subtle); border-radius: var(--lm-control-radius); }
+.lm-data-view { border-color: var(--lm-border); }
+.lm-data-view > h1, .lm-data-view > h2, .lm-data-view > h4,
+.lm-data-view > .section-heading > h1, .lm-data-view > .section-heading > h2 { color: var(--lm-text); }
+.lm-data-table, .report-list-table {
+  border: 1px solid var(--lm-border);
+  border-radius: var(--lm-control-radius);
+}
+.lm-data-view .table-wrap thead th,
+.lm-data-table thead th, .report-list-table thead th {
+  background: var(--lm-surface-subtle);
+  color: var(--lm-text);
+  font-weight: 650;
+}
+.lm-data-table tbody tr:hover, .report-list-table tbody tr:hover { background: var(--lm-surface-subtle); }
+.lm-data-view .amount, .lm-data-table .amount, .report-list-table .amount { font-variant-numeric: tabular-nums; font-weight: 650; }
+.lm-data-view .finance-approval-totals > div { background: var(--lm-info-surface); border-color: var(--lm-border); }
+.lm-data-view .finance-approval-totals > div:first-child { background: var(--lm-success-surface); }
+.lm-data-view .finance-approval-totals > div:nth-child(3) { background: var(--lm-review-surface); }
+.lm-data-view .finance-approval-totals strong { color: var(--lm-text); }
+.lm-data-view .finance-approval-totals small { color: var(--lm-muted); }
+.lm-data-view.manager-next-actions > .section-heading > strong { color: var(--lm-warning); background: var(--lm-warning-surface); border-radius: 12px; padding: 8px 12px; }
+.lm-jobs-view > section > .form-grid > p { border: 1px solid var(--lm-border); padding: 12px; margin: 0; border-radius: var(--lm-control-radius); background: var(--lm-surface-subtle); overflow-wrap: anywhere; }
+.lm-reporting-view > .form-grid { padding: 14px; border-radius: var(--lm-control-radius); background: var(--lm-surface-subtle); }
+.lm-guide { border-color: var(--lm-border); background: var(--lm-surface-subtle); }
+.lm-guide summary { color: var(--lm-brand-ink); font-weight: 650; }
+@media (max-width: 1150px) {
+  .lm-dashboard-charts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .lm-chart-card { padding: 14px; }
+  .lm-dashboard-hero { padding: 14px; }
+  .lm-kpi .stat-icon { width: 40px; height: 40px; }
+}
+
+/* Donut refinement: richer visual hierarchy, with an explicit read-only
+   legend. No slice is hidden and no report collection is filtered. */
+.lm-chart-card[data-chart-kind="donut"] {
+  border-top: 3px solid var(--lm-chart-green-2);
+}
+.lm-donut-composition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.lm-donut-composition .lm-chart-plot {
+  width: 100%;
+  max-width: 360px;
+  justify-self: center;
+}
+.lm-donut-composition .apexcharts-pie-area {
+  transition: opacity 180ms ease;
+}
+.lm-chart-plot[data-highlight-index] .apexcharts-pie-area { opacity: .30; }
+.lm-chart-plot[data-highlight-index="0"] .apexcharts-donut-slice-0,
+.lm-chart-plot[data-highlight-index="1"] .apexcharts-donut-slice-1,
+.lm-chart-plot[data-highlight-index="2"] .apexcharts-donut-slice-2,
+.lm-chart-plot[data-highlight-index="3"] .apexcharts-donut-slice-3,
+.lm-chart-plot[data-highlight-index="4"] .apexcharts-donut-slice-4,
+.lm-chart-plot[data-highlight-index="5"] .apexcharts-donut-slice-5,
+.lm-chart-plot[data-highlight-index="6"] .apexcharts-donut-slice-6,
+.lm-chart-plot[data-highlight-index="7"] .apexcharts-donut-slice-7,
+.lm-chart-plot[data-highlight-index="8"] .apexcharts-donut-slice-8,
+.lm-chart-plot[data-highlight-index="9"] .apexcharts-donut-slice-9,
+.lm-chart-plot[data-highlight-index="10"] .apexcharts-donut-slice-10,
+.lm-chart-plot[data-highlight-index="11"] .apexcharts-donut-slice-11 { opacity: 1; }
+.lm-donut-breakdown { min-width: 0; }
+.lm-donut-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 14px;
+  margin: 0 0 10px;
+  border: 1px solid var(--lm-border);
+  border-radius: var(--lm-panel-radius);
+  background: var(--lm-surface-subtle);
+  color: var(--lm-muted);
+  font-size: var(--font-secondary);
+}
+.lm-donut-summary > span:first-child { flex: 1 1 100%; overflow-wrap: anywhere; }
+.lm-donut-summary strong {
+  color: var(--lm-text);
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.lm-donut-summary > span:last-child {
+  color: var(--lm-brand-ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.lm-donut-breakdown .lm-chart-values {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.lm-donut-breakdown .lm-chart-values > div {
+  padding: 2px 9px 5px 3px;
+  border: 1px solid transparent;
+  border-radius: var(--lm-control-radius);
+  gap: 10px;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+.lm-donut-breakdown .lm-chart-values > div[data-emphasis="true"] {
+  background: var(--lm-accent-surface);
+  border-color: var(--lm-border);
+}
+.lm-donut-breakdown .lm-chart-values dt { flex: 1; }
+.lm-donut-breakdown .lm-chart-values dd { flex-shrink: 0; }
+.lm-donut-key {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  gap: 7px;
+  padding: 5px;
+  border: 0;
+  border-radius: var(--lm-control-radius);
+  background: transparent;
+  color: var(--lm-text);
+  text-align: start;
+  font-size: var(--font-secondary);
+}
+.lm-donut-key:hover, .lm-donut-key[aria-pressed="true"] { color: var(--lm-brand-ink); background: transparent; }
+.lm-donut-key:focus-visible { outline: 3px solid var(--lm-focus); outline-offset: 2px; }
+.lm-donut-key-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lm-donut-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lm-donut-share { flex-shrink: 0; color: var(--lm-muted); font-weight: 550; font-variant-numeric: tabular-nums; }
+.lm-donut-meter {
+  display: block;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--lm-border);
+}
+.lm-donut-meter > span { display: block; height: 100%; border-radius: inherit; }
+.lm-chart-card .lm-donut-hint { margin-top: 10px; }
+@media (min-width: 1550px), (min-width: 850px) and (max-width: 1150px) {
+  .lm-donut-composition { grid-template-columns: minmax(0, 1fr) minmax(220px, .95fr); }
+}
+@media (max-width: 420px) {
+  .lm-donut-key-line { gap: 6px; flex-wrap: wrap; }
+  .lm-donut-label { flex-basis: 55%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lm-donut-composition .apexcharts-pie-area,
+  .lm-donut-breakdown .lm-chart-values > div { transition: none; }
+}

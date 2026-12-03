@@ -1,3 +1,5 @@
+import { Input } from './components/ui/input';
+import { FileText } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { ocrFieldLabel } from './OcrLabels';
@@ -184,10 +186,10 @@ export default function OcrTextPicker({
     onLineChosen?.(line.page);
     apply(line, index);
   };
-  return <section className="ocr-text-picker ocr-field-first ocr-source-only" aria-label={t('Text extras OCR', 'Extracted OCR text')} aria-busy={busy}>
+  return <section className="ocr-text-picker ocr-field-first ocr-source-only" data-ui-workflow="ocr-text" aria-label={t('Text extras OCR', 'Extracted OCR text')} aria-busy={busy}>
     <div className="ocr-source-pane">
       <div className="section-heading">
-        <h3 ref={sourceHeadingRef} tabIndex={-1}>{t('Text OCR', 'OCR text')}</h3>
+        <h3 ref={sourceHeadingRef} tabIndex={-1}><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Text OCR', 'OCR text')}</h3>
 
       </div>
       <div className="ocr-source-heading">
@@ -196,7 +198,7 @@ export default function OcrTextPicker({
       </div>
         {finance && !reasonReady && <p className="small issue warning">{t('Completează motivul Finance din antet.', 'Enter the Finance reason in the header.')}</p>}
         <div className="ocr-source-controls">
-          <input type="search" aria-label={t('Caută în text', 'Search text')} placeholder={t('Caută în text…', 'Search text…')} value={search} disabled={locked}
+          <Input type="search" aria-label={t('Caută în text', 'Search text')} placeholder={t('Caută în text…', 'Search text…')} value={search} disabled={locked}
             onChange={e => { interaction.current++; Search(e.target.value); clearLine(); }} />
 
         </div>
@@ -242,7 +244,7 @@ export default function OcrTextPicker({
                 <div className="ocr-manual-value">
                   <small>{t('Corectează valoarea câmpului selectat. Rândul OCR original rămâne nemodificat în istoric.', 'Correct the selected field value. The original OCR row remains unchanged in history.')}</small>
                   <Field name={t('Valoare corectată', 'Corrected value')}>
-                    <input type="text" maxLength={1000} value={correctedValue} disabled={locked}
+                    <Input type="text" maxLength={1000} value={correctedValue} disabled={locked}
                       autoFocus onFocus={e => e.currentTarget.select()}
                       onChange={e => { CorrectedValue(e.target.value); CorrectionError(''); }}
                       onKeyDown={e => {

@@ -1,3 +1,5 @@
+import { NativeSelect } from './components/ui/select';
+import { Textarea } from './components/ui/textarea';
 import { VehicleSettings, PostingPreview, PostingDashboard } from './PostingPanels';
 import { TaxPolicyPanel, FinanceAcceptancePanel } from './FinanceControls';
 import { CurrencySettings } from './FinancialWorkspace';
@@ -24,8 +26,22 @@ import ReceiptAuditReview from './ReceiptAuditReview';
 import FinanceOriginalPreview from './FinanceOriginalPreview';
 import ExpenseModal from './ReceiptModal';
 import { Field } from './Fields';
-import React, { useEffect, useRef, useState } from 'react';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
+import { Card } from './components/ui/card';
+import { Alert } from './components/ui/alert';
+import { Skeleton } from './components/ui/skeleton';
+import { Separator } from './components/ui/separator';
+import { AppLayout } from './components/layout/AppLayout';
+import { Sidebar } from './components/layout/Sidebar';
+import { Topbar } from './components/layout/Topbar';
+import { Breadcrumbs } from './components/layout/Breadcrumbs';
+import { PageHeader } from './components/layout/PageHeader';
+import { AuthLayout } from './components/layout/AuthLayout';
+import { Icon as LayoutIcon } from './components/ui/Icon';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import {
   LayoutDashboard,
   Receipt,
@@ -55,12 +71,20 @@ import {
 } from 'lucide-react';
 import { api, SESSION_EXPIRED_EVENT } from './api';
 import { readRoute, routePath, canVisit, type AppRoute } from './routes.mjs';
+import './styles/tokens.css';
+import './styles/tailwind.css';
+import { ThemeProvider, ThemeModeButton } from './components/theme/ThemeProvider';
 import './style.css';
 import './workspace.css';
+import './styles/layout.css';
+import './styles/dashboard.css';
+import './styles/workflows.css';
+import './styles/polish.css';
 import { roleLabel } from './UiLabels';
 import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals } from './expenseOverview.mjs';
 import { Stat, ReportList } from './ReportList';
+import { DashboardCharts } from './components/dashboard/DashboardCharts';
 import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
 import { FinanceQueue, BatchPanel } from './FinanceQueues';
@@ -195,19 +219,56 @@ function App() {
     if (window.location.pathname !== canonical)
       window.history.replaceState(window.history.state, '', canonical);
   }, [me?.id, me?.changePassword, route, page]);
+  const mobileMenuOpen = useRef<HTMLButtonElement>(null);
   const mobileMenuClose = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!mobile) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    mobileMenuClose.current?.focus();
+  const mobileMenuRestoreFocus = useRef<HTMLElement | null>(null);
+  const openMobileMenu = () => {
+    // Commit visibility before requesting focus in the actual click/tap event.
+    // Set initial focus once; the layout effect installs keyboard handling
+    // before this synchronous commit returns.
+    mobileMenuRestoreFocus.current = mobileMenuOpen.current;
+    flushSync(() => Mobile(true));
+    mobileMenuClose.current?.focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => {
+    if (!mobile) {
+      const previousFocus = mobileMenuRestoreFocus.current;
+      if (!previousFocus) return;
+      mobileMenuRestoreFocus.current = null;
+      // Restore focus after the closing render and the browser's click/tap processing.
+      const frame = window.requestAnimationFrame(() => {
+        if (previousFocus.isConnected) previousFocus?.focus();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+    // A touch activation need not focus its trigger. Retain the actual opener,
+    // rather than relying on document.activeElement during the opening click.
+    mobileMenuRestoreFocus.current = mobileMenuOpen.current ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    // Initial focus belongs to openMobileMenu. Do not schedule another
+    // focus on the next frame: it would override early Tab/Shift+Tab input.
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') Mobile(false);
+      if (event.key === 'Escape') {
+        Mobile(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !window.matchMedia('(max-width: 760px)').matches) return;
+      const sidebar = mobileMenuClose.current?.closest('aside');
+      if (!sidebar) return;
+      const controls = Array.from(sidebar.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+      )).filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible');
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (!sidebar.contains(active) || (event.shiftKey ? active === first : active === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus({ preventScroll: true });
+      }
     };
     document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('keydown', escape);
-      previousFocus?.focus();
-    };
+    return () => document.removeEventListener('keydown', escape);
   }, [mobile]);
   useEffect(() => {
     const onExpired = () => SessionExpired(true);
@@ -280,11 +341,13 @@ function App() {
       <div className="splash">
         <div className="brand-symbol">d.</div>
         <p>{t('Se încarcă spațiul de lucru…', 'Loading workspace…')}</p>
+        <Skeleton className="tw:h-2 tw:w-32" />
       </div>
     );
   if (!me)
     return (
-      <div className="internal-login">
+      <AuthLayout t={t}>
+        <Card asChild className="tw:block tw:gap-0">
         <section className="internal-login-panel panel">
           <div className="section-heading">
             <h1>{t('Deconturi de cheltuieli', 'Expense reports')}</h1>
@@ -321,7 +384,7 @@ function App() {
             }}
           >
             <Field name={t('Utilizator', 'Username')}>
-              <input
+              <Input
                 autoComplete="username"
                 required
                 value={username}
@@ -329,7 +392,7 @@ function App() {
               />
             </Field>
             <Field name={t('Parolă', 'Password')}>
-              <input
+              <Input
                 autoComplete="current-password"
                 required
                 type="password"
@@ -338,15 +401,17 @@ function App() {
               />
             </Field>
             {error && (
-              <div className="error" role="alert">
+              <Alert variant="destructive" className="error" role="alert">
                 {error}
-              </div>
+              </Alert>
             )}
-            <button disabled={busy} className="primary wide">
+            <Button disabled={busy} className="primary wide">
               {t('Autentificare', 'Sign in')}
-            </button>
+            </Button>
           </form>
           <PasswordRecovery t={t} />
+          <Separator className="tw:my-3" />
+          <ThemeModeButton t={t} />
           <p className="small muted">
             {t(
               'Pentru acces sau resetarea parolei, contactează administratorul.',
@@ -354,7 +419,8 @@ function App() {
             )}
           </p>
         </section>
-      </div>
+        </Card>
+      </AuthLayout>
     );
   if (me.changePassword)
     return (
@@ -478,12 +544,16 @@ function App() {
   const unfinishedReport = unfinishedReports[0] || null;
   const approvals = approvalCounts(reports, me.id);
   return (
-    <div className="shell">
-      <aside className={mobile ? 'sidebar open' : 'sidebar'}>
+    <AppLayout
+      skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
+      sidebar={
+      <Sidebar open={mobile} onClose={() => Mobile(false)}>
         <div className="brand">
-          <span className="brand-symbol">d.</span> decont
+          <span className="brand-symbol">d.</span>
+          <span className="lm-brand-copy"><strong>decont</strong><small>{t('Spațiu de lucru', 'Workspace')}</small></span>
           <button
             className="mobile-only icon"
+            type="button"
             ref={mobileMenuClose}
             aria-label={t('Închide meniul', 'Close menu')}
             onClick={() => Mobile(false)}
@@ -501,6 +571,7 @@ function App() {
                 {items.map(([id, Icon, text]: any) => (
                   <button
                     key={id}
+                    data-nav-id={id}
                     className={page === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'active' : ''}
                     aria-current={page === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'page' : undefined}
                     onClick={() => {
@@ -509,8 +580,8 @@ function App() {
                       SN(false);
                     }}
                   >
-                    <Icon size={19} aria-hidden="true" />
-                    {text}
+                    <span className="lm-nav-icon" aria-hidden="true"><LayoutIcon name={id} fallback={Icon} /></span>
+                    <span className="lm-nav-label">{text}</span>
                   </button>
                 ))}
               </div>
@@ -543,16 +614,19 @@ function App() {
             <LogOut size={18} />
           </button>
         </div>
-      </aside>
-      <div className="workspace">
-        <header>
-          <div className="breadcrumb">
+      </Sidebar>
+      }
+      topbar={
+        <Topbar>
+          <Breadcrumbs>
             <button
               className="icon mobile-only"
+              type="button"
+              ref={mobileMenuOpen}
               aria-label={t('Deschide meniul', 'Open menu')}
               aria-expanded={mobile}
               aria-controls="primary-navigation"
-              onClick={() => Mobile(true)}
+              onClick={openMobileMenu}
             >
               <Menu />
             </button>
@@ -563,8 +637,9 @@ function App() {
                 ? (route.workspace === 'finance' ? 'Finance / ' : '') + (detail?.report.number || '')
                 : (nav.find((n) => n[0] === page)?.[2] as string)}
             </strong>
-          </div>
+          </Breadcrumbs>
           <div className="header-actions">
+            <ThemeModeButton t={t} compact />
             <button className="language" onClick={() => L(lang === 'ro' ? 'en' : 'ro')}>
               <Globe size={16} />
               {lang === 'ro' ? 'RO' : 'EN'}
@@ -587,8 +662,9 @@ function App() {
               {me.name?.slice(0, 2).toUpperCase()}
             </button>
           </div>
-        </header>
-        {showNotices && (
+        </Topbar>
+      }
+      notifications={showNotices && (
           <section className="notifications panel" id="notification-list" aria-label={t('Notificări', 'Notifications')}>
             <div className="section-heading">
               <h3>{t('Notificări', 'Notifications')}</h3>
@@ -627,8 +703,8 @@ function App() {
               </button>
             ))}
           </section>
-        )}
-        <main>
+      )}
+    >
           {sessionExpired && (
             <section className="session-expired-banner" role="alert">
               <AlertCircle size={22} aria-hidden="true" />
@@ -663,29 +739,29 @@ function App() {
             </section>
           )}
           {error && (
-            <div className="error" role="alert">
-              <AlertCircle size={18} />
+            <Alert variant="destructive" className="error" role="alert">
+              <AlertCircle size={18} aria-hidden="true" />
               <span>{error}</span>
-              <button onClick={() => E('')} className="icon" aria-label={t('Închide mesajul de eroare', 'Dismiss error message')}>
-                <X size={17} />
-              </button>
-            </div>
+              <Button variant="ghost" size="icon" onClick={() => E('')} className="icon" aria-label={t('Închide mesajul de eroare', 'Dismiss error message')}>
+                <X size={17} aria-hidden="true" />
+              </Button>
+            </Alert>
           )}
           {notice && (
-            <div className="success" role="status">
-              <CheckCircle2 size={18} />
+            <Alert variant="success" className="success" role="status">
+              <CheckCircle2 size={18} aria-hidden="true" />
               {notice}
-              <button className="icon" onClick={() => N('')} aria-label={t('Închide confirmarea', 'Dismiss confirmation')}>
-                <X size={16} />
-              </button>
-            </div>
+              <Button variant="ghost" size="icon" className="icon" onClick={() => N('')} aria-label={t('Închide confirmarea', 'Dismiss confirmation')}>
+                <X size={16} aria-hidden="true" />
+              </Button>
+            </Alert>
           )}
           {page === 'posting' && role('Finance') && (
             <PostingDashboard t={t} run={run} open={open} />
           )}
           {page === 'finance-settings' && role('Finance') && (
             <>
-              <div className="page-heading">
+              <PageHeader>
                 <div>
                   <h1>{t('Configurare Finance', 'Finance settings')}</h1>
                   <p>
@@ -695,7 +771,7 @@ function App() {
                     )}
                   </p>
                 </div>
-              </div>
+              </PageHeader>
               <section className="panel">
                 <CurrencySettings t={t} run={run} refresh={load} />
                 <VehicleSettings t={t} run={run} refresh={load} />
@@ -706,7 +782,7 @@ function App() {
           )}
           {page === 'dashboard' && (
             <>
-              <div className="page-heading">
+              <PageHeader>
                 <div>
                   <span className="eyebrow">{t('DECONTURI', 'EXPENSE REPORTS')}</span>
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
@@ -733,9 +809,9 @@ function App() {
                     {t('Decont nou', 'New report')}
                   </button>
                 )}
-              </div>
+              </PageHeader>
               {unfinishedReport && (
-                <section className="panel dashboard-next-step">
+                <section className="panel dashboard-next-step lm-dashboard-hero">
                   <div>
                     <h2>{t('Ai un decont de completat', 'You have a report to finish')}</h2>
                     <p className="muted">
@@ -777,30 +853,35 @@ function App() {
               <div className="stats dashboard-stats">
                 <Stat
                   title={t('Total deconturi', 'Total reports')}
+                  tone="green"
                   value={String(reports.length)}
                   icon={<Receipt />}
                   note={t('În spațiul tău de lucru', 'In your workspace')}
                 />
                 {role('Employee') && <Stat
                   title={t('În curs de aprobare', 'Awaiting approval')}
+                  tone="orange"
                   value={String(approvals.own)}
                   icon={<Clock />}
                   note={t('Deconturile mele la manager', 'My reports awaiting manager')}
                 />}
                 {role('Manager') && <Stat
                   title={t('De aprobat de mine', 'My pending approvals')}
+                  tone="violet"
                   value={String(approvals.actionable)}
                   icon={<CheckCheck />}
                   note={t('Deconturi alocate sau delegate', 'Assigned or delegated reports')}
                 />}
                 {!role('Employee') && !role('Manager') && <Stat
                   title={t('În curs de aprobare', 'Awaiting approval')}
+                  tone="orange"
                   value={String(approvals.visible)}
                   icon={<Clock />}
                   note={t('Deconturi vizibile la manager', 'Visible reports awaiting manager')}
                 />}
                 <Stat
                   title={t('Valoare totală', 'Total amount')}
+                  tone="blue"
                   value={money(sum(reports.map((r) => r.total))) + ' RON'}
                   icon={<WalletCards />}
                   note={t('Valori estimate sau reconciliate', 'Estimated or reconciled values')}
@@ -808,6 +889,7 @@ function App() {
                 {role('Employee') && (
                   <Stat
                     title={t('Rambursare personală în curs', 'Personal reimbursement in progress')}
+                    tone="green"
                     value={
                       money(
                         sum(
@@ -828,6 +910,7 @@ function App() {
                 {role('Manager') && (
                   <Stat
                     title={t('Cea mai veche aprobare', 'Oldest pending approval')}
+                    tone="brown"
                     value={
                       String(
                         Math.max(0, ...reports.filter((r) => r.canApprove).map((r) => r.ageDays)),
@@ -844,8 +927,9 @@ function App() {
               {role('Finance') && (
                 <FinanceDashboard t={t} run={run} openQueue={() => P('finance')} />
               )}
+              <DashboardCharts reports={reports} t={t} lang={lang} />
               <div className="dashboard-grid">
-                <section className="panel">
+                <section className="panel lm-data-view">
                   <div className="section-heading">
                     <h2>{t('Deconturi recente', 'Recent reports')}</h2>
                     <button className="text-button" onClick={() => P('reports')}>
@@ -866,7 +950,7 @@ function App() {
           )}
           {['reports', 'approvals', 'finance'].includes(page) && (
             <>
-              <div className="page-heading">
+              <PageHeader>
                 <div>
                   <span className="eyebrow">{t('LISTĂ DECONTURI', 'REPORT LIST')}</span>
                   <h1>
@@ -902,7 +986,7 @@ function App() {
                     {t('Decont nou', 'New report')}
                   </button>
                 )}
-              </div>
+              </PageHeader>
               {page !== 'finance' && <section className="panel">
                 {list(reports.filter((r)=>page==='approvals'?r.canApprove:true))}
               </section>}
@@ -967,9 +1051,7 @@ function App() {
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
           {page === 'jobs' && <JobsPage t={t} run={run} />}
 
-        </main>
-      </div>
-    </div>
+    </AppLayout>
   );
 }
 function receiptWithSource(editing: Any, r: Any, detail: Any) {
@@ -1352,12 +1434,12 @@ function ReportDetail({
         </section>
       ) : null;
   return (
-    <div className={'report-detail' + (editing ? ' has-receipt-editor' : '') + (financeWorkspace ? ' finance-report-detail' : '') + (financeWorkspace && editing ? ' finance-receipt-editing' : '')}>
+    <div data-ui-workflow="report" className={'report-detail' + (editing ? ' has-receipt-editor' : '') + (financeWorkspace ? ' finance-report-detail' : '') + (financeWorkspace && editing ? ' finance-receipt-editing' : '')}>
       <button className="text-button back" disabled={!!editing} onClick={back}>
         <ChevronLeft size={17} />
         {financeWorkspace ? t('Înapoi la Finance','Back to Finance') : t('Înapoi la deconturi', 'Back to reports')}
       </button>
-      <div className="page-heading">
+      <PageHeader>
         <div>
           <span className="eyebrow">
             {financeWorkspace ? 'FINANCE · ' : ''}{r.number} · {t('REVIZIA', 'REVISION')} {r.revision}
@@ -1390,7 +1472,7 @@ function ReportDetail({
             </a>
           )}
         </div>}
-      </div>
+      </PageHeader>
       {nextStep && !headerSetup && !financeWorkspace && (
         <section className="report-next-step" aria-label={t('Următorul pas', 'Next step')}>
           <strong>{t('Următorul pas', 'Next step')}</strong>
@@ -1444,8 +1526,8 @@ function ReportDetail({
           {money(sum(r.lines.filter((l: Any) => l.reconciled).map((l: Any) => l.settledRon)))} RON
         </span>
       </div>}
-      <section className="panel compact report-metadata">
-        <h2>{t('Datele decontului', 'Report details')}</h2>
+      <section className="panel compact report-metadata" data-ui-section="report-facts">
+        <h2><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Datele decontului', 'Report details')}</h2>
         <div className="form-grid report-facts-grid">
           <Field name={t('Nume angajat', 'Employee name')}>
             <input
@@ -1512,21 +1594,21 @@ function ReportDetail({
         )}
       </section>
       {editable && (!financeWorkspace || tab === 'expenses') && (needsHeader || !r.lines.length || headerEditing) && (
-        <section ref={headerRef} className={'panel compact report-header-step' + (needsHeader ? ' awaiting-confirmation' : '') + (headerEditing ? ' is-editing-header' : '')} aria-label={t('Date generale', 'General details')}>
+        <section ref={headerRef} data-ui-section="report-header" className={'panel compact report-header-step' + (needsHeader ? ' awaiting-confirmation' : '') + (headerEditing ? ' is-editing-header' : '')} aria-label={t('Date generale', 'General details')}>
           <h2>{needsHeader ? t('1. Date generale', '1. General details') : t('Date generale', 'General details')}</h2>
           <div className="form-grid">
             <Field name={t('Centru de cost al decontului', 'Report cost centre')}
               note={t('Schimbarea nu modifică alocarea bonurilor.', 'Changing this does not change receipt allocations.')}>
-              <select required disabled={busy} value={headerCostCenter} onChange={(e) => HCC(e.target.value)}>
+              <NativeSelect required disabled={busy} value={headerCostCenter} onChange={(e) => HCC(e.target.value)}>
                 <option value="">{t('Selectează centrul de cost', 'Select cost centre')}</option>
                 {masters.filter((m: Any) => m.kind === 'costCenters' && m.active
                     && m.from <= today() && (!m.to || m.to >= today())).map((m: Any) => (
                   <option key={m.id} value={m.code}>{label(m)}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field name={t('Metoda de plată a decontului', 'Report payment method')}>
-              <select required
+              <NativeSelect required
                 disabled={busy || (r.lines.length > 0 && (!!editing || (!!r.payment && !financeCorrection)))}
                 value={headerPayment}
                 onChange={(e) => {
@@ -1537,11 +1619,11 @@ function ReportDetail({
                 <option value="">{t('Selectează metoda de plată', 'Select payment method')}</option>
                 <option value="Personal">{t('Plată personală', 'Personal payment')}</option>
                 <option value="CompanyCard">{t('Card companie', 'Company card')}</option>
-              </select>
+              </NativeSelect>
             </Field>
             {headerPayment === 'CompanyCard' && (
               <Field name={t('Cardul decontului', 'Report company card')}>
-                <select required
+                <NativeSelect required
                   disabled={busy || (r.lines.length > 0 && (!!editing || (!!r.cardId && !financeCorrection)))}
                   value={headerCard}
                   onChange={(e) => HC(e.target.value)}
@@ -1560,7 +1642,7 @@ function ReportDetail({
                         {label(m)}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </Field>
             )}
           </div>
@@ -1571,7 +1653,7 @@ function ReportDetail({
           </p>
           <div className="header-edit">
             <Field name={t('Scopul decontului', 'Business purpose')}>
-              <input required data-report-purpose
+              <Input required data-report-purpose
                 disabled={busy}
                 aria-invalid={!String(purpose || '').trim()}
                 value={purpose}
@@ -1611,7 +1693,7 @@ function ReportDetail({
         </div>
       )}
       {headerSetup && (
-        <section className="panel receipt-step-locked" aria-label={t('Cheltuieli blocate', 'Expenses locked')}>
+        <section data-ui-section="locked" className="panel receipt-step-locked" aria-label={t('Cheltuieli blocate', 'Expenses locked')}>
           <Lock size={21} aria-hidden="true" />
           <div>
             <h2>{t('2. Cheltuieli și documente', '2. Expenses and documents')}</h2>
@@ -1702,7 +1784,7 @@ function ReportDetail({
       )}
        {tab === 'expenses' && (
         <div className="detail-grid expense-detail-grid">
-          <section className="panel expense-table-panel">
+          <section data-ui-section="expenses" className="panel expense-table-panel">
             <div className="expense-table-heading">
               <h2>{t('Cheltuieli salvate', 'Saved expenses')} <span className="count">{r.lines.length}/50</span></h2>
               <div className="expense-total-top" aria-label={t('Total cheltuieli', 'Expense total')}>
@@ -1819,14 +1901,14 @@ function ReportDetail({
                 </div></td>
               </tr>
               {financeReview && !editing && financeWorkspace && <tr className="expense-finance-row finance-compact-exception"><td colSpan={expenseColumns}>
-                <select aria-label={t('Excepții bon ','Receipt exceptions ')+l.position} value="" disabled={busy || reason.trim().length<3}
+                <NativeSelect aria-label={t('Excepții bon ','Receipt exceptions ')+l.position} value="" disabled={busy || reason.trim().length<3}
                   onChange={e=>{const kind=e.target.value;if(kind && window.confirm(t('Confirmi această excepție pentru bon?','Confirm this receipt exception?'))) change(`/finance/reports/${r.id}/lines/${l.id}/disposition`,{...version,kind});}}>
                   <option value="">{t('Excepții Finance','Finance exceptions')}</option>
                   <option value="notDuplicate">{t('Nu este duplicat','Not a duplicate')}</option>
                   <option value="duplicate">{t('Confirmă duplicat și arhivează','Confirm duplicate and archive')}</option>
                   <option value="duplicateAllowed">{t('Justifică duplicatul','Resolve duplicate')}</option>
                   {l.data.payment==='CompanyCard' && <option value="cardOverride">{t('Excepție reconciliere','Reconciliation exception')}</option>}
-                </select></td></tr>}
+                </NativeSelect></td></tr>}
               {financeReview && !financeWorkspace && !editing && <tr className="expense-finance-row"><td colSpan={expenseColumns}>
                 <div className="saved-expense-finance-actions">
                   {financeReview && !editing && (
@@ -1906,7 +1988,7 @@ function ReportDetail({
               {Object.entries(expenseCurrencyTotals(r.lines)).map(([currency,value])=><strong key={currency}>{formatOriginal(value)} {currency}</strong>)}
             </div>}
           </section>
-          <aside className="review-panel panel">
+          <aside data-ui-section="review" className="review-panel panel">
              <h2>{financeWorkspace ? t('Verificări','Checks') + ' · ' + visibleIssues.length : t('Verificare înainte de trimitere', 'Submission checklist')}</h2>
             {visibleIssues.length ? (
               visibleIssues.map((p: Any, i: number) => (
@@ -2034,9 +2116,9 @@ function ReportDetail({
         </section>
       )}
       {!editing && (decision || financeDecisions) && (!financeWorkspace || (tab === 'expenses' && ['FINANCE_REVIEW','READY_FOR_ERP'].includes(r.state))) && (
-        <section className="panel decision-panel">
+        <section data-ui-section="decision" className="panel decision-panel">
           {(!financeWorkspace || decision) && <Field name={t('Motiv / observații', 'Reason / comments')}>
-            <textarea
+            <Textarea
               value={reason}
               onChange={(e) => Reason(e.target.value)}
               placeholder={t(
@@ -2100,4 +2182,4 @@ function ReportDetail({
     </div>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<ThemeProvider><App /></ThemeProvider>);

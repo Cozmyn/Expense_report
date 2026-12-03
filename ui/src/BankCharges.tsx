@@ -57,7 +57,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
       await refresh();
     });
   return (
-    <section className="panel">
+    <section className="panel lm-data-view">
       <h4>{t('Principal, comisioane și adaos FX', 'Principal, fees & FX markup')}</h4>
       <p>
         {t(

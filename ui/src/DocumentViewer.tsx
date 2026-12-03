@@ -1,3 +1,4 @@
+import { FileText } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { normalizeRegion, normalizeRegions, receiptRegionBounds } from './documentGeometry.mjs';
@@ -158,10 +159,11 @@ export default function DocumentViewer({
   );
   return (
     <section
+      data-ui-workflow="document"
       className={"document-viewer" + (compact ? " document-viewer-compact" : "")}
       aria-label={t('Previzualizare document', 'Document preview')}
     >
-      <div className="document-title">{!compact && <h3>{t('Document original', 'Original document')}</h3>}
+      <div className="document-title">{!compact && <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Document original', 'Original document')}</h3>}
         <span className="small muted" title={doc.name}>{doc.name}</span>
         {!directSelection && <a href={doc.url} target="_blank" rel="noopener noreferrer">{t('Deschide originalul', 'Open original')}</a>}
       </div>

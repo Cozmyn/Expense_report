@@ -70,7 +70,7 @@ export default function Reconciliation({ t, masters, label, run, open }: Any) {
           </p>
         </div>
       </div>
-      <section className="panel">
+      <section className="panel lm-data-view">
         <h2>{t('Import extras CSV / XLSX', 'Import CSV / XLSX statement')}</h2>
         <ol className="bank-import-steps" aria-label={t('Pașii importului', 'Import steps')}>
           <li className={card && csv ? 'complete' : ''}>
@@ -220,7 +220,7 @@ export default function Reconciliation({ t, masters, label, run, open }: Any) {
         )}
       </section>
       <BankCharges t={t} run={run} masters={masters} refresh={load} />
-      <section className="panel">
+      <section className="panel lm-data-view">
         <h2>{t('Sugestii de reconciliere', 'Reconciliation suggestions')}</h2>
         {suggestions
           .filter((s) => compare(s.remaining, '0') !== 0)
@@ -369,7 +369,7 @@ export default function Reconciliation({ t, masters, label, run, open }: Any) {
           {matching ? t('Se confirmă…', 'Confirming…') : t('Confirmă alocarea', 'Confirm allocation')}
         </button>
       </section>
-      <section className="panel">
+      <section className="panel lm-data-view">
         <h2>{t('Alocări confirmate', 'Confirmed allocations')}</h2>
          {data.matches.map((m: Any) => {
           const receipt = lines.find((l) => l.id === m.lineId);

@@ -13,7 +13,7 @@ export function ManagerNextActions({
     .filter((report) => report.canApprove)
     .sort((a, b) => (b.ageDays || 0) - (a.ageDays || 0));
   return (
-    <section className="panel manager-next-actions">
+    <section className="panel manager-next-actions lm-data-view">
       <div className="section-heading">
         <div>
           <h2>{t('Deconturi care așteaptă decizia ta', 'Reports awaiting your decision')}</h2>

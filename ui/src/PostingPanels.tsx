@@ -31,7 +31,7 @@ export function VehicleSettings({ t, run, refresh }: Any) {
     run(load);
   }, []);
   return (
-    <section>
+    <section data-ui-workflow="vehicle-settings">
       <h4>{t('Deductibilitate auto', 'Vehicle deductibility')}</h4>
       <p>
         {t(
@@ -479,7 +479,7 @@ export function PostingDashboard({ t, run, open }: Any) {
     run(() => load());
   }, []);
   return (
-    <section className="panel">
+    <section className="panel lm-data-view">
       <h1>{t('Situație contabilă', 'Accounting overview')}</h1>
       <p>
         {t(

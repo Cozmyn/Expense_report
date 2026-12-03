@@ -57,7 +57,7 @@ function VendorResolutionRow({ vendor, t, run, load }: Any) {
         </button>
       </div>
       {editing && (
-        <form className="finance-inline-editor" onSubmit={resolve}>
+        <form data-ui-workflow="finance-inline" className="finance-inline-editor" onSubmit={resolve}>
           <p className="small">
             {t('Furnizor selectat: ', 'Selected supplier: ')}
             <strong>{vendor.supplier}</strong> · CUI {vendor.cui}
@@ -104,7 +104,7 @@ export function FinanceQueue({ t, run }: Any) {
   };
   useEffect(() => { run(load); }, []);
   return (
-    <section className="panel queue">
+    <section className="panel queue lm-data-view">
       <h2>{t('Furnizori de completat', 'Suppliers to resolve')}</h2>
       <p className="small muted">
         {t('Alege un furnizor pentru a-i completa contul ERP. Datele nu se transferă între furnizori.',
@@ -174,7 +174,7 @@ function ExportBatchRow({ batch, report, me, t, run, refresh, load }: Any) {
         {t('Descarcă XLSX', 'Download XLSX')}
       </a>
       {batch.state === 'Posted' && canReopen && (
-        <form className="finance-inline-editor" onSubmit={(event) => {
+        <form data-ui-workflow="finance-inline" className="finance-inline-editor" onSubmit={(event) => {
           event.preventDefault();
           if (reopenReason.trim().length < 3 || reversal.trim().length < 3) return;
           execute('reopen', { reason: reopenReason.trim(), reversalReference: reversal.trim() },
@@ -203,7 +203,7 @@ function ExportBatchRow({ batch, report, me, t, run, refresh, load }: Any) {
       )}
       {batch.state === 'Exported' && me.roles.includes('Finance') && (
         <>
-          <form className="finance-inline-editor" onSubmit={(event) => {
+          <form data-ui-workflow="finance-inline" className="finance-inline-editor" onSubmit={(event) => {
             event.preventDefault();
             if (!reference.trim()) return;
             execute('posted', { reference: reference.trim() },
@@ -222,7 +222,7 @@ function ExportBatchRow({ batch, report, me, t, run, refresh, load }: Any) {
             </button>
           </form>
           {canReopen && (
-            <form className="finance-inline-editor" onSubmit={(event) => {
+            <form data-ui-workflow="finance-inline" className="finance-inline-editor" onSubmit={(event) => {
               event.preventDefault();
               if (voidReason.trim().length < 3) return;
               execute('void', { reason: voidReason.trim() },
