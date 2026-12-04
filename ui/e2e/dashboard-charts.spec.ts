@@ -10,7 +10,7 @@ test('dashboard renders native SVG charts from scoped rows, keeps exact KPIs and
   });
   const employeeId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   const user = { id: employeeId, name: 'Chart fixture', userName: 'chart-fixture',
-    email: 'chart-fixture@example.invalid', worker: 'TEST', roles: ['Employee'], changePassword: false };
+    email: 'chart-fixture@example.invalid', worker: 'TEST', roles: ['Employee','Manager'], changePassword: false };
   const makeReport = (index: number, state: string, created: string, total: string) => ({
     id: '00000000-0000-4000-8000-' + String(index).padStart(12, '0'),
     number: 'TEST-' + index, purpose: 'Chart fixture ' + index, employeeId,
