@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
+import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 import { api } from './api';
 import { Field } from './Fields';
 import { add, sub, formatMoney } from './decimal.mjs';
@@ -21,6 +23,8 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
       costCenter: '',
       reason: '',
     });
+  const [query,Query]=useState(''),[page,Page]=useState(0),[saving,Saving]=useState(false);
+  const reportSequence=useRef(0);
   const load = async () => {
     T((await api('/finance/transactions')).transactions);
     L(await api('/finance/lines'));
@@ -46,8 +50,11 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
         .map((l) => [l.reportId, l]),
     ).values(),
   );
-  const save = () =>
-    run(async () => {
+  const historyWindow=workspacePageWindow(history.filter(h=>workspaceTextMatches([transactions.find(x=>x.id===h.transactionId)?.reference,h.reason,h.actor,h.kind],query)),page);
+  const save = async () => {
+    if(saving||!report||report.id!==form.reportId)return;
+    Saving(true);
+    try {await run(async () => {
       const current = (await api('/reports/' + form.reportId)).report;
       await api('/finance/transactions/' + tx + '/treatment', 'POST', {
         ...form,
@@ -55,7 +62,8 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
       });
       await load();
       await refresh();
-    });
+    });}finally{Saving(false);}
+  };
   return (
     <section className="panel lm-data-view">
       <h4>{t('Principal, comisioane și adaos FX', 'Principal, fees & FX markup')}</h4>
@@ -70,6 +78,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
           <select
             value={tx}
             onChange={(e) => {
+              reportSequence.current++;
               Tx(e.target.value);
               const selected = transactions.find((x) => x.id === e.target.value);
               F({
@@ -95,8 +104,9 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
           <select
             value={form.reportId}
             onChange={(e) => {
-              set('reportId', e.target.value);
-              run(async () => R((await api('/reports/' + e.target.value)).report));
+              const id=e.target.value,seq=++reportSequence.current;
+              F(old=>({...old,reportId:id,evidenceId:''}));R(null);
+              if(id)run(async()=>{const next=(await api('/reports/'+id)).report;if(seq===reportSequence.current)R(next);});
             }}
           >
             <option value="">{t('Selectează', 'Select')}</option>
@@ -190,7 +200,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
         </button>
         <button
           className="primary"
-          disabled={!tx || !form.reportId || !form.evidenceId || form.reason.trim().length < 3}
+          disabled={saving||!tx||!report||report.id!==form.reportId||!form.evidenceId||form.reason.trim().length<3}
           onClick={save}
         >
           {t('Confirmă clasificarea', 'Confirm classification')}
@@ -202,7 +212,9 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
           'Attach the statement to a receipt or report documents, then select it here after scanning.',
         )}
       </p>
-      {history.map((h) => (
+      <h2>{t('Istoricul clasificărilor','Classification history')}</h2>
+      <WorkspaceSearch t={t} label={t('Caută referință, motiv sau operator','Search reference, reason or operator')} value={query} onChange={(v:string)=>{Query(v);Page(0);}}/>
+      {historyWindow.rows.map((h) => (
         <div className="expense" key={h.id}>
           <strong>{transactions.find((x) => x.id === h.transactionId)?.reference}</strong>
           <p>
@@ -235,6 +247,8 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
           )}
         </div>
       ))}
+      {!historyWindow.total&&<p className="muted">{t('Nicio clasificare în această selecție.','No classifications in this selection.')}</p>}
+      <WorkspacePager t={t} window={historyWindow} label={t('clasificări','classifications')} onPage={Page}/>
     </section>
   );
 }

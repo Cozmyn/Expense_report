@@ -979,6 +979,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await configurationPage.addInitScript(()=>localStorage.setItem('decont.language','ro'));
   await configurationPage.goto('/finance-settings');
   await expect(configurationPage.getByRole('heading', {name:'Configurare financiară',exact:true})).toBeVisible();
+  await configurationPage.locator('.lm-directory-grid a[href="/finance-vehicles"]').click();
+  await expect(configurationPage).toHaveURL(/\/finance-vehicles$/);
   const vehicle = configurationPage.getByRole('heading', { name: 'Deductibilitate auto', exact: true }).locator('..');
   await expect(vehicle.locator('h4').first()).toBeVisible();
   await expect(vehicle.getByLabel('Procent deductibil auto', { exact: true })).toHaveValue('50');

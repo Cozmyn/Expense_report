@@ -183,7 +183,7 @@ export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
           )}
         </div>
       ))}
-      <WorkspacePager t={t} window={window} onPage={Page}/>
+      <WorkspacePager t={t} window={window} label={t('operațiuni','operations')} onPage={Page}/>
     </section>
   );
 }

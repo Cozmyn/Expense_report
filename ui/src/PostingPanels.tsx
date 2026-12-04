@@ -1,3 +1,5 @@
+import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
+import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 import { displayDateTime, displayDate, uiLabel } from './i18n.mjs';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
@@ -464,6 +466,19 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
   );
 }
 
+function PostingGroup({t,label,rows}:Any){
+  const [query,Query]=useState(''),[page,Page]=useState(0);
+  const result=workspacePageWindow((rows as Any[]).filter(row=>workspaceTextMatches([row.key||t('Neînregistrat','Not recorded')],query)),page);
+  return <details className="lm-operation-disclosure">
+    <summary>{label} ({rows.length})</summary>
+    <WorkspaceSearch t={t} label={t('Caută în grup','Search group')} value={query} onChange={(v:string)=>{Query(v);Page(0);}}/>
+    <div className="table-wrap" role="region" aria-label={label} tabIndex={0}><table><thead><tr><th scope="col">{label}</th><th scope="col">{t('Total RON','Total RON')}</th></tr></thead>
+      <tbody>{result.rows.map(row=><tr key={row.key}><td>{row.key||t('Neînregistrat','Not recorded')}</td><td className="lm-numeric-value">{money(row.total)} RON</td></tr>)}</tbody>
+    </table></div>
+    {!result.total&&<p className="muted">{t('Nicio înregistrare pentru această căutare.','No records for this search.')}</p>}
+    <WorkspacePager t={t} window={result} label={t('grupuri','groups')} onPage={Page}/>
+  </details>;
+}
 export function PostingDashboard({ t, run, open }: Any) {
   const [data, D] = useState<Any | null>(null),
     [filter, F] = useState({
@@ -471,11 +486,24 @@ export function PostingDashboard({ t, run, open }: Any) {
       to: day(),
       state: '',
     }),
-    [selected, S] = useState<Any | null>(null);
-  const load = (page = 1) =>
-    api(
-      '/finance/posting-dashboard?' + new URLSearchParams({ ...filter, page: String(page) }),
-    ).then(D);
+    [selected, S] = useState<Any | null>(null),
+    [applied, Applied]=useState(filter),
+    [loading, Loading]=useState(false),
+    [failed, Failed]=useState(false),
+    [view, View]=useState<'batches'|'totals'|'exceptions'>('batches'),
+    [exceptionPage, ExceptionPage]=useState(0),
+    [exceptionQuery, ExceptionQuery]=useState('');
+  const dirty=JSON.stringify(filter)!==JSON.stringify(applied);
+  const load = async (page=1, criteria=applied) => {
+    if(loading)return;
+    Loading(true);Failed(false);
+    try {
+      const result=await api('/finance/posting-dashboard?' + new URLSearchParams({...criteria,page:String(page)}));
+      D(result);Applied({...criteria});S(null);ExceptionPage(0);
+    } catch(error) {Failed(true);throw error;}
+    finally {Loading(false);}
+  };
+  const exceptions=workspacePageWindow(((data?.exceptions||[]) as Any[]).filter(row=>workspaceTextMatches([row.number,row.state],exceptionQuery)),exceptionPage);
   useEffect(() => {
     run(() => load());
   }, []);
@@ -491,7 +519,7 @@ export function PostingDashboard({ t, run, open }: Any) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => load());
+          if(!loading&&filter.from<=filter.to)run(() => load(1,filter));
         }}
       >
         <div className="form-grid">
@@ -528,12 +556,14 @@ export function PostingDashboard({ t, run, open }: Any) {
             </select>
           </Field>
         </div>
-        <button className="secondary">
+        <button className="secondary" disabled={loading||filter.from>filter.to}>
           {t('Aplică filtrele contabile', 'Apply accounting filters')}
         </button>
       </form>
+      {dirty&&<p className="muted" role="status">{t('Filtre neaplicate. Rezultatele și paginarea folosesc ultima perioadă confirmată.','Unapplied filters. Results and pagination use the last applied period.')}</p>}
+      {failed&&<p className="issue warning" role="alert">{t('Citirea a eșuat. Rezultatele anterioare pot fi depășite.','Read failed. Previous results may be stale.')}</p>}
       {!data ? (
-        <p role="status">{t('Se încarcă exporturile…', 'Loading exports…')}</p>
+        <p role="status">{failed?t('Nu există încă rezultate disponibile.','No results available yet.'):t('Se încarcă exporturile…', 'Loading exports…')}</p>
       ) : (
         <>
           <div className="stats">
@@ -554,7 +584,13 @@ export function PostingDashboard({ t, run, open }: Any) {
               )}
             </p>
           )}
-          <div className="table-wrap">
+          <div className="lm-operation-summary">
+            <button type="button" className={'secondary '+(view==='batches'?'is-current':'')} aria-pressed={view==='batches'} onClick={()=>View('batches')}>{t('Exporturi','Exports')} · {data.total}</button>
+            <button type="button" className={'secondary '+(view==='totals'?'is-current':'')} aria-pressed={view==='totals'} onClick={()=>View('totals')}>{t('Totaluri contabile','Accounting totals')}</button>
+            <button type="button" className={'secondary '+(view==='exceptions'?'is-current':'')} aria-pressed={view==='exceptions'} onClick={()=>View('exceptions')}>{t('Deconturi în verificare','Reports awaiting review')} · {data.exceptions.length}</button>
+          </div>
+          {view==='batches'&&<>
+          <div className="table-wrap" role="region" aria-label={t('Exporturi contabile','Accounting exports')} tabIndex={0}>
             <table>
               <thead>
                 <tr>
@@ -615,54 +651,39 @@ export function PostingDashboard({ t, run, open }: Any) {
             <div className="actions">
               <button
                 className="secondary"
-                disabled={data.page === 1}
+                disabled={loading||data.page === 1}
                 onClick={() => run(() => load(data.page - 1))}
               >
                 {t('Anterior', 'Previous')}
               </button>
-              <span>{data.page}</span>
+              <span role="status">{(data.page-1)*25+1}–{Math.min(data.page*25,data.total)} / {data.total}</span>
               <button
                 className="secondary"
-                disabled={data.page * 25 >= data.total}
+                disabled={loading||data.page * 25 >= data.total}
                 onClick={() => run(() => load(data.page + 1))}
               >
                 {t('Următor', 'Next')}
               </button>
             </div>
           )}
-          <div className="form-grid">
+          </>}
+          {view==='totals'&&<section aria-label={t('Totaluri contabile','Accounting totals')}>
+            <p className="muted">{t('Totalurile sunt cele returnate de server pentru întreaga perioadă, nu doar pagina curentă.','Totals are returned by the server for the whole period, not only the current page.')}</p>
             {[
-              ['byDepartment', t('Pe departament', 'By department')],
-              ['byVendor', t('Pe furnizor', 'By vendor')],
-              ['byCategory', t('Pe categorie', 'By category')],
-            ].map(([key, label]) => (
-              <section key={key}>
-                <h2>{label}</h2>
-                {data[key].map((g: Any) => (
-                  <p key={g.key}>
-                    {g.key || t('Neînregistrat', 'Not recorded')}:{' '}
-                    <strong>{money(g.total)} RON</strong>
-                  </p>
-                ))}
-              </section>
-            ))}
-          </div>
-          <section>
-            <h4>
-              {t('Deconturi în verificare', 'Reports awaiting review')} ({data.exceptions.length})
-            </h4>
-            {data.exceptions.map((r: Any) => (
-              <p key={r.id}>
-                <button className="text-button" onClick={() => open(r.id)}>
-                  {r.number}
-                </button>{' '}
-                ·{' '}
-                {r.state === 'READY_FOR_ERP'
-                  ? t('Gata de export', 'Ready for export')
-                  : t('În verificare Finance', 'Under Finance review')}
-              </p>
-            ))}
-          </section>
+              ['byDepartment',t('Pe departament','By department')],
+              ['byVendor',t('Pe furnizor','By vendor')],
+              ['byCategory',t('Pe categorie','By category')],
+            ].map(([key,label])=><PostingGroup key={key} t={t} label={label} rows={data[key]||[]}/>)}
+          </section>}
+          {view==='exceptions'&&<section aria-label={t('Deconturi în verificare','Reports awaiting review')}>
+            <WorkspaceSearch t={t} label={t('Caută număr sau stare','Search number or status')} value={exceptionQuery} onChange={(v:string)=>{ExceptionQuery(v);ExceptionPage(0);}}/>
+            {exceptions.rows.map(r=><div key={r.id} className="simple-row">
+              <button className="text-button" onClick={()=>open(r.id)}>{r.number}</button>
+              <span>{r.state==='READY_FOR_ERP'?t('Gata de export','Ready for export'):t('În verificare Finance','Under Finance review')}</span>
+            </div>)}
+            {!exceptions.total&&<p className="muted">{t('Niciun decont în această selecție.','No reports in this selection.')}</p>}
+            <WorkspacePager t={t} window={exceptions} label={t('deconturi','reports')} onPage={ExceptionPage}/>
+          </section>}
         </>
       )}
       {selected && (
