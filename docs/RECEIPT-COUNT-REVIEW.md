@@ -19,3 +19,9 @@ OCR-ul automat (modul Counted) este disponibil fiecărui angajat pentru propriul
 Documentele vechi încărcate explicit în modul Manual rămân nemodificate. Pentru un document neutilizat, utilizatorul poate selecta modul manual, elimina documentul și reîncărca originalul în modul implicit Cu OCR.
 
 English: ordinary employees can run counted OCR and confirm the count for their own editable reports. They receive editable structured proposals, not raw text selection, region tools, technical history or training authorization. Previously manual documents retain their original intake mode.
+
+## OCR automat și progres real / Automatic OCR and actual progress
+
+Interfața nu mai oferă alegerea Cu/Fără OCR. Toate documentele noi solicită OCR, implicit modul Counted; modurile OCR avansate rămân disponibile numai rolurilor autorizate. Originalele istorice Manual rămân utilizabile fără a expune o nouă încărcare fără OCR. Bara afișează etapele raportate de server (scanare, pregătire, citire, verificare) și, pentru documentele multipagină, numărul de pagini procesate din total. Nu estimează procente în interiorul unei singure citiri PaddleOCR. La eșec, nu afișează succes; utilizatorul poate reîncerca sau completa din original.
+
+English: all new UI uploads request OCR; historical manual originals remain accessible. Progress is based on persisted worker states and completed pages, never a timer-based simulated percentage. Report identification details are static text; confirmed general details stay locked during creation.

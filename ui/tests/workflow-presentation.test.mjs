@@ -28,7 +28,14 @@ test('native form semantics and receipt readiness are retained by the visual ada
   assert.match(receipt, /onFocusCapture=\{/);
   assert.match(receipt, /type="submit"\s+onClick=\{\(\) => \{ saveNextRequested.current = false; \}\}\s+disabled=\{submitting\}/);
   assert.match(read('src/CapturePanel.tsx'), /ref=\{fileInput\} type="file" multiple/);
-  assert.match(read('src/CapturePanel.tsx'), /<input type="radio" name="entry-mode"/);
+  const capture = read('src/CapturePanel.tsx');
+  assert.doesNotMatch(capture, /name="entry-mode"|EntryMode\(/);
+  assert.match(capture, /const mode: OcrIntakeMode = ocrTools && \['Single','Multiple'\]\.includes\(item.mode\) \? item.mode : 'Counted'/);
+  assert.match(capture, /<OcrProcessingProgress scan=\{file.scan\} ocr=\{ocr\}/);
+  const app = read('src/main.tsx');
+  const facts = app.slice(app.indexOf('<dl className="report-facts-grid report-facts-static"'), app.indexOf('</dl>',app.indexOf('<dl className="report-facts-grid report-facts-static"')));
+  assert.ok(facts.includes('data-report-fact="employee"'));
+  assert.doesNotMatch(facts, /<(?:input|select|textarea|Field)\b/i);
   assert.match(read('src/OcrTextPicker.tsx'), /<Input type="search"/);
   assert.match(read('src/Fields.tsx'), /React\.cloneElement/);
   assert.match(read('src/Fields.tsx'), /'aria-describedby': note \? id \+ '-note' : undefined/);

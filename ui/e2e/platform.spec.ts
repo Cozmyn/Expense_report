@@ -1,4 +1,5 @@
 import { test, expect, request, APIRequestContext, Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
 const initial = 'Valid-test-Password1!',
   changed = 'Changed-test-Password2!';
 async function csrf(c: APIRequestContext) {
@@ -358,8 +359,11 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(page.getByRole('button', { name: 'ERP', exact: true })).toHaveCount(0);
   await expect(page.locator('.report-header-step')).toHaveCount(0);
   await expect(page.locator('.report-header-brief')).toContainText('Confirmate');
-  await expect(page.getByLabel('Nume angajat', { exact: true })).toHaveValue('employee-' + suffix);
-  await expect(page.getByLabel('LantID', { exact: true })).toHaveValue('TEST-WORKER');
+  const identityFacts = page.locator('[data-ui-section="report-facts"]');
+  await expect(identityFacts.locator('[data-report-fact="employee"] dd')).toHaveText('employee-' + suffix);
+  await expect(identityFacts.locator('[data-report-fact="worker"] dd')).toHaveText('TEST-WORKER');
+  await expect(identityFacts.locator('input,select,textarea,[contenteditable="true"]')).toHaveCount(0);
+  await expect(page.locator('.entry-mode-choice')).toHaveCount(0);
   await expect(
     page.getByRole('heading', { name: 'Client visit ' + suffix, exact: true }),
   ).toBeVisible();
@@ -1428,21 +1432,38 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   expect(countedSaved.report.attachments).toHaveLength(1);
   expect(JSON.parse(countedSaved.report.attachments[0].coveredLines)).toHaveLength(3);
   expect(countedSaved.pendingIntake).toEqual([]);
-  // Manual mode uploads a reusable original before any expense, never queues
-  // recognition, and leaves the same viewer mounted after each saved expense.
+  // Backward compatibility: seed old manual originals using the retained API,
+  // then prove the new UI can finish those existing documents. New uploads
+  // never offer the legacy non-OCR mode.
   const manualReport = await mutation(employee, '/api/reports', {purpose:'Manual originals ' + suffix});
   await page.goto('/reports/' + manualReport.id);
   await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button',{name:'Confirmă și treci la cheltuieli'}).click();
-  await page.getByRole('radio',{name:'Fără OCR (completare manuală)',exact:true}).check();
-  const manualAdd=page.getByRole('button',{name:'Adaugă cheltuială manuală',exact:true});
-  await expect(manualAdd).toBeDisabled();
-  await page.getByLabel('Adaugă PDF sau fotografie',{exact:true}).setInputFiles([
+  await expect(page.locator('.entry-mode-choice')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Adaugă cheltuială manuală',exact:true})).toHaveCount(0);
+  const oldSources = [
     {name:'manual-source-a-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL A '+suffix,'TOTAL 12.00 RON'],['MANUAL B '+suffix,'TOTAL 23.00 RON']])},
     {name:'manual-source-b-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL C '+suffix,'TOTAL 34.00 RON']])},
-  ]);
-  await page.getByRole('button',{name:/Încarcă fișierele selectate/}).click();
+  ];
+  for (const file of oldSources) {
+    const current=(await (await employee.get('/api/reports/'+manualReport.id)).json()).report;
+    const grant=await mutation(employee,'/api/reports/'+manualReport.id+'/document-bundles',{
+      version:current.version,name:file.name,size:file.buffer.length,mime:file.mimeType,
+      hash:createHash('sha256').update(file.buffer).digest('hex'),receiptMode:'Manual'
+    });
+    const upload=await employee.post('/api'+grant.uploadUrl,{
+      multipart:{version:String(current.version),reason:'Legacy manual fixture',file},
+      headers:{'X-CSRF-TOKEN':await csrf(employee),'Idempotency-Key':crypto.randomUUID(),'X-Upload-Token':grant.token}
+    });
+    expect(upload.ok(),await upload.text()).toBeTruthy();
+    const uploaded=await upload.json();
+    await mutation(employee,'/api/reports/'+manualReport.id+'/document-bundles/'+grant.documentId+'/complete',{
+      version:uploaded.version,token:grant.token
+    });
+  }
+  await page.reload();
+  const manualAdd=page.getByRole('button',{name:'Adaugă cheltuială manuală',exact:true});
   await expect(manualAdd).toBeEnabled({timeout:90000});
   const sourceSelect=page.getByLabel('Document justificativ al cheltuielii',{exact:true});
   await expect(sourceSelect.locator('option')).toHaveCount(2,{timeout:90000});
@@ -1491,7 +1512,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await standardPage.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
     await standardPage.getByLabel('Centru de cost al decontului').selectOption(cc);
     await standardPage.getByRole('button',{name:'Confirmă și treci la cheltuieli'}).click();
-    await expect(standardPage.getByRole('radio',{name:'Cu OCR (citire automată)',exact:true})).toBeChecked();
+    await expect(standardPage.locator('.entry-mode-choice')).toHaveCount(0);
+    await expect(standardPage.getByText('Citire automată OCR activă pentru toate documentele noi.',{exact:false})).toBeVisible();
+    await expect(standardPage.locator('[data-ui-section="report-facts"] input, [data-ui-section="report-facts"] select')).toHaveCount(0);
     await expect(standardPage.getByRole('combobox',{name:'Ce conține documentul?',exact:true})).toHaveCount(0);
     await expect(standardPage.getByRole('button',{name:'Alege fișiere',exact:true})).toBeEnabled();
     await expect(standardPage.getByRole('button',{name:'Istoric și aprobări',exact:true})).toHaveCount(0);
@@ -1513,6 +1536,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     });
     const panel=standardPage.getByRole('region',{name:'Confirmarea numărului de bonuri',exact:true});
     await expect(panel.getByText(/Text OCR disponibil pe 1\/1 pagini/)).toBeVisible({timeout:90000});
+    const progress=standardPage.getByRole('progressbar',{name:'Etape OCR finalizate',exact:true});
+    await expect(progress).toHaveAttribute('value','4');
+    await expect(progress).toHaveAttribute('max','4');
+    await expect(progress).toHaveAttribute('aria-valuetext','4/4 etape finalizate');
     const details=(await (await standardClient.get('/api/reports/'+standardReport.id)).json()).report;
     const source=details.attachments[0];
     expect(source.receiptMode).toBe('Counted');
