@@ -1,0 +1,47 @@
+/* Receipt/OCR workbench — scoped presentation only. The existing original
+   document geometry, source-selection coordinates and save footer stay intact. */
+.capture-panel .lm-intake-dropzone {
+  border: 1.5px dashed var(--lm-control-border);
+  border-radius: var(--lm-panel-radius);
+  background: var(--lm-surface-subtle);
+  padding: clamp(12px,2vw,20px);
+}
+.capture-panel .lm-intake-dropzone[data-drag-active="true"] { border-color: var(--lm-brand-ink); background: var(--lm-accent-surface); outline: 2px solid var(--lm-brand-ink); outline-offset: -2px; }
+.lm-intake-upload-content { display:flex; flex-wrap:wrap; align-items:center; gap:16px; min-width:0; }
+.lm-intake-illustration { width:104px; height:auto; flex:0 0 104px; }
+.lm-intake-upload-copy { display:grid; gap:8px; flex:1 1 190px; min-width:0; overflow-wrap:anywhere; }
+.lm-intake-upload-copy > strong { color:var(--lm-text); font-size:var(--font-body); }
+.lm-intake-upload-copy > small { color:var(--lm-muted); }
+.capture-panel .lm-intake-upload-copy .capture-choose-files { margin:2px 0 0; min-height:44px; width:fit-content; max-width:100%; }
+.lm-intake-drop-hint { color:var(--lm-brand-ink); }
+.lm-intake-queued-identity { display:flex; gap:10px; align-items:center; min-width:0; }
+.lm-intake-queued-identity > span:last-child { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere; }
+.lm-intake-file-icon { display:inline-flex; align-items:center; justify-content:center; flex:0 0 40px; width:40px; height:40px; color:var(--lm-info); background:var(--lm-info-surface); border-radius:10px; }
+.lm-intake-queued-identity small { color:var(--lm-muted); }
+.capture-panel .capture-upload-status progress,
+.lm-counted-progress progress { display:block; width:100%; max-width:100%; height:9px; accent-color:var(--lm-brand-ink); }
+.lm-intake-status-overview { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:8px; margin:14px 0; }
+.lm-intake-status-card { --intake-bg:var(--lm-info-surface); --intake-ink:var(--lm-info); display:grid; grid-template-columns:24px minmax(0,1fr) 16px; align-items:center; gap:10px; min-width:0; min-height:64px; padding:10px 12px; border:1px solid var(--lm-border); border-radius:var(--lm-control-radius); background:var(--lm-surface); color:var(--intake-ink); text-align:start; }
+.lm-intake-status-card[data-intake-status="attention"] { --intake-bg:var(--lm-warning-surface); --intake-ink:var(--lm-warning); }
+.lm-intake-status-card[data-intake-status="review"] { --intake-bg:var(--lm-review-surface); --intake-ink:var(--lm-review); }
+.lm-intake-status-card:not(:disabled):hover { background:var(--intake-bg); border-color:var(--lm-control-border); }
+.lm-intake-status-card:disabled { cursor:default; opacity:.72; }
+.lm-intake-status-card > span { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere; }
+.lm-intake-status-card strong { color:var(--lm-text); font-size:var(--font-h3); font-variant-numeric:tabular-nums; }
+.lm-intake-status-card small { color:var(--lm-text); }
+.lm-intake-document { scroll-margin-block-start:12px; border-inline-start:3px solid var(--lm-info); min-width:0; }
+.lm-intake-document[data-intake-status="attention"] { border-inline-start-color:var(--lm-warning); }
+.lm-intake-document[data-intake-status="review"] { border-inline-start-color:var(--lm-review); }
+.lm-intake-document:focus { outline:3px solid var(--lm-focus); outline-offset:2px; }
+.lm-counted-progress { padding:8px 12px 12px; border:1px solid var(--lm-border); border-radius:var(--lm-control-radius); background:var(--lm-surface); margin-block:8px; }
+.lm-counted-progress p { margin:0 0 8px; }
+.ocr-processing-progress[data-stage-tone="warning"] { border-color:var(--lm-warning); }
+.ocr-processing-progress[data-stage-tone="review"] .ocr-progress-heading > svg { color:var(--lm-review); }
+.ocr-processing-progress [aria-current="step"] { font-weight:650; }
+@media (max-width:480px) {
+  .lm-intake-upload-content { gap:10px; }
+  .lm-intake-illustration { width:76px; flex-basis:76px; }
+  .lm-intake-upload-copy { flex-basis:140px; }
+  .capture-panel .lm-intake-upload-copy .capture-choose-files { width:100%; }
+}
+@media (forced-colors:active) { .lm-intake-dropzone[data-drag-active="true"], .lm-intake-status-card { border-color:ButtonText; } }

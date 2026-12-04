@@ -1,6 +1,8 @@
 import { NativeSelect } from './components/ui/select';
 import { Button } from './components/ui/button';
-import { Upload, Receipt, ScanLine } from 'lucide-react';
+import { Upload, Receipt, ScanLine, FileText, Image, AlertCircle, Clock3, ChevronRight } from 'lucide-react';
+import { ReceiptIntakeIllustration } from './components/ui/ReceiptIntakeIllustration';
+import { intakeFileKind, intakeFileSize, readIntakeOcr, intakeAttention, intakeCounts, type IntakeStatus } from './receiptWorkbench.mjs';
 import { add } from './decimal.mjs';
 import { UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
 import OcrGroupBoard from './OcrGroupBoard';
@@ -133,6 +135,11 @@ export async function prepareReceipt(report: Any, file: Any, candidate: Any, mas
 
 export default function CapturePanel({ report, t, run, refresh, reason, edit, editing, masters, manualDisabled, sectionRef, editor, activeGroupId, autoFill, pendingIntake, busy, splitRequest, onSplitRequestHandled, compactFinance = false, ocrTools = false, ocrIntake = false }: Any) {
   const fileInput = React.useRef<HTMLInputElement>(null);
+  const uploadInFlight = React.useRef(false);
+  const pendingCards = React.useRef(new Map<string, HTMLDivElement>());
+  const [dragActive, DragActive] = useState(false);
+  const [selectionWarning, SelectionWarning] = useState('');
+  const [batchTotal, BatchTotal] = useState(0);
   const [working, W] = useState(false),
     [progress, Progress] = useState(0),
     [receiptMode, ReceiptMode] = useState<OcrIntakeMode>('Counted'),
@@ -167,10 +174,19 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
     edit({...receipt, manualEntry: true, sourceAttachmentId: manualSource.id,
       sourceOriginal: manualOriginal(manualSource, report.id), data: {...receipt.data, date: '', country: '', amount: ''}});
   };
-  useEffect(() => { ReceiptMode('Counted'); ManualSourceId(''); Queued([]); }, [report.id]);
-  const pendingFiles = files.filter((f: Any) => f.capture && (
-    f.scan !== 'Clean' || pendingIntake.includes(f.id) ||
-    !f.ocr || ['Pending','Processing'].includes(JSON.parse(f.ocr).state)));
+  useEffect(() => { ReceiptMode('Counted'); ManualSourceId(''); Queued([]); SelectionWarning(''); DragActive(false); }, [report.id]);
+  const pendingFiles = files.filter((f: Any) => {
+    const ocr = readIntakeOcr(f.ocr);
+    return f.capture && (f.scan !== 'Clean' || pendingIntake.includes(f.id) ||
+      !ocr || ['Pending','Processing'].includes(ocr.state));
+  });
+  const intakeSummary = intakeCounts(pendingFiles);
+  const jumpToIntake = (status: IntakeStatus) => {
+    const target = pendingFiles.find((file: Any) => intakeAttention(file.scan, readIntakeOcr(file.ocr)) === status);
+    const card = target && pendingCards.current.get(target.id);
+    card?.focus({preventScroll:true});
+    card?.scrollIntoView({block:'start',behavior:'instant'});
+  };
   // ReportDetail owns the single read-only refresh loop for scan/OCR and checks.
   const complete = (file: Any) =>
     run(async () => {
@@ -190,8 +206,10 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
     });
   const upload = (selected: Array<{ file: File; mode: OcrIntakeMode }>) =>
     run(async () => {
-      if (!ocrIntake || manualDisabled) return;
+      if (!ocrIntake || manualDisabled || uploadInFlight.current || !selected.length) return;
+      uploadInFlight.current = true;
       W(true);
+      BatchTotal(selected.length);
       let version = report.version;
       CompletedFiles(0);
       UploadWarning('');
@@ -272,9 +290,10 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         }
         throw error;
       } finally {
-        W(false);
-        ActiveFile('');
-        await refresh();
+        // The same registration/transfer/completion pipeline is used for
+        // chooser and drop. Do not allow another batch during final refresh.
+        try { await refresh(); }
+        finally { uploadInFlight.current = false; W(false); ActiveFile(''); }
       }
     });
   const opening = React.useRef(false);
@@ -295,6 +314,22 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   };
   const intakeDisabled = !!editing || working || openingCandidate || busy;
   const uploadMode: OcrIntakeMode = ocrTools ? receiptMode : 'Counted';
+  const canChooseFiles = !intakeDisabled && !manualDisabled && !!ocrIntake;
+  const chooseFiles = (selected: File[]) => {
+    if (!canChooseFiles || uploadInFlight.current || !selected.length) return;
+    if (selected.some(file => !intakeFileKind(file))) {
+      SelectionWarning(t('Selecția conține un format neacceptat. Alege PDF, JPG, PNG sau HEIC. Fișierele nu au fost încărcate.',
+        'The selection contains an unsupported format. Choose PDF, JPG, PNG or HEIC. No files were uploaded.'));
+      return;
+    }
+    SelectionWarning('');
+    if (selected.length === 1) {
+      Queued([]);
+      void upload([{file:selected[0], mode:uploadMode}]);
+    } else {
+      Queued(selected.map(file => ({file,mode:uploadMode})));
+    }
+  };
   if (compactFinance && editing) return <section data-ui-workflow="capture" className="capture-panel finance-focused-receipt" ref={sectionRef}>{editor}</section>;
   return (
     <section data-ui-workflow="capture" className="panel capture-panel" ref={sectionRef} tabIndex={-1}
@@ -314,22 +349,39 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
             <option value="Multiple">{t('Mai multe bonuri (avansat)', 'Multiple receipts (advanced)')}</option>
           </NativeSelect>
         </label>}
-        <div className="field receipt-upload capture-upload-control">
-          <span>{t('Adaugă PDF sau fotografie', 'Add a PDF or photo')}</span>
-          <Button type="button" className="primary capture-choose-files" disabled={intakeDisabled || manualDisabled || !ocrIntake} onClick={() => fileInput.current?.click()}>
-            <Upload size={20} aria-hidden="true" />{t('Alege fișiere', 'Choose files')}
-          </Button>
-          <small>{t('PDF, JPG, PNG sau HEIC. Poți selecta mai multe fișiere.', 'PDF, JPG, PNG or HEIC. You can select multiple files.')}</small>
+        <div className="field receipt-upload capture-upload-control lm-intake-dropzone"
+          data-drag-active={dragActive && canChooseFiles ? 'true' : undefined}
+          data-upload-enabled={canChooseFiles ? 'true' : 'false'}
+          onDragOver={event => {
+            if (!event.dataTransfer.types.includes('Files')) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = canChooseFiles ? 'copy' : 'none';
+            if (canChooseFiles) DragActive(true);
+          }}
+          onDragLeave={event => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) DragActive(false);
+          }}
+          onDrop={event => {
+            if (!event.dataTransfer.types.includes('Files')) return;
+            event.preventDefault(); DragActive(false);
+            if (canChooseFiles) chooseFiles(Array.from(event.dataTransfer.files));
+          }}>
+          <div className="lm-intake-upload-content">
+            <ReceiptIntakeIllustration/>
+            <div className="lm-intake-upload-copy">
+              <strong>{t('Adaugă PDF sau fotografie', 'Add a PDF or photo')}</strong>
+              <small>{t('PDF, JPG, PNG sau HEIC. Poți selecta mai multe fișiere.', 'PDF, JPG, PNG or HEIC. You can select multiple files.')}</small>
+              {canChooseFiles && <small className="lm-intake-drop-hint">{t('Alege fișiere sau trage-le aici.', 'Choose files or drop them here.')}</small>}
+              <Button type="button" className="primary capture-choose-files" disabled={!canChooseFiles} onClick={() => fileInput.current?.click()}>
+                <Upload size={20} aria-hidden="true" />{t('Alege fișiere', 'Choose files')}
+              </Button>
+            </div>
+          </div>
           <input className="capture-native-file" tabIndex={-1} aria-label={t('Adaugă PDF sau fotografie', 'Add a PDF or photo')} ref={fileInput} type="file" multiple
             disabled={intakeDisabled || manualDisabled || !ocrIntake} accept=".pdf,.jpg,.jpeg,.png,.heic,.heif"
             onChange={(e) => {
               const selected = Array.from(e.target.files || []);
-              if (selected.length === 1) {
-                Queued([]);
-                void upload([{file:selected[0], mode:uploadMode}]);
-              } else if (selected.length > 1) {
-                Queued(selected.map(file => ({file, mode:uploadMode})));
-              }
+              chooseFiles(selected);
               e.target.value = '';
             }}/>
         </div>
@@ -338,6 +390,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         {t('Documentele încărcate anterior fără OCR rămân disponibile mai jos. Poți elimina un document neutilizat și îl poți încărca din nou pentru citire automată.', 'Earlier documents uploaded without OCR remain available below. You may remove an unused document and upload it again for automatic reading.')}
       </p>}
       {uploadWarning && <div className="issue warning" role="alert">{uploadWarning}</div>}
+      {selectionWarning && <div className="issue warning" role="alert">{selectionWarning}</div>}
       {queued.length > 0 && !working && (
         <section className="capture-file-queue" aria-label={t('Fișiere pregătite pentru încărcare', 'Files ready to upload')}>
           <h3>{t('Verifică fișierele selectate', 'Review selected files')} ({queued.length})</h3>
@@ -346,10 +399,13 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
           </p>
           {queued.map((item, index) => (
             <div className="capture-queued-file" key={index}>
-              <span className="capture-file-name">{item.file.name}</span>
+              <span className="lm-intake-queued-identity">
+                <span className="lm-intake-file-icon" aria-hidden="true">{intakeFileKind(item.file)==='pdf'?<FileText size={22}/>:<Image size={22}/>}</span>
+                <span><span className="capture-file-name">{item.file.name}</span><small>{intakeFileSize(item.file.size,t('ro-RO','en-GB'))}</small></span>
+              </span>
               {ocrTools && <label>
                 <span className="small">{t('Conținut fișier', 'File content')}</span>
-                <NativeSelect value={item.mode} onChange={(event) =>
+                <NativeSelect aria-label={t('Conținut fișier', 'File content') + ': ' + item.file.name} value={item.mode} disabled={intakeDisabled} onChange={(event) =>
                   Queued((old) => old.map((entry, i) => i === index
                     ? { ...entry, mode: event.target.value as OcrIntakeMode } : entry))}>
                   <option value="Counted">{t('Detectare automată · fără delimitare', 'Automatic detection · no drawing')}</option>
@@ -375,7 +431,8 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       )}
       {working && (
         <div role="status" className="capture-upload-status">
-          <p>{t('Fișierul', 'File')} {completedFiles + 1}: <strong>{activeFile}</strong></p>
+          <p>{t('Fișierul', 'File')} {Math.min(completedFiles + 1,batchTotal)} / {batchTotal}: <strong>{activeFile}</strong></p>
+          <p className="small muted">{completedFiles} / {batchTotal} {t('încărcări finalizate; scanarea și OCR sunt separate.', 'uploads completed; scanning and OCR are separate.')}</p>
           <label>{t('Progres fișier curent', 'Current file progress')} {progress}%
             <progress max={100} value={progress} />
           </label>
@@ -419,10 +476,23 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
           {manualSource && <DocumentViewer key={manualSource.id} document={manualOriginal(manualSource, report.id) as any} t={t} />}
         </aside>
       </div> : editor}
+      {!editing && pendingFiles.length > 0 && <div className="lm-intake-status-overview" aria-label={t('Documente în lucru', 'Documents in intake')} role="group">
+        {([
+          {key:'attention', Icon:AlertCircle, label:t('Necesită atenție','Needs attention')},
+          {key:'review', Icon:Receipt, label:t('De verificat','To review')},
+          {key:'processing', Icon:Clock3, label:t('În procesare','Processing')},
+        ] as const).map(({key,Icon,label}) => <button key={key} type="button" data-intake-status={key}
+          disabled={!intakeSummary[key]} onClick={()=>jumpToIntake(key)} className="lm-intake-status-card">
+          <Icon size={20} aria-hidden="true"/><span><strong>{intakeSummary[key]}</strong><small>{label}</small></span>
+          <ChevronRight size={16} aria-hidden="true"/>
+        </button>)}
+      </div>}
       {!editing && pendingFiles.map((file: Any) => {
-        const ocr = file.ocr ? JSON.parse(file.ocr) : null;
+        const ocr = readIntakeOcr(file.ocr);
         return (
-          <div className="capture-document" key={file.id}>
+          <div className="capture-document lm-intake-document" key={file.id}
+            ref={node=>{if(node)pendingCards.current.set(file.id,node);else pendingCards.current.delete(file.id);}}
+            data-intake-status={intakeAttention(file.scan,ocr)} tabIndex={-1}>
             <div className="section-heading">
               <h3>{file.name}</h3>
               {!JSON.parse(file.coveredLines || '[]').length && <button type="button" className="secondary"
