@@ -69,8 +69,8 @@ test('Reversible reset, statement charges and independent Finance policy approva
     });
   const manager = await create(tag + '-manager', ['Manager']);
   await create(tag + '-employee', ['Employee'], manager.id);
-  await create(tag + '-finance', ['Finance']);
-  await create(tag + '-reviewer', ['Finance']);
+  await create(tag + '-finance', ['Finance','Admin']);
+  await create(tag + '-reviewer', ['Finance','Admin']);
   const employee = await request.newContext({ baseURL }),
     finance = await request.newContext({ baseURL }),
     reviewer = await request.newContext({ baseURL }),
@@ -267,7 +267,7 @@ test('Reversible reset, statement charges and independent Finance policy approva
   await expect(fxRow.getByText('Prima versiune acceptată.', { exact: true })).toBeVisible();
   await fp.screenshot({ path: info.outputPath('03-calculation-provenance.png'), fullPage: true });
   // Global Finance policy editors were intentionally moved out of the per-report calculation tab.
-  await navigate(fp, 'Configurare Finance');
+  await navigate(fp, 'Configurare financiară');
   await fp.getByText('Politici TVA și aprobare', { exact: true }).click();
   await fp.getByLabel('Companie', { exact: true }).fill('CI-' + tag);
   // Scope the effective-date field to the policy editor, not another Finance panel.
@@ -303,7 +303,7 @@ test('Reversible reset, statement charges and independent Finance policy approva
   const reviewerContext = await browser.newContext({ storageState: await reviewer.storageState() });
   const rp = await reviewerContext.newPage();
   await openReport(rp, report.purpose);
-  await navigate(rp, 'Configurare Finance');
+  await navigate(rp, 'Configurare financiară');
   await rp.getByText('Politici TVA și aprobare', { exact: true }).click();
   await rp
     .getByLabel('Motiv politică', { exact: true })
@@ -327,8 +327,8 @@ test('Reversible reset, statement charges and independent Finance policy approva
     path: info.outputPath('05-policy-independent-approval.png'),
     fullPage: true,
   });
-  await navigate(rp, 'Configurare Finance');
-  await expect(rp.getByRole('heading', { name: 'Configurare Finance', exact: true })).toBeVisible();
+  await navigate(rp, 'Configurare ERP');
+  await expect(rp.getByRole('heading', { name: 'Configurare ERP', exact: true })).toBeVisible();
   await rp.getByText('Acceptanță Finance și ERP', { exact: true }).click();
   await expect(
     rp.getByRole('button', { name: 'Înregistrează acceptanța Finance', exact: true }),

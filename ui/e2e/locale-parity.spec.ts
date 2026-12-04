@@ -75,7 +75,7 @@ test('Romanian and English share report rows, approvals, notifications, reportin
   await page.getByText('Audit details',{exact:true}).click();
   await expect(page.getByText('Audit code: LegalNoticeAcknowledged',{exact:true})).toBeVisible();
   await page.goto('/jobs');
-  await expect(page.getByRole('heading',{name:'Background jobs'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'System & OCR status'})).toBeVisible();
   await expect(page.getByText('Report OCR extraction · Failed',{exact:true})).toBeVisible();
   await change('ro');
   await expect(page.getByText('Extragere OCR decont · Eșuat',{exact:true})).toBeVisible();

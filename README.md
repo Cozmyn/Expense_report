@@ -139,3 +139,11 @@ PDF03 completion controls: [API and migration](docs/council/API-03.md), [archite
 
 
 PDF04: [final verification,241 tests per database,9 UI tests,6 browser workflows and owner QA](docs/council/PDF04-VERIFICATION.md) · [100-item traceability](docs/council/PDF04-REQUIREMENTS.md) · [posting decision table](docs/council/PDF04-DECISION-TABLE.md). Automated gates pass; real company/ERP acceptance remains explicit.
+
+### Administrare centralizată / Centralized administration
+
+Meniul **Administrare** este disponibil exclusiv pentru Admin: Master Data (editare manuală, versiuni), Importuri și istoric (CSV/XLSX), Utilizatori și acces, Structură organizațională, Delegări, E-mail și notificări, Configurare financiară, Configurare ERP, Politici și reguli, Stare sistem și OCR. Aceeași restricție este aplicată API-urilor administrative, inclusiv vechilor adrese de configurare Finance. Finance păstrează fluxurile operaționale de review, reconciliere și export. Listele necesare completării bonurilor rămân accesibile doar pentru citire. Aprobarea independentă a unei politici TVA și semnarea acceptanței Finance necesită și rolul Finance; autorul nu își poate aproba politica.
+
+**E-mail și notificări:** verifică starea SMTP (STARTTLS), testează conexiunea și pune în coadă un mesaj de test adresat contului administratorului autentificat, gestionează regulile pe evenimente și consultă ultimele operațiuni e-mail. Parola SMTP nu este returnată de API și nu este afișată în browser; setările de conectare sunt gestionate în configurația instalării (.env în Docker local), urmate de repornirea serviciului. Starea Completed înseamnă acceptarea de către SMTP, nu confirmarea primirii în inbox. Testele solicită un motiv și sunt auditate.
+
+English: only Admin can access configuration pages and their APIs. Finance retains operational tasks; independent VAT approval and Finance acceptance require the Finance role in addition to Admin. SMTP connection settings and secrets remain deployment-managed. The admin email page exposes sanitized status, a real STARTTLS connection check, an idempotent self-addressed test delivery, delivery history, and versioned notification rules.

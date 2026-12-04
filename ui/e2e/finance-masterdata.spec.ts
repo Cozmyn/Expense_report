@@ -61,13 +61,14 @@ test('Finance payment and ERP controls and manual master administration are equi
   await expect(en.getByText('Verified account',{exact:true})).toBeVisible();
   await expect(en.getByText(/0000/)).toBeVisible();
   await page.goto('/settings');
-  await expect(page.getByRole('heading',{name:'Master data & rules',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Master data',exact:true})).toBeVisible();
   await expect(page.getByText('CC-TEST · Test cost centre',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Prepare new version',exact:true}).click();
   await expect(page.getByLabel('Code',{exact:true})).toHaveValue('CC-TEST');
   await change('ro');
   await expect(page.getByLabel('Cod',{exact:true})).toHaveValue('CC-TEST');
   await page.getByRole('button',{name:'Import nomenclatoare',exact:true}).click();
+  await expect(page).toHaveURL(/\/imports$/);
   await expect(page.getByRole('heading',{name:'Import nomenclator CSV / XLSX',exact:true})).toBeVisible();
   await expect(page.locator('.master-data-editor')).toHaveCount(0);
   await expect(page.getByRole('link',{name:'Descarcă șablon Excel',exact:true})).toHaveAttribute('href','/api/configuration/import/template/costCenters/xlsx');
