@@ -1,4 +1,4 @@
-/* Dedicated Deconturi page; overview and approval queues are unchanged. */
+/* Dedicated Deconturi page and employee overview; approval queues remain unchanged. */
 .reports-page-list { padding: clamp(14px, 2vw, 24px); min-width: 0; }
 .reports-page-list .list-toolbar {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(145px, .42fr) minmax(165px, .48fr) auto;
@@ -76,4 +76,49 @@
   .reports-page-list .report-list-pagination { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .reports-page-list .report-list-pagination > span { grid-row: 1; grid-column: 1 / -1; }
   .reports-page-list .report-list-pagination button { width: 100%; }
+}
+
+/* Semantic status colors and compact report identities in both overview and reports. */
+:is(.friendly-report-list,.reports-page-list) .report-title-content {
+  display:inline-flex; align-items:center; gap:10px; min-width:0; max-width:100%; text-align:start;
+}
+:is(.friendly-report-list,.reports-page-list) .report-title-content > span:last-child { min-width:0; overflow-wrap:anywhere; }
+:is(.friendly-report-list,.reports-page-list) .report-status-icon {
+  display:inline-flex; align-items:center; justify-content:center;
+  flex:0 0 38px; width:38px; height:38px; border-radius:11px;
+  color:var(--lm-muted); background:var(--lm-surface-subtle);
+}
+:is(.friendly-report-list,.reports-page-list) .report-status-icon[data-tone="success"] { color:var(--lm-success); background:var(--lm-success-surface); }
+:is(.friendly-report-list,.reports-page-list) .report-status-icon[data-tone="danger"] { color:var(--lm-danger); background:var(--lm-danger-surface); }
+:is(.friendly-report-list,.reports-page-list) .report-status-icon[data-tone="warning"] { color:var(--lm-warning); background:var(--lm-warning-surface); }
+:is(.friendly-report-list,.reports-page-list) .report-status-icon[data-tone="info"] { color:var(--lm-info); background:var(--lm-info-surface); }
+:is(.friendly-report-list,.reports-page-list) .report-status-icon[data-tone="review"] { color:var(--lm-review); background:var(--lm-review-surface); }
+:is(.friendly-report-list,.reports-page-list) .report-list-table {
+  border-radius:12px; border:1px solid var(--lm-border); overflow:hidden;
+}
+:is(.friendly-report-list,.reports-page-list) .report-list-table th {
+  background:var(--lm-surface-subtle); color:var(--lm-muted); font-weight:650;
+}
+:is(.friendly-report-list,.reports-page-list) .report-list-table td { padding:14px 12px; vertical-align:middle; }
+:is(.friendly-report-list,.reports-page-list) .report-list-table tbody tr:nth-child(even) { background:var(--lm-surface-subtle); }
+:is(.friendly-report-list,.reports-page-list) .report-list-table tbody tr:hover { background:var(--lm-accent-surface); }
+:is(.friendly-report-list,.reports-page-list) .report-list-identity { display:flex; flex-wrap:wrap; gap:3px 8px; margin:4px 0 0 48px; color:var(--lm-muted); font-size:var(--font-secondary); line-height:1.4; overflow-wrap:anywhere; }
+:is(.friendly-report-list,.reports-page-list) .report-list-identity small { flex:1 1 100%; }
+:is(.friendly-report-list,.reports-page-list) .report-list-number { font-weight:600; color:var(--lm-text); font-variant-numeric:tabular-nums; }
+:is(.friendly-report-list,.reports-page-list) .report-link { color:var(--lm-brand-ink); font-weight:650; text-decoration:none; text-align:start; line-height:1.4; }
+:is(.friendly-report-list,.reports-page-list) .report-link:hover { text-decoration:underline; text-underline-offset:3px; }
+:is(.friendly-report-list,.reports-page-list) .report-list-date small { display:block; font-size:var(--font-secondary); }
+:is(.friendly-report-list,.reports-page-list) .report-card-open { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; margin:12px 0 0; }
+@media (max-width:1100px) {
+  .friendly-report-list .report-list-table { display:none; }
+  .friendly-report-list .report-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:12px; }
+  .friendly-report-list .report-card { display:block; min-width:0; border:1px solid var(--lm-border); padding:16px; border-radius:12px; background:var(--lm-surface); }
+  .friendly-report-list .report-card-heading { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:10px; }
+  .friendly-report-list .report-card-title { flex:1 1 160px; min-width:0; }
+  .friendly-report-list .report-card-facts { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; padding-top:12px; margin-top:12px; border-top:1px solid var(--lm-border); }
+  .friendly-report-list .report-card-facts > div { min-width:0; overflow-wrap:anywhere; }
+  .friendly-report-list .report-card-facts span,.friendly-report-list .report-card-facts strong { display:block; }
+  .friendly-report-list .report-card-facts span { color:var(--lm-muted); font-size:var(--font-secondary); }
+  .friendly-report-list .report-card-facts > div:last-child { text-align:end; }
+  :is(.friendly-report-list,.reports-page-list) .report-list-identity { margin-inline-start:0; }
 }

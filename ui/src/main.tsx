@@ -509,6 +509,7 @@ function App() {
       </div>
     );
   const globalOverview = canSeeFinanceOverview(me.roles);
+  const ordinaryOverview = role('Employee') && !role('Manager') && !globalOverview;
   const overviewReports = personalOverviewReports(reports, me.id, me.roles);
   const nav = [
     ['dashboard', LayoutDashboard, t('Privire de ansamblu', 'Overview')],
@@ -567,9 +568,9 @@ function App() {
     return 'dashboard';
   };
   const state = (s: string) => stateText[s]?.[lang === 'ro' ? 0 : 1] || s;
-  const list = (rows: Any[], managerQueue = false, simplified = false) => (
+  const list = (rows: Any[], managerQueue = false, simplified = false, friendly = simplified, personal = false) => (
     <ReportList rows={rows} t={t} state={state} open={open} lang={lang}
-      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} simplified={simplified} />
+      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} simplified={simplified} friendly={friendly} personal={personal} />
   );
   const approvals = approvalCounts(overviewReports, me.id);
   const unreadCount = notices.filter(n => !n.read).length;
@@ -807,8 +808,8 @@ function App() {
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
                   <p>
                     {t(
-                      'Deconturile proprii și aprobările care îți revin.',
-                      'Your own reports and approvals assigned to you.',
+                      ordinaryOverview ? 'Urmărește deconturile tale și continuă ce ai de completat.' : 'Deconturile proprii și aprobările care îți revin.',
+                      ordinaryOverview ? 'Track your reports and finish any outstanding work.' : 'Your own reports and approvals assigned to you.',
                     )}
                   </p>
                 </div>
@@ -829,14 +830,20 @@ function App() {
                   </button>
                 )}
               </PageHeader>
-              <div className="stats dashboard-stats">
-                <Stat
+              <div className={'stats dashboard-stats' + (ordinaryOverview ? ' employee-overview-stats' : '')}>
+                {ordinaryOverview ? <Stat
+                  title={t('De completat', 'To complete')}
+                  tone="orange"
+                  value={String(overviewReports.filter(r => ['DRAFT','REJECTED','EMPLOYEE_CORRECTION'].includes(r.state)).length)}
+                  icon={<Receipt />}
+                  note={t('Ciorne și deconturi de corectat', 'Drafts and reports needing correction')}
+                /> : <Stat
                   title={t('Total deconturi', 'Total reports')}
                   tone="green"
                   value={String(overviewReports.length)}
                   icon={<Receipt />}
                   note={t('În spațiul tău de lucru', 'In your workspace')}
-                />
+                />}
                 {role('Employee') && <Stat
                   title={t('În curs de aprobare', 'Awaiting approval')}
                   tone="orange"
@@ -851,13 +858,13 @@ function App() {
                   icon={<CheckCheck />}
                   note={t('Deconturi alocate sau delegate', 'Assigned or delegated reports')}
                 />}
-                <Stat
+                {!ordinaryOverview && <Stat
                   title={t('Valoare totală', 'Total amount')}
                   tone="blue"
                   value={money(sum(overviewReports.map((r) => r.total))) + ' RON'}
                   icon={<WalletCards />}
                   note={t('Valori estimate sau reconciliate', 'Estimated or reconciled values')}
-                />
+                />}
                 {role('Employee') && (
                   <Stat
                     title={t('Rambursare personală în curs', 'Personal reimbursement in progress')}
@@ -896,13 +903,18 @@ function App() {
               {role('Manager') && (
                 <ManagerNextActions reports={overviewReports} open={open} t={t} onAll={() => P('approvals')} />
               )}
-              <DashboardCharts reports={overviewReports} t={t} lang={lang} />
-              <div className="dashboard-grid">
-                <section className="panel lm-data-view dashboard-reports" aria-labelledby="dashboard-reports-heading">
+              {!ordinaryOverview && <DashboardCharts reports={overviewReports} t={t} lang={lang} />}
+              <div className="dashboard-grid dashboard-overview-grid">
+                <section className={'panel lm-data-view dashboard-reports friendly-report-list' + (ordinaryOverview ? ' reports-page-list employee-overview-list' : '')} aria-labelledby="dashboard-reports-heading">
                   <div className="section-heading">
-                    <h2 id="dashboard-reports-heading">{t('Toate deconturile', 'All reports')}</h2>
+                    <div className="dashboard-list-heading"><span className="dashboard-list-icon"><Receipt size={22} aria-hidden="true" /></span>
+                      <div><h2 id="dashboard-reports-heading">{t('Toate deconturile', 'All reports')}</h2>
+                        <p>{ordinaryOverview ? t('Deschide un decont pentru a continua sau a-i verifica starea.', 'Open a report to continue or check its status.') : t('Deschide un decont pentru a vedea detaliile.', 'Open a report to see its details.')}</p>
+                      </div>
+                    </div>
+                    {ordinaryOverview && <button className="secondary" type="button" onClick={()=>P('reports')}>{t('Mergi la Deconturi','Go to reports')} <ChevronRight size={16} aria-hidden="true"/></button>}
                   </div>
-                  {list(overviewReports)}
+                  {list(overviewReports, false, ordinaryOverview, true, ordinaryOverview)}
                 </section>
                 <section className="panel report-instructions">
                   <h2>{t('Ghiduri', 'Help guides')}</h2>
@@ -978,7 +990,7 @@ function App() {
                 </section>}
               </>}
               {page === 'reports' && <section className="panel reports-page-list" aria-label={t('Lista deconturilor','Report list')}>
-                {list(reports, false, true)}
+                {list(reports, false, true, true, ordinaryOverview)}
               </section>}
               {page === 'finance' && (
                 <>

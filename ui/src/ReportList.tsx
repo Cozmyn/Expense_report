@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Search, ArrowUpRight, Receipt, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, ArrowUpRight, Receipt, ChevronLeft, ChevronRight, Clock, CheckCircle2, PencilLine, AlertCircle, Send } from 'lucide-react';
 import { money, stateText } from './ReportDisplay';
 import { compare } from './decimal.mjs';
 import { Button } from './components/ui/button';
@@ -19,7 +19,7 @@ export function Stat({ title, value, note, icon, tone }: Any) {
 
 const REPORTS_PAGE_SIZE = 10;
 
-export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, reviewAction = false, simplified = false }: Any) {
+export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, reviewAction = false, simplified = false, friendly = simplified, personal = false }: Any) {
   const defaultOrder = simplified ? 'newest' : 'default';
   const [q, Q] = useState(''),
     [filter, F] = useState(''),
@@ -58,12 +58,27 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
     t(age(r) === 1 ? 'zi' : 'zile', age(r) === 1 ? 'day' : 'days');
 
   const roleNote = (r: Any) => viewerId ? (r.employeeId === viewerId ? t('Al meu','Mine') : r.canApprove ? t('Necesită decizia mea','Needs my decision') : '') : '';
-  // Only the dedicated Deconturi page uses this separated identity layout.
+  const statusVisual = (s: string) => {
+    if (['POSTED','CLOSED'].includes(s)) return { Icon: CheckCircle2, tone: 'success' };
+    if (['REJECTED','EMPLOYEE_CORRECTION','FINANCE_CORRECTION'].includes(s)) return { Icon: AlertCircle, tone: 'danger' };
+    if (['MANAGER_REVIEW','REAPPROVAL_REQUIRED','FINANCE_REVIEW'].includes(s)) return { Icon: Clock, tone: 'warning' };
+    if (['READY_FOR_ERP','ERP_EXPORTED'].includes(s)) return { Icon: Send, tone: 'info' };
+    if (s === 'DRAFT') return { Icon: PencilLine, tone: 'review' };
+    return { Icon: Receipt, tone: 'neutral' };
+  };
+  const reportTitle = (r: Any) => {
+    const { Icon, tone } = statusVisual(r.state);
+    return friendly ? <span className="report-title-content">
+      <span className="report-status-icon" data-tone={tone}><Icon size={20} aria-hidden="true" /></span>
+      <span>{title(r)}</span>
+    </span> : title(r);
+  };
+  // Personal lists do not repeat the employee or manager on every row.
   const identity = (r: Any) => (
     <div className="report-list-identity">
       <span className="report-list-number">{r.number}</span>
-      {r.employeeName && <span>{r.employeeName}</span>}
-      {r.managerName && <small>{t('Manager', 'Manager')}: {r.managerName}</small>}
+      {!personal && r.employeeName && <span>{r.employeeName}</span>}
+      {!personal && r.managerName && <small>{t('Manager', 'Manager')}: {r.managerName}</small>}
     </div>
   );
   return (
@@ -73,7 +88,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
           <Search size={18} />
           <Input
             aria-label={t('Caută deconturi', 'Search reports')}
-            placeholder={t('Caută după număr, scop sau persoană…', 'Search by number, purpose or person…')}
+            placeholder={personal ? t('Caută după număr sau scop…','Search by number or purpose…') : t('Caută după număr, scop sau persoană…', 'Search by number, purpose or person…')}
             value={q}
             onChange={(e) => { Q(e.target.value); PageIndex(0); }}
           />
@@ -129,17 +144,17 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
               <TableRow key={r.id}>
                 <TableCell>
                   <button className="report-link" onClick={() => open(r.id)}>
-                    {title(r)}
-                    {!simplified && <small>{people(r)} · {age(r)} {ageLabel(r)}</small>}
+                    {reportTitle(r)}
+                    {!friendly && !simplified && <small>{people(r)} · {age(r)} {ageLabel(r)}</small>}
                   </button>
-                  {simplified && identity(r)}
+                  {(friendly || simplified) && identity(r)}
                 </TableCell>
                 <TableCell>
                   <Badge className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</Badge>
                   {roleNote(r) && <small className="report-role-note">{roleNote(r)}</small>}
                 </TableCell>
                 <TableCell className="muted report-list-date">{updated(r)}
-                  {simplified && <small>{t('Vechime','Age')}: {age(r)} {ageLabel(r)}</small>}
+                  {(friendly || simplified) && !personal && <small>{t('Vechime','Age')}: {age(r)} {ageLabel(r)}</small>}
                 </TableCell>
                 <TableCell className="right amount">
                   {money(r.total)} <small>RON</small>
@@ -168,11 +183,11 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
           <article className="report-card">
             <div className="report-card-heading">
               <button className="report-link report-card-title" onClick={() => open(r.id)}>
-                {title(r)}
+                {reportTitle(r)}
               </button>
               <Badge className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</Badge>
             </div>
-            {simplified ? identity(r) : <p className="report-card-meta">
+            {friendly || simplified ? identity(r) : <p className="report-card-meta">
               {people(r)} · {age(r)} {ageLabel(r)}
             </p>}
             {roleNote(r) && <small className="report-role-note">{roleNote(r)}</small>}
@@ -180,7 +195,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
               <div>
                 <span>{t('Actualizat', 'Updated')}</span>
                 <strong>{updated(r)}</strong>
-                {simplified && <small>{t('Vechime','Age')}: {age(r)} {ageLabel(r)}</small>}
+                {(friendly || simplified) && !personal && <small>{t('Vechime','Age')}: {age(r)} {ageLabel(r)}</small>}
               </div>
               <div>
                 <span>{t('Total', 'Total')}</span>
@@ -188,6 +203,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
               </div>
             </div>
             {reviewAction && <Button type="button" variant="outline" className="secondary wide" onClick={()=>open(r.id)} aria-label={t('Verifică decontul ','Review report ')+r.number}>{t('Verifică','Review')} <ArrowUpRight size={16}/></Button>}
+            {friendly && !reviewAction && <Button type="button" variant="outline" className="secondary report-card-open" onClick={()=>open(r.id)} aria-label={t('Deschide decontul cu numărul ', 'Open report number ') + r.number}>{['DRAFT','EMPLOYEE_CORRECTION','REJECTED'].includes(r.state) ? t('Continuă','Continue') : t('Deschide','Open')} <ArrowUpRight size={16} aria-hidden="true"/></Button>}
           </article>
           </Card>
         ))}
