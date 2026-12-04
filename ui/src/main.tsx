@@ -93,6 +93,7 @@ import './styles/polish.css';
 import './styles/report-list.css';
 import './styles/foundation-v2.css';
 import './styles/role-workspaces-v2.css';
+import './styles/smart-data-v2.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
 import { useLanguage } from './useLanguage';

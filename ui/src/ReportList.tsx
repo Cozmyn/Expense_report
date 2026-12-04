@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
-import { Search, ArrowUpRight, Receipt, ChevronLeft, ChevronRight, Clock, CheckCircle2, PencilLine, AlertCircle, Send } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Search, ArrowUpRight, Receipt, ChevronLeft, ChevronRight, Clock, CheckCircle2, PencilLine, AlertCircle, Send, SlidersHorizontal, X } from 'lucide-react';
 import { money, stateText } from './ReportDisplay';
-import { compare } from './decimal.mjs';
+import { buildReportSearchIndex, filterReportRows, reportPage } from './reportView.mjs';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { NativeSelect } from './components/ui/select';
@@ -10,7 +10,8 @@ import { KpiCard } from './components/dashboard/KpiCard';
 import { Badge } from './components/ui/badge';
 import { StatePanel } from './components/ui/StatePanel';
 import { reportStatusAppearance } from './components/ui/report-status.mjs';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from './components/ui/table';
+import { DataTable } from './components/ui/DataTable';
+import { TableHeader, TableBody, TableRow, TableHead, TableCell } from './components/ui/table';
 import { Tooltip, TooltipTrigger, TooltipContent } from './components/ui/tooltip';
 
 type Any = Record<string, any>;
@@ -19,38 +20,43 @@ export function Stat({ title, value, note, icon, tone }: Any) {
   return <KpiCard title={title} value={value} note={note} icon={icon} tone={tone} />;
 }
 
-const REPORTS_PAGE_SIZE = 10;
+const knownStates = Object.keys(stateText);
 
-export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, reviewAction = false, simplified = false, friendly = simplified, personal = false }: Any) {
+export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, reviewAction = false, simplified = false, friendly = simplified, personal = false, chartFilter = null, onClearChartFilter }: Any) {
   const defaultOrder = simplified ? 'newest' : 'default';
   const [q, Q] = useState(''),
     [filter, F] = useState(''),
     [order, Order] = useState<string>(defaultOrder),
-    [pageIndex, PageIndex] = useState(0);
+    [pageIndex, PageIndex] = useState(0),
+    [view, View] = useState('auto'),
+    [density, Density] = useState<'comfort' | 'compact'>('comfort'),
+    [pageSize, PageSize] = useState(simplified ? '10' : '50');
   const resultRef = useRef<HTMLParagraphElement>(null);
-  const shown = rows.filter(
-    (r: Any) =>
-      (r.number + ' ' + r.purpose + ' ' + (r.employeeName || '') + ' ' + (r.managerName || ''))
-        .toLowerCase()
-        .includes(q.toLowerCase()) &&
-      (!filter || r.state === filter),
-  ).sort((a: Any, b: Any) => {
-    if (order === 'newest') return new Date(b.updated).getTime() - new Date(a.updated).getTime();
-    if (order === 'oldest') return new Date(a.updated).getTime() - new Date(b.updated).getTime();
-    if (order === 'amount-high') return compare(b.total ?? '0', a.total ?? '0');
-    if (order === 'amount-low') return compare(a.total ?? '0', b.total ?? '0');
-    return 0; // preserve ordering supplied by the caller
-  });
-  const pageCount = Math.max(1, Math.ceil(shown.length / REPORTS_PAGE_SIZE));
-  const currentPage = Math.min(pageIndex, pageCount - 1);
-  const start = simplified ? currentPage * REPORTS_PAGE_SIZE : 0;
-  const visibleRows = simplified ? shown.slice(start, start + REPORTS_PAGE_SIZE) : shown;
+  const index = useMemo(() => buildReportSearchIndex(rows as Any[]), [rows]);
+  const shown = useMemo(() => filterReportRows(index, { query: q, state: filter, order, chartFilter }, knownStates),
+    [index, q, filter, order, chartFilter]);
+  const { page: currentPage, pageCount, start, visible: visibleRows } = reportPage(shown, pageIndex, pageSize === 'all' ? null : Number(pageSize));
+  // Persist the clamped index on a live shrink. A subsequent refresh must not
+  // resurrect an out-of-range page. No focus/scroll changes on passive reads.
+  useEffect(() => { if (pageIndex !== currentPage) PageIndex(currentPage); }, [pageIndex, currentPage]);
+  // Explicit chart drill-down is the only external filter that moves focus.
+  useEffect(() => {
+    PageIndex(0);
+    if (chartFilter) {
+      resultRef.current?.focus({ preventScroll: true });
+      resultRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [chartFilter]);
   const changePage = (next: number) => {
     PageIndex(Math.max(0, Math.min(next, pageCount - 1)));
     resultRef.current?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    if (simplified) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    else resultRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
   };
   const locale = lang === 'en' ? 'en-GB' : 'ro-RO';
+  const chartLabel = chartFilter?.kind === 'month'
+    ? new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(chartFilter.key + '-01T00:00:00Z'))
+    : chartFilter?.key === '__other__' ? t('Alte stări', 'Other statuses') : chartFilter ? state(chartFilter.key) : '';
   const updated = (r: Any) => new Date(r.updated).toLocaleDateString(locale);
   const age = (r: Any) =>
     r.ageDays ?? Math.floor((Date.now() - new Date(r.created).getTime()) / 86400000);
@@ -77,7 +83,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
     </div>
   );
   return (
-    <>
+    <div className="lm-smart-report-list" data-report-view={view}>
       <div className="list-toolbar">
         <div className="search">
           <Search size={18} />
@@ -108,29 +114,54 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
           <option value="amount-high">{t('Sumă descrescător', 'Amount, high to low')}</option>
           <option value="amount-low">{t('Sumă crescător', 'Amount, low to high')}</option>
         </NativeSelect>
-        {(q || filter || order !== defaultOrder) && (
+        {(q || filter || order !== defaultOrder || chartFilter) && (
           <Button variant="outline" type="button" className="secondary" onClick={() => {
             Q('');
             F('');
             Order(defaultOrder);
             PageIndex(0);
+            onClearChartFilter?.();
           }}>
             {t('Resetează', 'Reset')}
           </Button>
         )}
       </div>
-      <p className="small muted report-list-result" role="status" ref={resultRef} tabIndex={simplified ? -1 : undefined}>
-        {simplified
+      <details className="lm-report-display-options">
+        <summary><SlidersHorizontal size={18} aria-hidden="true" />{t('Opțiuni de afișare', 'Display options')}</summary>
+        <div className="lm-report-display-grid">
+          <label><span>{t('Mod de afișare', 'View mode')}</span><NativeSelect value={view} onChange={event => View(event.target.value)}>
+            <option value="auto">{t('Automat', 'Automatic')}</option>
+            <option value="table">{t('Tabel', 'Table')}</option>
+            <option value="cards">{t('Carduri', 'Cards')}</option>
+          </NativeSelect></label>
+          <label><span>{t('Densitate tabel', 'Table density')}</span><NativeSelect value={density} onChange={event => Density(event.target.value === 'compact' ? 'compact' : 'comfort')}>
+            <option value="comfort">{t('Confortabil', 'Comfortable')}</option>
+            <option value="compact">{t('Compact', 'Compact')}</option>
+          </NativeSelect></label>
+          <label><span>{t('Deconturi pe pagină', 'Reports per page')}</span><NativeSelect value={pageSize} onChange={event => { PageSize(event.target.value); PageIndex(0); }}>
+            {['10','25','50','100'].map(size => <option key={size} value={size}>{size}</option>)}
+            <option value="all">{t('Toate', 'All')}</option>
+          </NativeSelect></label>
+        </div>
+      </details>
+      {chartFilter && <div className="lm-chart-active-filter">
+        <span><strong>{t('Filtru din grafic', 'Chart filter')}:</strong> {chartLabel}</span>
+        <Button type="button" variant="outline" className="secondary" onClick={() => { onClearChartFilter?.(); PageIndex(0); resultRef.current?.focus({ preventScroll: true }); }}>
+          <X size={16} aria-hidden="true" />{t('Șterge filtrul din grafic', 'Clear chart filter')}
+        </Button>
+      </div>}
+      <p className="small muted report-list-result" role="status" ref={resultRef} tabIndex={-1}>
+        {simplified || pageCount > 1
           ? (shown.length ? (start + 1) + '–' + (start + visibleRows.length) : '0') + ' ' + t('din','of') + ' ' + shown.length + ' ' + t('deconturi','reports') + (shown.length !== rows.length ? ' · ' + rows.length + ' ' + t('în total','in total') : '')
           : <>{shown.length} {t('din', 'of')} {rows.length} {t('deconturi afișate', 'reports shown')}</>}
       </p>
-      {(!simplified || shown.length > 0) && <Table containerClassName="table-wrap report-list-table">
+      {(!simplified || shown.length > 0) && <DataTable containerClassName="report-list-table" density={density} regionLabel={t('Tabel deconturi', 'Report table')}>
           <TableHeader>
             <TableRow>
               <TableHead>{simplified ? t('Decont', 'Report') : t('Decont / Scop', 'Report / Purpose')}</TableHead>
               <TableHead>{t('Stare', 'Status')}</TableHead>
-              <TableHead>{t('Actualizat', 'Updated')}</TableHead>
-              <TableHead className="right">{t('Total', 'Total')}</TableHead>
+              <TableHead aria-sort={order === 'newest' ? 'descending' : order === 'oldest' ? 'ascending' : undefined}>{t('Actualizat', 'Updated')}</TableHead>
+              <TableHead className="right" aria-sort={order === 'amount-high' ? 'descending' : order === 'amount-low' ? 'ascending' : undefined}>{t('Total', 'Total')}</TableHead>
               <TableHead aria-label={t('Acțiuni', 'Actions')} />
             </TableRow>
           </TableHeader>
@@ -171,7 +202,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
               </TableRow>
             ))}
           </TableBody>
-      </Table>}
+      </DataTable>}
       {(!simplified || shown.length > 0) && <section className="report-cards" aria-label={t('Deconturi', 'Expense reports')}>
         {visibleRows.map((r: Any) => (
           <Card key={r.id} asChild className="tw:block tw:gap-0">
@@ -203,7 +234,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
           </Card>
         ))}
       </section>}
-      {simplified && pageCount > 1 && <nav className="report-list-pagination" aria-label={t('Paginare deconturi','Report pagination')}>
+      {pageCount > 1 && <nav className="report-list-pagination" aria-label={t('Paginare deconturi','Report pagination')}>
         <Button type="button" variant="outline" className="secondary" disabled={currentPage === 0} onClick={() => changePage(currentPage - 1)}>
           <ChevronLeft size={17} aria-hidden="true"/> {t('Anterior','Previous')}
         </Button>
@@ -224,6 +255,6 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
             : t('Deconturile disponibile vor apărea aici.', 'Available reports will appear here.')}
         />
       )}
-    </>
+    </div>
   );
 }
