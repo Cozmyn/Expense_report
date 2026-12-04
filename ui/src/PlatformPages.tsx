@@ -1,10 +1,14 @@
 import { displayDateTime, displayDate, eventTitle, uiLabel, importErrorMessage, auditActions } from './i18n.mjs';
 import { formatMoney, parseFinancialJson, compare, sum } from './decimal.mjs';
 import { stateText } from './ReportDisplay';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { Field } from './Fields';
 import { DataTable } from './components/ui/DataTable';
+import { reportPage } from './reportView.mjs';
+import { reportingGroupTotals, reportingGroupRows } from './reportingView.mjs';
+import { StatePanel } from './components/ui/StatePanel';
+import { Search, ChevronLeft, ChevronRight, ArrowDown, X } from 'lucide-react';
 import { TableHeader, TableBody, TableRow, TableHead, TableCell } from './components/ui/table';
 import { NativeSelect } from './components/ui/select';
 import { Input } from './components/ui/input';
@@ -333,6 +337,14 @@ export function Reporting({ t, run, open }: Any) {
     [q, Q] = useState(''),
     [savedReady, SavedReady] = useState(false),
     [filterFeedback, FilterFeedback] = useState('');
+  const [selectedGroup, SelectedGroup] = useState<string | null>(null);
+  const [groupPage, GroupPage] = useState(0);
+  const [receiptPage, ReceiptPage] = useState(0);
+  const receiptHeading = useRef<HTMLHeadingElement>(null);
+  const unassigned = t('Nealocat', 'Unassigned');
+  const clearGroup = () => { SelectedGroup(null); ReceiptPage(0); };
+  // Language can change the existing localized unassigned bucket name.
+  useEffect(() => { SelectedGroup(null); ReceiptPage(0); GroupPage(0); }, [unassigned]);
   const allowedGroups = ['month', 'employee', 'costCenter', 'category', 'supplier',
     'gl', 'project', 'cardId', 'state'];
   useEffect(() => {
@@ -349,12 +361,28 @@ export function Reporting({ t, run, open }: Any) {
       SavedReady(true);
     });
   }, []);
-  const scoped = rows.filter((r) => JSON.stringify(r).toLowerCase().includes(q.toLowerCase()));
-  const totals: Any = {};
-  for (const row of scoped) {
-    const key = String(row[group] || t('Nealocat', 'Unassigned'));
-    totals[key] = sum([totals[key] ?? '0', row.finalRon ?? '0']);
-  }
+  // Keep the existing saved-search and CSV scope; grouping/drill-down
+  // is a display-only operation over those already authorized results.
+  const scoped = useMemo(() => rows.filter((r) => JSON.stringify(r).toLowerCase().includes(q.toLowerCase())), [rows, q]);
+  const totals = useMemo(() => reportingGroupTotals(scoped, group, unassigned), [scoped, group, unassigned]);
+  const entries = useMemo(() => Object.entries(totals).map(([key, value]) => ({key, value})), [totals]);
+  const groupResults = reportPage(entries, groupPage, 25);
+  const receiptRows = useMemo(() => reportingGroupRows(scoped, group, selectedGroup, unassigned), [scoped, group, selectedGroup, unassigned]);
+  const receiptResults = reportPage(receiptRows, receiptPage, 30);
+  const groupLabel = (key: string) => group === 'state' ? uiLabel('status', key, t) : key;
+  const chooseGroup = (key: string) => {
+    SelectedGroup(old => old === key ? null : key);
+    ReceiptPage(0);
+    receiptHeading.current?.focus({ preventScroll: true });
+    receiptHeading.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  };
+  const pageControls = (results: {page:number;pageCount:number;start:number;visible:readonly unknown[]}, total:number, change:(n:number)=>void, name:string) => results.pageCount>1 && (
+    <nav className="lm-reporting-pagination" aria-label={name}>
+      <button className="secondary" type="button" disabled={results.page===0} onClick={()=>change(results.page-1)}><ChevronLeft size={16} aria-hidden="true"/>{t('Anterior','Previous')}</button>
+      <span>{results.start+1}–{results.start+results.visible.length} / {total}</span>
+      <button className="secondary" type="button" disabled={results.page===results.pageCount-1} onClick={()=>change(results.page+1)}>{t('Următor','Next')}<ChevronRight size={16} aria-hidden="true"/></button>
+    </nav>
+  );
   const download = () => {
     const keys = [
       'number',
@@ -398,7 +426,7 @@ export function Reporting({ t, run, open }: Any) {
       <h1>{t('Raportare cheltuieli', 'Expense reporting')}</h1>
       <div className="form-grid">
         <Field name={t('Grupează după', 'Group by')}>
-          <NativeSelect value={group} onChange={(e) => G(e.target.value)}>
+          <NativeSelect value={group} onChange={(e) => { G(e.target.value); GroupPage(0); clearGroup(); }}>
             {[
               'month',
               'employee',
@@ -417,7 +445,7 @@ export function Reporting({ t, run, open }: Any) {
           </NativeSelect>
         </Field>
         <Field name={t('Filtrează rezultatele', 'Filter results')}>
-          <Input value={q} onChange={(e) => Q(e.target.value)} />
+          <Input value={q} onChange={(e) => { Q(e.target.value); GroupPage(0); clearGroup(); }} />
         </Field>
       </div>
       <div className="actions reporting-preferences">
@@ -430,7 +458,7 @@ export function Reporting({ t, run, open }: Any) {
           {t('Memorează filtrele mele', 'Save my reporting filters')}
         </button>
         <button type="button" className="secondary" onClick={() => {
-          G('month'); Q('');
+          G('month'); Q(''); GroupPage(0); clearGroup();
           FilterFeedback(t('Filtrele afișate au fost resetate. Preferința salvată nu s-a schimbat.',
             'Visible filters reset. Your saved preference is unchanged.'));
         }}>
@@ -445,30 +473,48 @@ export function Reporting({ t, run, open }: Any) {
         {scoped.length} {t('bonuri afișate', 'receipts shown')}
         {filterFeedback ? ' · ' + filterFeedback : ''}
       </p>
-      <DataTable>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t('Grup', 'Group')}</TableHead>
-            <TableHead className="right">Total RON</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Object.entries(totals).map(([key, value]: [string, any]) => (
-            <TableRow key={key}>
-              <TableCell>{group==='state'?uiLabel('status',key,t):key}</TableCell>
-              <TableCell className="right amount">{formatMoney(value,t('ro-RO','en-GB'))}</TableCell>
+      {savedReady && !scoped.length && <StatePanel icon={<Search size={26}/>} tone="info"
+        title={t('Nu există bonuri pentru această selecție.', 'No receipts match this selection.')}
+        description={t('Încearcă altă căutare sau resetează afișarea.', 'Try a different search or reset the view.')}/>}
+      {entries.length>0 && <>
+        <p className="small muted">{t('Selectează un grup pentru a vedea bonurile. Totalurile și exportul CSV rămân pentru toate rezultatele căutării.', 'Select a group to view its receipts. Totals and CSV export still cover all search results.')}</p>
+        <DataTable regionLabel={t('Totaluri pe grupuri','Group totals')}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('Grup', 'Group')}</TableHead>
+              <TableHead className="right">Total RON</TableHead>
             </TableRow>
+          </TableHeader>
+          <TableBody>
+            {groupResults.visible.map(({key, value}) => (
+              <TableRow key={key} className={selectedGroup===key?'lm-reporting-selected-group':undefined}>
+                <TableCell><button type="button" className="lm-reporting-group-link"
+                  aria-pressed={selectedGroup===key} onClick={()=>chooseGroup(key)}>
+                  <span>{groupLabel(key)}</span><ArrowDown size={16} aria-hidden="true"/>
+                </button></TableCell>
+                <TableCell className="right amount">{formatMoney(value,t('ro-RO','en-GB'))}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </DataTable>
+        {pageControls(groupResults, entries.length, GroupPage, t('Paginare grupuri','Group pagination'))}
+        <section className="lm-reporting-receipts" aria-labelledby="reporting-receipts-heading">
+          <div className="section-heading">
+            <h4 id="reporting-receipts-heading" tabIndex={-1} ref={receiptHeading}>{t('Detalii bonuri', 'Receipt details')}</h4>
+            {selectedGroup!==null&&<button type="button" className="secondary" onClick={()=>{clearGroup();receiptHeading.current?.focus({preventScroll:true});}}>
+              <X size={16} aria-hidden="true"/>{t('Toate grupurile','All groups')}
+            </button>}
+          </div>
+          <p className="small muted" role="status">{selectedGroup!==null?groupLabel(selectedGroup)+' · ':''}{receiptRows.length} {t('bonuri în selecție','receipts in selection')}</p>
+          {receiptResults.visible.map((r) => (
+            <button type="button" className="simple-row row-button lm-reporting-receipt" key={r.lineId} onClick={() => open(r.reportId)}>
+              <span><strong>{r.number}</strong><small>{r.employee} · {displayDate(r.date,t)}</small></span>
+              <strong className="amount">{formatMoney(r.amount,t('ro-RO','en-GB'))} {r.currency}</strong>
+            </button>
           ))}
-        </TableBody>
-      </DataTable>
-      <section>
-        <h4>{t('Detalii bonuri', 'Receipt details')}</h4>
-        {scoped.map((r) => (
-          <button className="simple-row row-button" key={r.lineId} onClick={() => open(r.reportId)}>
-            {r.number} · {r.employee} · {displayDate(r.date,t)} · {formatMoney(r.amount,t('ro-RO','en-GB'))} {r.currency}
-          </button>
-        ))}
-      </section>
+          {pageControls(receiptResults, receiptRows.length, ReceiptPage, t('Paginare bonuri','Receipt pagination'))}
+        </section>
+      </>}
     </section>
   );
 }

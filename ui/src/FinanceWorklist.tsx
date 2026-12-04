@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { Download, RefreshCw, Search, ArrowUpRight, ListTodo, ClipboardCheck, FileSpreadsheet, Wallet, CheckCircle2, Clock3, Archive, type LucideIcon } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Download, RefreshCw, Search, ArrowUpRight, ListTodo, ClipboardCheck, FileSpreadsheet, Wallet, CheckCircle2, Clock3, Archive, ChevronDown, X, type LucideIcon } from 'lucide-react';
 import { api } from './api';
 import { Field } from './Fields';
 import { ReimbursementWorkspace } from './ReimbursementWorkspace';
 import { displayDate, displayDateTime } from './i18n.mjs';
 import { formatMoney, compare } from './decimal.mjs';
+import { StatePanel } from './components/ui/StatePanel';
 import { financeViews, financeBucket, financeInView, financeStateLabel, financeNextStep, financeFilter, financeTotals, financeCsvCell, paymentStateLabel, paymentNextStep } from './financeWorklist.mjs';
 
 type Any = Record<string,any>;
@@ -87,6 +88,14 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
   const paymentType=(r:Any)=>r.payments?.length>1?t('Mixt','Mixed'):
     r.payments?.includes('Personal')?t('Personal','Personal'):
     r.payments?.includes('CompanyCard')?t('Card companie','Company card'):'—';
+  const activeAdvancedFilters = [
+    {key:'employee', label:t('Angajat','Employee'), value:filters.employee, display:employees.find(([id])=>id===filters.employee)?.[1] || t('Angajat selectat','Selected employee')},
+    {key:'payment', label:t('Tip plată / card','Payment type / card'), value:filters.payment,
+      display:filters.payment==='Personal'?t('Plată personală','Personal payment'):filters.payment==='CompanyCard'?t('Card companie','Company card'):filters.payment.startsWith('card:')?cardName(filters.payment.slice(5)):filters.payment},
+    {key:'state', label:t('Stare','Status'), value:filters.state, display:filters.state?financeStateLabel(filters.state,t):''},
+    {key:'from', label:t('De la','From'), value:filters.from, display:date(filters.from)},
+    {key:'to', label:t('Până la','To'), value:filters.to, display:date(filters.to)},
+  ].filter(item=>item.value);
   const setFilter=(key:string,value:string)=>{ErpSelection([]);Filters(old=>({...old,[key]:value}));Page(0);Detail(null);ExportFeedback(null);};
   const selectView=(value:string)=>{ErpSelection([]);ErpResult(null);ErpError(false);onView(value);Page(0);Detail(null);ExportFeedback(null);Filters(old=>({...old,state:'',from:'',to:''}));Order(value==='archive'?'recent':'oldest');};
   const currentPage=Math.min(page,Math.max(0,Math.ceil(selected.length/pageSize)-1));
@@ -176,7 +185,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
         <button type="button" className="secondary" disabled={exporting||erpBusy} onClick={()=>{ErpSelection([]);Filters({...emptyFilters});Page(0);Detail(null);ExportFeedback(null);}}>{t('Resetează filtrele','Reset filters')}</button>
       </div>
       <details className="finance-extra-filters">
-        <summary>{t('Filtre suplimentare','Additional filters')}</summary>
+        <summary><span>{t('Filtre suplimentare','Additional filters')}</span>{activeAdvancedFilters.length>0&&<span className="lm-active-filter-count">{activeAdvancedFilters.length}</span>}</summary>
         <div className="form-grid finance-workspace-filters">
           <Field name={t('Angajat','Employee')}><select value={filters.employee} disabled={exporting||erpBusy} onChange={e=>setFilter('employee',e.target.value)}>
             <option value="">{t('Toți angajații','All employees')}</option>{employees.map(([id,n])=><option key={String(id)} value={String(id)}>{n}</option>)}
@@ -193,17 +202,29 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
           <Field name={t('Perioada până la','Period to')}><input type="date" disabled={exporting||erpBusy} value={filters.to} min={filters.from||undefined} onChange={e=>setFilter('to',e.target.value)}/></Field>
         </div>
       </details>
+      {activeAdvancedFilters.length>0&&<div className="lm-finance-filter-chips" aria-label={t('Filtre suplimentare active','Active additional filters')}>
+        {activeAdvancedFilters.map(item=><button type="button" className="lm-filter-chip" key={item.key}
+          disabled={exporting||erpBusy}
+          aria-label={t('Elimină filtrul','Remove filter')+': '+item.label+' · '+String(item.display)}
+          onClick={()=>setFilter(item.key,'')}>
+          <span>{item.label}: {String(item.display)}</span><X size={16} aria-hidden="true"/>
+        </button>)}
+      </div>}
       {!valid&&<p className="issue blocking" role="alert">{t('Data de început trebuie să fie înainte de data finală.','The start date must be on or before the end date.')}</p>}
       {rows!==null&&<div className="finance-focus-totals" role="status">
         <span><strong>{selected.length}</strong> {t('deconturi selectate','selected reports')}</span>
         {view==='payment'?<span>{t('Rambursare personală de verificat','Reimbursement to verify')}: <strong>{amount(total.payment)}</strong></span>:
         <><span>{t('Personal','Personal')}: <strong>{amount(total.personal)}</strong></span><span>{t('Card companie','Company card')}: <strong>{amount(total.card)}</strong></span><span>{t('Total','Total')}: <strong>{amount(total.total)}</strong></span></>}
       </div>}
-      {rows!==null&&!selected.length&&<p className="finance-empty muted">{t('Nu există deconturi pentru această selecție.','No reports match this selection.')}</p>}
+      {rows!==null&&valid&&!selected.length&&<StatePanel
+        icon={<Search size={26}/>} tone="info"
+        title={t('Nu există deconturi pentru această selecție.','No reports match this selection.')}
+        description={t('Modifică filtrele sau alege altă listă Finance.','Change the filters or choose another Finance worklist.')}/>}
+      {rows===null&&loading&&<div className="lm-finance-loading" aria-hidden="true"><div/><div/><div/></div>}
       {!!shown.length&&<div className="table-wrap finance-focus-table" role="region" aria-label={name(view)} tabIndex={0}><table className="finance-ledger finance-ledger-compact">
         <thead><tr><th>{t('Decont / angajat','Report / employee')}</th><th>{t('Stare și următorul pas','Status & next step')}</th><th>{view==='archive'?t('Închis / actualizat','Closed / updated'):view==='payment'?t('Postat la','Posted on'):t('Actualizat','Updated')}</th>
           <th className="right">{view==='payment'?t('Rambursare RON','Reimbursement RON'):t('Total RON','Total RON')}</th><th>{t('Acțiuni','Actions')}</th></tr></thead>
-        <tbody>{shown.map(r=><tr key={r.id}>
+        <tbody>{shown.map(r=><Fragment key={r.id}><tr>
           <td>{view==='erp'&&r.state==='READY_FOR_ERP'&&r.canExport===true&&<label className="master-history-toggle"><input type="checkbox" checked={erpSelection.includes(r.id)} disabled={erpBusy} onChange={e=>ErpSelection(old=>e.target.checked?[...old,r.id]:old.filter(id=>id!==r.id))} aria-label={t('Selectează decontul ','Select report ')+r.number}/></label>}<button className="report-link" type="button" onClick={()=>openRow(r)}><strong>{r.number}</strong><small>{r.purpose||t('Decont fără titlu','Untitled report')}</small></button><small>{r.employeeName||'—'}{r.employeeWorker?' · '+r.employeeWorker:''}</small></td>
           <td><span className={'badge '+String(r.state).toLowerCase()}>{financeStateLabel(r.state,t)}</span>{r.paymentState&&<small>{paymentStateLabel(r.paymentState,t)}</small>}{view==='erp'&&r.state==='READY_FOR_ERP'&&!r.canExport&&<small>{t('Necesită alt operator Finance sau verificarea exportului existent.','Requires another Finance operator or review of an existing export.')}</small>}<small className="finance-row-next">{r.paymentState?paymentNextStep(r.paymentState,t):financeNextStep(r.state,t)}</small></td>
           <td>{date(view==='archive'?r.closedAt||r.updated:view==='payment'?r.postedAt:r.updated)}</td>
@@ -211,16 +232,26 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
           <td><div className="finance-row-actions">
             <button className="secondary" type="button" onClick={()=>openRow(r)} aria-label={t('Deschide decontul ','Open report ')+r.number}>{t('Deschide','Open')} <ArrowUpRight size={14} aria-hidden="true"/></button>
             {r.canEdit&&<button type="button" className="text-button finance-ledger-edit" aria-label={t('Editează decontul ','Edit report ')+r.number} onClick={()=>edit(r.id)}>{t('Editează','Edit')}</button>}
-            <button type="button" className="text-button" aria-expanded={detail===r.id} onClick={()=>Detail(detail===r.id?null:r.id)}>{detail===r.id?t('Ascunde detaliile','Hide details'):t('Detalii','Details')}</button>
-          </div>{detail===r.id&&<div className="finance-row-detail">
-            <p>{t('Centru de cost','Cost centre')}: {r.costCenter||'—'} · {r.receipts??0} {t('bonuri','receipts')}</p>
-            <p>{t('Personal','Personal')}: {amount(r.personal)} · {t('Card','Card')}: {amount(r.card)}</p>
-            {!!r.cardIds?.length&&<p>{r.cardIds.map(cardName).join(', ')}</p>}
-            <p>{t('Aprobatori','Approvers')}: {r.approvers?.length?r.approvers.map((a:Any)=>a.name+' ('+(a.approved?t('aprobat','approved'):t('neaprobat','not approved'))+')').join(', '):'—'}</p>
-            {r.erpReference&&<p>{t('Referință ERP','ERP reference')}: {r.erpReference}</p>}
-            {r.closedAt&&<p>{t('Închis la','Closed on')}: {displayDateTime(r.closedAt,t)}</p>}
-          </div>}</td>
-        </tr>)}</tbody>
+            <button type="button" className="text-button lm-finance-detail-toggle" aria-expanded={detail===r.id}
+              aria-controls={detail===r.id?'finance-row-detail-'+r.id:undefined}
+              onClick={()=>Detail(detail===r.id?null:r.id)}>{detail===r.id?t('Ascunde detaliile','Hide details'):t('Detalii','Details')} <ChevronDown size={16} aria-hidden="true"/></button>
+          </div></td>
+        </tr>
+        {detail===r.id&&<tr className="lm-finance-expanded-row"><td colSpan={5}>
+          <div className="finance-row-detail" id={'finance-row-detail-'+r.id}>
+            <dl className="lm-finance-detail-grid">
+              <div><dt>{t('Centru de cost','Cost centre')}</dt><dd>{r.costCenter||'—'}</dd></div>
+              <div><dt>{t('Bonuri','Receipts')}</dt><dd>{r.receipts??0}</dd></div>
+              <div><dt>{t('Personal','Personal')}</dt><dd>{amount(r.personal)}</dd></div>
+              <div><dt>{t('Card','Card')}</dt><dd>{amount(r.card)}</dd></div>
+              {!!r.cardIds?.length&&<div><dt>{t('Carduri','Cards')}</dt><dd>{r.cardIds.map(cardName).join(', ')}</dd></div>}
+              <div><dt>{t('Aprobatori','Approvers')}</dt><dd>{r.approvers?.length?r.approvers.map((a:Any)=>a.name+' ('+(a.approved?t('aprobat','approved'):t('neaprobat','not approved'))+')').join(', '):'—'}</dd></div>
+              {r.erpReference&&<div><dt>{t('Referință ERP','ERP reference')}</dt><dd>{r.erpReference}</dd></div>}
+              {r.closedAt&&<div><dt>{t('Închis la','Closed on')}</dt><dd>{displayDateTime(r.closedAt,t)}</dd></div>}
+            </dl>
+          </div>
+        </td></tr>}
+        </Fragment>)}</tbody>
       </table></div>}
       {selected.length>pageSize&&<div className="actions finance-pagination"><button type="button" className="secondary" disabled={currentPage===0} onClick={()=>{Page(currentPage-1);Detail(null);}}>{t('Anterior','Previous')}</button>
         <span>{currentPage*pageSize+1}–{Math.min(selected.length,(currentPage+1)*pageSize)} / {selected.length}</span>
