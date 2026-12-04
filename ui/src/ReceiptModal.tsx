@@ -192,6 +192,8 @@ export default function ReceiptModal({
   const [blockedFocus, BlockedFocus] = useState(0);
   const [nativeError, NativeError] = useState('');
   const [activeReceiptZone, ActiveReceiptZone] = useState<ReceiptZone>('details');
+  const lastFormZone = useRef<ReceiptZone>('details');
+  const lastFormControl = useRef<HTMLElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const draftQueue = useRef<Promise<any>>(Promise.resolve());
@@ -1036,6 +1038,10 @@ export default function ReceiptModal({
     const target = dialogRef.current?.querySelector<HTMLElement>('[data-receipt-zone="'+zone+'"]');
     if (!target) return;
     ActiveReceiptZone(zone);
+    if(zone!=='ocr' && zone!=='original') {
+      lastFormZone.current=zone;
+      lastFormControl.current=null;
+    }
     target.focus({preventScroll:true});
     target.scrollIntoView({block:'start',behavior:'instant'});
   };
@@ -1044,8 +1050,17 @@ export default function ReceiptModal({
     target?.focus({preventScroll:true});
     target?.scrollIntoView({block:'start',behavior:'instant'});
   };
+  const returnToFields = () => {
+    const control=lastFormControl.current;
+    if(control?.isConnected && formRef.current?.contains(control) && !control.matches(':disabled') && control.getClientRects().length) {
+      control.focus({preventScroll:true});
+      control.scrollIntoView({block:'center',behavior:'instant'});
+      return;
+    }
+    jumpReceiptZone(visibleReceiptZones.includes(lastFormZone.current)?lastFormZone.current:'details');
+  };
   const sourceReturn = <button type="button" className="secondary lm-receipt-back-to-form"
-    onClick={()=>jumpReceiptZone(activeReceiptZone==='ocr'||activeReceiptZone==='original'?'details':activeReceiptZone)}>
+    onClick={returnToFields}>
     <ArrowUpRight size={16} aria-hidden="true"/>{t('Înapoi la câmpuri','Back to fields')}
   </button>;
   return (
@@ -1060,7 +1075,13 @@ export default function ReceiptModal({
         aria-labelledby="expense-title"
         onFocusCapture={event=>{
           const zone=(event.target as HTMLElement).closest<HTMLElement>('[data-receipt-zone]')?.dataset.receiptZone;
-          if(zone && receiptZones.includes(zone as ReceiptZone)) ActiveReceiptZone(zone as ReceiptZone);
+          if(zone && receiptZones.includes(zone as ReceiptZone)) {
+            ActiveReceiptZone(zone as ReceiptZone);
+            if(zone!=='ocr' && zone!=='original' && formRef.current?.contains(event.target as HTMLElement)) {
+              lastFormZone.current=zone as ReceiptZone;
+              lastFormControl.current=(event.target as HTMLElement).matches('input,select,textarea,button') ? event.target as HTMLElement : null;
+            }
+          }
         }}
       >
         <div className="section-heading">

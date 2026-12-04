@@ -31,9 +31,17 @@ export function intakeAttention(scan, ocr) {
   // Unknown states are never advertised as complete or verified.
   return 'attention';
 }
+export function intakeOcrUnavailable(file) {
+  if (file.scan !== 'Clean' || !file.ocr) return false;
+  const ocr = readIntakeOcr(file.ocr);
+  return !ocr || !['Pending','Processing','ReviewRequired','ManualEntryRequired','PartiallyProcessed','Failed'].includes(ocr.state);
+}
+export function intakeFileAttention(file) {
+  return intakeOcrUnavailable(file) ? 'attention' : intakeAttention(file.scan, readIntakeOcr(file.ocr));
+}
 export function intakeCounts(files) {
   const counts = {attention:0, review:0, processing:0};
-  for (const file of files) counts[intakeAttention(file.scan, readIntakeOcr(file.ocr))]++;
+  for (const file of files) counts[intakeFileAttention(file)]++;
   return counts;
 }
 
@@ -53,4 +61,19 @@ export function receiptZoneIssues(missing) {
   const keys = new Set(missing.map(item => item.key));
   for (const key of keys) counts[receiptZoneForField(key)]++;
   return counts;
+}
+
+// Filtering is local and preserves original line identity, page, number,
+// value indexes and order. The existing field-specific eligibility predicate
+// is the sole source of compatible values; this is NOT an OCR confidence score.
+const normalizeSearch = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+export function ocrLinePages(lines) {
+  return [...new Set(lines.map(line=>line.page).filter(page=>Number.isSafeInteger(page) && page>0))].sort((a,b)=>a-b);
+}
+export function filterOcrLines(lines, query, page, compatibleOnly, hasCompatible) {
+  const needle=normalizeSearch(query);
+  return lines.filter(line=>
+    (page === '' || String(line.page) === page) &&
+    (!needle || normalizeSearch(line.text).includes(needle)) &&
+    (!compatibleOnly || hasCompatible(line)));
 }

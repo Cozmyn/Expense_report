@@ -1,4 +1,4 @@
-import { FileText } from 'lucide-react';
+import { FileText, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCw, Maximize2 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { normalizeRegion, normalizeRegions, receiptRegionBounds } from './documentGeometry.mjs';
@@ -134,6 +134,12 @@ export default function DocumentViewer({
     transform: 'rotate(' + rotation + 'deg)',
     maxWidth: 'none', maxHeight: 'none',
   };
+  const resetView = () => {
+    Z(100);
+    if (groupPages.length && !groupPages.includes(page)) pageChange(groupPages[0]);
+    FullPage(false); R(0); Crop(directSelection); Draft(null);
+    scrollRef.current?.scrollTo(0,0);
+  };
   const point = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return {
@@ -185,7 +191,7 @@ export default function DocumentViewer({
             onClick={() => pageChange(navigablePages[pageIndex - 1])}
             aria-label={t('Pagina anterioară', 'Previous page')} title={t('Pagina anterioară', 'Previous page')}
           >
-            ‹
+            <ChevronLeft size={18} aria-hidden="true"/>
           </button>
           <label>
             {t('Pagina', 'Page')}{' '}
@@ -209,7 +215,7 @@ export default function DocumentViewer({
             onClick={() => pageChange(navigablePages[pageIndex + 1])}
             aria-label={t('Pagina următoare', 'Next page')} title={t('Pagina următoare', 'Next page')}
           >
-            ›
+            <ChevronRight size={18} aria-hidden="true"/>
           </button>
         </div>
       )}
@@ -226,7 +232,7 @@ export default function DocumentViewer({
             onClick={() => Z((n) => Math.max(50, n - 25))}
             aria-label={t('Micșorează', 'Zoom out')}
           >
-            −
+            <ZoomOut size={18} aria-hidden="true"/>
           </button>
           <output aria-live="polite">{zoom}%</output>
           <button
@@ -236,7 +242,7 @@ export default function DocumentViewer({
             onClick={() => Z((n) => Math.min(300, n + 25))}
             aria-label={t('Mărește', 'Zoom in')}
           >
-            +
+            <ZoomIn size={18} aria-hidden="true"/>
           </button>
           {!directSelection && <button
             type="button"
@@ -247,21 +253,14 @@ export default function DocumentViewer({
               Crop(false);
             }}
           >
-            {t('Rotește', 'Rotate')}
+            <RotateCw size={17} aria-hidden="true"/>{t('Rotește', 'Rotate')}
           </button>}
           <button
             type="button"
             className="secondary"
-            onClick={() => {
-              Z(100);
-              if (groupPages.length && !groupPages.includes(page)) pageChange(groupPages[0]);
-              FullPage(false);
-              R(0);
-              Crop(directSelection);
-              Draft(null);
-            }}
+            onClick={resetView}
           >
-            {compact ? t('Încadrează','Fit') : t('Resetează', 'Reset')}
+            <Maximize2 size={17} aria-hidden="true"/>{compact ? t('Încadrează','Fit') : t('Resetează', 'Reset')}
           </button>
           {onRegionSelect && !directSelection && (
             <button
@@ -373,6 +372,17 @@ export default function DocumentViewer({
               ref={scrollRef}
               className="document-image-scroll"
               tabIndex={0}
+              aria-keyshortcuts={!crop ? '+ - 0' : undefined}
+              onKeyDown={event=>{
+                // Only the focused image viewport handles zoom. Never steal
+                // input shortcuts or change geometry during region selection.
+                if(crop || event.target!==event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return;
+                if(event.key==='+' || event.key==='=') Z(n=>Math.min(300,n+25));
+                else if(event.key==='-') Z(n=>Math.max(50,n-25));
+                else if(event.key==='0') resetView();
+                else return;
+                event.preventDefault();
+              }}
               onPointerDown={(event) => {
                 if (crop || event.pointerType !== 'mouse' || event.button !== 0) return;
                 const view = event.currentTarget;
@@ -388,6 +398,7 @@ export default function DocumentViewer({
               onPointerCancel={() => { pan.current = null; }}
               onLostPointerCapture={() => { pan.current = null; }}
               aria-label={t('Imagine; derulează pentru detalii', 'Image; scroll for details')}
+              aria-description={!crop ? t('Taste: plus și minus pentru zoom, zero pentru resetare.','Keys: plus and minus to zoom, zero to reset.') : undefined}
             >
               <div
                 className="document-image-stage"

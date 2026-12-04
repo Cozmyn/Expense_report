@@ -2,7 +2,7 @@ import { NativeSelect } from './components/ui/select';
 import { Button } from './components/ui/button';
 import { Upload, Receipt, ScanLine, FileText, Image, AlertCircle, Clock3, ChevronRight } from 'lucide-react';
 import { ReceiptIntakeIllustration } from './components/ui/ReceiptIntakeIllustration';
-import { intakeFileKind, intakeFileSize, readIntakeOcr, intakeAttention, intakeCounts, type IntakeStatus } from './receiptWorkbench.mjs';
+import { intakeFileKind, intakeFileSize, readIntakeOcr, intakeFileAttention, intakeOcrUnavailable, intakeCounts, type IntakeStatus } from './receiptWorkbench.mjs';
 import { add } from './decimal.mjs';
 import { UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
 import OcrGroupBoard from './OcrGroupBoard';
@@ -178,11 +178,11 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   const pendingFiles = files.filter((f: Any) => {
     const ocr = readIntakeOcr(f.ocr);
     return f.capture && (f.scan !== 'Clean' || pendingIntake.includes(f.id) ||
-      !ocr || ['Pending','Processing'].includes(ocr.state));
+      !ocr || intakeOcrUnavailable(f) || ['Pending','Processing'].includes(ocr.state));
   });
   const intakeSummary = intakeCounts(pendingFiles);
   const jumpToIntake = (status: IntakeStatus) => {
-    const target = pendingFiles.find((file: Any) => intakeAttention(file.scan, readIntakeOcr(file.ocr)) === status);
+    const target = pendingFiles.find((file: Any) => intakeFileAttention(file) === status);
     const card = target && pendingCards.current.get(target.id);
     card?.focus({preventScroll:true});
     card?.scrollIntoView({block:'start',behavior:'instant'});
@@ -489,10 +489,11 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       </div>}
       {!editing && pendingFiles.map((file: Any) => {
         const ocr = readIntakeOcr(file.ocr);
+        const unavailable = intakeOcrUnavailable(file);
         return (
           <div className="capture-document lm-intake-document" key={file.id}
             ref={node=>{if(node)pendingCards.current.set(file.id,node);else pendingCards.current.delete(file.id);}}
-            data-intake-status={intakeAttention(file.scan,ocr)} tabIndex={-1}>
+            data-intake-status={intakeFileAttention(file)} tabIndex={-1}>
             <div className="section-heading">
               <h3>{file.name}</h3>
               {!JSON.parse(file.coveredLines || '[]').length && <button type="button" className="secondary"
@@ -506,7 +507,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                   });
                 }}>{t('Renunță la document', 'Discard document')}</button>}
             </div>
-            <OcrProcessingProgress scan={file.scan} ocr={ocr} t={t}/>
+            {unavailable ? <p className="issue warning" role="status">{t('Starea OCR nu este disponibilă. Reîncarcă decontul înainte de a continua.','OCR status is unavailable. Reload the report before continuing.')}</p> : <OcrProcessingProgress scan={file.scan} ocr={ocr} t={t}/>}
             {file.scan === 'AwaitingCompletion' && (
               <div className="issue warning">
                 <p>
@@ -531,7 +532,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
                   })}>{t('Reîncearcă OCR', 'Retry OCR')}</button>
               </div>
             )}
-            {file.scan === 'Clean' && ocr && !['Pending','Processing'].includes(ocr.state) && (file.receiptMode === 'Counted' ? (
+            {file.scan === 'Clean' && !unavailable && ocr && !['Pending','Processing'].includes(ocr.state) && (file.receiptMode === 'Counted' ? (
               <CountedReceiptIntake file={file} report={report} t={t} run={run} refresh={refresh}
                 disabled={intakeDisabled} createDisabled={manualDisabled} authorized={ocrIntake} advanced={ocrTools} reason={reason}
                 propose={(candidate: Any) => propose(file, candidate, true)} />

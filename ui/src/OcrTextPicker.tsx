@@ -1,5 +1,7 @@
 import { Input } from './components/ui/input';
-import { FileText } from 'lucide-react';
+import { FileText, ListFilter, X } from 'lucide-react';
+import { NativeSelect } from './components/ui/select';
+import { filterOcrLines, ocrLinePages } from './receiptWorkbench.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { ocrFieldLabel } from './OcrLabels';
@@ -49,6 +51,9 @@ export default function OcrTextPicker({
   const clearLine = () => { Chosen(null); EditingValue(false); CorrectedValue(''); CorrectionError(''); };
   const [revision, Revision] = useState(0);
   const [search, Search] = useState('');
+  const [pageFilter, PageFilter] = useState('');
+  const [compatibleOnly, CompatibleOnly] = useState(false);
+  const searchRef=useRef<HTMLInputElement>(null);
   const [feedback, Feedback] = useState('');
   // Serialize mutations against the authoritative report version. Unlike
   // an inert form, this permits choosing the next field/row immediately.
@@ -73,7 +78,7 @@ export default function OcrTextPicker({
   useEffect(() => {
     let active = true;
     sourceRef.current = null;
-    Source(null); clearLine(); ErrorText('');
+    Source(null); clearLine(); ErrorText(''); PageFilter(''); CompatibleOnly(false);
     api<Source>(endpoint + '/text-lines').then(data => {
       if (active) { sourceRef.current = data; Source(data); }
     }).catch(e => { if (active) ErrorText(e.message); });
@@ -81,7 +86,7 @@ export default function OcrTextPicker({
   }, [endpoint, revision]);
   useEffect(() => {
     interaction.current++;
-    clearLine(); Search(''); Feedback(''); ErrorText('');
+    clearLine(); Search(''); PageFilter(''); CompatibleOnly(false); Feedback(''); ErrorText('');
     if (linesRef.current) linesRef.current.scrollTop = 0;
   }, [key, selectionToken]);
   // Preserve the server's value indexes even when excluding our own company's
@@ -92,8 +97,18 @@ export default function OcrTextPicker({
       if (classificationField) return !!companyCui && digits === companyCui;
       return key !== 'cui' || !companyCui || digits !== companyCui;
     }).filter((option, i, all) => all.findIndex(other => other.value === option.value) === i);
-  const visible = (source?.lines || []).filter(line =>
-    line.text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const allLines=source?.lines || [];
+  const availablePages=ocrLinePages(allLines);
+  const visible=filterOcrLines(allLines,search,pageFilter,compatibleOnly,line=>choices(line).length>0);
+  const resetFilters=()=>{
+    interaction.current++; Search(''); PageFilter(''); CompatibleOnly(false); clearLine();
+    if(linesRef.current) linesRef.current.scrollTop=0;
+    searchRef.current?.focus();
+  };
+  const changeFilter=(change:()=>void)=>{
+    interaction.current++; change(); clearLine();
+    if(linesRef.current) linesRef.current.scrollTop=0;
+  };
   const openCorrection = (line: Line, suggested?: string) => {
     EditingValue(true);
     CorrectionError('');
@@ -197,10 +212,26 @@ export default function OcrTextPicker({
 
       </div>
         {finance && !reasonReady && <p className="small issue warning">{t('Completează motivul Finance din antet.', 'Enter the Finance reason in the header.')}</p>}
-        <div className="ocr-source-controls">
-          <Input type="search" aria-label={t('Caută în text', 'Search text')} placeholder={t('Caută în text…', 'Search text…')} value={search} disabled={locked}
-            onChange={e => { interaction.current++; Search(e.target.value); clearLine(); }} />
-
+        <div className="ocr-source-controls lm-ocr-filter-controls">
+          <Input type="search" ref={searchRef} aria-label={t('Caută în text', 'Search text')} placeholder={t('Caută în text…', 'Search text…')} value={search} disabled={locked}
+            onChange={e => { const value=e.target.value; changeFilter(()=>Search(value)); }} />
+          {source && allLines.length>0 && <>
+            <div className="lm-ocr-filter-row">
+              {availablePages.length>1 && <NativeSelect aria-label={t('Pagina textului OCR','OCR text page')} value={pageFilter} disabled={locked}
+                onChange={e=>{const value=e.target.value;changeFilter(()=>PageFilter(value));}}>
+                <option value="">{t('Toate paginile','All pages')}</option>
+                {availablePages.map(page=><option key={page} value={String(page)}>{t('Pagina','Page')} {page}</option>)}
+              </NativeSelect>}
+              <button type="button" className="secondary lm-ocr-compatible" aria-pressed={compatibleOnly} disabled={locked}
+                onClick={()=>changeFilter(()=>CompatibleOnly(value=>!value))}>
+                <ListFilter size={16} aria-hidden="true"/>{t('Doar valori compatibile','Matching values only')}
+              </button>
+            </div>
+            <div className="lm-ocr-filter-summary">
+              <small role="status">{visible.length} {t('din','of')} {allLines.length} {t('rânduri','lines')}</small>
+              {(search || pageFilter || compatibleOnly) && <button type="button" className="text-button" disabled={locked} onClick={resetFilters}><X size={15} aria-hidden="true"/>{t('Resetează filtrele OCR','Reset OCR filters')}</button>}
+            </div>
+          </>}
         </div>
         <p className="small muted ocr-reselection-note">{classificationField
           ? companyCui
