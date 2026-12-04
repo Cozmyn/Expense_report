@@ -28,11 +28,42 @@ test('native form semantics and receipt readiness are retained by the visual ada
   assert.match(receipt, /onFocusCapture=\{/);
   assert.match(receipt, /type="submit"\s+onClick=\{\(\) => \{ saveNextRequested.current = false; \}\}\s+disabled=\{submitting\}/);
   assert.match(read('src/CapturePanel.tsx'), /ref=\{fileInput\} type="file" multiple/);
-  assert.match(read('src/CapturePanel.tsx'), /<input type="radio" name="entry-mode"/);
+  const capture = read('src/CapturePanel.tsx');
+  assert.doesNotMatch(capture, /name="entry-mode"|EntryMode\(/);
+  assert.match(capture, /const mode: OcrIntakeMode = ocrTools && \['Single','Multiple'\]\.includes\(item.mode\) \? item.mode : 'Counted'/);
+  assert.match(capture, /<OcrProcessingProgress scan=\{file.scan\} ocr=\{ocr\}/);
+  const app = read('src/main.tsx');
+  const facts = app.slice(app.indexOf('<dl className="report-facts-grid report-facts-static"'), app.indexOf('</dl>',app.indexOf('<dl className="report-facts-grid report-facts-static"')));
+  assert.ok(facts.includes('data-report-fact="employee"'));
+  assert.doesNotMatch(facts, /<(?:input|select|textarea|Field)\b/i);
   assert.match(read('src/OcrTextPicker.tsx'), /<Input type="search"/);
   assert.match(read('src/Fields.tsx'), /React\.cloneElement/);
   assert.match(read('src/Fields.tsx'), /'aria-describedby': note \? id \+ '-note' : undefined/);
   assert.match(read('src/components/ui/select.tsx'), /<select ref=\{ref\}/);
   assert.match(read('src/components/ui/input.tsx'), /forwardRef<HTMLInputElement,/);
   assert.match(read('src/components/ui/textarea.tsx'), /forwardRef<HTMLTextAreaElement,/);
+});
+
+test('receipt validation is silent before an attempted save and the footer stays in normal flow', () => {
+  const receipt = read('src/ReceiptModal.tsx');
+  assert.match(receipt, /const showSaveFeedback = !!\(draftError \|\| nativeError \|\| \(saveAttempted && !submitting && finalBlocked\)\)/);
+  assert.match(receipt, /hidden=\{!showSaveFeedback\}/);
+  assert.match(receipt, /if \(!e\.currentTarget\.checkValidity\(\)\)/);
+  assert.doesNotMatch(receipt, /\.reportValidity\(\)|Vezi toate câmpurile de corectat|Salvarea este blocată:/);
+  assert.doesNotMatch(receipt, /aria-invalid=\{missingFields\.some/);
+  const css = read('src/workspace.css');
+  assert.match(css, /\.receipt-modal \.receipt-save-footer,\s*\.receipt-modal-inline \.receipt-save-footer,[\s\S]*?position:static; bottom:auto/);
+  assert.match(css, /\.receipt-save-status\[hidden\] \{ display:none/);
+  assert.match(css, /> \.receipt-original \{ grid-column:2; grid-row:1; min-width:0; \}/);
+  assert.match(css, /> form \{ grid-column:1; grid-row:1; min-width:0; \}/);
+});
+
+test('receipt fields visibly identify validation errors only after save is attempted', () => {
+  const receipt = read('src/ReceiptModal.tsx');
+  assert.match(receipt, /data-save-attempted=\{saveAttempted \? 'true' : undefined\}/);
+  assert.match(receipt, /data-ocr-field="financeFx" aria-invalid=\{saveAttempted && missingFields.some/);
+  assert.match(receipt, /data-ocr-field="ocrVerified" aria-invalid=\{saveAttempted && missingFields.some/);
+  const css = read('src/styles/workflows.css');
+  assert.match(css, /\[data-ui-workflow="receipt"\]\[data-save-attempted="true"\][\s\S]*?:is\(\[aria-invalid="true"\], :invalid\) \{\s*border-color: var\(--lm-danger\);\s*background-color: var\(--lm-danger-surface\);\s*box-shadow: inset 0 0 0 1px var\(--lm-danger\)/);
+  assert.match(css, /\[data-ui-field\]:has\(> :is\(input, select, textarea\)[\s\S]*?> \.field-label-row > label/);
 });

@@ -1,4 +1,5 @@
 import { test, expect, request, APIRequestContext, Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
 const initial = 'Valid-test-Password1!',
   changed = 'Changed-test-Password2!';
 async function csrf(c: APIRequestContext) {
@@ -358,8 +359,11 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(page.getByRole('button', { name: 'ERP', exact: true })).toHaveCount(0);
   await expect(page.locator('.report-header-step')).toHaveCount(0);
   await expect(page.locator('.report-header-brief')).toContainText('Confirmate');
-  await expect(page.getByLabel('Nume angajat', { exact: true })).toHaveValue('employee-' + suffix);
-  await expect(page.getByLabel('LantID', { exact: true })).toHaveValue('TEST-WORKER');
+  const identityFacts = page.locator('[data-ui-section="report-facts"]');
+  await expect(identityFacts.locator('[data-report-fact="employee"] dd')).toHaveText('employee-' + suffix);
+  await expect(identityFacts.locator('[data-report-fact="worker"] dd')).toHaveText('TEST-WORKER');
+  await expect(identityFacts.locator('input,select,textarea,[contenteditable="true"]')).toHaveCount(0);
+  await expect(page.locator('.entry-mode-choice')).toHaveCount(0);
   await expect(
     page.getByRole('heading', { name: 'Client visit ' + suffix, exact: true }),
   ).toBeVisible();
@@ -401,6 +405,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const assertBlocked = async () => {
     const footer = dialog.locator('.receipt-save-status');
     await expect(footer).toHaveAttribute('data-save-ready', 'false');
+    await expect(dialog.locator('.receipt-save-footer')).toHaveCSS('position','static');
     // Use this browser's authenticated session: the independent employee
     // API context is created later in the workflow.
     const receiptCount = async () => {
@@ -476,12 +481,17 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('Tip cheltuială', {exact:true}).locator('option[value="' + cat + '"]')).toHaveCount(1);
   const receiptCenter = dialog.getByLabel('Centru de cost al bonului', {exact:true});
   expect(await receiptCenter.locator('option').count()).toBeGreaterThan(1);
-  await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toBeVisible();
+  // Missing-date feedback belongs to the save attempt, not the live VAT form.
+  await expect(dialog.locator('.receipt-save-status')).not.toBeVisible();
+  await expect(receiptDate).toHaveAttribute('aria-invalid','false');
+  await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toHaveCount(0);
   await expect(dialog.getByText(/lipsește configurarea contabilă valabilă/)).toHaveCount(0);
   await expect(dialog.getByLabel('Bază 11%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.locator('.vat-reconstruction')).toContainText('232,00 RON');
   await assertBlocked();
+  await expect(dialog.locator('.receipt-save-status')).toContainText('Completează data bonului / documentului');
+  await expect(receiptDate).toHaveAttribute('aria-invalid','true');
   // Date outside configured VAT periods: show the printed arithmetic,
   // but no Finance-only mapping issue to the employee.
   await receiptDate.fill('2019-01-01');
@@ -491,6 +501,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.locator('.vat-reconstruction')).toContainText('232,00 RON');
   await assertBlocked();
   await receiptDate.fill(originalDate);
+  await expect(receiptDate).toHaveAttribute('aria-invalid','false');
+  await expect(dialog.locator('.receipt-save-status')).not.toContainText('Completează data bonului / documentului');
   await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toHaveCount(0);
   await expect(dialog.getByLabel('Denumire furnizor', {exact:true})).toHaveValue('Synthetic CI supplier');
   await expect(dialog.getByLabel('Bază 11%', { exact: true })).toHaveAttribute('readonly', '');
@@ -1436,21 +1448,52 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   expect(countedSaved.report.attachments).toHaveLength(1);
   expect(JSON.parse(countedSaved.report.attachments[0].coveredLines)).toHaveLength(3);
   expect(countedSaved.pendingIntake).toEqual([]);
-  // Manual mode uploads a reusable original before any expense, never queues
-  // recognition, and leaves the same viewer mounted after each saved expense.
+  // Backward compatibility: seed old manual originals using the retained API,
+  // then prove the new UI can finish those existing documents. New uploads
+  // never offer the legacy non-OCR mode.
   const manualReport = await mutation(employee, '/api/reports', {purpose:'Manual originals ' + suffix});
   await page.goto('/reports/' + manualReport.id);
   await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
   await page.getByLabel('Centru de cost al decontului').selectOption(cc);
   await page.getByRole('button',{name:'Confirmă și treci la cheltuieli'}).click();
-  await page.getByRole('radio',{name:'Fără OCR (completare manuală)',exact:true}).check();
-  const manualAdd=page.getByRole('button',{name:'Adaugă cheltuială manuală',exact:true});
-  await expect(manualAdd).toBeDisabled();
-  await page.getByLabel('Adaugă PDF sau fotografie',{exact:true}).setInputFiles([
+  // Wait for the committed header and refreshed report, not only for the
+  // click to dispatch. The fixture's signed uploads use the exact report version.
+  await expect(page.locator('.report-header-brief')).toContainText('Confirmate');
+  await expect(page.locator('.report-header-step')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Alege fișiere',exact:true})).toBeEnabled();
+  await expect.poll(async () => {
+    const report=(await (await employee.get('/api/reports/'+manualReport.id)).json()).report;
+    return {payment:report.payment,costCenter:report.costCenter};
+  }).toEqual({payment:'Personal',costCenter:cc});
+  await expect(page.locator('.entry-mode-choice')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Adaugă cheltuială manuală',exact:true})).toHaveCount(0);
+  const oldSources = [
     {name:'manual-source-a-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL A '+suffix,'TOTAL 12.00 RON'],['MANUAL B '+suffix,'TOTAL 23.00 RON']])},
     {name:'manual-source-b-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL C '+suffix,'TOTAL 34.00 RON']])},
-  ]);
-  await page.getByRole('button',{name:/Încarcă fișierele selectate/}).click();
+  ];
+  for (const file of oldSources) {
+    const current=(await (await employee.get('/api/reports/'+manualReport.id)).json()).report;
+    const grant=await mutation(employee,'/api/reports/'+manualReport.id+'/document-bundles',{
+      version:current.version,name:file.name,size:file.buffer.length,mime:file.mimeType,
+      hash:createHash('sha256').update(file.buffer).digest('hex'),receiptMode:'Manual'
+    });
+    const upload=await employee.post('/api'+grant.uploadUrl,{
+      multipart:{version:String(current.version),reason:'Legacy manual fixture',file},
+      headers:{'X-CSRF-TOKEN':await csrf(employee),'Idempotency-Key':crypto.randomUUID(),'X-Upload-Token':grant.token}
+    });
+    expect(upload.ok(),await upload.text()).toBeTruthy();
+    const uploaded=await upload.json();
+    await mutation(employee,'/api/reports/'+manualReport.id+'/document-bundles/'+grant.documentId+'/complete',{
+      version:uploaded.version,token:grant.token
+    });
+    // No race between this historical fixture and the previous scanner job.
+    await expect.poll(async () => {
+      const report=(await (await employee.get('/api/reports/'+manualReport.id)).json()).report;
+      return report.attachments.find((attachment:any)=>attachment.id===grant.documentId)?.scan;
+    },{timeout:90000}).toBe('Clean');
+  }
+  await page.reload();
+  const manualAdd=page.getByRole('button',{name:'Adaugă cheltuială manuală',exact:true});
   await expect(manualAdd).toBeEnabled({timeout:90000});
   const sourceSelect=page.getByLabel('Document justificativ al cheltuielii',{exact:true});
   await expect(sourceSelect.locator('option')).toHaveCount(2,{timeout:90000});
@@ -1499,7 +1542,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await standardPage.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
     await standardPage.getByLabel('Centru de cost al decontului').selectOption(cc);
     await standardPage.getByRole('button',{name:'Confirmă și treci la cheltuieli'}).click();
-    await expect(standardPage.getByRole('radio',{name:'Cu OCR (citire automată)',exact:true})).toBeChecked();
+    await expect(standardPage.locator('.entry-mode-choice')).toHaveCount(0);
+    await expect(standardPage.getByText('Citire automată OCR activă pentru toate documentele noi.',{exact:false})).toBeVisible();
+    await expect(standardPage.locator('[data-ui-section="report-facts"] input, [data-ui-section="report-facts"] select')).toHaveCount(0);
     await expect(standardPage.getByRole('combobox',{name:'Ce conține documentul?',exact:true})).toHaveCount(0);
     await expect(standardPage.getByRole('button',{name:'Alege fișiere',exact:true})).toBeEnabled();
     await expect(standardPage.getByRole('button',{name:'Istoric și aprobări',exact:true})).toHaveCount(0);
@@ -1521,6 +1566,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     });
     const panel=standardPage.getByRole('region',{name:'Confirmarea numărului de bonuri',exact:true});
     await expect(panel.getByText(/Text OCR disponibil pe 1\/1 pagini/)).toBeVisible({timeout:90000});
+    const progress=standardPage.getByRole('progressbar',{name:'Etape OCR finalizate',exact:true});
+    await expect(progress).toHaveAttribute('value','4');
+    await expect(progress).toHaveAttribute('max','4');
+    await expect(progress).toHaveAttribute('aria-valuetext','4/4 etape finalizate');
     const details=(await (await standardClient.get('/api/reports/'+standardReport.id)).json()).report;
     const source=details.attachments[0];
     expect(source.receiptMode).toBe('Counted');
@@ -1540,6 +1589,57 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const form=standardPage.locator('.receipt-modal-inline');
     for(const [index,amount] of ['12','23','34'].entries()){
       await expect(form.locator('.receipt-position')).toHaveText('Bonul '+(index+1)+' din 3',{timeout:30000});
+    await expect(form.locator('.receipt-save-status')).not.toBeVisible();
+    await expect(form.locator('[aria-invalid="true"]')).toHaveCount(0);
+    await expect(form.locator('.receipt-save-footer')).toHaveCSS('position','static');
+    const originalPane=form.locator('.receipt-editor-layout > .receipt-original');
+    await expect(originalPane).toBeVisible();
+    const picture=await originalPane.boundingBox();
+    const fields=await form.locator('form').boundingBox();
+    if(suffix==='chromium') expect(picture!.x).toBeGreaterThanOrEqual(fields!.x+fields!.width-2);
+    else expect(picture!.y).toBeLessThan(fields!.y);
+    if(index===0){
+      const beforeSave=await standardClient.get('/api/reports/'+standardReport.id);
+      const beforeCount=(await beforeSave.json()).report.lines.length;
+      const description=form.getByLabel('Descriere / justificare',{exact:true});
+      const supplierCountry=form.getByLabel('Furnizorul este din România?',{exact:true});
+      await description.fill('');
+      await supplierCountry.selectOption('');
+      const invalidLook = async (control: import('@playwright/test').Locator) => control.evaluate(el => {
+        const sample=document.createElement('span');
+        sample.style.color='var(--lm-danger)';
+        el.parentElement!.appendChild(sample);
+        const danger=getComputedStyle(sample).color;
+        sample.style.color='var(--lm-danger-surface)';
+        const tint=getComputedStyle(sample).color;
+        sample.remove();
+        const style=getComputedStyle(el);
+        const label=el.closest('[data-ui-field]')?.querySelector('.field-label-row > label');
+        return { border:style.borderTopColor===danger, background:style.backgroundColor===tint,
+          label:!!label && getComputedStyle(label).color===danger };
+      });
+      const red={border:true,background:true,label:true};
+      const clear={border:false,background:false,label:false};
+      await expect.poll(()=>invalidLook(description)).toEqual(clear);
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(clear);
+      await form.getByRole('button',{name:'Salvează și următorul',exact:true}).click();
+      await expect(form.locator('.receipt-save-status')).toBeVisible();
+      await expect(form.locator('.receipt-save-status')).toContainText('Descriere / justificare');
+      await expect(description).toHaveAttribute('aria-invalid','true');
+      await expect(supplierCountry).toHaveAttribute('aria-invalid','true');
+      await expect.poll(()=>invalidLook(description)).toEqual(red);
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(red);
+      await form.locator('.receipt-save-status').getByRole('button',{name:'Descriere / justificare',exact:true}).click();
+      await expect(description).toBeFocused();
+      await description.fill('Corrected receipt');
+      await expect(description).toHaveAttribute('aria-invalid','false');
+      await expect.poll(()=>invalidLook(description)).toEqual(clear);
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(red);
+      await supplierCountry.selectOption('no');
+      await expect(supplierCountry).toHaveAttribute('aria-invalid','false');
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(clear);
+      expect((await (await standardClient.get('/api/reports/'+standardReport.id)).json()).report.lines.length).toBe(beforeCount);
+    }
       await expect(form.getByRole('region',{name:'Text extras OCR',exact:true})).toHaveCount(0);
       await expect(form.locator('[data-ocr-target]')).toHaveCount(0);
       await expect(form.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toHaveCount(0);

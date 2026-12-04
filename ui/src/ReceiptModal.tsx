@@ -182,11 +182,11 @@ export default function ReceiptModal({
   const saveNextRequested = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const receiptFormId = React.useId();
-  const nextStepId = React.useId();
   const footerStatusId = React.useId();
   const nextStepRef = useRef<HTMLElement>(null);
   const [submitting, Submitting] = useState(false);
   const [saveAttempted, SaveAttempted] = useState(false);
+  const [blockedFocus, BlockedFocus] = useState(0);
   const [nativeError, NativeError] = useState('');
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -782,10 +782,15 @@ export default function ReceiptModal({
     waiting.push(t('Se verifică sumele și TVA-ul documentului.', 'Checking document amounts and VAT.'));
   const finalBlocked = !!(submitting || busy || ocrSelecting || !draftReady || !classificationReady || !financeReasonReady ||
     (!finance && taxError) || supplierError || missingFields.length);
-  const showBlockedReason = () => {
-    nextStepRef.current?.scrollIntoView({block:'center'});
+  // Render the summary only after a failed final save. Focus it after
+  // React commits the update, not while the panel is still hidden.
+  const showSaveFeedback = !!(draftError || nativeError || (saveAttempted && !submitting && finalBlocked));
+  const showBlockedReason = () => BlockedFocus(n => n + 1);
+  useEffect(() => {
+    if (!blockedFocus) return;
+    nextStepRef.current?.scrollIntoView({block:'nearest'});
     nextStepRef.current?.focus({preventScroll:true});
-  };
+  }, [blockedFocus]);
   const updateTax = (pct: number, key: string, value: any) =>
     Taxes((old: Any) => ({ ...old, [pct]: { ...old[pct], [key]: value } }));
   // Suggestions are navigation aids only. The original document remains the source of truth.
@@ -928,7 +933,7 @@ export default function ReceiptModal({
                     : t('CUI-ul companiei, nu al furnizorului.', 'Company VAT ID, not supplier VAT ID.')}
                   action={scanAction('hasCompanyCui')}
                 >
-                  <NativeSelect data-ocr-field="hasCompanyCui" aria-invalid={missingFields.some(item => item.key === 'hasCompanyCui')} form={receiptFormId} disabled={busy}
+                  <NativeSelect data-ocr-field="hasCompanyCui" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'hasCompanyCui')} form={receiptFormId} disabled={busy}
                     required
                     value={typeof d.hasCompanyCui !== 'boolean' ? '' : d.hasCompanyCui ? 'yes' : 'no'}
                     onChange={(e) => changeClassification('RO', e.target.value === '' ? null : e.target.value === 'yes')}
@@ -974,7 +979,7 @@ export default function ReceiptModal({
                 </NativeSelect>
               </Field>
               <Field name={t('Furnizorul este din România?', 'Is the supplier from Romania?')}>
-                <NativeSelect data-ocr-field="country" aria-invalid={missingFields.some(item => item.key === 'country')} form={receiptFormId} disabled={busy}
+                <NativeSelect data-ocr-field="country" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'country')} form={receiptFormId} disabled={busy}
                   required
                   value={!d.country ? '' : domestic ? 'yes' : 'no'}
                   onChange={(e) => {
@@ -993,7 +998,7 @@ export default function ReceiptModal({
                 !domestic &&
                 options('countries').some((m: Any) => m.code !== 'RO') && (
                   <Field name={t('Țara furnizorului (opțional)', 'Supplier country (optional)')}>
-                    <NativeSelect data-ocr-field="country" aria-invalid={missingFields.some(item => item.key === 'country')} form={receiptFormId} disabled={busy} value={d.country} onChange={(e) => changeClassification(e.target.value, false)}>
+                    <NativeSelect data-ocr-field="country" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'country')} form={receiptFormId} disabled={busy} value={d.country} onChange={(e) => changeClassification(e.target.value, false)}>
                       <option value="ZZ">{t('Țară nespecificată', 'Unspecified country')}</option>
                       {options('countries')
                         .filter((m: Any) => m.code !== 'RO' && m.code !== 'ZZ')
@@ -1024,6 +1029,7 @@ export default function ReceiptModal({
     <div className={inline ? 'receipt-workbench-content' : 'modal-overlay'}>
       <section
         data-ui-workflow="receipt"
+        data-save-attempted={saveAttempted ? 'true' : undefined}
         className={inline ? 'receipt-modal receipt-modal-inline' : 'modal receipt-modal'}
         ref={dialogRef}
         role={inline ? 'region' : 'dialog'}
@@ -1091,7 +1097,7 @@ export default function ReceiptModal({
                 field.validity.rangeOverflow ? t('Valoarea depășește maximul permis.', 'Value exceeds the allowed maximum.') :
                 field.validity.patternMismatch ? t('Verifică formatul indicat lângă câmp.', 'Check the format shown next to the field.') : field.validationMessage;
               NativeError(name + ': ' + reason);
-              field.setAttribute('aria-invalid', 'true');
+              // checkValidity reports here without a browser tooltip following focus.
             }}
             onChangeCapture={(event) => {
               NativeError('');
@@ -1137,7 +1143,10 @@ export default function ReceiptModal({
                 showBlockedReason();
                 return;
               }
-              if (!e.currentTarget.reportValidity()) return;
+              if (!e.currentTarget.checkValidity()) {
+                showBlockedReason();
+                return;
+              }
               DraftError('');
               saving.current = true;
               Submitting(true);
@@ -1198,6 +1207,7 @@ export default function ReceiptModal({
                   'Receipt could not be saved. Your values remain on screen; retry.'
                 ));
                 DraftSaveFailed(true);
+                showBlockedReason();
               } finally {
                 saving.current = false;
                 Submitting(false);
@@ -1359,7 +1369,7 @@ export default function ReceiptModal({
               {!canMapText && receiptIdentity}
                 <Field name={t('Data bonului / documentului', 'Receipt / document date')} action={statusAction('date')}>
                   <Input
-                    data-ocr-field="date" aria-invalid={missingFields.some(item => item.key === 'date')}
+                    data-ocr-field="date" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'date')}
                     required
                     type="date"
                     max={new Date().toISOString().slice(0, 10)}
@@ -1372,18 +1382,18 @@ export default function ReceiptModal({
                 </Field>
               <div className="form-grid">
                 <Field name={t('Moneda bonului', 'Receipt currency')} action={statusAction('currency')}>
-                  {canMapText ? <NativeSelect data-ocr-field="currency" aria-invalid={missingFields.some(item => item.key === 'currency')} required value={d.currency}
+                  {canMapText ? <NativeSelect data-ocr-field="currency" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'currency')} required value={d.currency}
                     onChange={e => setManualCurrency(e.target.value)}>
                     <option value="">{t('Alege moneda', 'Choose currency')}</option>
                     {manualCurrencies.map(code => <option key={code} value={code}>{code}</option>)}
-                  </NativeSelect> : <input data-ocr-field="currency" aria-invalid={missingFields.some(item => item.key === 'currency')} required pattern="[A-Z]{3}" maxLength={3}
+                  </NativeSelect> : <input data-ocr-field="currency" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'currency')} required pattern="[A-Z]{3}" maxLength={3}
                     value={d.currency} onChange={(e) => setManualCurrency(e.target.value.toUpperCase())} />}
                 </Field>
                 <Field
                   name={t('Total bon în moneda documentului', 'Receipt total in document currency')} action={statusAction('amount')}
                 >
                   <Input
-                    data-ocr-field="amount" aria-invalid={missingFields.some(item => item.key === 'amount')}
+                    data-ocr-field="amount" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'amount')}
                     required
                     type="number"
                     step="any"
@@ -1406,7 +1416,7 @@ export default function ReceiptModal({
                   </NativeSelect>
                 </Field>
                 {financeFxMode !== 'none' && <Field name={financeFxMode==='rate'?t('Curs FX nou','New FX rate'):t('Sumă finală RON','Final RON amount')}>
-                  <input data-ocr-field="financeFx" required type="number" step="any"
+                  <input data-ocr-field="financeFx" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'financeFx')} required type="number" step="any"
                     value={financeFxValue} onChange={e=>FinanceFxValue(e.target.value)} />
                 </Field>}
               </div>
@@ -1442,7 +1452,7 @@ export default function ReceiptModal({
                   note={!d.date ? t('Poți selecta acum; disponibilitatea se verifică la data bonului după completarea ei.', 'Select now; availability is checked against the receipt date once entered.') : undefined}>
                   <NativeSelect
                     data-ocr-field="category"
-                    aria-invalid={missingFields.some(item => item.key === 'category')}
+                    aria-invalid={saveAttempted && missingFields.some(item => item.key === 'category')}
                     required
                     value={d.category}
                     onChange={(e) => set('category', e.target.value)}
@@ -1455,9 +1465,7 @@ export default function ReceiptModal({
                     ))}
                   </NativeSelect>
                 </Field>
-                {vatDateReady && !options('expenseTypes').length && <p className="error">{t(
-                  'Lista este goală: nu există tipuri de cheltuieli active la data bonului. Verifică data sau nomenclatorul.',
-                  'The list is empty: no active expense categories on the receipt date. Check the date or master data.')}</p>}
+
 
               </div>
             </section>
@@ -1472,7 +1480,7 @@ export default function ReceiptModal({
                 <div className="form-grid">
                   <Field name={t('CUI furnizor', 'Supplier VAT ID')} action={statusAction('cui')}>
                     <input
-                      data-ocr-field="cui" aria-invalid={missingFields.some(item => item.key === 'cui')}
+                      data-ocr-field="cui" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'cui')}
                       required
                       value={d.cui || ''}
                       autoComplete="off"
@@ -1485,13 +1493,10 @@ export default function ReceiptModal({
                       }}
                     />
                   </Field>
-                  {d.cui && !supplierCode && <p role="alert" className="error">{t(supplierFormatRo, supplierFormatEn)}</p>}
-                  {supplierIsCompany && <p role="alert" className="error">{t(
-                    'CUI-ul companiei nu poate fi CUI-ul furnizorului. Alege codul furnizorului din original.',
-                    'The company tax ID cannot be the supplier tax ID. Choose the supplier ID from the original.')}</p>}
+
                   <Field name={t('Număr bon / document', 'Receipt / document number')} action={statusAction('invoice')}>
                     <input
-                      data-ocr-field="invoice" aria-invalid={missingFields.some(item => item.key === 'invoice')}
+                      data-ocr-field="invoice" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'invoice')}
                       required
                       value={d.invoice}
                       onChange={(e) => set('invoice', e.target.value)}
@@ -1500,7 +1505,7 @@ export default function ReceiptModal({
                 </div>
                 <Field name={t('Denumire furnizor', 'Supplier name')}>
                   <input data-ocr-field="supplier" required
-                    aria-invalid={missingFields.some(item => item.key === 'supplier')}
+                    aria-invalid={saveAttempted && missingFields.some(item => item.key === 'supplier')}
                     value={officialSupplierName || d.supplier || ''}
                     readOnly={!!officialSupplierName}
                     maxLength={256}
@@ -1526,7 +1531,7 @@ export default function ReceiptModal({
               <Field name={t('Descriere / justificare', 'Description / business justification')}>
                 <Textarea
                   data-ocr-field="description"
-                  aria-invalid={missingFields.some(item => item.key === 'description')}
+                  aria-invalid={saveAttempted && missingFields.some(item => item.key === 'description')}
                   required
                   maxLength={1000}
                   value={d.description}
@@ -1573,13 +1578,13 @@ export default function ReceiptModal({
                     <>
                       <Field name={t('Justificare tratament TVA', 'VAT treatment explanation')}>
                         <Textarea
-                          data-ocr-field="vatExplanation" aria-invalid={missingFields.some(item => item.key === 'vatExplanation')}
+                          data-ocr-field="vatExplanation" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'vatExplanation')}
                           required
                           value={d.vatExplanation || ''}
                           onChange={(e) => set('vatExplanation', e.target.value)}
                         />
                       </Field>
-                      {visibleVatIssues.map((issue: Any, i: number) => (
+                      {finance && visibleVatIssues.map((issue: Any, i: number) => (
                         <p className={'issue ' + (issue.blocking ? 'blocking' : 'warning')} key={i}>
                           {t(issue.ro, issue.en)}
                         </p>
@@ -1604,9 +1609,7 @@ export default function ReceiptModal({
                     {t('Baza și TVA sunt în moneda documentului: ', 'Tax base and paid VAT use the document currency: ')}
                     <strong>{d.currency}</strong>.
                   </p>
-                  {!vatDateReady && <p className="issue warning" role="status">
-                    {t('Completează data bonului pentru a verifica TVA-ul.', 'Enter the receipt date to check VAT.')}
-                  </p>}
+
                   <label className="confirmation vat-zero"><input type="checkbox" checked={zeroRated} onChange={e => updateTax(0, 'zeroRated', e.target.checked)} /> {t('Bonul conține poziții la 0% TVA','Receipt contains zero-rated items')}</label>
                   {taxRows.map((row) => (
                     <div key={row.pct} className="vat-grid">
@@ -1617,7 +1620,7 @@ export default function ReceiptModal({
                       <Field name={t('TVA ' + row.pct + '%', 'VAT ' + row.pct + '%')}
                         action={row.pct === 0 ? null : scanAction('taxVat:' + row.pct)}>
                         <input
-                          data-ocr-field={'tax:' + row.pct} aria-invalid={missingFields.some(item => item.key === 'tax:' + row.pct)}
+                          data-ocr-field={'tax:' + row.pct} aria-invalid={saveAttempted && missingFields.some(item => item.key === 'tax:' + row.pct)}
                           type="number" step="any" required readOnly={row.pct === 0}
                           value={row.vat}
                           onChange={(e) => updateTax(row.pct, 'vat', e.target.value)}
@@ -1655,8 +1658,8 @@ export default function ReceiptModal({
                     </div>
                   ))}
                   <div
-                    className={'vat-reconstruction ' + (validationCurrent ? (taxError ? 'invalid' : 'valid') :
-                      instantVat.zeroInvalid || arithmeticError ? 'invalid' : 'pending')}
+                    className={'vat-reconstruction ' + (validationCurrent ? (!taxError ? 'valid' : saveAttempted || finance ? 'invalid' : 'pending') :
+                      (saveAttempted || finance) && (instantVat.zeroInvalid || arithmeticError) ? 'invalid' : 'pending')}
                     role="status"
                   >
                     <span>
@@ -1678,21 +1681,9 @@ export default function ReceiptModal({
                       <strong>{displayVatMoney(difference)}</strong>
                     </span>
                   </div>
-                  {instantVat.zeroInvalid && !validationCurrent && (
-                    <p className="issue blocking" role="alert">{t('Totalul bonului nu acoperă bazele și TVA-ul introduse. Verifică valorile.', 'Receipt total does not cover the entered bases and VAT. Check the values.')}</p>
-                  )}
-                  {!validationCurrent && !vatPending && (
-                    <p className="small muted">{t('Bazele se calculează imediat, la două zecimale. Validarea finală aplică politica financiară configurată.', 'Bases are calculated immediately to two decimals. Final validation uses the configured finance policy.')}</p>
-                  )}
-                  {vatPending && (
-                    <p role="status">
-                      {t(
-                        'Se verifică TVA la cursul intern…',
-                        'Checking VAT using the internal FX rate…',
-                      )}
-                    </p>
-                  )}
-                  {vatCheckError && (
+
+
+                  {finance && vatCheckError && (
                     <p className="issue blocking" role="alert">
                       {vatCheckError}{' '}
                       <button
@@ -1704,7 +1695,7 @@ export default function ReceiptModal({
                       </button>
                     </p>
                   )}
-                  {validationCurrent &&
+                  {finance && validationCurrent &&
                     visibleVatIssues.filter(issue => issue.code !== 'vat_mapping').map((issue: Any, index: number) => (
                       <p
                         key={index}
@@ -1714,13 +1705,7 @@ export default function ReceiptModal({
                         {t(issue.ro, issue.en)}
                       </p>
                     ))}
-                  {localTaxError && (!grossReady || blankTax || used.length === 0) && (
-                    <p className="issue blocking" role="alert">
-                      {t(
-                        'Completează TVA-ul pe cote și verifică diferența față de total. Baza nu poate fi editată.', 'Enter paid VAT by rate and check the difference from gross. Bases cannot be edited.',
-                      )}
-                    </p>
-                  )}
+
                 </div>
               )}
             </section>
@@ -1742,7 +1727,7 @@ export default function ReceiptModal({
                     {d.payment === 'CompanyCard' && (
                       <Field name={t('Card utilizat', 'Company card used')}>
                         <NativeSelect
-                          data-ocr-field="cardId" aria-invalid={missingFields.some(item => item.key === 'cardId')}
+                          data-ocr-field="cardId" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'cardId')}
                           required
                           value={d.cardId || ''}
                           onChange={(e) => set('cardId', e.target.value)}
@@ -1765,7 +1750,7 @@ export default function ReceiptModal({
                     : t('Modificarea afectează doar acest bon.', 'Changes affect this receipt only.')}>
                     <NativeSelect
                       data-ocr-field="costCenter"
-                      aria-invalid={missingFields.some(item => item.key === 'costCenter')}
+                      aria-invalid={saveAttempted && missingFields.some(item => item.key === 'costCenter')}
                       required
                       value={d.costCenter}
                       onChange={(e) => set('costCenter', e.target.value)}
@@ -1778,9 +1763,7 @@ export default function ReceiptModal({
                       ))}
                     </NativeSelect>
                   </Field>
-                {vatDateReady && !options('costCenters').length && <p className="error">{t(
-                  'Lista este goală: nu există centre de cost active la data bonului. Verifică data sau nomenclatorul.',
-                  'The list is empty: no active cost centres on the receipt date. Check the date or master data.')}</p>}
+
                 {states.project !== 'NOT_APPLICABLE' && (
                   <Field
                     action={statusAction('project')}
@@ -1791,7 +1774,7 @@ export default function ReceiptModal({
                     }
                   >
                     <NativeSelect
-                      data-ocr-field="project" aria-invalid={missingFields.some(item => item.key === 'project')}
+                      data-ocr-field="project" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'project')}
                       required={states.project === 'REQUIRED'}
                       value={d.project || ''}
                       onChange={(e) => set('project', e.target.value)}
@@ -1850,7 +1833,7 @@ export default function ReceiptModal({
                         )}
                       >
                         <input
-                          data-ocr-field={'accounting:' + key} aria-invalid={missingFields.some(item => item.key === 'accounting:' + key)}
+                          data-ocr-field={'accounting:' + key} aria-invalid={saveAttempted && missingFields.some(item => item.key === 'accounting:' + key)}
                           required={key !== 'subAccount'}
                           value={d.accounting[key]}
                           onChange={(e) =>
@@ -1865,7 +1848,7 @@ export default function ReceiptModal({
             )}
             {finance && expense.ocrCandidate && (
               <label className="confirmation">
-                <input data-ocr-field="ocrVerified" type="checkbox" required checked={ocrVerified}
+                <input data-ocr-field="ocrVerified" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'ocrVerified')} type="checkbox" required checked={ocrVerified}
                   onChange={(event) => OcrVerified(event.target.checked)} />
                 {t(
                   expense.manualCountSlot ? 'Am verificat valorile și TVA-ul pe documentul original.' : 'Am verificat gruparea paginilor, valorile și TVA-ul pe documentul original.',
@@ -1873,40 +1856,29 @@ export default function ReceiptModal({
                 )}
               </label>
             )}
-            <section ref={nextStepRef} id={nextStepId} tabIndex={-1} data-ui-section="next-step"
-              className={'receipt-section receipt-next-step' + (missingFields.length ? ' issue warning' : '')}
-              aria-label={t('Următorul pas', 'Next step')}>
-              <h3><ShieldCheck className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{missingFields.length ? t('De completat înainte de salvare', 'Complete before saving') :
-                t('Următorul pas', 'Next step')}</h3>
-              {saveAttempted && finalBlocked && !submitting && <p role="alert">{t('Bonul nu a fost salvat. Corectează problemele de mai jos sau reîncearcă după terminarea verificării. Datele rămân în formular.',
-                'Receipt was not saved. Correct the issues below or try again when validation finishes. Your entries remain in the form.')}</p>}
-              {missingFields.length > 0 ? (
-                <>
-                  <p>{t('Selectează un câmp de mai jos pentru a merge direct la el. Poți salva ciorna oricând.', 'Select a field below to go directly to it. You can save the draft at any time.')}</p>
-                  <ul>{missingFields.map((item, index) => <li key={item.key + ':' + index}><button type="button" className="text-button"
-                    onClick={() => focusOcrField(item.key)}>{item.label}</button></li>)}</ul>
-                </>
-              ) : !finalBlocked && !draftError && <p>{t('Datele obligatorii sunt complete. Salvează bonul; acesta va apărea în lista de cheltuieli. Trimiterea la aprobare se face din decont.',
-                'Required details are complete. Save the receipt; it will appear in the expenses list. Submit for approval from the report.')}</p>}
-              {!expense.id && draftStorageKey && <p className="small muted">{expense.manualEntry ? t('Anulează elimină cheltuiala nesalvată, dar păstrează documentele justificative.', 'Cancel discards the unsaved expense but keeps supporting documents.') : onDiscard ? t('Anulează elimină bonul nesalvat. Salvează ciorna sau închide cu X dacă vrei să continui mai târziu.', 'Cancel discards the unsaved receipt. Save the draft or close with X to resume later.') : t('Anulează închide editorul fără a adăuga cheltuiala.', 'Cancel closes the editor without adding the expense.')}</p>}
-              {waiting.map((message, i) => <p role="status" key={i}>{message}</p>)}
-              {finalBlocked && !missingFields.length && !waiting.length && <p role="alert">{t('Validarea nu este încă finalizată. Verifică valorile documentului și mesajele de mai sus.', 'Validation is not complete. Check document values and the messages above.')}</p>}
-            </section>
             <div className="modal-footer receipt-save-footer">
-              <div id={footerStatusId} data-save-ready={!finalBlocked && !draftError && !nativeError}
-                className={'receipt-save-status' + (finalBlocked || nativeError || draftError ? ' needs-attention' : '')} role="status" aria-live="polite">
-                {missingFields.length > 0 ? <>
-                  <strong>{t('Salvarea este blocată: ', 'Saving is blocked: ') + missingFields.length +
-                    t(' câmpuri / probleme.', ' fields / issues.')}</strong>
-                  <span>{missingFields[0].label}</span>
-                  <button type="button" className="text-button" aria-controls={nextStepId} onClick={showBlockedReason}>{t('Vezi toate câmpurile de corectat', 'See all fields to correct')}</button>
-                </> : draftError || nativeError ? <strong>{t('Bonul nu a fost salvat.', 'Receipt was not saved.')}</strong> :
-                  waiting.length > 0 ? <span>{waiting[0]}</span> :
-                  finalBlocked ? <span>{t('Validarea nu este finalizată. Verifică documentul.', 'Validation is incomplete. Check the document.')}</span> :
-                    <span>{t('Bon pregătit pentru salvare.', 'Receipt ready to save.')}</span>}
+              <section ref={nextStepRef} id={footerStatusId} tabIndex={-1} data-ui-section="next-step"
+                data-save-ready={!finalBlocked && !draftError && !nativeError}
+                className="receipt-save-status receipt-next-step needs-attention"
+                aria-label={t('Următorul pas', 'Next step')} hidden={!showSaveFeedback}>
+                <h3><ShieldCheck size={18} aria-hidden="true"/>{missingFields.length && saveAttempted
+                  ? t('De completat înainte de salvare', 'Complete before saving')
+                  : t('Verifică înainte de salvare', 'Check before saving')}</h3>
+                {saveAttempted && (finalBlocked || nativeError || draftError) && !submitting && <p role="alert">
+                  {t('Bonul nu a fost salvat.', 'Receipt was not saved.')}</p>}
+                {saveAttempted && missingFields.length > 0 && <ul>
+                  {missingFields.map((item, index) => <li key={item.key + ':' + index}><button type="button" className="text-button"
+                    onClick={() => focusOcrField(item.key)}>{item.label}</button></li>)}
+                </ul>}
+                {saveAttempted && !submitting && waiting.map((message, i) => <p role="status" key={i}>{message}</p>)}
+                {saveAttempted && finalBlocked && !missingFields.length && !waiting.length && !nativeError && !draftError && <p role="status">
+                  {t('Validarea nu este încă finalizată. Verifică valorile și reîncearcă.', 'Validation is not complete. Check the values and retry.')}</p>}
                 {nativeError && <p className="error" role="alert">{nativeError}</p>}
                 {draftError && <p className="error" role="alert">{draftError}</p>}
-              </div>
+                {saveAttempted && !finance && vatCheckError && <button type="button" className="secondary"
+                  onClick={() => VatRetry(n => n + 1)}>{t('Reîncearcă verificarea TVA', 'Retry VAT validation')}</button>}
+
+              </section>
               {!saveDraft && !expense.id && draftStorageKey && (
                 <button type="button" className="secondary" disabled={busy || ocrSelecting || !draftReady}
                   onClick={async () => {
@@ -1960,7 +1932,7 @@ export default function ReceiptModal({
                 type="submit"
                 onClick={() => { saveNextRequested.current = false; }}
                 disabled={submitting}
-                aria-describedby={footerStatusId}
+                aria-describedby={showSaveFeedback ? footerStatusId : undefined}
               >
                 {submitting ? t('Se salvează…', 'Saving…') : t('Salvează bonul', 'Save receipt')}
               </button>
@@ -1968,7 +1940,7 @@ export default function ReceiptModal({
                 type="submit" className="secondary"
                 onClick={() => { saveNextRequested.current = true; }}
                 disabled={submitting}
-                aria-describedby={footerStatusId}
+                aria-describedby={showSaveFeedback ? footerStatusId : undefined}
               >{t('Salvează și următorul', 'Save and next')}</button>}
             </div>
           </form>
