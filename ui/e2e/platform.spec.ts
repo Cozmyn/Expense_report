@@ -1076,7 +1076,13 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog).toBeVisible({timeout:90000});
   await expect(board).toHaveCount(0);
   await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
-  await expect(page.getByRole('heading', {name:'Date generale', exact:true})).toBeVisible();
+  // The confirmed report header remains visible as a read-only summary
+  // throughout receipt entry; never bring back the editable first step.
+  await expect(page.locator('.report-header-brief')).toBeVisible();
+  await expect(page.locator('.report-header-brief')).toContainText('Confirmate');
+  await expect(page.locator('.report-header-step')).toHaveCount(0);
+  await expect(dialog.getByRole('button',{name:'Editează datele generale',exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Scopul decontului',{exact:true})).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp('/reports/' + ocrReport.id + '$'));
   await expect(board.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
   // Clean extraction fills the first receipt in the report. The second
