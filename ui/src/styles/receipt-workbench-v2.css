@@ -79,3 +79,11 @@
 [data-ui-workflow="document"] .document-toolbar button > svg { flex-shrink:0; }
 [data-ui-workflow="document"] .document-image-scroll:focus-visible { outline:3px solid var(--lm-focus); outline-offset:2px; }
 @media (forced-colors:active) { .lm-ocr-compatible[aria-pressed="true"] { border:2px solid Highlight; } }
+
+/* Standard employees have no advanced-mode selector: the single intake
+   surface fills the grid rather than leaving an empty desktop column. */
+.receipt-intake-compact > .lm-intake-dropzone:only-child { grid-column:1/-1; }
+.lm-intake-upload-copy .capture-choose-files { justify-content:center; }
+.lm-ocr-filter-row > .lm-ocr-compatible { flex:1 1 11rem; justify-content:center; min-width:0; }
+.lm-receipt-back-to-form { white-space:normal; overflow-wrap:anywhere; }
+.lm-receipt-back-to-form > svg { flex-shrink:0; }

@@ -509,7 +509,9 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   // Re-enter the same field: search resets and all source rows remain available.
   await amountTarget.click();
   await expect(textMapper.getByRole('searchbox')).toHaveValue('');
-  await expect(textMapper.getByRole('button', { name: /Doar potriviri/ })).toHaveCount(0);
+  // The new explicit filter is off after re-entering a field, so manual-only
+  // source rows remain available (the purpose of the original regression).
+  await expect(textMapper.getByRole('button',{name:'Doar valori compatibile',exact:true})).toHaveAttribute('aria-pressed','false');
   await textMapper.getByRole('searchbox').fill('DESCRIPTION');
   const unparsed = textMapper.locator('.ocr-text-line').first();
   await expect(unparsed).toBeEnabled();
@@ -635,6 +637,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
   await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
   await expect(dialog).not.toBeVisible();
+  let checkedMultiPageFilter=false;
   for (let step = 1; step < 9; step++) {
     const state = await review();
     const next = state.candidates.find((g: any) => g.state === 'ReviewRequired');
@@ -675,6 +678,28 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       await dialog.getByLabel('Număr bon / document', {exact:true}).fill('NONVAT-' + tag);
       await expect(dialog.getByRole('checkbox', {name:/Confirm că furnizorul nu este înregistrat/})).toHaveCount(0);
     } else await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('no');
+    if(!checkedMultiPageFilter && next.pages.length>1){
+      // A real multi-page source group: choices are derived from actual text
+      // lines, not merely the document's page count or synthetic options.
+      const sourceText=await employee.get('/api/reports/'+report.id+'/documents/'+source.id+'/groups/'+next.id+'/text-lines');
+      expect(sourceText.ok()).toBeTruthy();
+      const raw=(await sourceText.json()).lines as {page:number;number:number;text:string}[];
+      const actualPages=[...new Set(raw.map(line=>line.page))].sort((a,b)=>a-b);
+      if(actualPages.length>1){
+        const filter=textMapper.getByRole('combobox',{name:'Pagina textului OCR',exact:true});
+        await expect(filter).toBeVisible();
+        const lines=textMapper.locator('.ocr-text-line');
+        await expect(lines).toHaveCount(raw.length);
+        const selectedPage=actualPages[actualPages.length-1];
+        await filter.selectOption(String(selectedPage));
+        await expect(lines).toHaveCount(raw.filter(line=>line.page===selectedPage).length);
+        const renderedNumbers=await lines.locator('.ocr-line-number').allTextContents();
+        expect(renderedNumbers).toEqual(raw.filter(line=>line.page===selectedPage).map(line=>line.page+':'+line.number));
+        await textMapper.getByRole('button',{name:'Resetează filtrele OCR',exact:true}).click();
+        await expect(lines).toHaveCount(raw.length);
+        checkedMultiPageFilter=true;
+      }
+    }
     await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(category);
       await dialog
       .getByLabel('Descriere / justificare', { exact: true })
@@ -684,6 +709,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
     await expect(dialog).not.toBeVisible();
   }
+  expect(checkedMultiPageFilter, 'The fixture must exercise a real multi-page OCR text group').toBe(true);
   const verified = await detail();
   expect(verified.lines).toHaveLength(9);
   const pendingMapping = verified.lines.flatMap((l: any) => l.data.taxes).find((tax: any) => Number(tax.printedRate) === 21);

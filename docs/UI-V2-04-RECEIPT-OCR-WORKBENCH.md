@@ -37,3 +37,5 @@ Keep this as a stacked draft on Step 3 until both prerequisite repairs and this 
 ## CI repair record
 
 The first Step 4 run (47438464042, head 4e5b2a4) passed all 102 frontend unit tests but TypeScript reported TS2345 at four CapturePanel call sites: the generic report attachment dictionary did not declare the required scan property. Project the existing scan/ocr values into the helper's explicit shape; retain the original attachment for all actions. The full pipeline must run again. The OCR viewer regression also waits for a loaded original before comparing its source URL.
+
+Additional integration checks preserve the previous field-reselection invariant explicitly (compatibility filter resets off and manual lines remain available) and compare the real multi-page text filter to the authorized source API, including original line order. The standard intake area spans the full available grid when there is no advanced mode selector.
