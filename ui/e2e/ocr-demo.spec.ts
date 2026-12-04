@@ -358,21 +358,20 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(description).toHaveValue('motorina');
   await description.fill('');
   await expect(description).toHaveValue('');
-  const missingDescription = dialog.getByRole('region', {name:'Următorul pas'}).getByRole('button', {name:'Descriere / justificare', exact:true});
-  await expect(missingDescription).toBeVisible();
-  const saveFooter = dialog.locator('.receipt-save-footer');
-  await expect(saveFooter.getByRole('status')).toContainText('Salvarea este blocată:');
-  await saveFooter.getByRole('button', {name:'Vezi toate câmpurile de corectat', exact:true}).click();
-  await expect(dialog.getByRole('region',{name:'Următorul pas'})).toBeFocused();
-  await missingDescription.click();
-  await expect(dialog.getByLabel('Descriere / justificare', {exact:true})).toBeFocused();
+  const blockedSummary = dialog.getByRole('region', {name:'Următorul pas'});
+  const missingDescription = blockedSummary.getByRole('button', {name:'Descriere / justificare', exact:true});
+  await expect(blockedSummary).not.toBeVisible();
+  await expect(dialog.locator('.receipt-save-footer')).toHaveCSS('position','static');
+  await expect(description).toHaveAttribute('aria-invalid','false');
   const countBeforeBlockedSave = (await detail()).lines.length;
   const incompleteSave = dialog.getByRole('button', {name:'Salvează bonul', exact:true});
   await expect(incompleteSave).toBeEnabled();
   await incompleteSave.click();
-  const blockedSummary = dialog.getByRole('region', {name:'Următorul pas'});
   await expect(blockedSummary).toBeFocused();
   await expect(blockedSummary.getByRole('alert').filter({hasText:'Bonul nu a fost salvat.'})).toBeVisible();
+  await expect(missingDescription).toBeVisible();
+  await missingDescription.click();
+  await expect(description).toBeFocused();
   expect((await detail()).lines.length).toBe(countBeforeBlockedSave);
   // A supplier CUI is not the company's CUI. Without company CUI, only
   // the four basic OCR targets remain; no supplier identity or VAT inputs.

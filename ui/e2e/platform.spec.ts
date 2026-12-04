@@ -405,6 +405,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const assertBlocked = async () => {
     const footer = dialog.locator('.receipt-save-status');
     await expect(footer).toHaveAttribute('data-save-ready', 'false');
+    await expect(dialog.locator('.receipt-save-footer')).toHaveCSS('position','static');
     // Use this browser's authenticated session: the independent employee
     // API context is created later in the workflow.
     const receiptCount = async () => {
@@ -1559,6 +1560,24 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const form=standardPage.locator('.receipt-modal-inline');
     for(const [index,amount] of ['12','23','34'].entries()){
       await expect(form.locator('.receipt-position')).toHaveText('Bonul '+(index+1)+' din 3',{timeout:30000});
+    await expect(form.locator('.receipt-save-status')).not.toBeVisible();
+    await expect(form.locator('[aria-invalid="true"]')).toHaveCount(0);
+    await expect(form.locator('.receipt-save-footer')).toHaveCSS('position','static');
+    const originalPane=form.locator('.receipt-editor-layout > .receipt-original');
+    await expect(originalPane).toBeVisible();
+    const picture=await originalPane.boundingBox();
+    const fields=await form.locator('form').boundingBox();
+    if(suffix==='chromium') expect(picture!.x).toBeGreaterThanOrEqual(fields!.x+fields!.width-2);
+    else expect(picture!.y).toBeLessThan(fields!.y);
+    if(index===0){
+      const beforeSave=await standardClient.get('/api/reports/'+standardReport.id);
+      const beforeCount=(await beforeSave.json()).report.lines.length;
+      await form.getByLabel('Descriere / justificare',{exact:true}).fill('');
+      await form.getByRole('button',{name:'Salvează și următorul',exact:true}).click();
+      await expect(form.locator('.receipt-save-status')).toBeVisible();
+      await expect(form.locator('.receipt-save-status')).toContainText('Descriere / justificare');
+      expect((await (await standardClient.get('/api/reports/'+standardReport.id)).json()).report.lines.length).toBe(beforeCount);
+    }
       await expect(form.getByRole('region',{name:'Text extras OCR',exact:true})).toHaveCount(0);
       await expect(form.locator('[data-ocr-target]')).toHaveCount(0);
       await expect(form.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toHaveCount(0);

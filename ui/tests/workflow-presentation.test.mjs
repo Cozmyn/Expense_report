@@ -43,3 +43,17 @@ test('native form semantics and receipt readiness are retained by the visual ada
   assert.match(read('src/components/ui/input.tsx'), /forwardRef<HTMLInputElement,/);
   assert.match(read('src/components/ui/textarea.tsx'), /forwardRef<HTMLTextAreaElement,/);
 });
+
+test('receipt validation is silent before an attempted save and the footer stays in normal flow', () => {
+  const receipt = read('src/ReceiptModal.tsx');
+  assert.match(receipt, /const showSaveFeedback = !!\(draftError \|\| nativeError \|\| \(saveAttempted && !submitting && finalBlocked\)\)/);
+  assert.match(receipt, /hidden=\{!showSaveFeedback\}/);
+  assert.match(receipt, /if \(!e\.currentTarget\.checkValidity\(\)\)/);
+  assert.doesNotMatch(receipt, /\.reportValidity\(\)|Vezi toate câmpurile de corectat|Salvarea este blocată:/);
+  assert.doesNotMatch(receipt, /aria-invalid=\{missingFields\.some/);
+  const css = read('src/workspace.css');
+  assert.match(css, /\.receipt-modal \.receipt-save-footer,\s*\.receipt-modal-inline \.receipt-save-footer,[\s\S]*?position:static; bottom:auto/);
+  assert.match(css, /\.receipt-save-status\[hidden\] \{ display:none/);
+  assert.match(css, /> \.receipt-original \{ grid-column:2; grid-row:1; min-width:0; \}/);
+  assert.match(css, /> form \{ grid-column:1; grid-row:1; min-width:0; \}/);
+});
