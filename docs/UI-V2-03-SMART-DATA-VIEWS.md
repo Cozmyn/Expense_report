@@ -40,3 +40,7 @@ Three small functional commits separate list controls, chart wiring, and Finance
 ## CI repair (run 47432857576)
 
 81 browser tests passed; five failed (three distinct causes). The dependent sidebar test reset its state between capture and second click; integrate the Step 2 root-cause commit with both histories. The exact label locators for display mode, density and page size failed despite the controls being rendered in the accessibility snapshot; give the native selects explicit localized accessible names and keep the original assertions. Both Finance tests had completed all interaction assertions but rejected the existing GET /api/finance/vendors, which was missing from the fixture. Add only that known read response to the synthetic fixture; all other unexpected reads and all writes still fail. No production API or export change. Re-run both project variants and the full exact-head pipeline; no claim that CI passed before it completes.
+
+## Follow-up CI correction
+
+Run 47437090622 passed 84/86 browser tests. Both remaining failures completed all Finance selection/filter assertions and reported only an unexpected GET /api/finance/vendor-accounts. FinanceQueue.load explicitly reads /finance/vendors and then /finance/vendor-accounts even inside a closed details element. Include the second existing read in the fixture; no catch-all route or relaxed mutation checks. Step 5 will separate supplier administration from the daily worklist to avoid mounting unrelated reads.
