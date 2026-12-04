@@ -651,6 +651,13 @@ function App() {
             <X />
           </button>
         </div>
+        <button type="button" className="icon lm-sidebar-density"
+          aria-label={t('Meniu compact', 'Compact navigation')}
+          aria-pressed={compactSidebar} aria-controls="primary-navigation"
+          title={compactSidebar ? t('Extinde meniul', 'Expand navigation') : t('Restrânge meniul', 'Collapse navigation')}
+          onClick={() => { CompactSidebar(value => !value); NavigationQuery(''); }}>
+          {compactSidebar ? <ChevronRight size={20} aria-hidden="true" /> : <ChevronLeft size={20} aria-hidden="true" />}
+        </button>
         <nav id="primary-navigation" aria-label={t('Navigare principală', 'Main navigation')}>
           {navSearchEnabled && <div className="lm-nav-search">
             <div className="lm-nav-search-row">
@@ -737,13 +744,6 @@ function App() {
               onClick={openMobileMenu}
             >
               <Menu />
-            </button>
-            <button type="button" className="icon lm-sidebar-density"
-              aria-label={t('Meniu compact', 'Compact navigation')}
-              aria-pressed={compactSidebar} aria-controls="primary-navigation"
-              title={compactSidebar ? t('Extinde meniul', 'Expand navigation') : t('Restrânge meniul', 'Collapse navigation')}
-              onClick={() => { CompactSidebar(value => !value); NavigationQuery(''); }}>
-              {compactSidebar ? <ChevronRight size={20} aria-hidden="true" /> : <ChevronLeft size={20} aria-hidden="true" />}
             </button>
             <span>{t('Spațiu de lucru', 'Workspace')}</span>
             <span>/</span>

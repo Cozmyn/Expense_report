@@ -62,6 +62,15 @@ test('authorized navigation search, reversible desktop rail and mobile navigatio
     await density.click();
     await expect(density).toHaveAttribute('aria-pressed', 'false');
     await expect(query).toBeVisible();
+    // The control remains in the stationary rail, before and after the resize.
+    await expect(page.locator('.lm-sidebar').getByRole('button', { name: 'Meniu compact', exact: true })).toBeVisible();
+    await density.focus();
+    await page.keyboard.press('Space');
+    await expect(density).toHaveAttribute('aria-pressed', 'true');
+    await expect(density).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(density).toHaveAttribute('aria-pressed', 'false');
+    await expect(query).toBeVisible();
   }
   await query.fill('deconturi');
   await nav.getByRole('button', { name: 'Deconturi', exact: true }).click();

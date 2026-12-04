@@ -30,3 +30,7 @@ Quick access links navigate only; never approve, post, export, upload, create or
 - Existing layout, route, localization, report scope, notification and platform tests remain mandatory. CI must pass on the exact head; no claim of actual browser results is made in this document.
 - Review artifact screenshots, keyboard and screen-reader navigation, forced colors, 200% zoom, 320 CSS px, mixed roles, RO/EN labels, large menus and long role names. Record actual performance against the Step 1 baseline. Step 1 full screenshot/inventory acceptance remains outstanding.
 - Step 3 owns table/filter/drill-down improvements; Step 4 owns receipt/OCR layout; Step 5 owns specialized operational screens; Step 6 owns custom illustrations and final polish.
+
+## Follow-up from actual CI
+
+Run 47376653657: 75 browser tests passed, one desktop compact-navigation re-expansion test failed after a full-page screenshot (expected aria-pressed=false, observed true); backend/frontend SQLite/Postgres and Windows integrity passed. The failure is not waived. Move the density control from the moving workspace header into the stationary sidebar, keep the same failing assertions, add keyboard re-toggle and focus checks, and rerun the full suite. This is a targeted mitigation; the trace has not been replayed locally, so the exact browser cause and resolution are not yet established. No change to navigation permissions.
