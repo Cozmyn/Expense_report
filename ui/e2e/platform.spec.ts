@@ -1586,6 +1586,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       await panel.getByLabel('Numărul real de bonuri',{exact:true}).fill('3');
       await panel.getByRole('button',{name:'Confirmă și începe completarea',exact:true}).click();
     }
+    await expect(standardPage.getByRole('button',{name:'Actualizează verificările',exact:true})).toHaveCount(0);
     const form=standardPage.locator('.receipt-modal-inline');
     for(const [index,amount] of ['12','23','34'].entries()){
       await expect(form.locator('.receipt-position')).toHaveText('Bonul '+(index+1)+' din 3',{timeout:30000});

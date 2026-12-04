@@ -1070,7 +1070,7 @@ function App() {
           {page === 'settings' && <MasterPage key="master" section="master" t={t} run={run} refresh={load} onImport={()=>P('imports')} />}
           {page === 'imports' && <MasterPage key="imports" section="import" t={t} run={run} refresh={load} onManual={()=>P('settings')} />}
           {page === 'email-settings' && <>
-            <EmailSettings t={t} run={run} />
+            <EmailSettings t={t} run={run} statusEnabled={!sessionExpired} />
             <MasterPage key="notifications" section="notifications" t={t} run={run} refresh={load} />
           </>}
           {page === 'erp-settings' && <>
@@ -1084,7 +1084,7 @@ function App() {
           )}
           {page === 'delegations' && <DelegationPage t={t} run={run} />}
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
-          {page === 'jobs' && <><JobsPage t={t} run={run} /><SupplierTemplates t={t} run={run} /></>}
+          {page === 'jobs' && <><JobsPage t={t} run={run} busy={busy} statusEnabled={!sessionExpired} /><SupplierTemplates t={t} run={run} /></>}
 
     </AppLayout>
   );
@@ -2154,7 +2154,7 @@ function ReportDetail({
       )}
       {(!financeWorkspace || tab === 'history') && ((detail.comments || []).length > 0 || decision || finance) && <Comments detail={detail} t={t} run={run} refresh={refresh} allowed={decision || (finance && financeContextEdit)} />}
       {tab === 'history' && <RevisionComparison detail={detail} t={t} run={run} />}{' '}
-      {tab === 'history' && <ReportJobs report={r} t={t} run={run} />}{' '}
+      {tab === 'history' && <ReportJobs report={r} t={t} busy={busy} statusEnabled={statusEnabled} />}{' '}
       {financeWorkspace && finance && !selfFinance && tab === 'history' && <section className="panel compact">{(!financeEditing || !correctionAllowed) && <Field name={t('Motiv blocare legală','Legal hold reason')}><input value={reason} onChange={e=>Reason(e.target.value)}/></Field>}<button className="secondary" disabled={busy||reason.trim().length<3} onClick={()=>change('/finance/reports/'+r.id+'/legal-hold',{...version,hold:!r.legalHold})}>{r.legalHold?t('Ridică blocarea legală','Release legal hold'):t('Aplică blocare legală','Apply legal hold')}</button></section>}
       {tab === 'history' && (
         <section className="panel">
