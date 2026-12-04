@@ -4,7 +4,7 @@ import { api } from './api';
 
 type Any = Record<string, any>;
 
-/** Admin/Finance-managed supplier layouts. Every revision is append-only and
+/** Admin-managed supplier layouts. Every revision is append-only and
  * sourced from separate human-verified originals, never synthetic OCR training. */
 export default function SupplierTemplates({ t, run }: Any) {
   const [cui, C] = useState('');

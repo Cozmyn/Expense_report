@@ -2,8 +2,10 @@
 const rules = {
   dashboard: [], reports: [], reporting: [], profile: [],
   approvals: ['Manager'], finance: ['Finance'], 'finance-overview': ['Finance', 'Admin', 'Auditor'], posting: ['Finance'],
-  cards: ['Finance'], 'finance-settings': ['Finance'],
-  settings: ['Finance', 'Admin'], users: ['Admin'], delegations: ['Admin'],
+  cards: ['Finance'],
+  'finance-settings': ['Admin'], settings: ['Admin'], imports: ['Admin'],
+  'email-settings': ['Admin'], 'erp-settings': ['Admin'], 'policy-settings': ['Admin'],
+  users: ['Admin'], delegations: ['Admin'],
   assignments: ['Admin'], jobs: ['Admin'], audit: ['Finance', 'Admin', 'Auditor'],
 };
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -30,6 +30,17 @@ const masterKinds: Record<string, [string, string]> = {
   policies: ['Politici interne', 'Internal policies'],
   notificationRules: ['Notificări și remindere', 'Notifications and reminders'],
 };
+const notificationEvents: Record<string,[string,string]> = {
+  default:['Canale implicite','Default channels'],
+  Submitted:['Decont trimis spre aprobare','Report submitted'],
+  ReapprovalRequired:['Reaprobare necesară','Reapproval required'],
+  approve:['Decont aprobat de manager','Manager approval'],
+  PaymentSubmitted:['Rambursare transmisă spre plată','Reimbursement submitted'],
+  ManagerDigest:['Rezumat zilnic manager (08:00)','Daily manager digest (08:00)'],
+  DraftReminder:['Ciornă nefinalizată (3 și 7 zile)','Unfinished draft (3 and 7 days)'],
+  CriticalFailure:['Operațiune critică eșuată','Critical operation failure'],
+  reminders:['Intervale și escalare în aplicație','In-app intervals and escalation']
+};
 const masterFields: Record<string, string[]> = {
   costCenters: ['erpCode'],
   projects: ['erpCode'],
@@ -156,9 +167,14 @@ const fieldNames: Record<string, [string, string]> = {
   documentNumber: ['Număr document ERP (opțional)', 'ERP document number (optional)'],
   dueDate: ['Data scadenței (opțional)', 'Due date (optional)'],
 };
-export function MasterPage({ t, run, refresh }: Any) {
+export function MasterPage({ t, run, refresh, section = 'master', onImport, onManual }: Any) {
+  const allowed = section === 'erp' ? ['erpSettings'] : section === 'policies' ? ['fieldRules','policies'] :
+    section === 'notifications' ? ['notificationRules'] : section === 'import' ? Object.keys(masterKinds) :
+    Object.keys(masterKinds).filter(k => !['erpSettings','fieldRules','policies','notificationRules'].includes(k));
+  const visibleKinds = Object.fromEntries(allowed.map(k => [k, masterKinds[k]]));
+  const importing = section === 'import';
   const [rows, R] = useState<Any[]>([]),
-    [kind, K] = useState('costCenters'),
+    [kind, K] = useState(allowed[0]),
     [form, F] = useState<Any>({
       code: '',
       nameRo: '',
@@ -171,11 +187,9 @@ export function MasterPage({ t, run, refresh }: Any) {
     [values, V] = useState<Any>({}),
     [retireDate, RD] = useState(today()),
     [people, People] = useState<Any[]>([]),
-    [mode, Mode] = useState<'manual'|'import'>('manual'),
     [query, Query] = useState(''),
     [showHistory, ShowHistory] = useState(false),
     [editorOpen, EditorOpen] = useState(false),
-    [importBusy,ImportBusy]=useState(false),
     [priorVersion,PriorVersion]=useState<Any|null>(null);
   const icons:Record<string,LucideIcon>={costCenters:Building2,projects:FolderOpen,expenseTypes:ReceiptText,cards:CreditCard,vat:Percent,fx:ArrowLeftRight,accounting:Calculator,suppliers:Store,fieldRules:ListChecks,erpSettings:Settings2,countries:Globe2,documentTypes:FileText,organizationUnits:Network,policies:ShieldCheck,notificationRules:Bell};
   const active=(m:Any)=>m.active&&m.from<=today()&&(!m.to||m.to>=today());
@@ -201,7 +215,11 @@ export function MasterPage({ t, run, refresh }: Any) {
       <div className="page-heading">
         <div>
           <span className="eyebrow">{t('CONFIGURARE', 'CONFIGURATION')}</span>
-          <h1>{t('Nomenclatoare și reguli', 'Master data & rules')}</h1>
+          {section === 'notifications' ? <h2>{t('Reguli de notificare','Notification rules')}</h2> :
+            <h1>{section === 'import' ? t('Importuri și istoric','Imports & history') :
+              section === 'erp' ? t('Configurare ERP','ERP settings') :
+              section === 'policies' ? t('Politici și reguli','Policies & rules') :
+              t('Master Data','Master data')}</h1>}
           <p>
             {t(
               'Versiuni cu perioade de valabilitate. Închide versiunea anterioară înainte de a crea una nouă.',
@@ -210,16 +228,15 @@ export function MasterPage({ t, run, refresh }: Any) {
           </p>
         </div>
       </div>
-      <div className="actions master-mode-tabs">
-        <button type="button" className={mode==='manual'?'primary':'secondary'} aria-pressed={mode==='manual'} disabled={importBusy} onClick={()=>Mode('manual')}>{t('Administrare manuală','Manual administration')}</button>
-        <button type="button" className={mode==='import'?'primary':'secondary'} aria-pressed={mode==='import'} disabled={importBusy} onClick={()=>Mode('import')}>{t('Import nomenclatoare','Import master data')}</button>
-      </div>
-      {mode==='import'?<ConfigurationImport
+      {(onImport || onManual) && <div className="actions master-mode-tabs">
+        {onImport && <button type="button" className="primary" onClick={onImport}><Upload size={18}/>{t('Import nomenclatoare','Import master data')}</button>}
+        {onManual && <button type="button" className="secondary" onClick={onManual}>{t('Administrare manuală','Manual administration')}</button>}
+      </div>}
+      {importing?<ConfigurationImport
         key={kind}
         kind={kind}
-        kinds={masterKinds}
+        kinds={visibleKinds}
         onKindChange={(next: string) => resetEditor(next)}
-        onBusyChange={ImportBusy}
         t={t}
         run={run}
         refresh={async () => {
@@ -228,7 +245,7 @@ export function MasterPage({ t, run, refresh }: Any) {
         }}
       />:<>
       <div className="master-kind-grid" aria-label={t('Tipuri de nomenclatoare','Master data types')}>
-        {Object.entries(masterKinds).map(([k,n])=>{const Icon=icons[k];return <button type="button" key={k} className={'master-kind-card '+(kind===k?'is-current':'')} aria-pressed={kind===k} onClick={()=>resetEditor(k)}>
+        {Object.entries(visibleKinds).map(([k,n])=>{const Icon=icons[k];return <button type="button" key={k} className={'master-kind-card '+(kind===k?'is-current':'')} aria-pressed={kind===k} onClick={()=>resetEditor(k)}>
           <span className="master-kind-icon" aria-hidden="true"><Icon size={18}/></span><span>{t(...n)}</span><strong>{rows.filter(m=>m.kind===k&&active(m)).length}</strong>
         </button>;})}
       </div>
@@ -239,7 +256,7 @@ export function MasterPage({ t, run, refresh }: Any) {
             value={kind}
             onChange={(e) => resetEditor(e.target.value)}
           >
-            {Object.entries(masterKinds).map(([k, n]) => (
+            {Object.entries(visibleKinds).map(([k, n]) => (
               <option key={k} value={k}>
                 {t(...n)}
               </option>
@@ -254,8 +271,8 @@ export function MasterPage({ t, run, refresh }: Any) {
                   'Codes: company (VAT ID), uploads (limits), vat (0% tolerance), workflow (reconciliation). Complete the fields for your selected code.',
                 )
               : t(
-                  'Cod default pentru canale generale, codul evenimentului pentru excepții sau reminders pentru intervale și escalare.',
-                  'Use default for general channels, the event code for exceptions, or reminders for intervals and escalation.',
+                  'Alege evenimentul din listă. Regula implicită se aplică atunci când nu există o excepție activă. Modificările sunt versionate.',
+                  'Choose an event from the list. The default rule applies when there is no active override. Changes are versioned.',
                 )}
           </p>
         )}
@@ -267,6 +284,10 @@ export function MasterPage({ t, run, refresh }: Any) {
             e.preventDefault();
             run(async () => {
               const data = { ...values };
+              if (kind === 'notificationRules' && form.code !== 'reminders') {
+                data.inApp = data.inApp ?? true;
+                data.email = data.email ?? true;
+              }
               if (kind === 'fieldRules') {
                 data.conditions = Object.fromEntries(
                   ['country', 'documentType', 'category', 'payment', 'currency']
@@ -297,15 +318,26 @@ export function MasterPage({ t, run, refresh }: Any) {
               ['to', t('Valabil până la (opțional)', 'Effective to (optional)')],
             ].map(([key, name]) => (
               <Field key={key} name={name}>
-                <input
+                {kind === 'notificationRules' && key === 'code' ? <select required value={form.code} onChange={e=>{
+                  const code=e.target.value;
+                  const event=notificationEvents[code];
+                  F({...form,code,nameRo:event?.[0]??form.nameRo,nameEn:event?.[1]??form.nameEn});
+                  V({});
+                }}>
+                  <option value="">{t('Alege evenimentul','Choose event')}</option>
+                  {Object.entries(notificationEvents).map(([code,names])=><option key={code} value={code}>{t(...names)}</option>)}
+                  {form.code&&!notificationEvents[form.code]&&<option value={form.code}>{form.code}</option>}
+                </select> : <input
                   type={['from', 'to'].includes(key) ? 'date' : 'text'}
                   value={form[key]}
                   required={key !== 'to'}
                   onChange={(e) => set(key, e.target.value)}
-                />
+                />}
               </Field>
             ))}
-            {masterFields[kind].map((key) => (
+            {(kind === 'notificationRules'
+              ? masterFields[kind].filter(k=>form.code==='reminders' ? !['inApp','email'].includes(k) : ['inApp','email'].includes(k))
+              : masterFields[kind]).map((key) => (
               <Field key={key} name={t(...fieldNames[key])}>
                 {key === 'ownerId' ? (
                   <select
@@ -329,7 +361,7 @@ export function MasterPage({ t, run, refresh }: Any) {
                     'requireReapprovalOnPersonalIncrease',
                   ].includes(key) ? (
                   <select
-                    value={String(values[key] ?? key === 'requireReapprovalOnPersonalIncrease')}
+                    value={String(values[key] ?? (key === 'requireReapprovalOnPersonalIncrease' || key === 'inApp' || key === 'email'))}
                     onChange={(e) => V({ ...values, [key]: e.target.value === 'true' })}
                   >
                     <option value="false">{t('Nu', 'No')}</option>
