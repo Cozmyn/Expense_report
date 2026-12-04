@@ -20,3 +20,35 @@
 @media (max-width: 1000px) {
   .counted-receipt-intake { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* One localized file picker; keep the browser's native caption out of the UI. */
+.capture-panel .receipt-intake-grid { min-width: 0; }
+.capture-panel .capture-upload-control {
+  display: grid; position: relative; grid-template-columns: minmax(0, 1fr);
+  gap: 8px; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box;
+  margin: 0; padding: 14px; align-content: center;
+}
+.capture-panel .capture-choose-files {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; min-width: 0; width: 100%; max-width: 100%;
+  white-space: normal; text-align: center; overflow-wrap: anywhere;
+}
+.capture-panel .capture-choose-files svg { flex-shrink: 0; }
+.capture-panel .capture-upload-control .capture-native-file {
+  position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0;
+  padding: 0; margin: -1px; border: 0; clip-path: inset(50%); overflow: hidden;
+  white-space: nowrap;
+}
+.capture-panel .capture-upload-control small { overflow-wrap: anywhere; }
+.report-header-brief { flex-wrap: wrap; }
+.report-header-brief .small { display: inline-flex; align-items: center; gap: 5px; }
+@media (max-width: 760px) {
+  .capture-panel .receipt-intake-grid { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Existing reversible reset is an optional draft action, not a history tab. */
+.draft-reset-options { margin-top:16px; }
+.draft-reset-options > summary { cursor:pointer; font-weight:600; color:var(--lm-muted); padding-block:4px; }
+.draft-reset-options > summary:focus-visible { outline:2px solid var(--lm-brand-ink); outline-offset:4px; }
+.draft-reset-options .draft-reset-body { padding-top:12px; min-width:0; }
+.draft-reset-body .simple-row { flex-wrap:wrap; gap:8px; overflow-wrap:anywhere; }

@@ -281,7 +281,10 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await picker.getByRole('button').nth(sourceGroups.candidates.findIndex((g: any) => g.pages.includes(1))).click();
   await board.getByRole('button', { name: 'Completează bonul', exact:true }).click();
   await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
-  await expect(page.getByRole('heading', {name:'Date generale', exact:true})).toBeVisible();
+  // General details were confirmed before uploading the source and remain locked.
+  await expect(page.locator('.report-header-brief')).toContainText('Confirmate');
+  await expect(page.locator('.report-header-step')).toHaveCount(0);
+  await expect(dialog.getByRole('button', {name:'Editează datele generale', exact:true})).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp('/reports/' + report.id + '$'));
   await expect(board.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
   const textMapper = dialog.getByRole('region', { name: 'Completare din text OCR' });

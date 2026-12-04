@@ -9,7 +9,7 @@ type Any = Record<string, any>;
 // Count confirmation is separate from saving a receipt. The server persists
 // the exact slots; reloads and retries never create another set implicitly.
 export default function CountedReceiptIntake({ file, report, t, run, refresh, propose,
-  disabled, createDisabled, authorized, reason }: Any) {
+  disabled, createDisabled, authorized, advanced = false, reason }: Any) {
   const [data, Data] = useState<Any | null>(null);
   const [error, ErrorText] = useState('');
   const [retry, Retry] = useState(0);
@@ -91,7 +91,7 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
       {!confirmed && <p>{t('Verifică documentul original și confirmă câte bonuri distincte conține. Nu trebuie să desenezi sau să delimitezi nimic.',
         'Check the original and confirm how many distinct receipts it contains. No drawing or boundary selection is required.')}</p>}
       {processing ? <p role="status">{t('Se recitește documentul…', 'Re-reading the document…')}</p> : <>
-        {readablePages > 0 && <p className="small muted" role="status">{t('Text OCR disponibil pe', 'OCR text available on')} {readablePages}/{review.pageCount} {t('pagini. Îl poți folosi și după corectarea numărului.', 'pages. You can use it even after correcting the count.')}</p>}
+        {readablePages > 0 && <p className="small muted" role="status">{t('Text OCR disponibil pe', 'OCR text available on')} {readablePages}/{review.pageCount} {t('pagini.', 'pages.')} {advanced ? t('Îl poți folosi și după corectarea numărului.', 'You can use it even after correcting the count.') : t('Verifică valorile propuse în formular.', 'Check the proposed values in the form.')}</p>}
         {failedPages > 0 && <p className="small issue warning">{failedPages} {t('pagini nu au putut fi citite. Verifică originalul.', 'pages could not be read. Check the original.')}</p>}
         {authorized && ocrState !== 'Failed' && (!readablePages || failedPages > 0) && <button type="button" className="secondary" disabled={locked}
           onClick={() => perform(async () => {
@@ -114,8 +114,9 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
           <input type="number" min={minimum} max={maximum} step={1} value={count} disabled={locked}
             onChange={e => Count(e.target.value)} />
         </label>
-        <p className="small muted">{t('Dacă numărul diferă, completezi bonurile unul câte unul. Poți selecta valorile din textul OCR disponibil sau le poți scrie manual.',
-          'If the count differs, enter receipts one at a time. Choose values from available OCR text or type them manually.')}</p>
+        <p className="small muted">{advanced ? t('Dacă numărul diferă, completezi bonurile unul câte unul. Poți selecta valorile din textul OCR disponibil sau le poți scrie manual.',
+          'If the count differs, enter receipts one at a time. Choose values from available OCR text or type them manually.')
+          : t('Completezi bonurile unul câte unul. Valorile identificate sigur sunt propuse automat; completează sau corectează direct în formular.', 'Enter receipts one at a time. Reliably identified values are proposed automatically; complete or correct them directly in the form.')}</p>
         <div className="actions">
           <button type="button" className="primary" disabled={locked || !valid} onClick={() => confirm(Number(count))}>
             {t('Confirmă și începe completarea','Confirm and start entry')}

@@ -52,8 +52,20 @@ for (const roles of [['Employee'], ['Employee','Manager'], ['Employee','Finance'
     await mock(page, roles, () => initial);
     await page.goto('/dashboard');
     const table = page.getByRole('region', { name: 'Toate deconturile' });
-    await expect(kpi(page, 'Total deconturi')).toHaveText(manager ? '4' : '2');
-    await expect(kpi(page, 'Valoare totală')).toHaveText(manager ? '10,00 RON' : '3,00 RON');
+    const ordinary = !manager && !roles.some(r => ['Finance','Admin','Auditor'].includes(r));
+    if (ordinary) {
+      await expect(kpi(page, 'De completat')).toHaveText('1');
+      await expect(kpi(page, 'Total deconturi')).toHaveCount(0);
+      await expect(kpi(page, 'Valoare totală')).toHaveCount(0);
+      await expect(page.locator('.dashboard-stats .lm-kpi')).toHaveCount(3);
+      await expect(page.locator('.lm-dashboard-charts')).toHaveCount(0);
+      await expect(table.locator('tbody tr .report-status-icon')).toHaveCount(2);
+      await expect(table.locator('.report-cards .report-status-icon')).toHaveCount(2);
+    } else {
+      await expect(kpi(page, 'Total deconturi')).toHaveText(manager ? '4' : '2');
+      await expect(kpi(page, 'Valoare totală')).toHaveText(manager ? '10,00 RON' : '3,00 RON');
+      await expect(page.locator('.lm-dashboard-charts')).toBeVisible();
+    }
     await expect(table.locator('tbody tr')).toHaveCount(manager ? 4 : 2);
     await expect(table.locator('tbody tr').filter({ hasText: 'SCOPE-5' })).toHaveCount(0);
     await expect(table.locator('tbody tr').filter({ hasText: 'SCOPE-6' })).toHaveCount(0);

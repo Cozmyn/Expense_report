@@ -999,9 +999,10 @@ public static class OcrReviews
                     async () =>
                     {
                         var report = await svc.Version(id, i.Version, c.User);
-                        OcrAccess.RequireTools(report, c.User);
                         svc.Edit(report, c.User, i.Reason);
-                        var source = report.Attachments.Single(a => a.Id == document && !a.Archived);
+                        var source = report.Attachments.SingleOrDefault(a => a.Id == document && !a.Archived);
+                        Guard.Require(source != null, "source", "Document sursă indisponibil.", "Source unavailable.", 404);
+                        OcrAccess.RequireIntake(report, c.User, source!.ReceiptMode);
                         Guard.Require(
                             source.Scan == "Clean",
                             "ocr_pending",

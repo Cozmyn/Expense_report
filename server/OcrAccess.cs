@@ -15,6 +15,18 @@ public static class OcrAccess
     public static bool CanEditTools(Report report, ClaimsPrincipal user) =>
         (TrainerOwns(report, user) && States.EmployeeEdit(report.State)) || Reports.CanFinanceEdit(report, user);
 
+    // Ordinary employees may run OCR on their own editable counted intake.
+    // This capability deliberately does not grant text selection, region tools,
+    // extraction history, or any training authorization.
+    public static bool CanUseCountedIntake(Report report, ClaimsPrincipal user) =>
+        user.IsInRole("Employee") && report.EmployeeId == Reports.Actor(user) && States.EmployeeEdit(report.State);
+
+    public static void RequireIntake(Report report, ClaimsPrincipal user, string? mode)
+    {
+        if (mode == ReceiptCountReview.Mode && CanUseCountedIntake(report, user)) return;
+        RequireTools(report, user);
+    }
+
     public static bool CanReadTools(Report report, ClaimsPrincipal user) =>
         TrainerOwns(report, user) || Reports.CanFinanceEdit(report, user);
 

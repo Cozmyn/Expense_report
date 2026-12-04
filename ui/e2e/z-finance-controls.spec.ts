@@ -173,8 +173,11 @@ test('Reversible reset, statement charges and independent Finance policy approva
   const employeeContext = await browser.newContext({ storageState: await employee.storageState() });
   const ep = await employeeContext.newPage();
   await openReport(ep, report.purpose);
-  await ep.getByRole('button', { name: 'Istoric și aprobări', exact: true }).click();
-  await ep.getByText('Golire și restaurare', { exact: true }).click();
+  await expect(ep.getByRole('button', { name: 'Istoric și aprobări', exact: true })).toHaveCount(0);
+  const reset = ep.locator('.draft-reset-options');
+  await expect(reset).not.toHaveAttribute('open', '');
+  await reset.locator('summary').click();
+  await expect(reset).toHaveAttribute('open', '');
   await ep.getByLabel('Confirmă numărul decontului', { exact: true }).fill(report.number);
   await ep
     .getByLabel('Motiv golire/restaurare', { exact: true })

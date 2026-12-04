@@ -853,7 +853,6 @@ public static class DocumentCapture
                     async () =>
                     {
                         var r = await svc.Version(id, i.Version, c.User);
-                        OcrAccess.RequireTools(r, c.User);
                         svc.Edit(r, c.User, i.Reason);
                         IOriginalDocument? file =
                             r.Attachments.FirstOrDefault(e => e.Id == document && !e.Archived)
@@ -861,6 +860,7 @@ public static class DocumentCapture
                                 r
                                     .Lines.SelectMany(l => l.Evidence)
                                     .FirstOrDefault(e => e.Id == document && !e.Archived);
+                        OcrAccess.RequireIntake(r, c.User, (file as ReportAttachment)?.ReceiptMode);
                         Guard.Require(
                             file != null && file.Scan == "Clean",
                             "scan",

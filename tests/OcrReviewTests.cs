@@ -261,13 +261,15 @@ public class OcrReviewTests
         }
     }
 
-    [Fact]
-    public async Task MatchingReceiptCountPreservesReliableOcrSuggestions()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MatchingReceiptCountPreservesReliableOcrSuggestions(bool trainer)
     {
         await using var f = new Factory();
         await f.Seed();
         var (r, d) = await Fixture(f, 2, receiptMode: ReceiptCountReview.Mode);
-        var alice = await Login(f, "alice");
+        var alice = await Login(f, "alice", trainer: trainer);
         var review = (await View(alice, r, d)).GetProperty("review");
         var ids = review.GetProperty("candidates").EnumerateArray().Select(g => g.GetProperty("id").GetGuid()).ToArray();
         Key(alice);
@@ -278,6 +280,61 @@ public class OcrReviewTests
         Assert.Equal(2, review.GetProperty("receiptCount").GetProperty("confirmed").GetInt32());
         Assert.Equal(ids, review.GetProperty("candidates").EnumerateArray().Select(g => g.GetProperty("id").GetGuid()).ToArray());
         Assert.All(review.GetProperty("candidates").EnumerateArray(), g => Assert.True(g.GetProperty("fields").TryGetProperty("amount", out _)));
+        if (!trainer)
+        {
+            foreach (var g in review.GetProperty("candidates").EnumerateArray())
+                Assert.Equal(0, g.GetProperty("alternatives").GetArrayLength());
+            var path = $"/api/reports/{r}/documents/{d}/groups/{ids[0]}";
+            Assert.Equal(HttpStatusCode.Forbidden, (await alice.GetAsync(path + "/text-lines")).StatusCode);
+            Key(alice);
+            Assert.Equal(HttpStatusCode.Forbidden, (await alice.PostAsJsonAsync(path + "/select-text",
+                new OcrTextChoice(review.GetProperty("version").GetInt64(), "amount", 1, 0, 0, null, null, "12.00"))).StatusCode);
+            Key(alice);
+            var saved = await alice.PostAsJsonAsync($"/api/reports/{r}/lines",
+                new LineEdit(review.GetProperty("version").GetInt64(), Data() with { Amount = 12m }, null, d, ids[0]));
+            Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+            using var scope = f.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            Assert.False(await db.Audits.AnyAsync(a => a.Action == OcrAccess.TrainingAction));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task OrdinaryOwnerCanCorrectCountAndEnterReceiptsWithoutRawText(int count)
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 2, receiptMode: ReceiptCountReview.Mode);
+        var owner = await Login(f, "alice", trainer: false);
+        var review = (await View(owner, r, d)).GetProperty("review");
+        Key(owner);
+        var confirmed = await owner.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/receipt-count",
+            new ReceiptCountCommand(review.GetProperty("version").GetInt64(), count));
+        Assert.True(confirmed.IsSuccessStatusCode, await confirmed.Content.ReadAsStringAsync());
+        review = (await View(owner, r, d)).GetProperty("review");
+        var slots = review.GetProperty("candidates").EnumerateArray().ToArray();
+        Assert.Equal(count, slots.Length);
+        foreach (var slot in slots)
+        {
+            Assert.True(slot.GetProperty("manualCountSlot").GetBoolean());
+            Assert.Empty(slot.GetProperty("fields").EnumerateObject());
+            var group = slot.GetProperty("id").GetGuid();
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(
+                $"/api/reports/{r}/documents/{d}/groups/{group}/text-lines")).StatusCode);
+            Key(owner);
+            var saved = await owner.PostAsJsonAsync($"/api/reports/{r}/lines",
+                new LineEdit(review.GetProperty("version").GetInt64(), Data() with {
+                    Invoice = "STANDARD-" + group.ToString("N"), Amount = 10m + review.GetProperty("receiptCount").GetProperty("saved").GetInt32()
+                }, null, d, group));
+            Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+            review = (await View(owner, r, d)).GetProperty("review");
+        }
+        Assert.Equal(count, review.GetProperty("receiptCount").GetProperty("saved").GetInt32());
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        Assert.False(await db.Audits.AnyAsync(a => a.Action == OcrAccess.TrainingAction));
     }
 
     [Fact]

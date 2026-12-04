@@ -509,6 +509,7 @@ function App() {
       </div>
     );
   const globalOverview = canSeeFinanceOverview(me.roles);
+  const ordinaryOverview = role('Employee') && !role('Manager') && !globalOverview;
   const overviewReports = personalOverviewReports(reports, me.id, me.roles);
   const nav = [
     ['dashboard', LayoutDashboard, t('Privire de ansamblu', 'Overview')],
@@ -567,9 +568,9 @@ function App() {
     return 'dashboard';
   };
   const state = (s: string) => stateText[s]?.[lang === 'ro' ? 0 : 1] || s;
-  const list = (rows: Any[], managerQueue = false, simplified = false) => (
+  const list = (rows: Any[], managerQueue = false, simplified = false, friendly = simplified, personal = false) => (
     <ReportList rows={rows} t={t} state={state} open={open} lang={lang}
-      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} simplified={simplified} />
+      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} simplified={simplified} friendly={friendly} personal={personal} />
   );
   const approvals = approvalCounts(overviewReports, me.id);
   const unreadCount = notices.filter(n => !n.read).length;
@@ -807,8 +808,8 @@ function App() {
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
                   <p>
                     {t(
-                      'Deconturile proprii și aprobările care îți revin.',
-                      'Your own reports and approvals assigned to you.',
+                      ordinaryOverview ? 'Urmărește deconturile tale și continuă ce ai de completat.' : 'Deconturile proprii și aprobările care îți revin.',
+                      ordinaryOverview ? 'Track your reports and finish any outstanding work.' : 'Your own reports and approvals assigned to you.',
                     )}
                   </p>
                 </div>
@@ -829,14 +830,20 @@ function App() {
                   </button>
                 )}
               </PageHeader>
-              <div className="stats dashboard-stats">
-                <Stat
+              <div className={'stats dashboard-stats' + (ordinaryOverview ? ' employee-overview-stats' : '')}>
+                {ordinaryOverview ? <Stat
+                  title={t('De completat', 'To complete')}
+                  tone="orange"
+                  value={String(overviewReports.filter(r => ['DRAFT','REJECTED','EMPLOYEE_CORRECTION'].includes(r.state)).length)}
+                  icon={<Receipt />}
+                  note={t('Ciorne și deconturi de corectat', 'Drafts and reports needing correction')}
+                /> : <Stat
                   title={t('Total deconturi', 'Total reports')}
                   tone="green"
                   value={String(overviewReports.length)}
                   icon={<Receipt />}
                   note={t('În spațiul tău de lucru', 'In your workspace')}
-                />
+                />}
                 {role('Employee') && <Stat
                   title={t('În curs de aprobare', 'Awaiting approval')}
                   tone="orange"
@@ -851,13 +858,13 @@ function App() {
                   icon={<CheckCheck />}
                   note={t('Deconturi alocate sau delegate', 'Assigned or delegated reports')}
                 />}
-                <Stat
+                {!ordinaryOverview && <Stat
                   title={t('Valoare totală', 'Total amount')}
                   tone="blue"
                   value={money(sum(overviewReports.map((r) => r.total))) + ' RON'}
                   icon={<WalletCards />}
                   note={t('Valori estimate sau reconciliate', 'Estimated or reconciled values')}
-                />
+                />}
                 {role('Employee') && (
                   <Stat
                     title={t('Rambursare personală în curs', 'Personal reimbursement in progress')}
@@ -896,13 +903,18 @@ function App() {
               {role('Manager') && (
                 <ManagerNextActions reports={overviewReports} open={open} t={t} onAll={() => P('approvals')} />
               )}
-              <DashboardCharts reports={overviewReports} t={t} lang={lang} />
-              <div className="dashboard-grid">
-                <section className="panel lm-data-view dashboard-reports" aria-labelledby="dashboard-reports-heading">
+              {!ordinaryOverview && <DashboardCharts reports={overviewReports} t={t} lang={lang} />}
+              <div className="dashboard-grid dashboard-overview-grid">
+                <section className={'panel lm-data-view dashboard-reports friendly-report-list' + (ordinaryOverview ? ' reports-page-list employee-overview-list' : '')} aria-labelledby="dashboard-reports-heading">
                   <div className="section-heading">
-                    <h2 id="dashboard-reports-heading">{t('Toate deconturile', 'All reports')}</h2>
+                    <div className="dashboard-list-heading"><span className="dashboard-list-icon"><Receipt size={22} aria-hidden="true" /></span>
+                      <div><h2 id="dashboard-reports-heading">{t('Toate deconturile', 'All reports')}</h2>
+                        <p>{ordinaryOverview ? t('Deschide un decont pentru a continua sau a-i verifica starea.', 'Open a report to continue or check its status.') : t('Deschide un decont pentru a vedea detaliile.', 'Open a report to see its details.')}</p>
+                      </div>
+                    </div>
+                    {ordinaryOverview && <button className="secondary" type="button" onClick={()=>P('reports')}>{t('Mergi la Deconturi','Go to reports')} <ChevronRight size={16} aria-hidden="true"/></button>}
                   </div>
-                  {list(overviewReports)}
+                  {list(overviewReports, false, ordinaryOverview, true, ordinaryOverview)}
                 </section>
                 <section className="panel report-instructions">
                   <h2>{t('Ghiduri', 'Help guides')}</h2>
@@ -978,7 +990,7 @@ function App() {
                 </section>}
               </>}
               {page === 'reports' && <section className="panel reports-page-list" aria-label={t('Lista deconturilor','Report list')}>
-                {list(reports, false, true)}
+                {list(reports, false, true, true, ordinaryOverview)}
               </section>}
               {page === 'finance' && (
                 <>
@@ -1110,7 +1122,7 @@ function ReportDetail({
   refresh,
   run,
   back,
-  tab,
+  tab: requestedTab,
   onTab: T,
   financeWorkspace = false,
   financeEditing = false,
@@ -1118,6 +1130,10 @@ function ReportDetail({
   openReimbursements,
 }: Any) {
   const r = detail.report;
+  // Creation has a single expense workspace, even for an administrator.
+  const creating = r.state === 'DRAFT' || (!financeWorkspace && r.employeeId === me.id && ['REJECTED','EMPLOYEE_CORRECTION'].includes(r.state));
+  const tab = creating ? 'expenses' : requestedTab;
+  useEffect(() => { if (creating && requestedTab !== 'expenses') T('expenses'); }, [creating, requestedTab]);
   const [purpose, Purpose] = useState(r.purpose),
     [editing, Editing] = useState<Any | null>(null),
     [reason, Reason] = useState(''),
@@ -1128,9 +1144,10 @@ function ReportDetail({
   const [financePreview, FinancePreview] = useState<Any|null>(null);
   const [routingDirty, RoutingDirty] = useState(false);
   const [financeIntake, FinanceIntake] = useState(false);
+  const [draftResetOpen, DraftResetOpen] = useState(false);
   useEffect(()=>{if(editing)FinancePreview(null);},[editing?.id, !!editing]);
   useEffect(()=>{if(financePreview)document.getElementById('finance-inline-preview')?.scrollIntoView({block:'nearest',inline:'nearest'});},[financePreview?.id]);
-  useEffect(() => {SplitRequest(null); FinancePreview(null);}, [r.id]);
+  useEffect(() => {SplitRequest(null); FinancePreview(null); DraftResetOpen(false);}, [r.id]);
   const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || ''),
     [headerCard, HC] = useState(r.cardId || r.lines[0]?.data.cardId || ''),
     [headerCostCenter, HCC] = useState(r.payment || r.lines.length ? r.costCenter || '' : '');
@@ -1201,11 +1218,14 @@ function ReportDetail({
   const editable = own || financeReview;
   // Finance's full OCR tools apply to authorized Finance edits, not personal drafts.
   const ocrTools = financeReview || (own && me.roles.includes('OcrTrainer'));
+  const ocrIntake = editable;
   const decision = !financeWorkspace && myApprovalAssignments.length > 0;
   // Unlock expenses only after all required header fields have been saved.
   const headerReady = !!String(r.purpose || '').trim() && ['Personal','CompanyCard'].includes(r.payment) && !!r.costCenter?.trim()
     && (r.payment === 'Personal' ? !r.cardId : !!r.cardId);
   const needsHeader = editable && !headerReady;
+  // Confirmed general details stay read-only during employee creation.
+  const canEditConfirmedHeader = financeReview;
   // Do not conceal historical receipts or restrict read-only reviewers.
   // Keep an open receipt mounted even if an old report has incomplete general details.
   const headerSetup = own && needsHeader && r.lines.length === 0 && !editing;
@@ -1327,7 +1347,7 @@ function ReportDetail({
               }
               reportCostCenter={r.costCenter || ''}
               reportHeaderReady={headerReady}
-              onEditReportDetails={openHeader}
+              onEditReportDetails={needsHeader || canEditConfirmedHeader ? openHeader : undefined}
               employeeCostCenter={detail.employeeCostCenter || ''}
               finance={financeReview}
               ocrTools={ocrTools}
@@ -1634,7 +1654,7 @@ function ReportDetail({
           </div>
         )}
       </section>
-      {editable && (!financeWorkspace || tab === 'expenses') && (needsHeader || !r.lines.length || headerEditing) && (
+      {editable && (!financeWorkspace || tab === 'expenses') && (needsHeader || (canEditConfirmedHeader && headerEditing)) && (
         <section ref={headerRef} data-ui-section="report-header" className={'panel compact report-header-step' + (needsHeader ? ' awaiting-confirmation' : '') + (headerEditing ? ' is-editing-header' : '')} aria-label={t('Date generale', 'General details')}>
           <h2>{needsHeader ? t('1. Date generale', '1. General details') : t('Date generale', 'General details')}</h2>
           <div className="form-grid">
@@ -1727,10 +1747,11 @@ function ReportDetail({
           </div>
         </section>
       )}
-      {!needsHeader && r.lines.length > 0 && !headerEditing && editable && !editing && (!financeWorkspace || tab === 'expenses') && (
+      {headerReady && !(canEditConfirmedHeader && headerEditing) && editable && (!financeWorkspace || tab === 'expenses') && (
         <div className="report-header-brief">
           <span>{t('Date generale', 'General details')} · {r.payment === 'CompanyCard' ? t('Card companie', 'Company card') : t('Plată personală', 'Personal payment')} · {r.costCenter || '—'}</span>
-          <button type="button" className="text-button" disabled={busy} onClick={openHeader}>{t('Editează datele decontului', 'Edit report details')}</button>
+          {canEditConfirmedHeader && !editing && <button type="button" className="text-button" disabled={busy} onClick={openHeader}>{t('Editează datele decontului', 'Edit report details')}</button>}
+          {!canEditConfirmedHeader && <span className="small muted"><Lock size={14} aria-hidden="true"/> {t('Confirmate','Confirmed')}</span>}
         </div>
       )}
       {headerSetup && (
@@ -1775,7 +1796,7 @@ function ReportDetail({
           <td>{a.approved?t('Aprobat','Approved'):t('În așteptare','Pending')}</td>
         </tr>)}</tbody></table></div>
       </section>}
-      <div className="tabs">
+      {!creating && <div className="tabs">
         {[
           ['expenses', t('Cheltuieli', 'Expenses')],
           ...(showFinancials ? [['financials', t('Calcul și FX', 'Calculations & FX')]] : []),
@@ -1791,7 +1812,7 @@ function ReportDetail({
             {name}
           </button>
         ))}
-      </div>
+      </div>}
       {financeWorkspace && tab === 'approvals' && !editing && <section className="panel finance-approvals-tab">
         {financeCorrection ? <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} onDirty={RoutingDirty} /> :
           <><h2>{t('Aprobatori','Approvers')}</h2>
@@ -1806,6 +1827,7 @@ function ReportDetail({
           report={r}
           compactFinance={financeWorkspace}
           ocrTools={ocrTools}
+          ocrIntake={ocrIntake}
           sectionRef={captureRef}
           t={t}
           run={run}
@@ -2148,6 +2170,15 @@ function ReportDetail({
           me={me}
           masters={masters}
         />
+      )}
+      {/* Keep the existing reversible receipt reset available during creation
+          without exposing review/history tabs or loading reset data up front. */}
+      {creating && own && !editing && headerReady && (
+        <details className="panel draft-reset-options" open={draftResetOpen}
+          onToggle={event => DraftResetOpen(event.currentTarget.open)}>
+          <summary>{t('Golire și restaurare', 'Reset & restore')}</summary>
+          {draftResetOpen && <ResetPanel report={r} t={t} run={run} refresh={refresh} editable={editable} showHeading={false} />}
+        </details>
       )}
       {tab === 'history' && (
         <ResetPanel report={r} t={t} run={run} refresh={refresh} editable={editable} />
