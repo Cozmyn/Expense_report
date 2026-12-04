@@ -170,8 +170,8 @@ public class PlatformHttpTests
     {
         await using var f = new Factory();
         await f.Seed();
-        var finance = await Login(f, "finance");
-        Key(finance);
+        var admin = await Login(f, "admin");
+        Key(admin);
         var rows = new[]
         {
             new MasterInput("costCenters", "NEW", "Nou", "New", "{}", new(2026, 1, 1), null, true, "Preview"),
@@ -190,7 +190,7 @@ public class PlatformHttpTests
         Assert.Equal(
             HttpStatusCode.UnprocessableEntity,
             (
-                await finance.PostAsJsonAsync(
+                await admin.PostAsJsonAsync(
                     "/api/configuration/import/confirm",
                     new MasterBatch(rows.ToList(), "Approved import")
                 )

@@ -10,14 +10,14 @@ namespace Decont.Tests;
 
 public class SupplierTemplateHttpTests
 {
-    private static async Task<HttpClient> Finance(Factory f)
+    private static async Task<HttpClient> Administrator(Factory f)
     {
         var client = f.CreateClient(new() { HandleCookies = true, AllowAutoRedirect = false });
         var csrf = await client.GetFromJsonAsync<JsonElement>("/api/auth/csrf");
         client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
         Assert.Equal(HttpStatusCode.OK,
             (await client.PostAsJsonAsync("/api/auth/login", new {
-                username = "finance", password = "Valid-test-Password1!"
+                username = "admin", password = "Valid-test-Password1!"
             })).StatusCode);
         csrf = await client.GetFromJsonAsync<JsonElement>("/api/auth/csrf");
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
@@ -79,7 +79,7 @@ public class SupplierTemplateHttpTests
             db.Reports.Add(report);
             await db.SaveChangesAsync();
         }
-        var client = await Finance(f);
+        var client = await Administrator(f);
         var list = await client.GetFromJsonAsync<JsonElement>(
             "/api/finance/supplier-ocr-templates/examples?cui=18546294");
         Assert.Equal(2, list.GetArrayLength());

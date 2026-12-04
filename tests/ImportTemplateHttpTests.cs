@@ -47,6 +47,7 @@ public class ImportTemplateHttpTests
             Assert.Contains(expected, contents);
             Assert.Contains("text/csv", response.Content.Headers.ContentType?.ToString());
             Assert.NotEqual(HttpStatusCode.OK, (await employee.GetAsync(url)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await finance.GetAsync(url)).StatusCode);
         }
         Assert.Equal(HttpStatusCode.Forbidden,
             (await finance.GetAsync("/api/admin/employee-import/template/managers")).StatusCode);
