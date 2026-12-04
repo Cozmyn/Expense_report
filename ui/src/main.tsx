@@ -135,17 +135,12 @@ function App() {
   const [compactSidebar, CompactSidebar] = useState(false);
   const [navigationQuery, NavigationQuery] = useState('');
   const navigationSearchRef = useRef<HTMLInputElement>(null);
-  // In-memory presentation preferences only. Never persist search text or
-  // reuse a collapsed desktop rail inside the mobile focus-managed menu.
+  // Desktop density is an in-memory preference, not a viewport state.
+  // Only the desktop media query applies compact layout. Resizing, printing
+  // or taking full-page screenshots must never overwrite that preference.
+  // The mobile drawer always retains its normal labels and focus behavior.
   useEffect(() => { NavigationQuery(''); }, [lang, me?.id]);
   useEffect(() => { CompactSidebar(false); }, [me?.id]);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 760px)');
-    const reset = () => { if (media.matches) CompactSidebar(false); };
-    reset();
-    media.addEventListener('change', reset);
-    return () => media.removeEventListener('change', reset);
-  }, []);
   const noticeSequence = useRef(0);
   const reportSequence = useRef(0);
   const inboxTrigger = useRef<HTMLButtonElement>(null);
