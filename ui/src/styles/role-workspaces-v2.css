@@ -1,0 +1,142 @@
+/* Step 2: opt-in desktop density, local role-filtered navigation and
+   dashboard shortcuts. No document, financial or form layout overrides. */
+.lm-sidebar .lm-nav-search {
+  padding: 0 4px var(--lm-ui-space-2);
+  min-width: 0;
+}
+.lm-nav-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--lm-ui-space-1);
+  min-width: 0;
+}
+.lm-nav-search-row input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: var(--lm-ui-space-2);
+  background: var(--lm-surface);
+  color: var(--lm-text);
+  border-color: var(--lm-control-border);
+}
+.lm-nav-search-row input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.lm-sidebar .lm-nav-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--lm-text);
+}
+.lm-nav-search-result {
+  margin: var(--lm-ui-space-2) 0 0;
+  color: var(--lm-muted);
+  font-size: var(--font-secondary);
+  overflow-wrap: anywhere;
+}
+.lm-topbar .lm-sidebar-density {
+  flex: 0 0 44px;
+  width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--lm-border);
+  border-radius: var(--lm-control-radius);
+}
+.lm-topbar .lm-sidebar-density[aria-pressed="true"] {
+  background: var(--lm-accent-surface);
+  color: var(--lm-brand-ink);
+}
+@media (min-width: 761px) {
+  .lm-shell[data-sidebar-compact="true"] { --sidebar-width: 80px; }
+  .lm-shell[data-sidebar-compact="true"] .lm-sidebar .brand {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .lm-shell[data-sidebar-compact="true"] .lm-nav-search { display: none; }
+  .lm-shell[data-sidebar-compact="true"] .lm-sidebar :is(.lm-brand-copy, .nav-caption, .lm-nav-label, .user > div) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .lm-shell[data-sidebar-compact="true"] .lm-sidebar .nav-group { margin-bottom: var(--lm-ui-space-2); }
+  .lm-shell[data-sidebar-compact="true"] .lm-sidebar .nav-group button {
+    justify-content: center;
+    gap: 0;
+    padding-inline: var(--lm-ui-space-1);
+  }
+  .lm-shell[data-sidebar-compact="true"] .nav-approval-count {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: 0;
+    padding-inline: 3px;
+  }
+  .lm-shell[data-sidebar-compact="true"] .lm-sidebar .user {
+    flex-direction: column;
+    gap: var(--lm-ui-space-2);
+  }
+}
+@media (max-width: 760px) {
+  .lm-topbar .lm-sidebar-density { display: none; }
+}
+.lm-workspace-shortcuts {
+  margin: var(--lm-ui-space-6) 0 var(--lm-ui-space-4);
+  min-width: 0;
+}
+.lm-workspace-shortcuts h2 {
+  margin: 0 0 var(--lm-ui-space-2);
+  color: var(--lm-text);
+}
+.lm-workspace-shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--lm-ui-space-2);
+}
+.lm-workspace-shortcut {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: var(--lm-ui-space-2);
+  min-height: 60px;
+  min-width: 0;
+  padding: var(--lm-ui-space-2);
+  border: 1px solid var(--lm-border);
+  border-radius: var(--lm-control-radius);
+  background: var(--lm-surface);
+  color: var(--lm-text);
+  text-align: start;
+  font-size: var(--font-ui);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  transition: background-color var(--lm-ui-fast), border-color var(--lm-ui-fast);
+}
+.lm-workspace-shortcut:hover {
+  background: var(--lm-surface-subtle);
+  border-color: var(--lm-control-border);
+}
+.lm-workspace-shortcut-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--lm-control-radius);
+  background: var(--lm-info-surface);
+  color: var(--lm-info);
+}
+.lm-workspace-shortcut[data-shortcut-id="finance"] .lm-workspace-shortcut-icon { background: var(--lm-success-surface); color: var(--lm-success); }
+.lm-workspace-shortcut:is([data-shortcut-id="audit"], [data-shortcut-id="users"], [data-shortcut-id="settings"]) .lm-workspace-shortcut-icon { background: var(--lm-review-surface); color: var(--lm-review); }
+.lm-workspace-shortcut[data-shortcut-id="jobs"] .lm-workspace-shortcut-icon { background: var(--lm-warning-surface); color: var(--lm-warning); }
+@media (prefers-reduced-motion: reduce) {
+  .lm-workspace-shortcut { transition: none; }
+}
+@media (forced-colors: active) {
+  .lm-topbar .lm-sidebar-density[aria-pressed="true"] { border-color: Highlight; }
+  .lm-workspace-shortcut-icon { border: 1px solid CanvasText; }
+}

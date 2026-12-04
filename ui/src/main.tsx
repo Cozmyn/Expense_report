@@ -92,6 +92,7 @@ import './styles/workflows.css';
 import './styles/polish.css';
 import './styles/report-list.css';
 import './styles/foundation-v2.css';
+import './styles/role-workspaces-v2.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
@@ -99,6 +100,8 @@ import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals, personalOverviewReports, canSeeFinanceOverview } from './expenseOverview.mjs';
 import { Stat, ReportList } from './ReportList';
 import { DashboardCharts } from './components/dashboard/DashboardCharts';
+import { WorkspaceShortcuts } from './components/dashboard/WorkspaceShortcuts';
+import { navigationMatches, workspaceShortcutIds } from './components/layout/workspaceNavigation.mjs';
 import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview';
 import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
@@ -129,6 +132,20 @@ function App() {
     [showNotices, SN] = useState(false),
     [sessionExpired, SessionExpired] = useState(false);
   const [inboxStale, InboxStale] = useState(false);
+  const [compactSidebar, CompactSidebar] = useState(false);
+  const [navigationQuery, NavigationQuery] = useState('');
+  const navigationSearchRef = useRef<HTMLInputElement>(null);
+  // In-memory presentation preferences only. Never persist search text or
+  // reuse a collapsed desktop rail inside the mobile focus-managed menu.
+  useEffect(() => { NavigationQuery(''); }, [lang, me?.id]);
+  useEffect(() => { CompactSidebar(false); }, [me?.id]);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 760px)');
+    const reset = () => { if (media.matches) CompactSidebar(false); };
+    reset();
+    media.addEventListener('change', reset);
+    return () => media.removeEventListener('change', reset);
+  }, []);
   const noticeSequence = useRef(0);
   const reportSequence = useRef(0);
   const inboxTrigger = useRef<HTMLButtonElement>(null);
@@ -155,6 +172,7 @@ function App() {
     routeRef.current = next;
     Route(next);
     E('');
+    NavigationQuery('');
     Mobile(false);
     SN(false);
   };
@@ -579,6 +597,22 @@ function App() {
       ids: ['profile'],
     },
   ];
+  // Search and shortcuts consume the existing role-filtered navigation;
+  // they cannot create a route or add authority. Short menus need no filter.
+  const navSearchEnabled = nav.length >= 7;
+  const isNavigationMatch = ([id, , label]: any) => !navSearchEnabled || navigationMatches(String(id), String(label), navigationQuery);
+  const matchingNavigationCount = nav.filter(isNavigationMatch).length;
+  const quickLinks = workspaceShortcutIds(nav.map(([id]) => String(id))).flatMap(id => {
+    const item = nav.find(([key]) => key === id);
+    if (!item) return [];
+    const [, Icon, label] = item as any;
+    return [{ id, label: String(label), icon: <LayoutIcon name={id} fallback={Icon} size={22} /> }];
+  });
+  const overviewDescription = role('Manager')
+    ? t('Deconturile proprii și aprobările care îți revin.', 'Your own reports and approvals assigned to you.')
+    : globalOverview
+      ? t('Deconturile personale sunt separate de activitățile organizației.', 'Personal reports are separate from organization-wide tasks.')
+      : t('Urmărește deconturile tale și continuă ce ai de completat.', 'Track your reports and finish any outstanding work.');
   const noticeDestination = () => {
     // A job link must never strand Finance / Employee users in an Admin-only page.
     if (role('Admin')) return 'jobs';
@@ -599,6 +633,7 @@ function App() {
   };
   return (
     <AppLayout
+      compactSidebar={compactSidebar}
       skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
       footer={<LegalFooter t={t} />}
       sidebar={
@@ -617,8 +652,23 @@ function App() {
           </button>
         </div>
         <nav id="primary-navigation" aria-label={t('Navigare principală', 'Main navigation')}>
+          {navSearchEnabled && <div className="lm-nav-search">
+            <div className="lm-nav-search-row">
+              <Input ref={navigationSearchRef} type="search" value={navigationQuery}
+                aria-label={t('Caută în meniu', 'Search navigation')}
+                placeholder={t('Caută în meniu…', 'Search navigation…')}
+                onChange={event => NavigationQuery(event.target.value)} />
+              {navigationQuery && <button type="button" className="icon lm-nav-search-clear"
+                aria-label={t('Șterge filtrul meniului', 'Clear navigation filter')}
+                title={t('Șterge filtrul meniului', 'Clear navigation filter')}
+                onClick={() => { NavigationQuery(''); navigationSearchRef.current?.focus(); }}><X size={18} aria-hidden="true" /></button>}
+            </div>
+            {navigationQuery.trim() && <p className="lm-nav-search-result" aria-live="polite">
+              {matchingNavigationCount ? t('Pagini găsite', 'Pages found') + ': ' + matchingNavigationCount : t('Nicio pagină găsită.', 'No pages found.')}
+            </p>}
+          </div>}
           {navGroups.map((group) => {
-            const items = nav.filter(([id]: any) => group.ids.includes(id));
+            const items = nav.filter(([id]: any) => group.ids.includes(id)).filter(isNavigationMatch);
             if (!items.length) return null;
             return (
               <div className="nav-group" key={group.title}>
@@ -627,6 +677,7 @@ function App() {
                   <button
                     key={id}
                     data-nav-id={id}
+                    title={text}
                     className={page === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'active' : ''}
                     aria-current={page === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'page' : undefined}
                     onClick={() => {
@@ -686,6 +737,13 @@ function App() {
               onClick={openMobileMenu}
             >
               <Menu />
+            </button>
+            <button type="button" className="icon lm-sidebar-density"
+              aria-label={t('Meniu compact', 'Compact navigation')}
+              aria-pressed={compactSidebar} aria-controls="primary-navigation"
+              title={compactSidebar ? t('Extinde meniul', 'Expand navigation') : t('Restrânge meniul', 'Collapse navigation')}
+              onClick={() => { CompactSidebar(value => !value); NavigationQuery(''); }}>
+              {compactSidebar ? <ChevronRight size={20} aria-hidden="true" /> : <ChevronLeft size={20} aria-hidden="true" />}
             </button>
             <span>{t('Spațiu de lucru', 'Workspace')}</span>
             <span>/</span>
@@ -825,12 +883,7 @@ function App() {
                 <div>
                   <span className="eyebrow">{t('DECONTURI', 'EXPENSE REPORTS')}</span>
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
-                  <p>
-                    {t(
-                      ordinaryOverview ? 'Urmărește deconturile tale și continuă ce ai de completat.' : 'Deconturile proprii și aprobările care îți revin.',
-                      ordinaryOverview ? 'Track your reports and finish any outstanding work.' : 'Your own reports and approvals assigned to you.',
-                    )}
-                  </p>
+                  <p>{overviewDescription}</p>
                 </div>
                 {role('Employee') && (
                   <button
@@ -922,6 +975,7 @@ function App() {
               {role('Manager') && (
                 <ManagerNextActions reports={overviewReports} open={open} t={t} onAll={() => P('approvals')} />
               )}
+              <WorkspaceShortcuts entries={quickLinks} t={t} onNavigate={P} />
               {!ordinaryOverview && <DashboardCharts reports={overviewReports} t={t} lang={lang} />}
               <div className="dashboard-grid dashboard-overview-grid">
                 <section className={'panel lm-data-view dashboard-reports friendly-report-list' + (ordinaryOverview ? ' reports-page-list employee-overview-list' : '')} aria-labelledby="dashboard-reports-heading">
