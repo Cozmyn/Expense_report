@@ -11,3 +11,11 @@ Trimiterea rămâne blocată până când numărul confirmat corespunde grupuril
 Accesul OCR și validările financiare existente nu se schimbă. Modurile avansate Single/Multiple rămân pentru verificări tehnice explicite; modurile manuale existente nu se schimbă.
 
 **English:** The default authorized OCR intake proposes a receipt count. Confirm it or enter the real count after inspecting the original. Reliable matching proposals are retained; mismatched or ambiguous proposals become initially blank, uniquely identified receipt slots sharing the original. The full recognized text remains available for explicit field selection or correction, even when no receipt candidate was detected. No learning anchors are recorded for whole-document slots. Save each receipt sequentially. There is no drawing step or fabricated bounding box. The server records count evidence, blocks incomplete submission, preserves saved receipts and excludes unaligned slots from OCR training. Legacy advanced modes and role restrictions remain available.
+
+## Acces angajat standard / Standard employee access
+
+OCR-ul automat (modul Counted) este disponibil fiecărui angajat pentru propriul decont editabil. Nu este necesar rolul OcrTrainer. Angajatul confirmă numărul de bonuri, verifică valorile precompletate și editează direct formularul. Nu primește textul OCR integral, selectarea de text, instrumente de delimitare, istoricul tehnic sau drepturi de antrenare. Dacă numărul propus diferă și nu există asociere sigură între valori și bonuri, câmpurile ambigue rămân necompletate pentru a evita transferul unei sume de la alt bon. Modurile avansate rămân rezervate trainerilor autorizați și contextului Finance.
+
+Documentele vechi încărcate explicit în modul Manual rămân nemodificate. Pentru un document neutilizat, utilizatorul poate selecta modul manual, elimina documentul și reîncărca originalul în modul implicit Cu OCR.
+
+English: ordinary employees can run counted OCR and confirm the count for their own editable reports. They receive editable structured proposals, not raw text selection, region tools, technical history or training authorization. Previously manual documents retain their original intake mode.

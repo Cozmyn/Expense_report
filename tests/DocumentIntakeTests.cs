@@ -77,14 +77,14 @@ public class DocumentIntakeTests
     }
 
     [Fact]
-    public async Task OcrIntakeRequiresExplicitTrainingPermission()
+    public async Task CountedIntakeIsAvailableToOwnerButAdvancedModesRequireTrainingPermission()
     {
         await using var f = new Factory();
         await f.Seed();
         var id = await Report(f);
         var ordinary = await Login(f, "alice");
         Assert.Equal("Manual", Request().ReceiptMode);
-        foreach (var mode in new[] { "Single", "Multiple", ReceiptCountReview.Mode })
+        foreach (var mode in new[] { "Single", "Multiple" })
         {
             Key(ordinary);
             Assert.Equal(HttpStatusCode.Forbidden,
@@ -93,6 +93,9 @@ public class DocumentIntakeTests
         }
         Key(ordinary);
         Assert.True((await ordinary.PostAsJsonAsync($"/api/reports/{id}/document-bundles", Request())).IsSuccessStatusCode);
+        Key(ordinary);
+        Assert.True((await ordinary.PostAsJsonAsync($"/api/reports/{id}/document-bundles",
+            Request() with { ReceiptMode = ReceiptCountReview.Mode })).IsSuccessStatusCode);
         await OcrTestAccess.Grant(f);
         var trainer = await Login(f, "alice");
         Key(trainer);
@@ -106,15 +109,17 @@ public class DocumentIntakeTests
                 Request() with { ReceiptMode = "Single" })).StatusCode);
     }
 
-    [Fact]
-    public async Task SignedUploadDoesNotQueueScanningUntilCompletionAndCanResume()
+    [Theory]
+    [InlineData("Single", true)]
+    [InlineData(ReceiptCountReview.Mode, false)]
+    public async Task SignedUploadDoesNotQueueScanningUntilCompletionAndCanResume(string mode, bool trainer)
     {
         await using var f = new Factory();
         await f.Seed();
         var id = await Report(f);
-        await OcrTestAccess.Grant(f);
+        if (trainer) await OcrTestAccess.Grant(f);
         var alice = await Login(f, "alice");
-        var grant = await Intent(alice, id, "Single");
+        var grant = await Intent(alice, id, mode);
         var document = grant.GetProperty("documentId").GetGuid();
         Key(alice);
         var response = await Content(alice, id, grant);
@@ -125,7 +130,7 @@ public class DocumentIntakeTests
             var source = await db.ReportAttachments.SingleAsync();
             Assert.Equal("AwaitingCompletion", source.Scan);
             Assert.True(source.Capture);
-            Assert.Equal("Single", source.ReceiptMode);
+            Assert.Equal(mode, source.ReceiptMode);
             Assert.Equal(Convert.ToHexString(SHA256.HashData(Png)), source.Hash);
             Assert.False(await db.Jobs.AnyAsync(j => j.Kind == "ScanReport"));
         }
