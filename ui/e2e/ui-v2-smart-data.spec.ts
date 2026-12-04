@@ -163,7 +163,7 @@ test('Finance details and active filters preserve cross-page ERP eligibility and
     employeeName:i<20?'Employee A':'Employee B',employeeWorker:'WORKER',costCenter:'CC-123',
     receipts:2,approvers:[{name:'Manager fixture',approved:true}],payments:['Personal'],cardIds:[],
   }));
-  const unexpected=await fixture(page,['Finance'],[],{'/api/finance/workspace':financeRows,'/api/finance/vendors':[]});
+  const unexpected=await fixture(page,['Finance'],[],{'/api/finance/workspace':financeRows,'/api/finance/vendors':[],'/api/finance/vendor-accounts':[]});
   await page.goto('/finance');
   await page.locator('[data-worklist="erp"]').click();
   const table=page.locator('.finance-focus-table');
