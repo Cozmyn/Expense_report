@@ -1110,7 +1110,7 @@ function ReportDetail({
   refresh,
   run,
   back,
-  tab,
+  tab: requestedTab,
   onTab: T,
   financeWorkspace = false,
   financeEditing = false,
@@ -1118,6 +1118,10 @@ function ReportDetail({
   openReimbursements,
 }: Any) {
   const r = detail.report;
+  // Creation has a single expense workspace, even for an administrator.
+  const creating = r.state === 'DRAFT' || (!financeWorkspace && r.employeeId === me.id && ['REJECTED','EMPLOYEE_CORRECTION'].includes(r.state));
+  const tab = creating ? 'expenses' : requestedTab;
+  useEffect(() => { if (creating && requestedTab !== 'expenses') T('expenses'); }, [creating, requestedTab]);
   const [purpose, Purpose] = useState(r.purpose),
     [editing, Editing] = useState<Any | null>(null),
     [reason, Reason] = useState(''),
@@ -1201,11 +1205,14 @@ function ReportDetail({
   const editable = own || financeReview;
   // Finance's full OCR tools apply to authorized Finance edits, not personal drafts.
   const ocrTools = financeReview || (own && me.roles.includes('OcrTrainer'));
+  const ocrIntake = editable;
   const decision = !financeWorkspace && myApprovalAssignments.length > 0;
   // Unlock expenses only after all required header fields have been saved.
   const headerReady = !!String(r.purpose || '').trim() && ['Personal','CompanyCard'].includes(r.payment) && !!r.costCenter?.trim()
     && (r.payment === 'Personal' ? !r.cardId : !!r.cardId);
   const needsHeader = editable && !headerReady;
+  // Confirmed general details stay read-only during employee creation.
+  const canEditConfirmedHeader = financeReview;
   // Do not conceal historical receipts or restrict read-only reviewers.
   // Keep an open receipt mounted even if an old report has incomplete general details.
   const headerSetup = own && needsHeader && r.lines.length === 0 && !editing;
@@ -1327,7 +1334,7 @@ function ReportDetail({
               }
               reportCostCenter={r.costCenter || ''}
               reportHeaderReady={headerReady}
-              onEditReportDetails={openHeader}
+              onEditReportDetails={needsHeader || canEditConfirmedHeader ? openHeader : undefined}
               employeeCostCenter={detail.employeeCostCenter || ''}
               finance={financeReview}
               ocrTools={ocrTools}
@@ -1634,7 +1641,7 @@ function ReportDetail({
           </div>
         )}
       </section>
-      {editable && (!financeWorkspace || tab === 'expenses') && (needsHeader || !r.lines.length || headerEditing) && (
+      {editable && (!financeWorkspace || tab === 'expenses') && (needsHeader || (canEditConfirmedHeader && headerEditing)) && (
         <section ref={headerRef} data-ui-section="report-header" className={'panel compact report-header-step' + (needsHeader ? ' awaiting-confirmation' : '') + (headerEditing ? ' is-editing-header' : '')} aria-label={t('Date generale', 'General details')}>
           <h2>{needsHeader ? t('1. Date generale', '1. General details') : t('Date generale', 'General details')}</h2>
           <div className="form-grid">
@@ -1727,10 +1734,11 @@ function ReportDetail({
           </div>
         </section>
       )}
-      {!needsHeader && r.lines.length > 0 && !headerEditing && editable && !editing && (!financeWorkspace || tab === 'expenses') && (
+      {headerReady && !(canEditConfirmedHeader && headerEditing) && editable && (!financeWorkspace || tab === 'expenses') && (
         <div className="report-header-brief">
           <span>{t('Date generale', 'General details')} · {r.payment === 'CompanyCard' ? t('Card companie', 'Company card') : t('Plată personală', 'Personal payment')} · {r.costCenter || '—'}</span>
-          <button type="button" className="text-button" disabled={busy} onClick={openHeader}>{t('Editează datele decontului', 'Edit report details')}</button>
+          {canEditConfirmedHeader && !editing && <button type="button" className="text-button" disabled={busy} onClick={openHeader}>{t('Editează datele decontului', 'Edit report details')}</button>}
+          {!canEditConfirmedHeader && <span className="small muted"><Lock size={14} aria-hidden="true"/> {t('Confirmate','Confirmed')}</span>}
         </div>
       )}
       {headerSetup && (
@@ -1775,7 +1783,7 @@ function ReportDetail({
           <td>{a.approved?t('Aprobat','Approved'):t('În așteptare','Pending')}</td>
         </tr>)}</tbody></table></div>
       </section>}
-      <div className="tabs">
+      {!creating && <div className="tabs">
         {[
           ['expenses', t('Cheltuieli', 'Expenses')],
           ...(showFinancials ? [['financials', t('Calcul și FX', 'Calculations & FX')]] : []),
@@ -1791,7 +1799,7 @@ function ReportDetail({
             {name}
           </button>
         ))}
-      </div>
+      </div>}
       {financeWorkspace && tab === 'approvals' && !editing && <section className="panel finance-approvals-tab">
         {financeCorrection ? <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} onDirty={RoutingDirty} /> :
           <><h2>{t('Aprobatori','Approvers')}</h2>
@@ -1806,6 +1814,7 @@ function ReportDetail({
           report={r}
           compactFinance={financeWorkspace}
           ocrTools={ocrTools}
+          ocrIntake={ocrIntake}
           sectionRef={captureRef}
           t={t}
           run={run}

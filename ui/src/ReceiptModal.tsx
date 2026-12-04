@@ -1058,7 +1058,10 @@ export default function ReceiptModal({
             </button>
           </div>
         </div>
-        {expense.manualCountSlot && <p className="receipt-hint">{t('Textul OCR aparține întregului document. Alege din OCR doar valorile bonului curent sau scrie-le manual. Nu trebuie să delimitezi nimic.', 'OCR text belongs to the whole document. Choose only values for the current receipt, or type them manually. No drawing is required.')}</p>}
+        {expense.manualCountSlot && <p className="receipt-hint">{ocrTools
+          ? t('Textul OCR aparține întregului document. Alege din OCR doar valorile bonului curent sau scrie-le manual. Nu trebuie să delimitezi nimic.', 'OCR text belongs to the whole document. Choose only values for the current receipt, or type them manually. No drawing is required.')
+          : t('Verifică bonul curent pe original și completează direct câmpurile. Nu este necesară delimitarea.', 'Check the current receipt against the original and fill the fields directly. No drawing is required.')}</p>}
+        {expense.countedIntake && !expense.manualCountSlot && !ocrTools && !expense.id && <p className="receipt-hint">{t('Am completat automat valorile identificate. Verifică-le pe original și corectează direct câmpurile, dacă este nevoie.', 'Recognized values have been filled automatically. Check them against the original and correct the fields directly if needed.')}</p>}
         {ocrTools && !expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
           f.source === 'ReceiptTextTemplate' || f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (
           <p className="receipt-hint" role="status">{t(
