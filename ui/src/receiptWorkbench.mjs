@@ -36,3 +36,21 @@ export function intakeCounts(files) {
   for (const file of files) counts[intakeAttention(file.scan, readIntakeOcr(file.ocr))]++;
   return counts;
 }
+
+export const receiptZones = Object.freeze(['details','category','description','allocation','finance','ocr','original','save']);
+export function receiptZoneForField(key) {
+  if (['country','hasCompanyCui','date','currency','amount'].includes(key)) return 'details';
+  if (['category','cui','supplier','invoice'].includes(key)) return 'category';
+  if (key === 'description' || key === 'vatExplanation' || String(key).startsWith('tax:')) return 'description';
+  if (['costCenter','project','cardId','payment'].includes(key)) return 'allocation';
+  if (['financeFx','ocrVerified'].includes(key) || String(key).startsWith('accounting:')) return 'finance';
+  return 'save';
+}
+// Count distinct field keys, never errors/requirements inferred by the UI.
+// Caller only supplies actual post-save validation results.
+export function receiptZoneIssues(missing) {
+  const counts = Object.fromEntries(receiptZones.map(zone => [zone,0]));
+  const keys = new Set(missing.map(item => item.key));
+  for (const key of keys) counts[receiptZoneForField(key)]++;
+  return counts;
+}

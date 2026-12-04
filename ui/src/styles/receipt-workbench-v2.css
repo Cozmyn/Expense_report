@@ -45,3 +45,22 @@
   .capture-panel .lm-intake-upload-copy .capture-choose-files { width:100%; }
 }
 @media (forced-colors:active) { .lm-intake-dropzone[data-drag-active="true"], .lm-intake-status-card { border-color:ButtonText; } }
+
+/* Navigation is outside the form. It does not duplicate, hide, disable or
+   detach fields, source panes, validation or save buttons. */
+.lm-receipt-navigator { display:grid; gap:8px; min-width:0; margin:0 0 16px; padding:10px 12px; border:1px solid var(--lm-border); border-radius:var(--lm-panel-radius); background:var(--lm-surface-subtle); }
+.lm-receipt-nav-label { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; color:var(--lm-text); }
+.lm-receipt-nav-label small { color:var(--lm-muted); }
+.lm-receipt-nav-links { display:flex; flex-wrap:wrap; gap:6px; min-width:0; }
+.lm-receipt-nav-link { display:inline-flex; gap:6px; min-height:44px; align-items:center; justify-content:flex-start; max-width:100%; min-width:0; padding:6px 10px; border:1px solid var(--lm-border); border-radius:var(--lm-control-radius); background:var(--lm-surface); color:var(--lm-text); font-weight:600; font-size:var(--font-secondary); text-align:start; overflow-wrap:anywhere; transition:background-color var(--lm-ui-fast),border-color var(--lm-ui-fast); }
+.lm-receipt-nav-link svg { flex-shrink:0; color:var(--lm-muted); }
+.lm-receipt-nav-link:hover,.lm-receipt-nav-link[aria-current="location"] { color:var(--lm-brand-ink); background:var(--lm-accent-surface); border-color:var(--lm-brand-ink); }
+.lm-receipt-nav-link[aria-current="location"] svg { color:var(--lm-brand-ink); }
+.lm-receipt-nav-issue { display:inline-flex; align-items:center; justify-content:center; min-width:22px; min-height:22px; flex-shrink:0; border-radius:999px; padding:2px 6px; background:var(--lm-danger-surface); color:var(--lm-danger); font-variant-numeric:tabular-nums; }
+[data-ui-workflow="receipt"] [data-receipt-zone] { scroll-margin-block-start:12px; }
+[data-ui-workflow="receipt"] [data-receipt-zone]:focus,.lm-receipt-navigator:focus { outline:3px solid var(--lm-focus); outline-offset:2px; }
+[data-ui-workflow="receipt"] .lm-receipt-back-to-form { display:inline-flex; align-items:center; gap:6px; min-height:44px; max-width:100%; margin:0 0 8px; }
+[data-ui-workflow="receipt"] .lm-receipt-return-nav { display:inline-flex; align-items:center; gap:6px; min-height:44px; margin-top:8px; color:var(--lm-brand-ink); }
+@media (max-width:480px) { .lm-receipt-navigator { padding:8px; } .lm-receipt-nav-link { flex:1 1 124px; } }
+@media (prefers-reduced-motion:reduce) { .lm-receipt-nav-link { transition:none; } }
+@media (forced-colors:active) { .lm-receipt-nav-link[aria-current="location"] { border-color:Highlight; } .lm-receipt-nav-issue { border:1px solid CanvasText; } }
