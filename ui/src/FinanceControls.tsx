@@ -36,8 +36,8 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
       <h4>{t('Politici TVA și aprobare', 'VAT policies & approval')}</h4>
       <p>
         {t(
-          'Ciorna nu schimbă calculele. Alt utilizator Finance trebuie să o aprobe. Cursurile pe bon nu cer o nouă aprobare de manager.',
-          'Drafts do not change calculations. A different Finance user must approve them. Receipt FX changes do not require another manager approval.',
+          'Ciorna nu schimbă calculele. Alt administrator, care are și rolul Finance, trebuie să o aprobe. Cursurile pe bon nu cer o nouă aprobare de manager.',
+          'Drafts do not change calculations. A different administrator with the Finance role must approve them. Receipt FX changes do not require another manager approval.',
         )}
       </p>
       <form
@@ -202,7 +202,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
             {!approved && !retired && (
               <button
                 className="secondary"
-                disabled={p.author === me?.id || reason.trim().length < 3}
+                disabled={!me?.roles?.includes('Finance') || p.author === me?.id || reason.trim().length < 3}
                 onClick={() =>
                   run(async () => {
                     await api('/finance/tax-policies/' + p.id + '/approve', 'POST', { reason });
@@ -381,7 +381,7 @@ export function CalculationVersions({ report, line, t, run }: Any) {
     </section>
   );
 }
-export function FinanceAcceptancePanel({ t, run, masters }: Any) {
+export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
   const [data, D] = useState<Any | null>(null),
     [checks, C] = useState<Any>({
       totalsChecked: false,
@@ -403,6 +403,7 @@ export function FinanceAcceptancePanel({ t, run, masters }: Any) {
   return (
     <section data-ui-workflow="finance-acceptance">
       <h4>{t('Acceptanță Finance și ERP', 'Finance & ERP acceptance')}</h4>
+      {!me?.roles?.includes('Finance') && <p className="small muted">{t('Pentru semnarea acceptanței este necesar și rolul Finance.','Signing acceptance also requires the Finance role.')}</p>}
       <p>
         {t(
           'Confirmă doar verificări efectuate efectiv pe documente și în ERP. Testele automate nu înlocuiesc această acceptanță. Modificarea configurării impune o nouă verificare.',
@@ -447,6 +448,7 @@ export function FinanceAcceptancePanel({ t, run, masters }: Any) {
       <button
         className="primary"
         disabled={
+          !me?.roles?.includes('Finance') ||
           !data ||
           data.issues.length > 0 ||
           !Object.values(checks).every(Boolean) ||

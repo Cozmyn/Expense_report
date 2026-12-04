@@ -602,6 +602,7 @@ var api = app.MapGroup("/api").RequireAuthorization();
 LegalCenter.Map(app, api);
 Api.Map(api);
 Admin.Map(api);
+EmailAdministration.Map(api);
 Finance.Map(api);
 Reimbursements.Map(api);
 FinancialCalculations.Map(api);

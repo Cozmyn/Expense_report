@@ -53,6 +53,11 @@
 .draft-reset-options .draft-reset-body { padding-top:12px; min-width:0; }
 .draft-reset-body .simple-row { flex-wrap:wrap; gap:8px; overflow-wrap:anywhere; }
 
+/* Read-only deployment settings: text, not editable secrets. */
+.smtp-setting-fact { min-width:0; overflow-wrap:anywhere; padding:4px 0; }
+.smtp-setting-fact dt { color:var(--lm-muted); font-weight:550; font-size:var(--font-secondary); }
+.smtp-setting-fact dd { margin:5px 0 0; font-weight:650; line-height:1.45; color:var(--lm-text); }
+
 /* Read-only facts use text, never controls that look editable. */
 .report-metadata .report-facts-static { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 24px; margin:0; }
 .report-fact { min-width:0; padding:4px 0; overflow-wrap:anywhere; }

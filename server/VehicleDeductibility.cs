@@ -69,7 +69,7 @@ public static class VehicleDeductibility
 
     public static void Map(RouteGroupBuilder api)
     {
-        var f = api.MapGroup("/finance/vehicle-deductibility").RequireAuthorization(p => p.RequireRole("Finance"));
+        var f = api.MapGroup("/finance/vehicle-deductibility").RequireAuthorization(p => p.RequireRole("Admin"));
         f.MapGet(
             "",
             async (Db db) =>

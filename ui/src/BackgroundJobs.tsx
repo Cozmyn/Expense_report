@@ -27,7 +27,7 @@ export function JobsPage({ t, run }: Any) {
   }, []);
   return (
     <section className="panel lm-data-view lm-jobs-view">
-      <h1>{t('Operațiuni de fundal', 'Background jobs')}</h1>
+      <h1>{t('Stare sistem și OCR', 'System & OCR status')}</h1>
       {metrics && (
         <section>
           <h2>{t('Procesarea documentelor', 'Document processing')}</h2>

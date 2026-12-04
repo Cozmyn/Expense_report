@@ -53,11 +53,11 @@ export default function FinancialWorkspace({
           <strong>{t('Reguli aplicate, nu configurare globală', 'Applied rules, not global configuration')}</strong>
           <p className="small muted">
             {t(
-              'Aici verifici numai calculele acestui decont. Politicile TVA, acceptanța Finance și regulile valutare se modifică doar în Configurare Finance.',
-              'Review calculations for this report here. VAT policies, Finance acceptance and currency rules can only be edited under Finance settings.',
+              'Aici verifici numai calculele acestui decont. Politicile TVA și regulile valutare globale sunt administrate de Admin.',
+              'Review calculations for this report here. Global VAT and currency policies are managed by Admin.',
             )}
           </p>
-          <span className="small">{t('Mergi la meniul Configurare Finance pentru modificări globale.', 'Use the Finance settings menu for global changes.')}</span>
+          <span className="small">{t('Contactează administratorul pentru modificări globale.', 'Contact an administrator for global changes.')}</span>
         </aside>
       )}
     </section>

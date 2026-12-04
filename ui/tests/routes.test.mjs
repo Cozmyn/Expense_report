@@ -46,3 +46,20 @@ test('Finance live overview is read-only and available to Finance, Admin and Aud
   assert.equal(canVisit(readRoute('/finance'),['Admin','Auditor']),false);
   assert.equal(canVisit(readRoute('/finance'),['Finance']),true);
 });
+
+test('All administrative configuration routes require Admin; operational Finance routes remain separate', () => {
+  const administration = ['/settings','/imports','/users','/assignments','/delegations','/email-settings',
+    '/finance-settings','/erp-settings','/policy-settings','/jobs'];
+  for (const path of administration) {
+    const route = readRoute(path);
+    assert.equal(routePath(route),path);
+    for(const role of ['Employee','Manager','Finance','Auditor','FinanceReopen','OcrTrainer'])
+      assert.equal(canVisit(route,[role]),false,path+' '+role);
+    assert.equal(canVisit(route,['Finance','Admin']),true,path);
+    assert.equal(canVisit(route,['Admin']),true,path);
+  }
+  for(const path of ['/finance','/posting','/cards']) {
+    assert.equal(canVisit(readRoute(path),['Finance']),true);
+    assert.equal(canVisit(readRoute(path),['Admin']),false);
+  }
+});

@@ -129,7 +129,7 @@ public static class SpreadsheetImports
 
     public static void Map(RouteGroupBuilder api)
     {
-        var config = api.MapGroup("/configuration/import").RequireAuthorization(p => p.RequireRole("Finance", "Admin"));
+        var config = api.MapGroup("/configuration/import").RequireAuthorization(p => p.RequireRole("Admin"));
         MasterDataImports.Map(config);
         api.MapGet("/finance/transactions/template",
             () => ImportExamples.Download("bank-statement"))
@@ -457,11 +457,11 @@ public static class SpreadsheetImports
     public static async Task<Master> Create(MasterInput i, Db db, Reports svc, HttpContext c)
     {
         Guard.Require(
-            (i.Kind != "fx" && !(i.Kind == "policies" && VehicleDeductibility.IsCode(i.Code)))
-                || c.User.IsInRole("Finance"),
+            c.User.IsInRole("Admin") &&
+                (!(i.Kind == "policies" && VehicleDeductibility.IsCode(i.Code)) || c.User.IsInRole("Finance")),
             "forbidden",
-            "Doar Finance poate modifica un curs valutar.",
-            "Only Finance may change exchange rates.",
+            "Administrarea este rezervată Admin. Folosește editorul de deductibilitate auto pentru politicile auto.",
+            "Administration requires Admin. Use the vehicle deductibility editor for vehicle policies.",
             403
         );
         Guard.Reason(i.Reason);
