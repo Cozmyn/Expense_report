@@ -1158,6 +1158,7 @@ function ReportDetail({
     headerRef.current?.querySelector<HTMLInputElement>('[data-report-purpose]')?.focus({preventScroll:true});
   };
   const openHeader = () => {
+    if (!needsHeader && !canEditConfirmedHeader) return;
     HeaderEditing(true);
     if (headerEditing) focusHeader();
   };
@@ -1225,7 +1226,7 @@ function ReportDetail({
     && (r.payment === 'Personal' ? !r.cardId : !!r.cardId);
   const needsHeader = editable && !headerReady;
   // Confirmed general details stay read-only during employee creation.
-  const canEditConfirmedHeader = financeReview;
+  const canEditConfirmedHeader = !creating && financeReview;
   // Do not conceal historical receipts or restrict read-only reviewers.
   // Keep an open receipt mounted even if an old report has incomplete general details.
   const headerSetup = own && needsHeader && r.lines.length === 0 && !editing;
@@ -1589,27 +1590,17 @@ function ReportDetail({
       </div>}
       <section className="panel compact report-metadata" data-ui-section="report-facts">
         <h2><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Datele decontului', 'Report details')}</h2>
-        <div className="form-grid report-facts-grid">
-          <Field name={t('Nume angajat', 'Employee name')}>
-            <input
-              readOnly
-              value={
-                r.employeeName ||
-                t('Nedisponibil în istoricul acestui decont', 'Not recorded for this report')
-              }
-            />
-          </Field>
-          <Field name={detail.approvalRouting?.routingMode === 'FinanceManual'
-            ? t('Aprobator implicit al decontului', 'Default report approver')
-            : t('Manager de aprobare (calculat automat)', 'Approval manager (calculated automatically)')}
-            note={detail.approvalRouting?.routingMode === 'FinanceManual'
-              ? t('Desemnat de Finance pentru acest decont.', 'Assigned by Finance for this report.')
-              : detail.approvalRouting?.routingMode === 'Fixed'
-              ? t('Excepție aprobată în Admin: manager fix pentru acest angajat.',
-                  'Admin-configured exception: this employee has a named approver.')
-              : t('Centrul cu cel mai mare total în RON.', 'Highest-total cost centre in RON.')}>
-            <input readOnly value={
-              (own || r.state === 'DRAFT' || r.state === 'REJECTED')
+        {/* Identity data is a static summary, not disabled-looking form controls. */}
+        <dl className="report-facts-grid report-facts-static" aria-label={t('Date de identificare, doar citire','Read-only identity details')}>
+          <div className="report-fact" data-report-fact="employee">
+            <dt>{t('Nume angajat', 'Employee name')}</dt>
+            <dd>{r.employeeName || t('Nedisponibil în istoricul acestui decont', 'Not recorded for this report')}</dd>
+          </div>
+          <div className="report-fact" data-report-fact="approver">
+            <dt>{detail.approvalRouting?.routingMode === 'FinanceManual'
+              ? t('Aprobator implicit al decontului', 'Default report approver')
+              : t('Manager de aprobare (calculat automat)', 'Approval manager (calculated automatically)')}</dt>
+            <dd>{(own || r.state === 'DRAFT' || r.state === 'REJECTED')
                 ? (detail.approvalRouting?.ready
                     ? detail.approvalRouting.managerName
                       + (detail.approvalRouting.routingMode === 'Fixed'
@@ -1617,25 +1608,23 @@ function ReportDetail({
                         : ' · ' + detail.approvalRouting.dominantCostCenter)
                     : t('Responsabil neconfigurat — vezi mesajul de mai jos',
                         'Owner not configured — see details below'))
-                : detail.managerName || t('Manager neconfigurat', 'No manager assigned')
-            } />
-          </Field>
-          <Field name="LantID">
-            <input readOnly value={r.employeeWorker || t('Neconfigurat', 'Not configured')} />
-          </Field>
-          <Field name={t('Departament', 'Department')}>
-            <input
-              readOnly
-              value={
-                r.departmentCode ||
-                t(
-                  'Neconfigurat — contactează administratorul',
-                  'Not configured — contact your administrator',
-                )
-              }
-            />
-          </Field>
-        </div>
+                : detail.managerName || t('Manager neconfigurat', 'No manager assigned')}</dd>
+            <dd className="small muted">{detail.approvalRouting?.routingMode === 'FinanceManual'
+              ? t('Desemnat de Finance pentru acest decont.', 'Assigned by Finance for this report.')
+              : detail.approvalRouting?.routingMode === 'Fixed'
+              ? t('Excepție aprobată în Admin: manager fix pentru acest angajat.',
+                  'Admin-configured exception: this employee has a named approver.')
+              : t('Centrul cu cel mai mare total în RON.', 'Highest-total cost centre in RON.')}</dd>
+          </div>
+          <div className="report-fact" data-report-fact="worker">
+            <dt>LantID</dt>
+            <dd>{r.employeeWorker || t('Neconfigurat', 'Not configured')}</dd>
+          </div>
+          <div className="report-fact" data-report-fact="department">
+            <dt>{t('Departament', 'Department')}</dt>
+            <dd>{r.departmentCode || t('Neconfigurat — contactează administratorul', 'Not configured — contact your administrator')}</dd>
+          </div>
+        </dl>
         {!detail.approvalRouting?.ready && (own || r.state === 'DRAFT') && (
           <p className="issue warning" role="status">
             {t(detail.approvalRouting?.messageRo || 'Configurează responsabilul centrului de cost.',
