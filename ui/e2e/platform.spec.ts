@@ -481,12 +481,17 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.getByLabel('Tip cheltuială', {exact:true}).locator('option[value="' + cat + '"]')).toHaveCount(1);
   const receiptCenter = dialog.getByLabel('Centru de cost al bonului', {exact:true});
   expect(await receiptCenter.locator('option').count()).toBeGreaterThan(1);
-  await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toBeVisible();
+  // Missing-date feedback belongs to the save attempt, not the live VAT form.
+  await expect(dialog.locator('.receipt-save-status')).not.toBeVisible();
+  await expect(receiptDate).toHaveAttribute('aria-invalid','false');
+  await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toHaveCount(0);
   await expect(dialog.getByText(/lipsește configurarea contabilă valabilă/)).toHaveCount(0);
   await expect(dialog.getByLabel('Bază 11%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.getByLabel('Bază 21%', {exact:true})).toHaveValue('100.00');
   await expect(dialog.locator('.vat-reconstruction')).toContainText('232,00 RON');
   await assertBlocked();
+  await expect(dialog.locator('.receipt-save-status')).toContainText('Completează data bonului / documentului');
+  await expect(receiptDate).toHaveAttribute('aria-invalid','true');
   // Date outside configured VAT periods: show the printed arithmetic,
   // but no Finance-only mapping issue to the employee.
   await receiptDate.fill('2019-01-01');
@@ -496,6 +501,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(dialog.locator('.vat-reconstruction')).toContainText('232,00 RON');
   await assertBlocked();
   await receiptDate.fill(originalDate);
+  await expect(receiptDate).toHaveAttribute('aria-invalid','false');
+  await expect(dialog.locator('.receipt-save-status')).not.toContainText('Completează data bonului / documentului');
   await expect(dialog.getByText('Completează data bonului pentru a verifica TVA-ul.', {exact: true})).toHaveCount(0);
   await expect(dialog.getByLabel('Denumire furnizor', {exact:true})).toHaveValue('Synthetic CI supplier');
   await expect(dialog.getByLabel('Bază 11%', { exact: true })).toHaveAttribute('readonly', '');
