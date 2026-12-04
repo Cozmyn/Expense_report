@@ -37,6 +37,8 @@ import { Topbar } from './components/layout/Topbar';
 import { NotificationCenter, type InboxNotice } from './components/layout/NotificationCenter';
 import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPanel';
 import { Breadcrumbs } from './components/layout/Breadcrumbs';
+import { AdministrationDirectory, FinanceSettingsDirectory, WorkspaceContextNav } from './components/layout/WorkspaceDirectory';
+import { workspaceParent, workspaceEntry } from './workspaceCatalog.mjs';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
 import { LegalCenterPage, LegalFooter, isLegalPath } from './LegalCenter';
@@ -95,6 +97,7 @@ import './styles/foundation-v2.css';
 import './styles/role-workspaces-v2.css';
 import './styles/smart-data-v2.css';
 import './styles/receipt-workbench-v2.css';
+import './styles/operations-workspaces-v2.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
@@ -556,12 +559,14 @@ function App() {
     ...(role('Finance')
       ? [
           ['finance', Building2, 'Finance'],
+          ['finance-suppliers', Database, t('Furnizori și conturi ERP', 'Suppliers & ERP accounts')],
           ['posting', FileText, t('Situație contabilă', 'Accounting overview')],
           ['cards', WalletCards, t('Carduri și tranzacții', 'Cards & transactions')],
         ]
       : []),
     ...(role('Admin')
       ? [
+          ['administration', Settings, t('Centru de administrare', 'Administration centre')],
           ['settings', Database, t('Master Data', 'Master data')],
           ['imports', FileUp, t('Importuri și istoric', 'Imports & history')],
           ['users', Users, t('Utilizatori și acces', 'Users & access')],
@@ -582,7 +587,7 @@ function App() {
   const navGroups = [
     {
       title: t('Zilnic', 'Everyday tasks'),
-      ids: ['dashboard', 'reports', 'approvals', 'finance', 'cards'],
+      ids: ['dashboard', 'reports', 'approvals', 'finance', 'finance-suppliers', 'cards'],
     },
     {
       title: t('Analiză și control', 'Insights & controls'),
@@ -590,7 +595,11 @@ function App() {
     },
     {
       title: t('Administrare', 'Administration'),
-      ids: ['settings', 'imports', 'users', 'assignments', 'delegations', 'email-settings', 'finance-settings', 'erp-settings', 'policy-settings', 'jobs'],
+      ids: ['administration', 'settings', 'imports', 'users', 'assignments', 'delegations'],
+    },
+    {
+      title: t('Reguli și sistem', 'Rules & system'),
+      ids: ['email-settings', 'finance-settings', 'erp-settings', 'policy-settings', 'jobs'],
     },
     {
       title: t('Contul meu', 'My account'),
@@ -687,8 +696,8 @@ function App() {
                     key={id}
                     data-nav-id={id}
                     title={text}
-                    className={page === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'active' : ''}
-                    aria-current={page === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'page' : undefined}
+                    className={workspaceParent(page) === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'active' : ''}
+                    aria-current={workspaceParent(page) === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'page' : undefined}
                     onClick={() => {
                       P(id);
                       Mobile(false);
@@ -752,7 +761,7 @@ function App() {
             <strong>
               {page === 'detail'
                 ? (route.workspace === 'finance' ? 'Finance / ' : '') + (detail?.report.number || '')
-                : (nav.find((n) => n[0] === page)?.[2] as string)}
+                : ((nav.find((n) => n[0] === page)?.[2] as string) || (workspaceEntry(page) ? t(...workspaceEntry(page)!.label) : ''))}
             </strong>
           </Breadcrumbs>
           <div className="header-actions">
@@ -855,30 +864,24 @@ function App() {
               </Button>
             </Alert>
           )}
+          {page !== 'forbidden' && page !== 'not-found' && <WorkspaceContextNav t={t} roles={me.roles} page={page} onNavigate={P}/>}
+          {page === 'administration' && <AdministrationDirectory t={t} roles={me.roles} onNavigate={P}/>}
           {page === 'posting' && role('Finance') && (
             <PostingDashboard t={t} run={run} open={open} />
           )}
-          {page === 'finance-settings' && role('Admin') && (
-            <>
-              <PageHeader>
-                <div>
-                  <h1>{t('Configurare financiară', 'Finance settings')}</h1>
-                  <p>
-                    {t(
-                      'Monede, rotunjire, cursuri, deductibilitate auto și politici TVA. Numai administratorii pot modifica aceste reguli globale.',
-                      'Currencies, rounding, rates, vehicle deductibility and VAT policies. Only administrators can change these global rules.',
-                    )}
-                  </p>
-                </div>
-              </PageHeader>
-              <section className="panel">
-                <CurrencySettings t={t} run={run} refresh={load} />
-                <VehicleSettings t={t} run={run} refresh={load} />
-                <TaxPolicyPanel t={t} run={run} me={me} masters={masters} />
-                
-              </section>
-            </>
-          )}
+          {page === 'finance-settings' && role('Admin') && <FinanceSettingsDirectory t={t} roles={me.roles} onNavigate={P}/>}
+          {page === 'finance-currency' && role('Admin') && <>
+            <PageHeader><div><h1>{t('Configurare monede și cursuri','Currency & rate configuration')}</h1><p>{t('Reguli globale de conversie și rotunjire, cu perioade de valabilitate.','Global conversion and rounding rules, with effective periods.')}</p></div></PageHeader>
+            <section className="panel lm-operation-panel"><CurrencySettings t={t} run={run} refresh={load}/></section>
+          </>}
+          {page === 'finance-vehicles' && role('Admin') && <>
+            <PageHeader><div><h1>{t('Configurare deductibilitate auto','Vehicle deductibility configuration')}</h1><p>{t('Politici aplicate cheltuielilor auto, cu versiunile existente.','Policies applied to vehicle expenses, including existing versions.')}</p></div></PageHeader>
+            <section className="panel lm-operation-panel"><VehicleSettings t={t} run={run} refresh={load}/></section>
+          </>}
+          {page === 'finance-tax' && role('Admin') && <>
+            <PageHeader><div><h1>{t('Configurare politici TVA','VAT policy configuration')}</h1><p>{t('Ciorne, aprobare independentă și istoric.','Drafts, independent approval and history.')}</p></div></PageHeader>
+            <section className="panel lm-operation-panel"><TaxPolicyPanel t={t} run={run} me={me} masters={masters}/></section>
+          </>}
           {page === 'dashboard' && (
             <>
               <PageHeader>
@@ -1073,9 +1076,7 @@ function App() {
                     edit={(id:string)=>openFinance(id,true)} masters={masters} label={label}
                     view={financeQueueView} onView={FinanceQueueView}
                     openOverview={()=>P('finance-overview')} />
-                  <details className="panel finance-supplier-work"><summary>{t('Furnizori de completat și conturi ERP','Suppliers to resolve and ERP accounts')}</summary>
-                    <FinanceQueue t={t} run={run} />
-                  </details>
+                  {/* Supplier operations have a separate permission-gated destination. */}
                 </>
               )}
             </>
@@ -1123,25 +1124,34 @@ function App() {
           )}
           {page === 'profile' && <ProfilePage me={me as any} lang={lang} setLanguage={L} />}{' '}
           {page === 'reporting' && <Reporting t={t} run={run} open={open} />}{' '}
-          {page === 'assignments' && <Assignments t={t} run={run} />}{' '}
+          {page === 'assignments' && <Assignments key="organization" section="organization" t={t} run={run} />}{' '}
+          {page === 'cost-centre-owners' && <Assignments key="owners" section="owners" t={t} run={run} />}
           {page === 'settings' && <MasterPage key="master" section="master" t={t} run={run} refresh={load} onImport={()=>P('imports')} />}
           {page === 'imports' && <MasterPage key="imports" section="import" t={t} run={run} refresh={load} onManual={()=>P('settings')} />}
-          {page === 'email-settings' && <>
-            <EmailSettings t={t} run={run} statusEnabled={!sessionExpired} />
-            <MasterPage key="notifications" section="notifications" t={t} run={run} refresh={load} />
-          </>}
-          {page === 'erp-settings' && <>
-            <MasterPage key="erp" section="erp" t={t} run={run} refresh={load} />
-            <section className="panel"><FinanceAcceptancePanel t={t} run={run} masters={masters} me={me} /></section>
+          {page === 'email-settings' && <EmailSettings t={t} run={run} statusEnabled={!sessionExpired} />}
+          {page === 'notification-rules' && <MasterPage key="notifications" section="notifications" t={t} run={run} refresh={load} />}
+          {page === 'erp-settings' && <MasterPage key="erp" section="erp" t={t} run={run} refresh={load} />}
+          {page === 'erp-acceptance' && <>
+            <PageHeader><div><h1>{t('Control și acceptanță ERP','ERP controls & acceptance')}</h1><p>{t('Verifică dovezile și înregistrează acceptanța doar cu drepturile existente.','Review evidence and record acceptance only with existing permissions.')}</p></div></PageHeader>
+            <section className="panel lm-operation-panel"><FinanceAcceptancePanel t={t} run={run} masters={masters} me={me}/></section>
           </>}
           {page === 'policy-settings' && <MasterPage key="policies" section="policies" t={t} run={run} refresh={load} />}
           {page === 'users' && <UsersPage t={t} run={run} />}
+          {page === 'employee-import' && <>
+            <PageHeader><div><h1>{t('Import angajați și manageri','Import employees and managers')}</h1><p>{t('Verifică fișierul, previzualizarea și consecințele înainte de confirmare.','Review the file, preview and consequences before confirmation.')}</p></div></PageHeader>
+            <EmployeeImport t={t} run={run} refresh={load}/>
+          </>}
+          {page === 'finance-suppliers' && <FinanceQueue t={t} run={run} />}
           {page === 'cards' && (
             <Reconciliation t={t} masters={masters} label={label} run={run} open={open} />
           )}
           {page === 'delegations' && <DelegationPage t={t} run={run} />}
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
-          {page === 'jobs' && <><JobsPage t={t} run={run} busy={busy} statusEnabled={!sessionExpired} /><SupplierTemplates t={t} run={run} /></>}
+          {page === 'jobs' && <JobsPage t={t} run={run} busy={busy} statusEnabled={!sessionExpired} />}
+          {page === 'ocr-templates' && <>
+            <PageHeader><div><h1>{t('Șabloane OCR furnizori','Supplier OCR layouts')}</h1><p>{t('Gestionează versiunile și dovezile verificate, separat de starea operațională OCR.','Manage revisions and verified evidence, separate from operational OCR status.')}</p></div></PageHeader>
+            <SupplierTemplates t={t} run={run}/>
+          </>}
 
     </AppLayout>
   );

@@ -215,7 +215,7 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
       <div className="page-heading">
         <div>
           <span className="eyebrow">{t('CONFIGURARE', 'CONFIGURATION')}</span>
-          {section === 'notifications' ? <h2>{t('Reguli de notificare','Notification rules')}</h2> :
+          {section === 'notifications' ? <h1>{t('Reguli de notificare','Notification rules')}</h1> :
             <h1>{section === 'import' ? t('Importuri și istoric','Imports & history') :
               section === 'erp' ? t('Configurare ERP','ERP settings') :
               section === 'policies' ? t('Politici și reguli','Policies & rules') :
@@ -557,7 +557,7 @@ export function UsersPage({ t, run }: Any) {
           </p>
         </div>
       </div>
-      <details className="panel admin-import"><summary>{t('Import angajați și manageri', 'Import employees and managers')}</summary><EmployeeImport t={t} run={run} refresh={load} /></details>
+      {/* Employee imports are now a separate Admin destination. */}
       <section className={'panel admin-users-layout lm-data-view '+(editorOpen?'has-editor':'')}>
         <div className="admin-users-list">
         <section className="admin-user-search" aria-label={t('Căutare utilizatori', 'User search')}>

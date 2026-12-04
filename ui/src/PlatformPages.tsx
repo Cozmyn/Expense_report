@@ -135,7 +135,8 @@ function CostCenterOwnerImport({ t, run, refresh }: Any) {
     </section>
   );
 }
-export function Assignments({ t, run }: Any) {
+export function Assignments({ t, run, section = 'organization' }: Any) {
+  const ownerPage=section==='owners';
   const [rows, R] = useState<Any[]>([]),
     [users, U] = useState<Any[]>([]),
     [costCentres, CC] = useState<Any[]>([]),
@@ -154,8 +155,9 @@ export function Assignments({ t, run }: Any) {
     [end, E] = useState(new Date().toISOString().slice(0, 10));
   const load = async () => {
     const [assignments, users, owners, masters] = await Promise.all([
-      api('/admin/assignments'), api('/admin/users'),
-      api('/admin/cost-center-owners'), api('/configuration/masters'),
+      ownerPage ? Promise.resolve([]) : api('/admin/assignments'), api('/admin/users'),
+      ownerPage ? api('/admin/cost-center-owners') : Promise.resolve([]),
+      ownerPage ? api('/configuration/masters') : Promise.resolve([]),
     ]);
     R(assignments);
     U(users);
@@ -171,12 +173,13 @@ export function Assignments({ t, run }: Any) {
   return (
     <section className="panel lm-data-view">
       <h1>
-        {t('Alocări și responsabili pe centre de cost', 'Assignments and cost-centre owners')}
+        {ownerPage ? t('Responsabili pe centre de cost','Cost-centre approval owners') : t('Alocări organizaționale','Organization assignments')}
       </h1>
       <p className="small muted">{t(
         'Responsabilul de aprobare se alege din proprietarul centrului de cost, nu din managerul organizațional. Pentru mai multe centre se însumează cheltuielile în RON pentru fiecare centru.',
         'Approval follows the cost centre owner, not the organisational manager. Multiple receipt amounts are summed in RON by cost centre.'
       )}</p>
+      {!ownerPage && <>
       <h2>{t('Alocări organizaționale (independente de aprobare)', 'Organisation assignments (not approval routing)')}</h2>
       <form
         onSubmit={(e) => {
@@ -241,6 +244,8 @@ export function Assignments({ t, run }: Any) {
         </div>
         <button className="primary">{t('Creează alocarea', 'Create assignment')}</button>
       </form>
+      </>}
+      {ownerPage && <>
       <CostCenterOwnerImport t={t} run={run} refresh={load} />
       <section className="cost-centre-ownership" aria-label={t('Manageri responsabili de centrele de cost', 'Cost centre owner managers')}>
         <h2>{t('Responsabili pentru aprobarea deconturilor', 'Expense approval owners')}</h2>
@@ -297,6 +302,9 @@ export function Assignments({ t, run }: Any) {
           'There are no active cost centres. Configure the master list first.'
         )}</p>}
       </section>
+      </>}
+      {!ownerPage && <>
+      <h2>{t('Istoricul alocărilor','Assignment history')}</h2>
       <Field name={t('Data închiderii unei alocări', 'Assignment end date')}>
         <input type="date" value={end} onChange={(e) => E(e.target.value)} />
       </Field>
@@ -326,6 +334,7 @@ export function Assignments({ t, run }: Any) {
           </button>
         </div>
       ))}
+      </>}
     </section>
   );
 }
