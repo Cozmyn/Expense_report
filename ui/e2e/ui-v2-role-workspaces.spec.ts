@@ -59,6 +59,21 @@ test('authorized navigation search, reversible desktop rail and mobile navigatio
     await expect(query).toBeHidden();
     await expect(nav.getByRole('button', { name: 'Deconturi', exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('ui-v2-workspace-compact.png'), fullPage: true });
+    // The failed trace resolved the second click to aria-pressed=false before
+    // activation: screenshot/viewport changes had reset the preference.
+    await expect(density).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.lm-sidebar')).toHaveCSS('width', '80px');
+    // Exercise a real mobile breakpoint, not a timing workaround.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(density).toBeHidden();
+    await openMenu.click();
+    await expect(query).toBeVisible();
+    await expect(nav.getByRole('button', { name: 'Deconturi', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Închide meniul', exact: true }).click();
+    await page.setViewportSize({ width, height: 844 });
+    await expect(density).toBeVisible();
+    await expect(density).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.lm-sidebar')).toHaveCSS('width', '80px');
     await density.click();
     await expect(density).toHaveAttribute('aria-pressed', 'false');
     await expect(query).toBeVisible();

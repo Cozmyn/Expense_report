@@ -132,16 +132,16 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
       <details className="lm-report-display-options">
         <summary><SlidersHorizontal size={18} aria-hidden="true" />{t('Opțiuni de afișare', 'Display options')}<ChevronDown className="lm-display-chevron" size={16} aria-hidden="true" /></summary>
         <div className="lm-report-display-grid">
-          <label><span>{t('Mod de afișare', 'View mode')}</span><NativeSelect value={view} onChange={event => View(event.target.value)}>
+          <label><span>{t('Mod de afișare', 'View mode')}</span><NativeSelect aria-label={t('Mod de afișare', 'View mode')} value={view} onChange={event => View(event.target.value)}>
             <option value="auto">{t('Automat', 'Automatic')}</option>
             <option value="table">{t('Tabel', 'Table')}</option>
             <option value="cards">{t('Carduri', 'Cards')}</option>
           </NativeSelect></label>
-          <label><span>{t('Densitate tabel', 'Table density')}</span><NativeSelect value={density} onChange={event => Density(event.target.value === 'compact' ? 'compact' : 'comfort')}>
+          <label><span>{t('Densitate tabel', 'Table density')}</span><NativeSelect aria-label={t('Densitate tabel', 'Table density')} value={density} onChange={event => Density(event.target.value === 'compact' ? 'compact' : 'comfort')}>
             <option value="comfort">{t('Confortabil', 'Comfortable')}</option>
             <option value="compact">{t('Compact', 'Compact')}</option>
           </NativeSelect></label>
-          <label><span>{t('Deconturi pe pagină', 'Reports per page')}</span><NativeSelect value={pageSize} onChange={event => { PageSize(event.target.value); PageIndex(0); }}>
+          <label><span>{t('Deconturi pe pagină', 'Reports per page')}</span><NativeSelect aria-label={t('Deconturi pe pagină', 'Reports per page')} value={pageSize} onChange={event => { PageSize(event.target.value); PageIndex(0); }}>
             {['10','25','50','100'].map(size => <option key={size} value={size}>{size}</option>)}
             <option value="all">{t('Toate', 'All')}</option>
           </NativeSelect></label>

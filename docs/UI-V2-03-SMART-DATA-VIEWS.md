@@ -36,3 +36,7 @@ Base: Step 2 branch `4c019f165e864b016b9f400e44787da120ba49c1`. The original Ste
 
 ## Reversibility
 Three small functional commits separate list controls, chart wiring, and Finance/reporting presentation; this verification commit adds tests and focused accessibility fixes. Revert changes in reverse order if necessary. Backend routes, financial and export logic remain owned by existing code. Continue to Steps 4–6 only after review of relevant regressions.
+
+## CI repair (run 47432857576)
+
+81 browser tests passed; five failed (three distinct causes). The dependent sidebar test reset its state between capture and second click; integrate the Step 2 root-cause commit with both histories. The exact label locators for display mode, density and page size failed despite the controls being rendered in the accessibility snapshot; give the native selects explicit localized accessible names and keep the original assertions. Both Finance tests had completed all interaction assertions but rejected the existing GET /api/finance/vendors, which was missing from the fixture. Add only that known read response to the synthetic fixture; all other unexpected reads and all writes still fail. No production API or export change. Re-run both project variants and the full exact-head pipeline; no claim that CI passed before it completes.

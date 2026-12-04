@@ -50,9 +50,14 @@ test('large scoped report list: views, exact order, pagination, search, empty st
   await expect(list.locator('tbody tr')).toHaveCount(50);
   await expect(list.locator('tbody')).not.toContainText('PRIVATE-OTHER');
   await list.locator('.lm-report-display-options > summary').click();
+  await expect(list.locator('.lm-report-display-options')).toHaveAttribute('open','');
   const view = list.getByLabel('Mod de afișare',{exact:true});
   const density = list.getByLabel('Densitate tabel',{exact:true});
   const size = list.getByLabel('Deconturi pe pagină',{exact:true});
+  // Assert the accessible names explicitly; do not bypass the label contract.
+  await expect(view).toBeVisible();
+  await expect(density).toBeVisible();
+  await expect(size).toBeVisible();
   await view.selectOption('cards');
   await expect(list.locator('.report-cards')).toBeVisible();
   await expect(list.locator('.report-list-table')).toBeHidden();
@@ -158,7 +163,7 @@ test('Finance details and active filters preserve cross-page ERP eligibility and
     employeeName:i<20?'Employee A':'Employee B',employeeWorker:'WORKER',costCenter:'CC-123',
     receipts:2,approvers:[{name:'Manager fixture',approved:true}],payments:['Personal'],cardIds:[],
   }));
-  const unexpected=await fixture(page,['Finance'],[],{'/api/finance/workspace':financeRows});
+  const unexpected=await fixture(page,['Finance'],[],{'/api/finance/workspace':financeRows,'/api/finance/vendors':[]});
   await page.goto('/finance');
   await page.locator('[data-worklist="erp"]').click();
   const table=page.locator('.finance-focus-table');

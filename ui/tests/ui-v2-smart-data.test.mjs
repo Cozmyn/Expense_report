@@ -80,6 +80,9 @@ test('presentation and drill-down do not change finance selection, export, or AP
   assert.match(list,/chartFilter.*onClearChartFilter/);
   assert.match(list,/reportPage\(shown, pageIndex/);
   assert.match(list,/aria-sort=\{order === 'newest'/);
+  for (const [label, value] of [['View mode','view'],['Table density','density'],['Reports per page','pageSize']]) {
+    assert.ok(list.includes("'" + label + "')} value={" + value + "}"), label);
+  }
   assert.match(list,/shown.length > 0 && <DataTable/);
   assert.doesNotMatch(read('src/reportView.mjs')+read('src/reportingView.mjs'),/\b(?:fetch|api|localStorage|sessionStorage)\s*\(/);
   assert.match(finance,/const exportable=selected\.filter\(r=>r\.state==='READY_FOR_ERP'&&r\.canExport===true\)/);
