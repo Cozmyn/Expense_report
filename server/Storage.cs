@@ -434,7 +434,7 @@ public class Worker(
                 MailKit.Security.SecureSocketOptions.StartTls,
                 ct
             );
-            if (config["Smtp:Username"] is string user)
+            if (config["Smtp:Username"] is string user && !string.IsNullOrWhiteSpace(user))
                 await client.AuthenticateAsync(
                     user,
                     config["Smtp:Password"] ?? throw new InvalidOperationException("SMTP password missing"),
