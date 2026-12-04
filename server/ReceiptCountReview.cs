@@ -55,7 +55,7 @@ public static class ReceiptCountReview
                 await Api.Atomic(db, c, input, async () =>
                 {
                     var report = await svc.Version(id, input.Version, c.User);
-                    OcrAccess.RequireTools(report, c.User);
+                    OcrAccess.RequireIntake(report, c.User, Mode);
                     svc.Edit(report, c.User, input.Reason);
                     var source = report.Attachments.SingleOrDefault(a => a.Id == document && !a.Archived);
                     Guard.Require(source != null && source.Capture && source.ReceiptMode == Mode && source.Scan == "Clean",
