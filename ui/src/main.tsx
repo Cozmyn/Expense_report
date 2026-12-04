@@ -1124,8 +1124,8 @@ function App() {
           )}
           {page === 'profile' && <ProfilePage me={me as any} lang={lang} setLanguage={L} />}{' '}
           {page === 'reporting' && <Reporting t={t} run={run} open={open} />}{' '}
-          {page === 'assignments' && <Assignments key="organization" section="organization" t={t} run={run} />}{' '}
-          {page === 'cost-centre-owners' && <Assignments key="owners" section="owners" t={t} run={run} />}
+          {page === 'assignments' && <Assignments key="organization" section="organization" t={t} run={run} busy={busy} />}{' '}
+          {page === 'cost-centre-owners' && <Assignments key="owners" section="owners" t={t} run={run} busy={busy} />}
           {page === 'settings' && <MasterPage key="master" section="master" t={t} run={run} refresh={load} onImport={()=>P('imports')} />}
           {page === 'imports' && <MasterPage key="imports" section="import" t={t} run={run} refresh={load} onManual={()=>P('settings')} />}
           {page === 'email-settings' && <EmailSettings t={t} run={run} statusEnabled={!sessionExpired} />}
@@ -1145,7 +1145,7 @@ function App() {
           {page === 'cards' && (
             <Reconciliation t={t} masters={masters} label={label} run={run} open={open} />
           )}
-          {page === 'delegations' && <DelegationPage t={t} run={run} />}
+          {page === 'delegations' && <DelegationPage t={t} run={run} busy={busy} />}
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
           {page === 'jobs' && <JobsPage t={t} run={run} busy={busy} statusEnabled={!sessionExpired} />}
           {page === 'ocr-templates' && <>

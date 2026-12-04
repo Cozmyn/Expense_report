@@ -12,6 +12,8 @@ import { Search, ChevronLeft, ChevronRight, ArrowDown, X } from 'lucide-react';
 import { TableHeader, TableBody, TableRow, TableHead, TableCell } from './components/ui/table';
 import { NativeSelect } from './components/ui/select';
 import { Input } from './components/ui/input';
+import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
+import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 type Any = Record<string, any>;
 export function Comments({ detail, t, run, refresh, allowed }: Any) {
   const [text, T] = useState(''),
@@ -135,7 +137,7 @@ function CostCenterOwnerImport({ t, run, refresh }: Any) {
     </section>
   );
 }
-export function Assignments({ t, run, section = 'organization' }: Any) {
+export function Assignments({ t, run, section = 'organization', busy = false }: Any) {
   const ownerPage=section==='owners';
   const [rows, R] = useState<Any[]>([]),
     [users, U] = useState<Any[]>([]),
@@ -152,8 +154,12 @@ export function Assignments({ t, run, section = 'organization' }: Any) {
       to: '',
       reason: '',
     }),
-    [end, E] = useState(new Date().toISOString().slice(0, 10));
+    [end, E] = useState(new Date().toISOString().slice(0, 10)),
+    [endReason, EndReason] = useState(''),
+    [query, Query] = useState(''),[page, Page] = useState(0),[scope, Scope] = useState('all'),
+    [loaded, Loaded] = useState(false),[failed, Failed] = useState(false);
   const load = async () => {
+    try {
     const [assignments, users, owners, masters] = await Promise.all([
       ownerPage ? Promise.resolve([]) : api('/admin/assignments'), api('/admin/users'),
       ownerPage ? api('/admin/cost-center-owners') : Promise.resolve([]),
@@ -166,12 +172,38 @@ export function Assignments({ t, run, section = 'organization' }: Any) {
     CC(masters.filter((m: Any) =>
       m.kind === 'costCenters' && m.active && m.from <= today && (!m.to || m.to >= today))
       .sort((a: Any, b: Any) => a.code.localeCompare(b.code)));
+    Loaded(true);Failed(false);
+    }catch(error){Failed(true);throw error;}
   };
   useEffect(() => {
     run(load);
   }, []);
+  const day=new Date().toISOString().slice(0,10);
+  const userById=new Map(users.map(user=>[user.id,user]));
+  const ownerByCode=new Map(owners.map(owner=>[owner.costCenterCode,owner]));
+  const hasOwner=(centre:Any)=>{
+    const saved=ownerByCode.get(centre.code);
+    const user=saved&&userById.get(saved.managerId);
+    return !!user?.active&&user.roles?.includes('Manager');
+  };
+  const effective=(row:Any)=>row.active!==false&&row.from<=day&&(!row.to||row.to>=day);
+  const centres=costCentres.filter(centre=>workspaceTextMatches([centre.code,centre.nameRo,centre.nameEn,userById.get(ownerByCode.get(centre.code)?.managerId)?.name],query)&&
+    (scope==='all'||(scope==='attention'?!hasOwner(centre):hasOwner(centre))));
+  const assignments=rows.filter(row=>workspaceTextMatches([userById.get(row.userId)?.name,userById.get(row.managerId)?.name,row.organizationCode,row.from,row.to],query)&&
+    (scope==='all'||(scope==='active'?effective(row):!effective(row))));
+  const result=workspacePageWindow(ownerPage?centres:assignments,page,25);
+  const locked=busy||!loaded||failed;
+  const counts=ownerPage?[costCentres.length,costCentres.filter(hasOwner).length,costCentres.filter(c=>!hasOwner(c)).length]:[rows.length,rows.filter(effective).length,rows.filter(r=>!effective(r)).length];
+  const changeScope=(value:string)=>{Scope(value);Page(0);};
+  const listControls=<>
+    <div className="actions lm-operation-scopes" role="group" aria-label={t('Filtru listă','List filter')}>
+      {[['all',t('Toate','All'),counts[0]], [ownerPage?'assigned':'active',ownerPage?t('Cu manager activ','With active manager'):t('În vigoare','Effective'),counts[1]],
+      [ownerPage?'attention':'other',ownerPage?t('Necesită verificare','Needs review'):t('În afara perioadei active','Outside active period'),counts[2]]].map(([value,label,count])=><button type="button" className="secondary" key={String(value)} aria-pressed={scope===value} disabled={busy} onClick={()=>changeScope(String(value))}>{label} ({loaded?count:'—'})</button>)}
+    </div>
+    <WorkspaceSearch t={t} label={ownerPage?t('Caută centru de cost sau manager','Search cost centre or manager'):t('Caută angajat, manager, organizație sau dată','Search employee, manager, organization or date')} value={query} onChange={v=>{Query(v);Page(0);}} disabled={busy}/>
+  </>;
   return (
-    <section className="panel lm-data-view">
+    <section className="panel lm-data-view lm-assignments-workspace">
       <h1>
         {ownerPage ? t('Responsabili pe centre de cost','Cost-centre approval owners') : t('Alocări organizaționale','Organization assignments')}
       </h1>
@@ -179,28 +211,33 @@ export function Assignments({ t, run, section = 'organization' }: Any) {
         'Responsabilul de aprobare se alege din proprietarul centrului de cost, nu din managerul organizațional. Pentru mai multe centre se însumează cheltuielile în RON pentru fiecare centru.',
         'Approval follows the cost centre owner, not the organisational manager. Multiple receipt amounts are summed in RON by cost centre.'
       )}</p>
+      {failed&&<p role="alert" className="issue warning">{t('Datele nu au putut fi actualizate. Modificările sunt blocate până la o citire reușită.','Data could not be refreshed. Changes are blocked until a successful read.')}</p>}
+      {!loaded&&!failed&&<p role="status">{t('Se încarcă datele…','Loading data…')}</p>}
+      <button type="button" className="secondary" disabled={busy} onClick={()=>run(load)}>{t('Actualizează datele','Refresh data')}</button>
       {!ownerPage && <>
       <h2>{t('Alocări organizaționale (independente de aprobare)', 'Organisation assignments (not approval routing)')}</h2>
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if(locked||!form.userId||!form.managerId||form.userId===form.managerId||form.reason.trim().length<3||(form.to&&form.to<form.from))return;
           run(async () => {
             await api('/admin/assignments', 'POST', { ...form, to: form.to || null });
             await load();
           });
         }}
       >
+        <fieldset disabled={locked} className="lm-operation-fieldset">
         <div className="form-grid">
           {['userId', 'managerId'].map((k) => (
             <Field key={k} name={k === 'userId' ? t('Angajat', 'Employee') : t('Manager organizațional', 'Organisational manager')}>
               <select
                 required
                 value={form[k]}
-                onChange={(e) => F({ ...form, [k]: e.target.value })}
+                onChange={(e) => F({...form,[k]:e.target.value,...(k==='userId'&&e.target.value===form.managerId?{managerId:''}:{})})}
               >
                 <option value="">{t('Selectează', 'Select')}</option>
                 {users
-                  .filter((u) => u.active && (k === 'userId' || u.roles.includes('Manager')))
+                  .filter((u) => u.active && (k === 'userId' || (u.roles.includes('Manager')&&u.id!==form.userId)))
                   .map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name}
@@ -227,6 +264,8 @@ export function Assignments({ t, run, section = 'organization' }: Any) {
               <input
                 type={['from', 'to'].includes(k) ? 'date' : 'text'}
                 required={['from', 'reason'].includes(k)}
+                min={k==='to'?form.from:undefined}
+                minLength={k==='reason'?3:undefined}
                 value={form[k]}
                 onChange={(e) => F({ ...form, [k]: e.target.value })}
               />
@@ -242,33 +281,39 @@ export function Assignments({ t, run, section = 'organization' }: Any) {
             </select>
           </Field>
         </div>
-        <button className="primary">{t('Creează alocarea', 'Create assignment')}</button>
+        <button className="primary" disabled={locked||!form.userId||!form.managerId||form.reason.trim().length<3||!!(form.to&&form.to<form.from)}>{t('Creează alocarea', 'Create assignment')}</button>
+        </fieldset>
       </form>
       </>}
       {ownerPage && <>
-      <CostCenterOwnerImport t={t} run={run} refresh={load} />
+      <details className="lm-operation-disclosure"><summary>{t('Import responsabilități din fișier','Import ownership from file')}</summary>
+        <CostCenterOwnerImport t={t} run={run} refresh={load}/>
+      </details>
       <section className="cost-centre-ownership" aria-label={t('Manageri responsabili de centrele de cost', 'Cost centre owner managers')}>
         <h2>{t('Responsabili pentru aprobarea deconturilor', 'Expense approval owners')}</h2>
         <p className="small muted">{t(
           'Fiecare centru de cost trebuie să aibă un manager activ cu rol Manager. Salvează modificările cu motiv; deconturile aflate în aprobare vor fi rerutate când responsabilul se schimbă.',
           'Every cost centre requires an active Manager owner. Record a reason when assigning one; pending approvals are rerouted when ownership changes.'
         )}</p>
+        {listControls}
         <Field name={t('Motivul modificării responsabilului', 'Reason for changing owner')}>
-          <input type="text" value={ownerReason} required
+          <input type="text" value={ownerReason} required disabled={locked}
             onChange={(e) => OwnerReason(e.target.value)} />
         </Field>
         <div className="cost-centre-owner-list">
-          {costCentres.map((centre: Any) => {
-            const saved = owners.find((o: Any) => o.costCenterCode === centre.code);
+          {result.rows.map((centre: Any) => {
+            const saved = ownerByCode.get(centre.code);
             const selected = chosenOwners[centre.code] ?? saved?.managerId ?? '';
             return (
               <div className="cost-centre-owner-row" key={centre.id}>
                 <div>
                   <strong>{centre.code}</strong>
                   <p className="small muted">{t(centre.nameRo, centre.nameEn)}</p>
+                  <span className="lm-operation-status" data-tone={hasOwner(centre)?'success':'warning'}>{hasOwner(centre)?t('Manager activ','Active manager'):t('Responsabil de verificat','Owner needs review')}</span>
+                  {chosenOwners[centre.code]!=null&&chosenOwners[centre.code]!==saved?.managerId&&<small>{t('Modificare nesalvată','Unsaved change')}</small>}
                 </div>
                 <Field name={t('Manager responsabil', 'Responsible manager')}>
-                  <select value={selected}
+                  <select value={selected} disabled={locked}
                     aria-label={t('Manager pentru ', 'Manager for ') + centre.code}
                     onChange={(e) => ChooseOwners((old) => ({ ...old, [centre.code]: e.target.value }))}>
                     <option value="">{t('Alege managerul', 'Choose owner')}</option>
@@ -277,8 +322,10 @@ export function Assignments({ t, run, section = 'organization' }: Any) {
                   </select>
                 </Field>
                 <button type="button" className="secondary"
-                  disabled={!selected || ownerReason.trim().length < 3 || selected === saved?.managerId}
-                  onClick={() => run(async () => {
+                  disabled={locked||!selected || !userById.get(selected)?.active || !userById.get(selected)?.roles?.includes('Manager') || ownerReason.trim().length < 3 || selected === saved?.managerId}
+                  onClick={() => {
+                    if(!window.confirm(t('Schimbi responsabilul pentru ','Change approval owner for ')+centre.code+' → '+userById.get(selected)?.name+'? '+t('Aprobările în așteptare pot fi rerutate.','Pending approvals may be rerouted.')))return;
+                    run(async () => {
                     await api('/admin/cost-center-owners/' + encodeURIComponent(centre.code), 'PUT', {
                       costCenterCode: centre.code,
                       managerId: selected,
@@ -290,14 +337,16 @@ export function Assignments({ t, run, section = 'organization' }: Any) {
                       delete next[centre.code];
                       return next;
                     });
-                  })}>
+                  });}}>
                   {t('Salvează responsabilul', 'Save owner')}
                 </button>
               </div>
             );
           })}
         </div>
-        {!costCentres.length && <p className="issue warning">{t(
+        {loaded&&result.total===0&&costCentres.length>0&&<p className="muted">{t('Niciun centru nu corespunde filtrelor.','No cost centres match the filters.')}</p>}
+        {loaded&&<WorkspacePager t={t} window={result} label={t('centre de cost','cost centres')} onPage={Page} disabled={busy}/>}
+        {loaded&&!costCentres.length && <p className="issue warning">{t(
           'Nu există centre de cost active. Configurează întâi nomenclatorul.',
           'There are no active cost centres. Configure the master list first.'
         )}</p>}
@@ -305,35 +354,45 @@ export function Assignments({ t, run, section = 'organization' }: Any) {
       </>}
       {!ownerPage && <>
       <h2>{t('Istoricul alocărilor','Assignment history')}</h2>
+      {listControls}
+      <div className="form-grid">
       <Field name={t('Data închiderii unei alocări', 'Assignment end date')}>
-        <input type="date" value={end} onChange={(e) => E(e.target.value)} />
+        <input type="date" value={end} disabled={locked} onChange={(e) => E(e.target.value)} />
       </Field>
-      {rows.map((a) => (
+      <Field name={t('Motivul închiderii alocării','Assignment closure reason')}>
+        <input value={endReason} disabled={locked} onChange={e=>EndReason(e.target.value)} minLength={3}/>
+      </Field>
+      </div>
+      {result.rows.map((a) => (
         <div className="simple-row" key={a.id}>
           <span>
-            {users.find((u) => u.id === a.userId)?.name} →{' '}
-            {users.find((u) => u.id === a.managerId)?.name}
+            {userById.get(a.userId)?.name||t('Cont indisponibil','Account unavailable')} →{' '}
+            {userById.get(a.managerId)?.name||t('Cont indisponibil','Account unavailable')}
             <small>
-              {a.from} → {a.to || '∞'} · {a.organizationCode}
+              {displayDate(a.from,t)} → {a.to?displayDate(a.to,t):'∞'} · {a.organizationCode}
+              {' · '}{effective(a)?t('În vigoare','Effective'):t('În afara perioadei active','Outside active period')}
             </small>
           </span>
           <button
             className="secondary"
-            disabled={form.reason.length < 3}
-            onClick={() =>
+            disabled={locked||endReason.trim().length<3||!end||end<a.from||!!(a.to&&end>=a.to)}
+            onClick={() => {
+              if(!window.confirm(t('Închizi perioada alocării pentru ','Close assignment period for ')+(userById.get(a.userId)?.name||a.userId)+' · '+displayDate(end,t)+'?'))return;
               run(async () => {
                 await api('/admin/assignments/' + a.id + '/retire', 'POST', {
                   to: end,
-                  reason: form.reason,
+                  reason: endReason.trim(),
                 });
                 await load();
-              })
-            }
+              });
+            }}
           >
             {t('Închide perioada', 'Close period')}
           </button>
         </div>
       ))}
+      {loaded&&!result.total&&<p className="muted">{t('Nicio alocare nu corespunde filtrelor.','No assignments match the filters.')}</p>}
+      {loaded&&<WorkspacePager t={t} window={result} label={t('alocări','assignments')} onPage={Page} disabled={busy}/>}
       </>}
     </section>
   );
@@ -665,25 +724,40 @@ export function AuditSearch({ t, run }: Any) {
     return entry ? t(entry[0], entry[1]) : eventTitle(action,t);
   };
   const [rows, R] = useState<Any[]>([]),
-    [filter, F] = useState<Any>({ q: '', actor: '', action: '', from: '', to: '' });
-  const query = () =>
+    [filter, F] = useState<Any>({ q: '', actor: '', action: '', from: '', to: '' }),
+    [applied, Applied]=useState<Any|null>(null),[page,Page]=useState(0),[loading,Loading]=useState(false),[failed,Failed]=useState(false);
+  const requestId=useRef(0);
+  const query = (values:Any) =>
     new URLSearchParams(
-      Object.fromEntries(Object.entries(filter).filter(([, value]) => !!value)) as Record<
+      Object.fromEntries(Object.entries(values).filter(([, value]) => !!value)) as Record<
         string,
         string
       >,
     ).toString();
-  const load = () => api('/audit?' + query()).then(R);
+  const load = async (values:Any={...filter}) => {
+    const id=++requestId.current;
+    Loading(true);Failed(false);
+    try {
+      const result=await api<Any[]>('/audit?'+query(values));
+      if(!Array.isArray(result))throw Error('Invalid audit response');
+      if(id===requestId.current){R(result);Applied({...values});Page(0);}
+    }catch(error){if(id===requestId.current)Failed(true);throw error;}
+    finally{if(id===requestId.current)Loading(false);}
+  };
   useEffect(() => {
-    run(load);
+    run(()=>load());
+    return ()=>{requestId.current++;};
   }, []);
+  const dirty=!applied||query(applied)!==query(filter);
+  const invalid=!!(filter.from&&filter.to&&filter.from>filter.to);
+  const result=workspacePageWindow(rows,page,25);
   return (
     <section className="panel lm-data-view">
       <h1>{t('Jurnal de audit', 'Audit log')}</h1>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run(load);
+          if(!invalid&&!loading)run(()=>load());
         }}
       >
         <div className="form-grid">
@@ -707,26 +781,31 @@ export function AuditSearch({ t, run }: Any) {
           ))}
         </div>
         <div className="actions">
-          <button className="primary">{t('Caută în audit', 'Search audit')}</button>
-          <a className="secondary" href={'/api/audit/export?' + query()}>
+          <button className="primary" disabled={loading||invalid}>{t('Caută în audit', 'Search audit')}</button>
+          <a className="secondary" aria-disabled={dirty||loading||failed} href={!dirty&&!loading&&!failed&&applied?'/api/audit/export?' + query(applied):undefined}>
             {t('Exportă auditul filtrat CSV', 'Export filtered audit CSV')}
           </a>
-          <button type="button" className="secondary" onClick={() => {
-            F({ q: '', actor: '', action: '', from: '', to: '' });
-            run(() => api('/audit').then(R));
+          <button type="button" className="secondary" disabled={loading} onClick={() => {
+            const blank={ q: '', actor: '', action: '', from: '', to: '' };
+            F(blank);
+            run(()=>load(blank));
           }}>
             {t('Resetează și afișează toate', 'Reset and show all')}
           </button>
         </div>
       </form>
+      {invalid&&<p className="issue warning" role="status">{t('Data finală trebuie să fie după data inițială.','The end date must not precede the start date.')}</p>}
+      {dirty&&applied&&!loading&&<p className="small muted" role="status">{t('Filtrele au fost modificate. Aplică-le înainte de export; lista păstrează ultima căutare.','Filters changed. Apply them before exporting; the list retains the last search.')}</p>}
+      {loading&&<p role="status">{t('Se încarcă auditul…','Loading audit…')}</p>}
+      {failed&&<p role="alert" className="issue warning">{t('Căutarea nu a reușit. Rezultatele anterioare pot fi depășite.','Search failed. Previous results may be stale.')}</p>}
       <p className="small muted" role="status">
-        {rows.length} {t('evenimente afișate', 'events shown')}.{' '}
+        {applied?rows.length:'—'} {t('evenimente în rezultatul citit', 'events in the retrieved result')}.{' '}
         {t(
           'Maximum 1.000 evenimente afișate; exportul include maximum 50.000.',
           'Up to 1,000 displayed events; export includes up to 50,000.',
         )}
       </p>
-      <div className="table-wrap">
+      <div className="table-wrap" role="region" aria-label={t('Rezultate audit','Audit results')} tabIndex={0}>
         <table>
           <thead>
             <tr>
@@ -738,7 +817,7 @@ export function AuditSearch({ t, run }: Any) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((a) => (
+            {result.rows.map((a) => (
               <tr key={a.id}>
                 <td>{displayDateTime(a.at,t)}</td>
                 <td>{a.actorName || t('Cont indisponibil', 'Account unavailable')}</td>
@@ -773,6 +852,8 @@ export function AuditSearch({ t, run }: Any) {
           </tbody>
         </table>
       </div>
+      {applied&&!result.total&&!loading&&!failed&&<p className="muted">{t('Niciun eveniment în această căutare.','No events in this search.')}</p>}
+      {applied&&<WorkspacePager t={t} window={result} label={t('evenimente','events')} onPage={Page} disabled={loading}/>}
     </section>
   );
 }

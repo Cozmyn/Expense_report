@@ -7,7 +7,8 @@ import { roleLabel } from './UiLabels';
 import { money } from './ReportDisplay';
 import { minimum, compare, masterJson } from './decimal.mjs';
 import { ConfigurationImport } from './PlatformPages';
-import EmployeeImport from './EmployeeImport';
+import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
+import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 
 type Any = Record<string, any>;
 type Master = Any;
@@ -190,10 +191,10 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
     [query, Query] = useState(''),
     [showHistory, ShowHistory] = useState(false),
     [editorOpen, EditorOpen] = useState(false),
-    [priorVersion,PriorVersion]=useState<Any|null>(null);
+    [priorVersion,PriorVersion]=useState<Any|null>(null),[recordPage,RecordPage]=useState(0);
   const icons:Record<string,LucideIcon>={costCenters:Building2,projects:FolderOpen,expenseTypes:ReceiptText,cards:CreditCard,vat:Percent,fx:ArrowLeftRight,accounting:Calculator,suppliers:Store,fieldRules:ListChecks,erpSettings:Settings2,countries:Globe2,documentTypes:FileText,organizationUnits:Network,policies:ShieldCheck,notificationRules:Bell};
   const active=(m:Any)=>m.active&&m.from<=today()&&(!m.to||m.to>=today());
-  const resetEditor=(next:string)=>{K(next);V({});F({code:'',nameRo:'',nameEn:'',from:today(),to:'',active:true,reason:''});Query('');PriorVersion(null);EditorOpen(false);};
+  const resetEditor=(next:string)=>{K(next);V({});F({code:'',nameRo:'',nameEn:'',from:today(),to:'',active:true,reason:''});Query('');RecordPage(0);PriorVersion(null);EditorOpen(false);};
   const prepareVersion=(m:Any)=>{
     let data:Any={};try{data=JSON.parse(m.json||'{}');}catch{}
     V({...data,...(data.conditions||{})});
@@ -210,6 +211,8 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
     });
   }, []);
   const set = (k: string, v: any) => F({ ...form, [k]: v });
+  const records=workspacePageWindow(rows.filter(m=>m.kind===kind&&(showHistory||active(m))&&workspaceTextMatches([m.code,m.nameRo,m.nameEn],query))
+    .sort((a,b)=>a.code.localeCompare(b.code)||b.from.localeCompare(a.from)),recordPage,25);
   return (
     <>
       <div className="page-heading">
@@ -439,15 +442,12 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
         </div>
         <div className="queue">
           <h2>{t("Înregistrări existente", "Existing records")}</h2>
-          <Field name={t('Caută după cod sau denumire','Search by code or name')}><input value={query} onChange={e=>Query(e.target.value)}/></Field>
-          <label className="master-history-toggle"><input type="checkbox" checked={showHistory} onChange={e=>ShowHistory(e.target.checked)}/>{t('Include versiunile istorice și viitoare','Include historical and future versions')}</label>
+          <Field name={t('Caută după cod sau denumire','Search by code or name')}><input type="search" value={query} onChange={e=>{Query(e.target.value);RecordPage(0);}}/></Field>
+          <label className="master-history-toggle"><input type="checkbox" checked={showHistory} onChange={e=>{ShowHistory(e.target.checked);RecordPage(0);}}/>{t('Include versiunile istorice și viitoare','Include historical and future versions')}</label>
           <Field name={t('Închidere perioadă la', 'Close period on')}>
             <input type="date" value={retireDate} onChange={(e) => RD(e.target.value)} />
           </Field>
-          {rows
-            .filter(m=>m.kind===kind&&(showHistory||active(m))&&[m.code,m.nameRo,m.nameEn].some(v=>String(v||'').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
-            .sort((a,b)=>a.code.localeCompare(b.code)||b.from.localeCompare(a.from))
-            .map((m) => (
+          {records.rows.map((m) => (
               <div className="simple-row master-record-row" key={m.id}>
                 <span>
                   <strong>
@@ -480,6 +480,8 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
                 </div>
               </div>
             ))}
+          {!records.total&&<p className="muted">{t('Nicio înregistrare în această selecție.','No records in this selection.')}</p>}
+          <WorkspacePager t={t} window={records} label={t('versiuni','versions')} onPage={RecordPage}/>
         </div>
       </section></>}
     </>
@@ -532,9 +534,7 @@ export function UsersPage({ t, run }: Any) {
   }, []);
   const set = (k: string, v: any) => F({ ...form, [k]: v });
   const visibleUsers = users.filter((user) => {
-    const text = [user.userName, user.name, user.email, user.worker, user.costCenter]
-      .filter(Boolean).join(' ').toLocaleLowerCase();
-    return (!userSearch.trim() || text.includes(userSearch.trim().toLocaleLowerCase())) &&
+    return workspaceTextMatches([user.userName,user.name,user.email,user.worker,user.costCenter],userSearch) &&
       (!userRole || user.roles?.includes(userRole)) &&
       (userActivity === 'all' || (userActivity === 'active' ? user.active : !user.active));
   });
@@ -997,10 +997,11 @@ export function CardsPage({ t, masters, label, run, open }: Any) {
     </>
   );
 }
-export function DelegationPage({ t, run }: Any) {
+export function DelegationPage({ t, run, busy=false }: Any) {
   const [rows, R] = useState<Any[]>([]),
     [users, U] = useState<Any[]>([]),
-    [form, F] = useState({ managerId: '', delegateId: '', from: today(), to: today() });
+    [form, F] = useState({ managerId: '', delegateId: '', from: today(), to: today() }),
+    [query,Query]=useState(''),[page,Page]=useState(0),[scope,Scope]=useState('all');
   const load = () => api('/admin/delegations').then(R);
   useEffect(() => {
     run(async () => {
@@ -1008,12 +1009,17 @@ export function DelegationPage({ t, run }: Any) {
       U(await api('/admin/users'));
     });
   }, []);
+  const userById=new Map(users.map(user=>[user.id,user]));
+  const status=(row:Any)=>row.from>today()?'future':row.to<today()?'past':'active';
+  const result=workspacePageWindow(rows.filter(row=>(scope==='all'||scope===status(row))&&workspaceTextMatches([userById.get(row.managerId)?.name,userById.get(row.delegateId)?.name,row.from,row.to],query)),page,25);
+  const valid=!!form.managerId&&!!form.delegateId&&form.managerId!==form.delegateId&&!!form.from&&!!form.to&&form.from<=form.to;
   return (
     <section className="panel lm-data-view">
       <h1>{t('Delegări de aprobare', 'Approval delegations')}</h1>
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if(busy||!valid)return;
           run(async () => {
             await api('/admin/delegations', 'POST', form);
             await load();
@@ -1026,11 +1032,11 @@ export function DelegationPage({ t, run }: Any) {
               <select
                 required
                 value={form[k]}
-                onChange={(e) => F({ ...form, [k]: e.target.value })}
+                onChange={(e) => F({...form,[k]:e.target.value,...(k==='managerId'&&e.target.value===form.delegateId?{delegateId:''}:{})})}
               >
                 <option value="">{t('Selectează', 'Select')}</option>
                 {users
-                  .filter((u) => u.active && u.roles.includes('Manager'))
+                  .filter((u) => u.active && u.roles.includes('Manager')&&(k==='managerId'||u.id!==form.managerId))
                   .map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name}
@@ -1044,36 +1050,46 @@ export function DelegationPage({ t, run }: Any) {
               <input
                 type="date"
                 required
+                min={k==='to'?form.from:undefined}
                 value={form[k]}
                 onChange={(e) => F({ ...form, [k]: e.target.value })}
               />
             </Field>
           ))}
         </div>
-        <button className="primary">{t('Creează delegare', 'Create delegation')}</button>
+        <button className="primary" disabled={busy||!valid}>{t('Creează delegare', 'Create delegation')}</button>
       </form>
-      {rows.map((d) => (
+      <h2>{t('Delegări înregistrate','Recorded delegations')}</h2>
+      <div className="actions lm-operation-scopes" role="group" aria-label={t('Perioada delegării','Delegation period')}>
+        {([['all','Toate','All'],['active','În vigoare','Effective'],['future','Viitoare','Future'],['past','Expirate','Past']] as const).map(([id,ro,en])=><button key={id} type="button" className="secondary" aria-pressed={scope===id} onClick={()=>{Scope(id);Page(0);}}>{t(ro,en)}</button>)}
+      </div>
+      <WorkspaceSearch t={t} label={t('Caută manager, delegat sau dată','Search manager, delegate or date')} value={query} onChange={v=>{Query(v);Page(0);}}/>
+      {result.rows.map((d) => (
         <div className="simple-row" key={d.id}>
           <span>
             {users.find((u) => u.id === d.managerId)?.name} →{' '}
             {users.find((u) => u.id === d.delegateId)?.name}
             <small>
-              {d.from} — {d.to}
+              {displayDate(d.from,t)} — {displayDate(d.to,t)} · {status(d)==='active'?t('În vigoare','Effective'):status(d)==='future'?t('Viitoare','Future'):t('Expirată','Past')}
             </small>
           </span>
           <button
             className="secondary danger"
-            onClick={() =>
+            disabled={busy}
+            onClick={() => {
+              if(!window.confirm(t('Revoci delegarea pentru ','Revoke delegation for ')+(userById.get(d.managerId)?.name||d.managerId)+' → '+(userById.get(d.delegateId)?.name||d.delegateId)+'?'))return;
               run(async () => {
                 await api('/admin/delegations/' + d.id, 'DELETE');
                 await load();
-              })
-            }
+              });
+            }}
           >
             {t('Revocă', 'Revoke')}
           </button>
         </div>
       ))}
+      {!result.total&&<p className="muted">{t('Nicio delegare în această selecție.','No delegations in this selection.')}</p>}
+      <WorkspacePager t={t} window={result} label={t('delegări','delegations')} onPage={Page} disabled={busy}/>
     </section>
   );
 }
