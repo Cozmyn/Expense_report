@@ -35,11 +35,14 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
   useEffect(() => {
     if (!review || review.version === report.version || changing || disabled || error || processing) return;
     let active = true;
-    const timer = window.setTimeout(async () => {
-      try { await refresh(); } catch { /* Retry the read. */ }
-      if (active) Retry(n => n + 1);
+    const timer = window.setTimeout(() => {
+      // The parent report has its own live read. Only re-read this review;
+      // never launch a second workspace refresh or retry a mutation here.
+      if (active && !document.hidden) Retry(n => n + 1);
     }, 1500);
-    return () => { active = false; window.clearTimeout(timer); };
+    const visible = () => { if (active && !document.hidden) Retry(n => n + 1); };
+    document.addEventListener('visibilitychange', visible);
+    return () => { active = false; window.clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
   }, [review?.version, report.version, changing, disabled, error, processing, retry]);
   const pending = (review?.candidates || []).filter((g: Any) => g.state === 'ReviewRequired' && !g.expenseId);
   const first = pending[0];

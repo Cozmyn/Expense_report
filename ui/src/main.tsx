@@ -1267,8 +1267,7 @@ function ReportDetail({
       (file.ocr && ['Pending','Processing'].includes(JSON.parse(file.ocr).state))));
   const liveStatus = useStatusRead('report:'+r.id, (signal)=>refreshStatus(signal),
     processingDocuments ? 1500 : 15000,
-    statusEnabled && !busy && !editing && !needsHeader && !headerEditing && !routingDirty &&
-      (!financeEditing || processingDocuments),
+    statusEnabled && !busy && !editing && !needsHeader && !headerEditing && !routingDirty,
     false);
   const headerChanged = purpose !== r.purpose || headerPayment !== r.payment ||
     (headerPayment === 'CompanyCard' ? headerCard || null : null) !== (r.cardId || null) ||

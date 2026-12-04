@@ -97,11 +97,14 @@ export default function OcrGroupBoard({
   useEffect(() => {
     if (reviewVersion == null || reviewVersion === report.version || changing || disabled || error) return;
     let active = true;
-    const timer = window.setTimeout(async () => {
-      try { await refresh(); } catch { /* Retry the read; never repeat a write. */ }
-      if (active) Retry(n => n + 1);
+    const timer = window.setTimeout(() => {
+      // The parent report has its own live read. Only re-read this review;
+      // never launch a second workspace refresh or retry a mutation here.
+      if (active && !document.hidden) Retry(n => n + 1);
     }, 1500);
-    return () => { active = false; window.clearTimeout(timer); };
+    const visible = () => { if (active && !document.hidden) Retry(n => n + 1); };
+    document.addEventListener('visibilitychange', visible);
+    return () => { active = false; window.clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
   }, [reviewVersion, report.version, changing, disabled, error, retry]);
   const perform = (work: () => Promise<any>) => {
     if (changing) return;
