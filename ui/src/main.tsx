@@ -9,6 +9,7 @@ import FinancialWorkspace from './FinancialWorkspace';
 import ProfilePage from './ProfilePage';
 import EmployeeImport from './EmployeeImport';
 import Reconciliation from './Reconciliation';
+import BankCharges from './BankCharges';
 import PasswordRecovery from './PasswordRecovery';
 import {
   Comments,
@@ -1145,6 +1146,10 @@ function App() {
           {page === 'cards' && (
             <Reconciliation t={t} masters={masters} label={label} run={run} open={open} />
           )}
+          {page === 'card-exceptions' && role('Finance') && <>
+            <PageHeader><div><h1>{t('Excepții ale tranzacțiilor bancare','Bank transaction exceptions')}</h1><p>{t('Clasifică principalul, comisioanele, adaosul FX și reversările. Consultă istoricul fără a modifica alocările existente.','Classify principal, fees, FX markup and reversals. Review history without altering existing allocations.')}</p></div></PageHeader>
+            <BankCharges t={t} run={run} masters={masters} refresh={load}/>
+          </>}
           {page === 'delegations' && <DelegationPage t={t} run={run} busy={busy} />}
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
           {page === 'jobs' && <JobsPage t={t} run={run} busy={busy} statusEnabled={!sessionExpired} />}

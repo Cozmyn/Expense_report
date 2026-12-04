@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { useStatusRead } from './useStatusRead';
 import { api } from './api';
 import { Field } from './Fields';
+import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
+import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 
 type Any = Record<string, any>;
 function jobFeedback(j:Any,t:(ro:string,en:string)=>string){
@@ -15,6 +17,9 @@ function jobFeedback(j:Any,t:(ro:string,en:string)=>string){
 
 export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
   const [reason, Reason] = useState('');
+  const [query, Query] = useState('');
+  const [state, State] = useState('');
+  const [page, Page] = useState(0);
   const jobs = useStatusRead<Any[]>('admin-jobs',
     signal=>api('/admin/jobs','GET',undefined,{signal}),5000,statusEnabled&&!busy);
   // Dependency probes are more expensive than reading the job queue.
@@ -25,12 +30,16 @@ export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
   },30000,statusEnabled&&!busy);
   const rows=jobs.data || [];
   const {health,metrics}=system.data || {};
+  const states=Array.from(new Set(rows.map(j=>String(j.state))));
+  if(state&&!states.includes(state))states.push(state);
+  const filtered=rows.filter(j=>(!state||j.state===state)&&workspaceTextMatches([j.kind,j.state,uiLabel('job',j.kind,t),uiLabel('status',j.state,t)],query));
+  const window=workspacePageWindow(filtered,page);
   return (
     <section className="panel lm-data-view lm-jobs-view">
       <h1>{t('Stare sistem și OCR', 'System & OCR status')}</h1>
       {metrics && (
-        <section>
-          <h2>{t('Procesarea documentelor', 'Document processing')}</h2>
+        <details className="lm-operation-disclosure">
+          <summary>{t('Procesarea documentelor', 'Document processing')}</summary>
           <div className="form-grid">
             {Object.entries(metrics).map(([key, value]) => (
               <p key={key}>
@@ -76,10 +85,10 @@ export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
               'Intervention counts are not an OCR accuracy measure. Accuracy requires a separately labelled corpus.',
             )}
           </p>
-        </section>
+        </details>
       )}
       {health && (
-        <div className="form-grid">
+        <details className="lm-operation-disclosure"><summary>{t('Dependențe și servicii','Dependencies & services')}</summary><div className="form-grid">
           {Object.entries(health).map(([key, value]) => (
             <p key={key}>
               <strong>
@@ -129,17 +138,24 @@ export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
               : {String(value)}
             </p>
           ))}
-        </div>
+        </div></details>
       )}
       {(jobs.failed || system.failed) && <p className="small muted" role="status">{t(
         'Unele stări nu au putut fi actualizate. Se va reîncerca automat.',
         'Some statuses could not be updated. Retrying automatically.')}</p>}
       {!jobs.data && !jobs.failed && <p role="status">{t('Se încarcă operațiunile…','Loading operations…')}</p>}
       {jobs.data && !rows.length && <p>{t('Nicio operațiune înregistrată.', 'No recorded operations.')}</p>}
+      <h2>{t('Coadă și istoric operațiuni','Operations queue & history')}</h2>
+      <div className="lm-operation-summary">
+        <button type="button" className={'secondary '+(!state?'is-current':'')} onClick={()=>{State('');Page(0);}} aria-pressed={!state}>{t('Toate','All')} · {rows.length}</button>
+        {states.map(s=><button type="button" className={'secondary '+(state===s?'is-current':'')} key={s} onClick={()=>{State(s);Page(0);}} aria-pressed={state===s}>{uiLabel('status',s,t)} · {rows.filter(j=>j.state===s).length}</button>)}
+      </div>
+      <WorkspaceSearch t={t} value={query} onChange={(v:string)=>{Query(v);Page(0);}} label={t('Caută tip sau stare','Search type or status')}/>
+      {jobs.data&&rows.length>0&&window.total===0&&<p className="muted">{t('Nicio operațiune nu corespunde filtrelor.','No operations match the filters.')}</p>}
       {rows.some(j=>j.state==='Failed') && <Field name={t('Motiv pentru reîncercare', 'Retry reason')}>
         <input value={reason} onChange={(e) => Reason(e.target.value)} />
       </Field>}
-      {rows.map((j) => (
+      {window.rows.map((j) => (
         <div className="simple-row" key={j.id}>
           <span>
             <strong>
@@ -154,7 +170,7 @@ export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
           {j.state === 'Failed' && (
             <button
               className="secondary"
-              disabled={busy || jobs.failed || reason.trim().length < 3}
+              disabled={busy || !statusEnabled || jobs.failed || reason.trim().length < 3}
               onClick={() =>
                 run(async () => {
                   await api('/admin/jobs/' + j.id + '/retry', 'POST', { reason });
@@ -167,6 +183,7 @@ export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
           )}
         </div>
       ))}
+      <WorkspacePager t={t} window={window} onPage={Page}/>
     </section>
   );
 }

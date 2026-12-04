@@ -33,7 +33,7 @@ export function WorkspaceContextNav({t,roles,page,onNavigate}:Navigation){
     {admin&&<WorkspaceLink id="administration" onNavigate={onNavigate} className="lm-workspace-context-home">
       <ArrowLeft size={17} aria-hidden="true"/>{t('Centru de administrare','Administration centre')}
     </WorkspaceLink>}
-    {related.length>1&&<div className="lm-workspace-context-links">
+    {related.length>1&&page!=='finance-settings'&&<div className="lm-workspace-context-links">
       {related.map(entry=>{const Icon=icons[entry.icon]||FileText;return <WorkspaceLink key={entry.id} id={entry.id}
         current={page===entry.id} onNavigate={onNavigate} className="lm-workspace-context-link">
         <Icon size={17} aria-hidden="true"/><span>{t(...entry.label)}</span>

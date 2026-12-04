@@ -10,6 +10,7 @@ export const workspaceEntries = Object.freeze([
   item('finance-suppliers','supplier','Furnizori și conturi ERP','Suppliers & ERP accounts','Rezolvă solicitările și consultă istoricul conturilor.','Resolve requests and inspect account history.'),
   item('posting','posting','Situație contabilă','Accounting overview','Verifică postările și documentele contabile.','Inspect postings and accounting documents.'),
   item('cards','card','Carduri și tranzacții','Cards & transactions','Extrase bancare, asocieri și reconciliere.','Bank statements, matching and reconciliation.'),
+  item('card-exceptions','card','Excepții: comisioane, adaos FX și reversări','Exceptions: fees, FX markup and reversals','Clasificări bancare, dovezi și istoricul reversărilor.','Bank classifications, evidence and reversal history.','cards'),
   item('finance-overview','chart','Status live global','Global live status','Monitorizează deconturile organizației în limita accesului.','Monitor organization reports within your access scope.'),
   item('audit','audit','Jurnal de audit','Audit log','Caută evenimente și detalii de audit.','Search events and audit details.'),
   item('administration','admin','Centru de administrare','Administration centre','Alege aria de administrare potrivită sarcinii.','Choose the administration area for the task.'),
@@ -33,7 +34,7 @@ export const workspaceEntries = Object.freeze([
   item('ocr-templates','scan','Șabloane OCR furnizori','Supplier OCR layouts','Versiuni de șabloane și documente verificate.','Layout revisions and verified evidence.','jobs'),
 ]);
 const byId = new Map(workspaceEntries.map(entry=>[entry.id,entry]));
-export const financeWorkspaceIds = Object.freeze(['finance','finance-suppliers','posting','cards','finance-overview','audit']);
+export const financeWorkspaceIds = Object.freeze(['finance','finance-suppliers','posting','cards','card-exceptions','finance-overview','audit']);
 export const financeSettingsIds = Object.freeze(['finance-currency','finance-vehicles','finance-tax']);
 export const administrationGroups = Object.freeze([
   {id:'people',title:['Persoane și aprobare','People & approval'],description:['Accesul angajaților și responsabilitățile de aprobare.','Employee access and approval responsibilities.'],ids:['users','employee-import','assignments','cost-centre-owners','delegations']},

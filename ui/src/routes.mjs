@@ -2,7 +2,7 @@
 const rules = {
   dashboard: [], reports: [], reporting: [], profile: [],
   approvals: ['Manager'], finance: ['Finance'], 'finance-overview': ['Finance', 'Admin', 'Auditor'], posting: ['Finance'],
-  cards: ['Finance'],
+  cards: ['Finance'], 'card-exceptions': ['Finance'],
   'finance-settings': ['Admin'], settings: ['Admin'], imports: ['Admin'],
   'email-settings': ['Admin'], 'erp-settings': ['Admin'], 'policy-settings': ['Admin'],
   users: ['Admin'], delegations: ['Admin'],
