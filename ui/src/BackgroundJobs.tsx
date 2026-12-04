@@ -1,5 +1,6 @@
 import { displayDateTime, uiLabel } from './i18n.mjs';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useStatusRead } from './useStatusRead';
 import { api } from './api';
 import { Field } from './Fields';
 
@@ -12,19 +13,18 @@ function jobFeedback(j:Any,t:(ro:string,en:string)=>string){
   return '';
 }
 
-export function JobsPage({ t, run }: Any) {
-  const [metrics, Metrics] = useState<Any | null>(null);
-  const [rows, R] = useState<Any[]>([]),
-    [reason, Reason] = useState(''),
-    [health, H] = useState<Any | null>(null);
-  const load = async () => {
-    R(await api('/admin/jobs'));
-    H(await api('/admin/health'));
-    Metrics(await api('/admin/ocr-metrics'));
-  };
-  useEffect(() => {
-    run(load);
-  }, []);
+export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
+  const [reason, Reason] = useState('');
+  const jobs = useStatusRead<Any[]>('admin-jobs',
+    signal=>api('/admin/jobs','GET',undefined,{signal}),5000,statusEnabled&&!busy);
+  // Dependency probes are more expensive than reading the job queue.
+  const system = useStatusRead<{health:Any;metrics:Any}>('admin-health',async signal=>{
+    const [health,metrics]=await Promise.all([
+      api('/admin/health','GET',undefined,{signal}),api('/admin/ocr-metrics','GET',undefined,{signal})]);
+    return {health,metrics};
+  },30000,statusEnabled&&!busy);
+  const rows=jobs.data || [];
+  const {health,metrics}=system.data || {};
   return (
     <section className="panel lm-data-view lm-jobs-view">
       <h1>{t('Stare sistem și OCR', 'System & OCR status')}</h1>
@@ -131,12 +131,14 @@ export function JobsPage({ t, run }: Any) {
           ))}
         </div>
       )}
-      <button className="secondary" onClick={() => run(load)}>
-        {t('Actualizează starea', 'Refresh status')}
-      </button>
-      <Field name={t('Motiv pentru reîncercare', 'Retry reason')}>
+      {(jobs.failed || system.failed) && <p className="small muted" role="status">{t(
+        'Unele stări nu au putut fi actualizate. Se va reîncerca automat.',
+        'Some statuses could not be updated. Retrying automatically.')}</p>}
+      {!jobs.data && !jobs.failed && <p role="status">{t('Se încarcă operațiunile…','Loading operations…')}</p>}
+      {jobs.data && !rows.length && <p>{t('Nicio operațiune înregistrată.', 'No recorded operations.')}</p>}
+      {rows.some(j=>j.state==='Failed') && <Field name={t('Motiv pentru reîncercare', 'Retry reason')}>
         <input value={reason} onChange={(e) => Reason(e.target.value)} />
-      </Field>
+      </Field>}
       {rows.map((j) => (
         <div className="simple-row" key={j.id}>
           <span>
@@ -152,11 +154,11 @@ export function JobsPage({ t, run }: Any) {
           {j.state === 'Failed' && (
             <button
               className="secondary"
-              disabled={reason.length < 3}
+              disabled={busy || jobs.failed || reason.trim().length < 3}
               onClick={() =>
                 run(async () => {
                   await api('/admin/jobs/' + j.id + '/retry', 'POST', { reason });
-                  await load();
+                  // Returning from the explicit mutation resumes live reads.
                 })
               }
             >
@@ -168,20 +170,19 @@ export function JobsPage({ t, run }: Any) {
     </section>
   );
 }
-export function ReportJobs({ report, t, run }: Any) {
-  const [jobs, J] = useState<Any[]>([]);
-  const load = () => api('/reports/' + report.id + '/jobs').then(J);
-  useEffect(() => {
-    run(load);
-  }, [report.version]);
+export function ReportJobs({ report, t, busy, statusEnabled = true }: Any) {
+  const live = useStatusRead<Any[]>('report-jobs:'+report.id+':'+report.version,
+    signal=>api('/reports/' + report.id + '/jobs','GET',undefined,{signal}),5000,statusEnabled&&!busy);
+  const jobs=live.data || [];
   return (
     <section className="panel">
       <div className="section-heading">
         <h2>{t('Documente și livrare notificări', 'Documents & notification delivery')}</h2>
-        <button className="secondary" onClick={() => run(load)}>
-          {t('Actualizează', 'Refresh')}
-        </button>
       </div>
+      {live.failed && <p className="small muted" role="status">{t(
+        'Starea nu a putut fi actualizată. Se va reîncerca automat.',
+        'Status could not be updated. Retrying automatically.')}</p>}
+      {!live.data && !live.failed && <p role="status">{t('Se încarcă operațiunile…','Loading operations…')}</p>}
       {jobs.map((j) => (
         <div className="simple-row" key={j.id}>
           <strong>{uiLabel('job',j.kind,t)}</strong>
@@ -192,7 +193,7 @@ export function ReportJobs({ report, t, run }: Any) {
           </span>
         </div>
       ))}
-      {!jobs.length && <p>{t('Nicio operațiune înregistrată.', 'No recorded operations.')}</p>}
+      {live.data && !jobs.length && <p>{t('Nicio operațiune înregistrată.', 'No recorded operations.')}</p>}
     </section>
   );
 }

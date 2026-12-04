@@ -13,6 +13,7 @@ import { ocrFieldLabel } from './OcrLabels';
 import { attentionFields, fieldProvenance } from './receiptProvenance.mjs';
 import { draftVatRows, draftVatRate, UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
 import { receiptCui, ocrReceiptCui } from './ocrCorrection.mjs';
+import { receiptCurrencyOptions } from './receiptCurrencies.mjs';
 import { stageEncryptedDraft, recoverEncryptedDrafts, clearOwnEncryptedDraftIfMatch,
   discardEncryptedDraft } from './encryptedDraft.mjs';
 type Any = Record<string, any>;
@@ -467,11 +468,8 @@ export default function ReceiptModal({
   const ocrFields = receiptOcrFields(domestic, identifiesSupplier, vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD'));
   const ocrWorkspaceReady = canMapText;
   const activeScanField = ocrFields.includes(scanField) ? scanField : ocrFields[0];
-  const manualCurrencies = Array.from(new Set<string>([
-    'RON', ...masters.filter((m: Any) => m.kind === 'fx' && m.active &&
-      (!d.date || m.from <= d.date && (!m.to || m.to >= d.date))).map((m: Any) => String(m.code)),
-    ...(/^[A-Z]{3}$/.test(d.currency || '') ? [String(d.currency)] : []),
-  ])).sort((a,b) => a === 'RON' ? -1 : b === 'RON' ? 1 : a.localeCompare(b));
+  // Currency entry is independent of permission to select raw OCR text.
+  const manualCurrencies = receiptCurrencyOptions(masters, d.currency);
   const setManualCurrency = (value: string) => {
     modified.current = true;
     OcrVerified(false);
@@ -1382,12 +1380,11 @@ export default function ReceiptModal({
                 </Field>
               <div className="form-grid">
                 <Field name={t('Moneda bonului', 'Receipt currency')} action={statusAction('currency')}>
-                  {canMapText ? <NativeSelect data-ocr-field="currency" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'currency')} required value={d.currency}
+                  <NativeSelect data-ocr-field="currency" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'currency')} required value={d.currency || ''}
                     onChange={e => setManualCurrency(e.target.value)}>
                     <option value="">{t('Alege moneda', 'Choose currency')}</option>
                     {manualCurrencies.map(code => <option key={code} value={code}>{code}</option>)}
-                  </NativeSelect> : <input data-ocr-field="currency" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'currency')} required pattern="[A-Z]{3}" maxLength={3}
-                    value={d.currency} onChange={(e) => setManualCurrency(e.target.value.toUpperCase())} />}
+                  </NativeSelect>
                 </Field>
                 <Field
                   name={t('Total bon în moneda documentului', 'Receipt total in document currency')} action={statusAction('amount')}

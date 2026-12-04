@@ -1,24 +1,25 @@
-import { useEffect, useState } from 'react';
-import { Mail, RefreshCw, ShieldCheck, Send } from 'lucide-react';
+import { useState } from 'react';
+import { Mail, ShieldCheck, Send } from 'lucide-react';
+import { useStatusRead } from './useStatusRead';
 import { api } from './api';
 import { Field } from './Fields';
 import { displayDateTime } from './i18n.mjs';
 type Any=Record<string,any>;
 
-export default function EmailSettings({t,run}: Any) {
-  const [data, Data] = useState<Any|null>(null);
+export default function EmailSettings({t,run,statusEnabled = true}: Any) {
   const [reason, Reason] = useState('');
   const [busy, Busy] = useState(false);
   const [result, Result] = useState<'connected'|'failed'|'queued'|null>(null);
-  const load = async () => Data(await api('/admin/email'));
-  useEffect(()=>{run(load);},[]);
+  const live = useStatusRead<Any>('admin-email',
+    signal=>api('/admin/email','GET',undefined,{signal}),5000,statusEnabled&&!busy);
+  const data = live.data;
   const action = (test: 'test-connection'|'test-message') => {
     Busy(true); Result(null);
     run(async()=>{
       try {
         const response=await api('/admin/email/'+test,'POST',{reason:reason.trim()});
         Result(test==='test-message'?'queued':response.connected?'connected':'failed');
-        await load();
+        // Resume status reads after the explicit, authorized action.
       } finally { Busy(false); }
     });
   };
@@ -30,8 +31,11 @@ export default function EmailSettings({t,run}: Any) {
     <div className="page-heading"><div><h1>{t('E-mail și notificări','Email & notifications')}</h1>
       <p>{t('Verifică SMTP, trimite un mesaj de test și gestionează regulile de notificare.','Check SMTP, send a test message and manage notification rules.')}</p></div></div>
     <section className="panel lm-data-view" aria-label={t('Configurare SMTP','SMTP configuration')}>
-      <div className="section-heading"><h2><Mail size={20} aria-hidden="true"/> {t('Configurare SMTP','SMTP configuration')}</h2>
-        <button type="button" className="secondary" disabled={busy} onClick={()=>run(load)}><RefreshCw size={16}/> {t('Actualizează','Refresh')}</button></div>
+      <div className="section-heading"><h2><Mail size={20} aria-hidden="true"/> {t('Configurare SMTP','SMTP configuration')}</h2></div>
+      {live.failed && <p className="small muted" role="status">{t(
+        'Starea e-mailului nu a putut fi actualizată. Se va reîncerca automat.',
+        'Email status could not be updated. Retrying automatically.')}</p>}
+      {!data && !live.failed && <p role="status">{t('Se încarcă setările…','Loading settings…')}</p>}
       {data && <>
         <p className={'issue '+(data.configured?'':'warning')} role="status">{data.configured
           ?t('Configurare prezentă — testează conexiunea pentru a confirma funcționarea.','Configuration present — test the connection to confirm it works.')
@@ -50,14 +54,14 @@ export default function EmailSettings({t,run}: Any) {
         <Field name={t('Motiv test','Test reason')}><input value={reason} onChange={e=>Reason(e.target.value)}/></Field>
         <p className="small muted">{t('Mesajul de test va fi trimis doar la adresa contului tău:','The test message will only be sent to your account address:')} <strong>{data.testRecipient||'—'}</strong></p>
         <div className="actions">
-          <button type="button" className="secondary" disabled={busy||!data.configured||reason.trim().length<3} onClick={()=>action('test-connection')}>{t('Testează conexiunea','Test connection')}</button>
-          <button type="button" className="primary" disabled={busy||!data.configured||!data.testRecipient||reason.trim().length<3} onClick={()=>action('test-message')}><Send size={16}/> {t('Trimite e-mail de test','Send test email')}</button>
+          <button type="button" className="secondary" disabled={busy||live.failed||!data.configured||reason.trim().length<3} onClick={()=>action('test-connection')}>{t('Testează conexiunea','Test connection')}</button>
+          <button type="button" className="primary" disabled={busy||live.failed||!data.configured||!data.testRecipient||reason.trim().length<3} onClick={()=>action('test-message')}><Send size={16}/> {t('Trimite e-mail de test','Send test email')}</button>
         </div>
         {busy&&<p role="status">{t('Se execută verificarea…','Checking…')}</p>}
         {result&&<p role="status" className={result==='failed'?'issue warning':'small'}>{result==='connected'
           ?t('Conexiune STARTTLS reușită.','STARTTLS connection succeeded.')
           :result==='failed'?t('Conexiunea sau autentificarea nu a putut fi confirmată. Verifică setările instalării.','Connection or authentication could not be confirmed. Check deployment settings.')
-          :t('Mesaj de test pus în coadă. Actualizează istoricul pentru a verifica rezultatul; primirea mesajului se confirmă în căsuța de e-mail.','Test message queued. Refresh history to check the outcome; confirm receipt in your mailbox.')}</p>}
+          :t('Mesaj de test pus în coadă. Istoricul se actualizează automat; primirea mesajului se confirmă în căsuța de e-mail.','Test message queued. History updates automatically; confirm receipt in your mailbox.')}</p>}
       </>}
     </section>
     <section className="panel lm-data-view" aria-label={t('Istoric livrări e-mail','Email delivery history')}>

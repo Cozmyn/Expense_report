@@ -91,6 +91,21 @@ export default function OcrGroupBoard({
       active = false;
     };
   }, [report.version, file.id, file.ocr, retry]);
+  // Review data and the report may be returned on different server revisions.
+  // Re-read both when that happens, keeping write controls locked until they agree.
+  const reviewVersion = data?.review?.version;
+  useEffect(() => {
+    if (reviewVersion == null || reviewVersion === report.version || changing || disabled || error) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      // The parent report has its own live read. Only re-read this review;
+      // never launch a second workspace refresh or retry a mutation here.
+      if (active && !document.hidden) Retry(n => n + 1);
+    }, 1500);
+    const visible = () => { if (active && !document.hidden) Retry(n => n + 1); };
+    document.addEventListener('visibilitychange', visible);
+    return () => { active = false; window.clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
+  }, [reviewVersion, report.version, changing, disabled, error, retry]);
   const perform = (work: () => Promise<any>) => {
     if (changing) return;
     Changing(true);
@@ -163,6 +178,8 @@ export default function OcrGroupBoard({
     const review = data.review;
     if (!data.available || !review)
       return <p role="status">{t('Documentul necesită verificare. Solicită ajutorul unui utilizator autorizat.', 'This document needs review. Ask an authorized user for help.')}</p>;
+    if (review.version !== report.version) return <p role="status">{t(
+      'Se actualizează grupurile…', 'Updating document groups…')}</p>;
     const candidates: Any[] = review.candidates || [];
     const conflict = (g: Any) => uncertainBoundary(g) || g.warnings?.some((w: string) => w.startsWith('MULTIPLE_SECTIONS_SINGLE:'));
     const pending = candidates.filter(g => g.state === 'ReviewRequired' && !g.expenseId);
@@ -337,11 +354,6 @@ export default function OcrGroupBoard({
           {t(
             'Se actualizează grupurile. Așteaptă înainte de următoarea modificare.',
             'Updating document groups. Wait before the next change.',
-          )}
-          {stale && !changing && (
-            <button className="text-button" onClick={() => run(refresh)}>
-              {t('Actualizează decontul', 'Refresh report')}
-            </button>
           )}
         </p>
       )}

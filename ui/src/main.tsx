@@ -101,6 +101,7 @@ import { DashboardCharts } from './components/dashboard/DashboardCharts';
 import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview';
 import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
+import { useStatusRead } from './useStatusRead';
 import { FinanceQueue, BatchPanel } from './FinanceQueues';
 import { financeNextStep, financeStateLabel, paymentStateLabel, paymentNextStep } from './financeWorklist.mjs';
 import { ManagerNextActions } from './ManagerFinanceActions';
@@ -364,6 +365,13 @@ function App() {
         D(current => current?.report.id === id && Number(current.report.version) > Number(updated.report.version)
           ? current : updated);
     }
+  }
+  async function refreshReportStatus(id: string, signal: AbortSignal) {
+    const epoch = authEpoch.current;
+    const updated = await api('/reports/' + id, 'GET', undefined, {signal});
+    if (signal.aborted || epoch !== authEpoch.current || routeRef.current.reportId !== id) return;
+    D(current => current?.report.id === id && Number(current.report.version) > Number(updated.report.version)
+      ? current : updated);
   }
   async function change(path: string, body: any, method = 'POST', rethrow = false) {
     return run(async () => {
@@ -1045,6 +1053,8 @@ function App() {
               run={run}
               change={change}
               refresh={() => refresh(detail.report.id)}
+              refreshStatus={(signal:AbortSignal) => refreshReportStatus(detail.report.id, signal)}
+              statusEnabled={!sessionExpired}
               tab={route.tab || 'expenses'}
               onTab={(tab: string) => navigate({...route, page:'detail', reportId:detail.report.id, tab})}
               back={() => {
@@ -1060,7 +1070,7 @@ function App() {
           {page === 'settings' && <MasterPage key="master" section="master" t={t} run={run} refresh={load} onImport={()=>P('imports')} />}
           {page === 'imports' && <MasterPage key="imports" section="import" t={t} run={run} refresh={load} onManual={()=>P('settings')} />}
           {page === 'email-settings' && <>
-            <EmailSettings t={t} run={run} />
+            <EmailSettings t={t} run={run} statusEnabled={!sessionExpired} />
             <MasterPage key="notifications" section="notifications" t={t} run={run} refresh={load} />
           </>}
           {page === 'erp-settings' && <>
@@ -1074,7 +1084,7 @@ function App() {
           )}
           {page === 'delegations' && <DelegationPage t={t} run={run} />}
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
-          {page === 'jobs' && <><JobsPage t={t} run={run} /><SupplierTemplates t={t} run={run} /></>}
+          {page === 'jobs' && <><JobsPage t={t} run={run} busy={busy} statusEnabled={!sessionExpired} /><SupplierTemplates t={t} run={run} /></>}
 
     </AppLayout>
   );
@@ -1137,6 +1147,8 @@ function ReportDetail({
   busy,
   change,
   refresh,
+  refreshStatus,
+  statusEnabled = true,
   run,
   back,
   tab: requestedTab,
@@ -1247,6 +1259,16 @@ function ReportDetail({
   // Do not conceal historical receipts or restrict read-only reviewers.
   // Keep an open receipt mounted even if an old report has incomplete general details.
   const headerSetup = own && needsHeader && r.lines.length === 0 && !editing;
+  // The pending OCR/scan panel already reports actual worker states. A
+  // single, detail-only GET keeps it and the submission checks current.
+  // Pause reads during mutations, initial header entry, and receipt editing.
+  const processingDocuments = [...(r.attachments || []), ...r.lines.flatMap((line:Any)=>line.evidence || [])]
+    .some((file:Any)=>!file.archived && (file.scan==='Pending' ||
+      (file.ocr && ['Pending','Processing'].includes(JSON.parse(file.ocr).state))));
+  const liveStatus = useStatusRead('report:'+r.id, (signal)=>refreshStatus(signal),
+    processingDocuments ? 1500 : 15000,
+    statusEnabled && !busy && !editing && !needsHeader && !headerEditing && !routingDirty,
+    false);
   const headerChanged = purpose !== r.purpose || headerPayment !== r.payment ||
     (headerPayment === 'CompanyCard' ? headerCard || null : null) !== (r.cardId || null) ||
     headerCostCenter !== (r.costCenter || '');
@@ -2099,9 +2121,9 @@ function ReportDetail({
                 {t('Datele sunt complete.', 'Details are complete.')}
               </div>
             )}
-            <button className="secondary wide" onClick={() => run(refresh)}>
-              {t('Actualizează verificările', 'Refresh checks')}
-            </button>
+            {liveStatus.failed && <p className="small muted" role="status">{t(
+              'Starea nu a putut fi actualizată. Se va reîncerca automat.',
+              'Status could not be updated. Retrying automatically.')}</p>}
             {own && editing && <p className="small muted">{t('Salvează sau închide bonul aflat în completare înainte de trimitere.', 'Save or close the receipt being entered before submitting.')}</p>}
             {own && (
               <button
@@ -2131,7 +2153,7 @@ function ReportDetail({
       )}
       {(!financeWorkspace || tab === 'history') && ((detail.comments || []).length > 0 || decision || finance) && <Comments detail={detail} t={t} run={run} refresh={refresh} allowed={decision || (finance && financeContextEdit)} />}
       {tab === 'history' && <RevisionComparison detail={detail} t={t} run={run} />}{' '}
-      {tab === 'history' && <ReportJobs report={r} t={t} run={run} />}{' '}
+      {tab === 'history' && <ReportJobs report={r} t={t} busy={busy} statusEnabled={statusEnabled} />}{' '}
       {financeWorkspace && finance && !selfFinance && tab === 'history' && <section className="panel compact">{(!financeEditing || !correctionAllowed) && <Field name={t('Motiv blocare legală','Legal hold reason')}><input value={reason} onChange={e=>Reason(e.target.value)}/></Field>}<button className="secondary" disabled={busy||reason.trim().length<3} onClick={()=>change('/finance/reports/'+r.id+'/legal-hold',{...version,hold:!r.legalHold})}>{r.legalHold?t('Ridică blocarea legală','Release legal hold'):t('Aplică blocare legală','Apply legal hold')}</button></section>}
       {tab === 'history' && (
         <section className="panel">

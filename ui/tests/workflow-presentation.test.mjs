@@ -67,3 +67,38 @@ test('receipt fields visibly identify validation errors only after save is attem
   assert.match(css, /\[data-ui-workflow="receipt"\]\[data-save-attempted="true"\][\s\S]*?:is\(\[aria-invalid="true"\], :invalid\) \{\s*border-color: var\(--lm-danger\);\s*background-color: var\(--lm-danger-surface\);\s*box-shadow: inset 0 0 0 1px var\(--lm-danger\)/);
   assert.match(css, /\[data-ui-field\]:has\(> :is\(input, select, textarea\)[\s\S]*?> \.field-label-row > label/);
 });
+
+test('receipt currency dropdown is always available, independently of OCR permissions', () => {
+  const receipt = read('src/ReceiptModal.tsx');
+  const field = receipt.slice(receipt.indexOf('<Field name={t(\'Moneda bonului\''),receipt.indexOf("name={t('Total bon în moneda documentului'"));
+  assert.match(field, /<NativeSelect data-ocr-field="currency"/);
+  assert.match(field, /onChange=\{e => setManualCurrency\(e.target.value\)\}/);
+  assert.doesNotMatch(field, /canMapText|<input/);
+  assert.match(receipt, /receiptCurrencyOptions\(masters, d.currency\)/);
+});
+
+test('background status reads are automatic and do not repeat mutations or freeze the editor', () => {
+  const app = read('src/main.tsx');
+  assert.match(app, /useStatusRead\('report:'\+r.id/);
+  assert.match(app, /processingDocuments \? 1500 : 15000/);
+  assert.match(app, /statusEnabled && !busy && !editing && !needsHeader && !headerEditing && !routingDirty/);
+  assert.match(app, /api\('\/reports\/' \+ id, 'GET', undefined, \{signal\}\)/);
+  assert.doesNotMatch(app, /Actualizează verificările|Refresh checks/);
+  const capture = read('src/CapturePanel.tsx');
+  assert.doesNotMatch(capture, /setInterval\(|pollInFlight/);
+  const hook = read('src/useStatusRead.ts');
+  assert.match(hook, /if \(signal.aborted \|\| pending\) return/);
+  assert.match(hook, /if \(document.hidden\) \{ schedule\(\); return; \}/);
+  assert.match(hook, /controller.abort\(\)/);
+  assert.doesNotMatch(hook, /\brun\(|['"]POST['"]/);
+  const jobs=read('src/BackgroundJobs.tsx');
+  assert.doesNotMatch(jobs,/Actualizează starea|Refresh status/);
+  assert.match(jobs,/useStatusRead<Any\[\]>\('admin-jobs'/);
+  assert.match(jobs,/useStatusRead<Any\[\]>\('report-jobs:'/);
+  const board=read('src/OcrGroupBoard.tsx');
+  assert.doesNotMatch(board,/Actualizează decontul|Refresh report/);
+  assert.match(board,/reviewVersion === report.version/);
+  const email=read('src/EmailSettings.tsx');
+  assert.match(email,/useStatusRead<Any>\('admin-email'/);
+  assert.doesNotMatch(email,/RefreshCw|Refresh history/);
+});

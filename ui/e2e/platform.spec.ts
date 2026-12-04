@@ -1586,6 +1586,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       await panel.getByLabel('Numărul real de bonuri',{exact:true}).fill('3');
       await panel.getByRole('button',{name:'Confirmă și începe completarea',exact:true}).click();
     }
+    await expect(standardPage.getByRole('button',{name:'Actualizează verificările',exact:true})).toHaveCount(0);
     const form=standardPage.locator('.receipt-modal-inline');
     for(const [index,amount] of ['12','23','34'].entries()){
       await expect(form.locator('.receipt-position')).toHaveText('Bonul '+(index+1)+' din 3',{timeout:30000});
@@ -1648,7 +1649,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       expect((await standardClient.get(reviewPath+'/groups/'+current.id+'/text-lines')).status()).toBe(403);
       await form.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
       await form.getByLabel('Data bonului / documentului',{exact:true}).fill('2026-10-15');
-      await form.getByLabel('Moneda bonului',{exact:true}).fill('RON');
+      const currency=form.getByRole('combobox',{name:'Moneda bonului',exact:true});
+      await expect(currency).toBeVisible();
+      for(const code of ['RON','EUR','USD','GBP','CHF'])
+        await expect(currency.locator('option[value="'+code+'"]')).toHaveCount(1);
+      if(current.fields.currency?.value)await expect(currency).toHaveValue(String(current.fields.currency.value));
+      await currency.selectOption('EUR');
+      await expect(currency).toHaveValue('EUR');
+      await currency.selectOption('RON');
       const amountInput=form.getByLabel('Total bon în moneda documentului',{exact:true});
       if(current.fields.amount?.value)await expect(amountInput).toHaveValue(String(current.fields.amount.value));
       await amountInput.fill(amount);
