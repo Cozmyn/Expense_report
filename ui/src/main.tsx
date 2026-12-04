@@ -51,6 +51,13 @@ import {
   CheckCheck,
   WalletCards,
   Settings,
+  Database,
+  FileUp,
+  Mail,
+  FileCog,
+  SlidersHorizontal,
+  Activity,
+  Network,
   Users,
   ShieldCheck,
   Bell,
@@ -99,6 +106,7 @@ import { financeNextStep, financeStateLabel, paymentStateLabel, paymentNextStep 
 import { ManagerNextActions } from './ManagerFinanceActions';
 import { MasterPage, UsersPage, CardsPage, DelegationPage, DataPage } from './AdminPages';
 import SupplierTemplates from './SupplierTemplates';
+import EmailSettings from './EmailSettings';
 type Any = Record<string, any>;
 type Master = Any;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -523,18 +531,20 @@ function App() {
           ['finance', Building2, 'Finance'],
           ['posting', FileText, t('Situație contabilă', 'Accounting overview')],
           ['cards', WalletCards, t('Carduri și tranzacții', 'Cards & transactions')],
-          ['finance-settings', Settings, t('Configurare Finance', 'Finance settings')],
         ]
-      : []),
-    ...(role('Finance') || role('Admin')
-      ? [['settings', Settings, t('Nomenclatoare', 'Master data')]]
       : []),
     ...(role('Admin')
       ? [
+          ['settings', Database, t('Master Data', 'Master data')],
+          ['imports', FileUp, t('Importuri și istoric', 'Imports & history')],
           ['users', Users, t('Utilizatori și acces', 'Users & access')],
+          ['assignments', Network, t('Structură organizațională', 'Organization structure')],
           ['delegations', Clock, t('Delegări', 'Delegations')],
-          ['assignments', Users, t('Alocări organizaționale', 'Organization assignments')],
-          ['jobs', Clock, t('Operațiuni de fundal', 'Background jobs')],
+          ['email-settings', Mail, t('E-mail și notificări', 'Email & notifications')],
+          ['finance-settings', Settings, t('Configurare financiară', 'Finance settings')],
+          ['erp-settings', FileCog, t('Configurare ERP', 'ERP settings')],
+          ['policy-settings', SlidersHorizontal, t('Politici și reguli', 'Policies & rules')],
+          ['jobs', Activity, t('Stare sistem și OCR', 'System & OCR status')],
         ]
       : []),
     ...(role('Finance') || role('Admin') || role('Auditor')
@@ -553,7 +563,7 @@ function App() {
     },
     {
       title: t('Administrare', 'Administration'),
-      ids: ['finance-settings', 'settings', 'users', 'delegations', 'assignments', 'jobs'],
+      ids: ['settings', 'imports', 'users', 'assignments', 'delegations', 'email-settings', 'finance-settings', 'erp-settings', 'policy-settings', 'jobs'],
     },
     {
       title: t('Contul meu', 'My account'),
@@ -779,15 +789,15 @@ function App() {
           {page === 'posting' && role('Finance') && (
             <PostingDashboard t={t} run={run} open={open} />
           )}
-          {page === 'finance-settings' && role('Finance') && (
+          {page === 'finance-settings' && role('Admin') && (
             <>
               <PageHeader>
                 <div>
-                  <h1>{t('Configurare Finance', 'Finance settings')}</h1>
+                  <h1>{t('Configurare financiară', 'Finance settings')}</h1>
                   <p>
                     {t(
-                      'Monede, rotunjire, politici TVA și acceptanță. Configurarea este disponibilă și fără un decont deschis.',
-                      'Currencies, rounding, VAT policies and acceptance. Configuration is available without opening a report.',
+                      'Monede, rotunjire, cursuri, deductibilitate auto și politici TVA. Numai administratorii pot modifica aceste reguli globale.',
+                      'Currencies, rounding, rates, vehicle deductibility and VAT policies. Only administrators can change these global rules.',
                     )}
                   </p>
                 </div>
@@ -796,7 +806,7 @@ function App() {
                 <CurrencySettings t={t} run={run} refresh={load} />
                 <VehicleSettings t={t} run={run} refresh={load} />
                 <TaxPolicyPanel t={t} run={run} me={me} masters={masters} />
-                <FinanceAcceptancePanel t={t} run={run} masters={masters} />
+                
               </section>
             </>
           )}
@@ -1047,17 +1057,24 @@ function App() {
           {page === 'profile' && <ProfilePage me={me as any} lang={lang} setLanguage={L} />}{' '}
           {page === 'reporting' && <Reporting t={t} run={run} open={open} />}{' '}
           {page === 'assignments' && <Assignments t={t} run={run} />}{' '}
-          {page === 'settings' && (<> 
-            <MasterPage t={t} run={run} refresh={load} />
-            <SupplierTemplates t={t} run={run} />
-          </>)}
+          {page === 'settings' && <MasterPage key="master" section="master" t={t} run={run} refresh={load} onImport={()=>P('imports')} />}
+          {page === 'imports' && <MasterPage key="imports" section="import" t={t} run={run} refresh={load} onManual={()=>P('settings')} />}
+          {page === 'email-settings' && <>
+            <EmailSettings t={t} run={run} />
+            <MasterPage key="notifications" section="notifications" t={t} run={run} refresh={load} />
+          </>}
+          {page === 'erp-settings' && <>
+            <MasterPage key="erp" section="erp" t={t} run={run} refresh={load} />
+            <section className="panel"><FinanceAcceptancePanel t={t} run={run} masters={masters} me={me} /></section>
+          </>}
+          {page === 'policy-settings' && <MasterPage key="policies" section="policies" t={t} run={run} refresh={load} />}
           {page === 'users' && <UsersPage t={t} run={run} />}
           {page === 'cards' && (
             <Reconciliation t={t} masters={masters} label={label} run={run} open={open} />
           )}
           {page === 'delegations' && <DelegationPage t={t} run={run} />}
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
-          {page === 'jobs' && <JobsPage t={t} run={run} />}
+          {page === 'jobs' && <><JobsPage t={t} run={run} /><SupplierTemplates t={t} run={run} /></>}
 
     </AppLayout>
   );

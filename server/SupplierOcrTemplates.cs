@@ -111,7 +111,7 @@ public static class SupplierOcrTemplates
     public static void Map(RouteGroupBuilder api)
     {
         var route = api.MapGroup("/finance/supplier-ocr-templates")
-            .RequireAuthorization(p => p.RequireRole("Finance", "Admin"));
+            .RequireAuthorization(p => p.RequireRole("Admin"));
         route.MapGet("", async (Db db, string? cui) =>
             Latest(await Versions(db, cui)).ToList());
 

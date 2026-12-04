@@ -774,7 +774,7 @@ public static class FinancialCalculations
                 "/finance/currency-policies",
                 async (Db db) => await db.FinancePolicies.OrderByDescending(p => p.At).ToListAsync()
             )
-            .RequireAuthorization(p => p.RequireRole("Finance"));
+            .RequireAuthorization(p => p.RequireRole("Admin"));
         api.MapPost(
                 "/finance/currency-policies",
                 async (FinancePolicyInput i, Db db, Reports svc, HttpContext c) =>
@@ -846,7 +846,7 @@ public static class FinancialCalculations
                         }
                     )
             )
-            .RequireAuthorization(p => p.RequireRole("Finance"));
+            .RequireAuthorization(p => p.RequireRole("Admin"));
         api.MapGet(
             "/reports/{id:guid}/financials",
             async (Guid id, Db db, Reports svc, HttpContext c) =>

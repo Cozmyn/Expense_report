@@ -181,10 +181,10 @@ public static class MasterDataImports
 
     private static void Permission(MasterInput row, HttpContext c)
     {
-        Guard.Require((row.Kind != "fx" && !(row.Kind == "policies" && VehicleDeductibility.IsCode(row.Code)))
-            || c.User.IsInRole("Finance"), "forbidden",
-            "Această regulă financiară poate fi importată numai de Finance.",
-            "Only Finance may import this financial rule.", 403);
+        Guard.Require(c.User.IsInRole("Admin") &&
+            (!(row.Kind == "policies" && VehicleDeductibility.IsCode(row.Code)) || c.User.IsInRole("Finance")), "forbidden",
+            "Importul este rezervat Admin. Importul politicilor auto necesită și drepturi Finance.",
+            "Import requires Admin. Importing vehicle policies also requires Finance.", 403);
     }
 
     // True means a new record can be added; false means an exact existing version.

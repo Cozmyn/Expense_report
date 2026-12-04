@@ -90,7 +90,7 @@ public static class FinanceAcceptance
 
     public static void Map(RouteGroupBuilder api)
     {
-        var f = api.MapGroup("/finance/acceptance").RequireAuthorization(p => p.RequireRole("Finance"));
+        var f = api.MapGroup("/finance/acceptance").RequireAuthorization(p => p.RequireRole("Admin"));
         f.MapGet(
             "",
             async (Db db, IWebHostEnvironment env) =>
@@ -110,6 +110,9 @@ public static class FinanceAcceptance
                     i,
                     async () =>
                     {
+                        Guard.Require(c.User.IsInRole("Finance"), "forbidden",
+                            "Acceptanța financiară trebuie confirmată de un administrator cu rol Finance.",
+                            "Financial acceptance must be confirmed by an administrator with the Finance role.", 403);
                         Guard.Reason(i.Reason);
                         Guard.Require(
                             !string.IsNullOrWhiteSpace(i.Company)

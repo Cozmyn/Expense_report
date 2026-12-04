@@ -225,7 +225,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const allMasters = await (await admin.get('/api/configuration/masters')).json();
   if (!allMasters.some((m: any) => m.kind === 'fx' && m.code === 'EUR'))
     await (async () => {
-      await create('fx-finance-' + suffix, ['Finance']);
+      await create('fx-finance-' + suffix, ['Admin']);
       const fxFinance = await request.newContext({ baseURL: 'http://127.0.0.1:5080' });
       await login(fxFinance, 'fx-finance-' + suffix, initial);
       await mutation(fxFinance, '/api/auth/change-password', {
@@ -958,8 +958,16 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect
     .poll(() => pp.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(pp.viewportSize()!.width);
-  await postingNav('Configurare Finance');
-  const vehicle = pp.getByRole('heading', { name: 'Deductibilitate auto', exact: true }).locator('..');
+  // Finance can use the operational accounting workspace but cannot open configuration.
+  await pp.goto('/finance-settings');
+  await expect(pp.getByRole('heading', { name: 'Acces indisponibil', exact:true })).toBeVisible();
+  await postingContext.close();
+  const configurationContext = await browser.newContext({ storageState: await admin.storageState() });
+  const configurationPage = await configurationContext.newPage();
+  await configurationPage.addInitScript(()=>localStorage.setItem('decont.language','ro'));
+  await configurationPage.goto('/finance-settings');
+  await expect(configurationPage.getByRole('heading', {name:'Configurare financiară',exact:true})).toBeVisible();
+  const vehicle = configurationPage.getByRole('heading', { name: 'Deductibilitate auto', exact: true }).locator('..');
   await expect(vehicle.locator('h4').first()).toBeVisible();
   await expect(vehicle.getByLabel('Procent deductibil auto', { exact: true })).toHaveValue('50');
   await vehicle.getByLabel('Procent deductibil auto', { exact: true }).fill('75');
@@ -971,10 +979,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     .fill('Synthetic future vehicle policy');
   await vehicle.getByRole('button', { name: 'Salvează procentul auto', exact: true }).click();
   await expect(vehicle.locator('.simple-row').first()).toContainText(/75(?:[,.]0+)?%/);
-  const vehiclePolicies = await (await fin.get('/api/finance/vehicle-deductibility')).json();
+  const vehiclePolicies = await (await admin.get('/api/finance/vehicle-deductibility')).json();
   expect(vehiclePolicies.versions.some((v: any) => JSON.parse(v.json).percentage === 75 && v.from === '2027-02-01')).toBeTruthy();
-  await pp.screenshot({ path: info.outputPath('pdf04-vehicle-percentage.png'), fullPage: true });
-  await postingContext.close();
+  await configurationPage.screenshot({ path: info.outputPath('pdf04-vehicle-percentage.png'), fullPage: true });
+  await configurationContext.close();
   const accounting = await fin.get('/api/reports/' + report.id + '/accounting-details');
   expect(accounting.ok()).toBeTruthy();
   expect((await accounting.body()).subarray(0, 2).toString()).toBe('PK');
@@ -1593,8 +1601,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       ap.getByRole('heading', { name: 'Utilizatori și acces', exact: true }),
     ).toBeVisible();
     await shot(ap, '10-users');
-    await ap.getByRole('button', { name: 'Nomenclatoare', exact: true }).click();
-    await expect(ap.getByRole('heading', { name: 'Nomenclatoare și reguli' })).toBeVisible();
+    await ap.getByRole('button', { name: 'Master Data', exact: true }).click();
+    await expect(ap.getByRole('heading', { name: 'Master Data',exact:true })).toBeVisible();
     await shot(ap, '11-master-data');
     await ctx.close();
   }

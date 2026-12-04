@@ -47,6 +47,7 @@ public class ImportTemplateHttpTests
             Assert.Contains(expected, contents);
             Assert.Contains("text/csv", response.Content.Headers.ContentType?.ToString());
             Assert.NotEqual(HttpStatusCode.OK, (await employee.GetAsync(url)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await finance.GetAsync(url)).StatusCode);
         }
         Assert.Equal(HttpStatusCode.Forbidden,
             (await finance.GetAsync("/api/admin/employee-import/template/managers")).StatusCode);
@@ -127,5 +128,75 @@ public class ImportTemplateHttpTests
     private sealed class CleanSyntheticCsv : IDocumentScanner
     {
         public Task<bool> Clean(byte[] bytes,CancellationToken ct)=>Task.FromResult(bytes.Length>0);
+    }
+
+    [Fact]
+    public async Task AdminConfigurationEndpointsAreNotAccessibleToOperationalRoles()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        string[] paths = ["/api/configuration/masters", "/api/configuration/import/history",
+            "/api/configuration/import/template/costCenters/xlsx", "/api/finance/currency-policies",
+            "/api/finance/vehicle-deductibility", "/api/finance/tax-policies", "/api/finance/acceptance",
+            "/api/finance/supplier-ocr-templates", "/api/admin/email", "/api/admin/health", "/api/admin/jobs"];
+        foreach (var name in new[] { "alice", "manager", "finance" })
+        {
+            using var client = await Login(f, name);
+            foreach (var path in paths)
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
+            client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            foreach (var path in new[] { "/api/configuration/masters", "/api/configuration/import/confirm",
+                "/api/finance/currency-policies", "/api/finance/vehicle-deductibility",
+                "/api/finance/tax-policies", "/api/finance/acceptance", "/api/finance/supplier-ocr-templates",
+                "/api/admin/email/test-connection", "/api/admin/email/test-message" })
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path, new { reason = "Denied configuration operation" })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/masters")).StatusCode);
+        }
+        using var admin = await Login(f, "admin");
+        foreach (var path in paths.Where(p => !p.EndsWith("/health")))
+            Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(path)).StatusCode);
+    }
+
+    [Fact]
+    public async Task EmailAdministrationMasksCredentialsAndQueuesOnlyAnIdempotentSelfTest()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var config = f.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+        config["Smtp:Host"] = "";
+        config["Smtp:From"] = "";
+        using var admin = await Login(f, "admin");
+        admin.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var missing = await admin.PostAsJsonAsync("/api/admin/email/test-connection", new { reason = "Check missing configuration" });
+        Assert.Equal(HttpStatusCode.Conflict, missing.StatusCode);
+        config["Smtp:Host"] = "smtp.example.invalid";
+        config["Smtp:Port"] = "587";
+        config["Smtp:From"] = "notify@example.invalid";
+        config["Smtp:Username"] = "secret-login";
+        config["Smtp:Password"] = "secret-password-never-returned";
+        var view = await admin.GetStringAsync("/api/admin/email");
+        Assert.DoesNotContain("secret-login", view);
+        Assert.DoesNotContain("secret-password-never-returned", view);
+        using var document = JsonDocument.Parse(view);
+        Assert.True(document.RootElement.GetProperty("configured").GetBoolean());
+        Assert.True(document.RootElement.GetProperty("passwordConfigured").GetBoolean());
+        Assert.Equal("admin@example.invalid", document.RootElement.GetProperty("testRecipient").GetString());
+        var request = new { reason = "Synthetic self test", to = "unexpected@example.invalid" };
+        var first = await admin.PostAsJsonAsync("/api/admin/email/test-message", request);
+        var second = await admin.PostAsJsonAsync("/api/admin/email/test-message", request);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await second.Content.ReadAsStringAsync());
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var email = Assert.Single(await db.Jobs.Where(j => j.Kind == "Email").ToListAsync());
+        using var payload = JsonDocument.Parse(email.Json);
+        Assert.Equal("admin@example.invalid", payload.RootElement.GetProperty("to").GetString());
+        Assert.DoesNotContain("secret-password-never-returned", email.Json);
+        Assert.Single(await db.Audits.Where(a => a.Action == "SmtpTestQueued").ToListAsync());
+        Assert.Equal("Pending", email.State);
+        var history = await admin.GetStringAsync("/api/admin/email");
+        Assert.DoesNotContain("Test message requested", history);
+        Assert.DoesNotContain("secret-password-never-returned", history);
     }
 }

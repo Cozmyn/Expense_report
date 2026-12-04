@@ -316,7 +316,7 @@ public class FinancialWorkflowTests
     }
 
     [Fact]
-    public async Task PoliciesAreFinanceOnlyAndLatestEstimateDoesNotRewriteOldLines()
+    public async Task PoliciesAreAdminOnlyAndLatestEstimateDoesNotRewriteOldLines()
     {
         await using var f = new Factory();
         await f.Seed();
@@ -332,17 +332,17 @@ public class FinancialWorkflowTests
             HttpStatusCode.Forbidden,
             (await employee.PostAsJsonAsync("/api/finance/currency-policies", input)).StatusCode
         );
-        var admin = await Login(f, "admin");
-        Key(admin);
-        Assert.Equal(
-            HttpStatusCode.Forbidden,
-            (await admin.PostAsJsonAsync("/api/finance/currency-policies", input)).StatusCode
-        );
         var finance = await Login(f, "finance");
         Key(finance);
         Assert.Equal(
-            HttpStatusCode.OK,
+            HttpStatusCode.Forbidden,
             (await finance.PostAsJsonAsync("/api/finance/currency-policies", input)).StatusCode
+        );
+        var admin = await Login(f, "admin");
+        Key(admin);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await admin.PostAsJsonAsync("/api/finance/currency-policies", input)).StatusCode
         );
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<Db>();

@@ -61,13 +61,14 @@ test('Finance payment and ERP controls and manual master administration are equi
   await expect(en.getByText('Verified account',{exact:true})).toBeVisible();
   await expect(en.getByText(/0000/)).toBeVisible();
   await page.goto('/settings');
-  await expect(page.getByRole('heading',{name:'Master data & rules',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Master data',exact:true})).toBeVisible();
   await expect(page.getByText('CC-TEST · Test cost centre',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Prepare new version',exact:true}).click();
   await expect(page.getByLabel('Code',{exact:true})).toHaveValue('CC-TEST');
   await change('ro');
   await expect(page.getByLabel('Cod',{exact:true})).toHaveValue('CC-TEST');
   await page.getByRole('button',{name:'Import nomenclatoare',exact:true}).click();
+  await expect(page).toHaveURL(/\/imports$/);
   await expect(page.getByRole('heading',{name:'Import nomenclator CSV / XLSX',exact:true})).toBeVisible();
   await expect(page.locator('.master-data-editor')).toHaveCount(0);
   await expect(page.getByRole('link',{name:'Descarcă șablon Excel',exact:true})).toHaveAttribute('href','/api/configuration/import/template/costCenters/xlsx');
@@ -75,4 +76,36 @@ test('Finance payment and ERP controls and manual master administration are equi
   await expect(page.getByRole('heading',{name:'Import master data CSV / XLSX',exact:true})).toBeVisible();
   expect(calls.every(c=>c.startsWith('GET '))).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual((page.viewportSize()?.width??1280)+2);
+});
+
+test('Administration pages and sidebar are restricted to Admin, including direct routes', async ({page}) => {
+  let roles=['Finance'];
+  const calls:string[]=[];
+  await page.addInitScript(()=>localStorage.setItem('decont.language','ro'));
+  await page.route('**/api/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    calls.push(path);
+    if(path==='/api/me')return route.fulfill({json:{id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',name:'Synthetic user',userName:'fixture',email:'fixture@example.invalid',worker:'TEST',roles,changePassword:false}});
+    if(path==='/api/admin/email')return route.fulfill({json:{host:'smtp.example.invalid',port:587,sender:'notify@example.invalid',authentication:true,passwordConfigured:true,configured:true,managedByDeployment:true,security:'STARTTLS',baseUrl:'https://example.invalid',testRecipient:'fixture@example.invalid',deliveries:[]}});
+    if(path==='/api/configuration/masters'||path==='/api/masters'||path==='/api/reports'||path==='/api/notices'||path==='/api/directory'||path==='/api/finance/workspace')return route.fulfill({json:[]});
+    return route.fulfill({status:404,json:{ro:'Cerere neașteptată',en:'Unexpected request'}});
+  });
+  const restricted=['settings','imports','users','assignments','delegations','email-settings','finance-settings','erp-settings','policy-settings','jobs'];
+  for(const path of restricted) {
+    await page.goto('/'+path);
+    await expect(page.getByRole('heading',{name:'Acces indisponibil',exact:true})).toBeVisible();
+    await expect(page.locator('[data-nav-id="'+path+'"]')).toHaveCount(0);
+  }
+  expect(calls.some(p=>p.startsWith('/api/configuration/')||p==='/api/admin/email')).toBe(false);
+  await page.goto('/finance');
+  await expect(page.getByRole('heading',{name:'Activități Finance',exact:true})).toBeVisible();
+  roles=['Admin'];
+  await page.goto('/email-settings');
+  await expect(page.getByRole('heading',{name:'E-mail și notificări',exact:true})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Configurare SMTP',exact:true})).toContainText('smtp.example.invalid');
+  await expect(page.getByText('Configurată · ascunsă',{exact:true})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Istoric livrări e-mail',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Reguli de notificare',exact:true})).toBeVisible();
+  for(const path of restricted)await expect(page.locator('[data-nav-id="'+path+'"]')).toHaveCount(1);
+  await expect(page.locator('[data-nav-id="finance"]')).toHaveCount(0);
 });

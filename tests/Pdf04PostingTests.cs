@@ -389,11 +389,11 @@ public class Pdf04PostingTests
     }
 
     [Fact]
-    public async Task OnlyFinanceCanChangePercentageAndVersionsAreDated()
+    public async Task OnlyAdminCanChangePercentageAndVersionsAreDated()
     {
         await using var f = new Factory();
         await f.Seed();
-        foreach (var name in new[] { "alice", "admin" })
+        foreach (var name in new[] { "alice", "finance" })
         {
             var c = await Login(f, name);
             await Send(
@@ -403,7 +403,7 @@ public class Pdf04PostingTests
                 HttpStatusCode.Forbidden
             );
         }
-        var finance = await Login(f, "finance");
+        var finance = await Login(f, "admin");
         await Send(
             finance,
             "/api/finance/vehicle-deductibility",
@@ -654,9 +654,8 @@ public class Pdf04PostingTests
             ),
             HttpStatusCode.Forbidden
         );
-        var finance = await Login(f, "finance");
         var record = await Send(
-            finance,
+            admin,
             "/api/finance/vehicle-deductibility",
             new VehiclePolicyInput(50, new(2026, 1, 1), "Owner default")
         );
@@ -760,7 +759,7 @@ public class Pdf04PostingTests
     {
         await using var f = new Factory();
         await f.Seed();
-        var finance = await Login(f, "finance");
+        var finance = await Login(f, "admin");
         await Send(
             finance,
             "/api/finance/vehicle-deductibility",
