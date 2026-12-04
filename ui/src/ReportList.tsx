@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, ArrowUpRight, Receipt, ChevronLeft, ChevronRight, Clock, CheckCircle2, PencilLine, AlertCircle, Send, SlidersHorizontal, X } from 'lucide-react';
+import { Search, ArrowUpRight, Receipt, ChevronLeft, ChevronRight, Clock, CheckCircle2, PencilLine, AlertCircle, Send, SlidersHorizontal, X, ChevronDown } from 'lucide-react';
 import { money, stateText } from './ReportDisplay';
 import { buildReportSearchIndex, filterReportRows, reportPage } from './reportView.mjs';
 import { Button } from './components/ui/button';
@@ -32,6 +32,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
     [density, Density] = useState<'comfort' | 'compact'>('comfort'),
     [pageSize, PageSize] = useState(simplified ? '10' : '50');
   const resultRef = useRef<HTMLParagraphElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const index = useMemo(() => buildReportSearchIndex(rows as Any[]), [rows]);
   const shown = useMemo(() => filterReportRows(index, { query: q, state: filter, order, chartFilter }, knownStates),
     [index, q, filter, order, chartFilter]);
@@ -88,6 +89,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
         <div className="search">
           <Search size={18} />
           <Input
+            ref={searchRef}
             aria-label={t('Caută deconturi', 'Search reports')}
             placeholder={personal ? t('Caută după număr sau scop…','Search by number or purpose…') : t('Caută după număr, scop sau persoană…', 'Search by number, purpose or person…')}
             value={q}
@@ -121,13 +123,14 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
             Order(defaultOrder);
             PageIndex(0);
             onClearChartFilter?.();
+            searchRef.current?.focus({ preventScroll: true });
           }}>
             {t('Resetează', 'Reset')}
           </Button>
         )}
       </div>
       <details className="lm-report-display-options">
-        <summary><SlidersHorizontal size={18} aria-hidden="true" />{t('Opțiuni de afișare', 'Display options')}</summary>
+        <summary><SlidersHorizontal size={18} aria-hidden="true" />{t('Opțiuni de afișare', 'Display options')}<ChevronDown className="lm-display-chevron" size={16} aria-hidden="true" /></summary>
         <div className="lm-report-display-grid">
           <label><span>{t('Mod de afișare', 'View mode')}</span><NativeSelect value={view} onChange={event => View(event.target.value)}>
             <option value="auto">{t('Automat', 'Automatic')}</option>

@@ -109,3 +109,5 @@
 .lm-reporting-pagination button { min-height: 44px; width: auto; }
 @media (max-width: 480px) { .lm-reporting-receipt { align-items: flex-start; flex-wrap: wrap; } .lm-reporting-pagination > span { order: -1; flex-basis: 100%; text-align: center; } }
 @media (forced-colors: active) { .lm-reporting-group-link[aria-pressed="true"], .lm-filter-chip { border-color: ButtonText; } }
+
+.lm-report-display-options[open] .lm-display-chevron { transform: rotate(180deg); }

@@ -379,7 +379,7 @@ export function Reporting({ t, run, open }: Any) {
   const pageControls = (results: {page:number;pageCount:number;start:number;visible:readonly unknown[]}, total:number, change:(n:number)=>void, name:string) => results.pageCount>1 && (
     <nav className="lm-reporting-pagination" aria-label={name}>
       <button className="secondary" type="button" disabled={results.page===0} onClick={()=>change(results.page-1)}><ChevronLeft size={16} aria-hidden="true"/>{t('Anterior','Previous')}</button>
-      <span>{results.start+1}–{results.start+results.visible.length} / {total}</span>
+      <span aria-live="polite">{results.start+1}–{results.start+results.visible.length} / {total}</span>
       <button className="secondary" type="button" disabled={results.page===results.pageCount-1} onClick={()=>change(results.page+1)}>{t('Următor','Next')}<ChevronRight size={16} aria-hidden="true"/></button>
     </nav>
   );

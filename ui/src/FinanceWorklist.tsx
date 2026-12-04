@@ -37,6 +37,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
   const [erpError,ErpError]=useState(false);
   const [erpBusy,ErpBusy]=useState(false);
   const [exportFeedback,ExportFeedback]=useState<Any|null>(null);
+  const advancedFilterSummary = useRef<HTMLElement>(null);
   const controller=useRef<AbortController|null>(null);
   const busy=useRef(false);
   const name=(key:string)=>t(...viewNames[key]);
@@ -185,7 +186,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
         <button type="button" className="secondary" disabled={exporting||erpBusy} onClick={()=>{ErpSelection([]);Filters({...emptyFilters});Page(0);Detail(null);ExportFeedback(null);}}>{t('Resetează filtrele','Reset filters')}</button>
       </div>
       <details className="finance-extra-filters">
-        <summary><span>{t('Filtre suplimentare','Additional filters')}</span>{activeAdvancedFilters.length>0&&<span className="lm-active-filter-count">{activeAdvancedFilters.length}</span>}</summary>
+        <summary ref={advancedFilterSummary}><span>{t('Filtre suplimentare','Additional filters')}</span>{activeAdvancedFilters.length>0&&<span className="lm-active-filter-count">{activeAdvancedFilters.length}</span>}</summary>
         <div className="form-grid finance-workspace-filters">
           <Field name={t('Angajat','Employee')}><select value={filters.employee} disabled={exporting||erpBusy} onChange={e=>setFilter('employee',e.target.value)}>
             <option value="">{t('Toți angajații','All employees')}</option>{employees.map(([id,n])=><option key={String(id)} value={String(id)}>{n}</option>)}
@@ -202,11 +203,11 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
           <Field name={t('Perioada până la','Period to')}><input type="date" disabled={exporting||erpBusy} value={filters.to} min={filters.from||undefined} onChange={e=>setFilter('to',e.target.value)}/></Field>
         </div>
       </details>
-      {activeAdvancedFilters.length>0&&<div className="lm-finance-filter-chips" aria-label={t('Filtre suplimentare active','Active additional filters')}>
+      {activeAdvancedFilters.length>0&&<div className="lm-finance-filter-chips" role="group" aria-label={t('Filtre suplimentare active','Active additional filters')}>
         {activeAdvancedFilters.map(item=><button type="button" className="lm-filter-chip" key={item.key}
           disabled={exporting||erpBusy}
           aria-label={t('Elimină filtrul','Remove filter')+': '+item.label+' · '+String(item.display)}
-          onClick={()=>setFilter(item.key,'')}>
+          onClick={()=>{setFilter(item.key,'');advancedFilterSummary.current?.focus({preventScroll:true});}}>
           <span>{item.label}: {String(item.display)}</span><X size={16} aria-hidden="true"/>
         </button>)}
       </div>}
