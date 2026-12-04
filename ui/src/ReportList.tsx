@@ -155,7 +155,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
           ? (shown.length ? (start + 1) + '–' + (start + visibleRows.length) : '0') + ' ' + t('din','of') + ' ' + shown.length + ' ' + t('deconturi','reports') + (shown.length !== rows.length ? ' · ' + rows.length + ' ' + t('în total','in total') : '')
           : <>{shown.length} {t('din', 'of')} {rows.length} {t('deconturi afișate', 'reports shown')}</>}
       </p>
-      {(!simplified || shown.length > 0) && <DataTable containerClassName="report-list-table" density={density} regionLabel={t('Tabel deconturi', 'Report table')}>
+      {shown.length > 0 && <DataTable containerClassName="report-list-table" density={density} regionLabel={t('Tabel deconturi', 'Report table')}>
           <TableHeader>
             <TableRow>
               <TableHead>{simplified ? t('Decont', 'Report') : t('Decont / Scop', 'Report / Purpose')}</TableHead>
@@ -203,7 +203,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
             ))}
           </TableBody>
       </DataTable>}
-      {(!simplified || shown.length > 0) && <section className="report-cards" aria-label={t('Deconturi', 'Expense reports')}>
+      {shown.length > 0 && <section className="report-cards" aria-label={t('Deconturi', 'Expense reports')}>
         {visibleRows.map((r: Any) => (
           <Card key={r.id} asChild className="tw:block tw:gap-0">
           <article className="report-card">

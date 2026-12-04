@@ -6,6 +6,7 @@ import { financeOverviewTotals } from '../../expenseOverview.mjs';
 import { ReportList, Stat } from '../../ReportList';
 import { PageHeader } from '../layout/PageHeader';
 import { DashboardCharts } from './DashboardCharts';
+import type { ChartSelection } from './reportChartData.mjs';
 
 type Report = Record<string, any>;
 type Props = {
@@ -22,6 +23,7 @@ export function FinanceLiveOverview({ t, lang, open, openWorkspace }: Props) {
   const [refreshing, setRefreshing] = useState(true);
   const [failed, setFailed] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [chartFilter, setChartFilter] = useState<ChartSelection | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -44,6 +46,7 @@ export function FinanceLiveOverview({ t, lang, open, openWorkspace }: Props) {
         if (active) {
           // Clear the previous result on failure, including permission changes.
           setRows(null);
+          setChartFilter(null);
           setLastUpdated(null);
           setFailed(true);
         }
@@ -112,10 +115,10 @@ export function FinanceLiveOverview({ t, lang, open, openWorkspace }: Props) {
           </table>
         </div>
       </section>
-      <DashboardCharts reports={rows} t={t} lang={lang}/>
+      <DashboardCharts reports={rows} t={t} lang={lang} onDrillDown={setChartFilter}/>
       <section className="panel lm-data-view dashboard-reports" aria-labelledby="finance-live-reports-heading">
         <h2 id="finance-live-reports-heading">{t('Toate deconturile organizației', 'All organization reports')}</h2>
-        <ReportList rows={rows} t={t} state={status} open={open} lang={lang}/>
+        <ReportList rows={rows} t={t} state={status} open={open} lang={lang} chartFilter={chartFilter} onClearChartFilter={() => setChartFilter(null)}/>
       </section>
     </>}
   </>;

@@ -101,6 +101,7 @@ import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals, personalOverviewReports, canSeeFinanceOverview } from './expenseOverview.mjs';
 import { Stat, ReportList } from './ReportList';
 import { DashboardCharts } from './components/dashboard/DashboardCharts';
+import type { ChartSelection } from './components/dashboard/reportChartData.mjs';
 import { WorkspaceShortcuts } from './components/dashboard/WorkspaceShortcuts';
 import { navigationMatches, workspaceShortcutIds } from './components/layout/workspaceNavigation.mjs';
 import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview';
@@ -135,11 +136,12 @@ function App() {
   const [inboxStale, InboxStale] = useState(false);
   const [compactSidebar, CompactSidebar] = useState(false);
   const [navigationQuery, NavigationQuery] = useState('');
+  const [overviewChartFilter, OverviewChartFilter] = useState<ChartSelection | null>(null);
   const navigationSearchRef = useRef<HTMLInputElement>(null);
   // In-memory presentation preferences only. Never persist search text or
   // reuse a collapsed desktop rail inside the mobile focus-managed menu.
   useEffect(() => { NavigationQuery(''); }, [lang, me?.id]);
-  useEffect(() => { CompactSidebar(false); }, [me?.id]);
+  useEffect(() => { CompactSidebar(false); OverviewChartFilter(null); }, [me?.id]);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 760px)');
     const reset = () => { if (media.matches) CompactSidebar(false); };
@@ -174,6 +176,7 @@ function App() {
     Route(next);
     E('');
     NavigationQuery('');
+    OverviewChartFilter(null);
     Mobile(false);
     SN(false);
   };
@@ -622,9 +625,11 @@ function App() {
     return 'dashboard';
   };
   const state = (s: string) => stateText[s]?.[lang === 'ro' ? 0 : 1] || s;
-  const list = (rows: Any[], managerQueue = false, simplified = false, friendly = simplified, personal = false) => (
+  const list = (rows: Any[], managerQueue = false, simplified = false, friendly = simplified, personal = false,
+    chartFilter: ChartSelection | null = null, onClearChartFilter?: () => void) => (
     <ReportList rows={rows} t={t} state={state} open={open} lang={lang}
-      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} simplified={simplified} friendly={friendly} personal={personal} />
+      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} simplified={simplified} friendly={friendly} personal={personal}
+      chartFilter={chartFilter} onClearChartFilter={onClearChartFilter} />
   );
   const approvals = approvalCounts(overviewReports, me.id);
   const unreadCount = notices.filter(n => !n.read).length;
@@ -977,7 +982,7 @@ function App() {
                 <ManagerNextActions reports={overviewReports} open={open} t={t} onAll={() => P('approvals')} />
               )}
               <WorkspaceShortcuts entries={quickLinks} t={t} onNavigate={P} />
-              {!ordinaryOverview && <DashboardCharts reports={overviewReports} t={t} lang={lang} />}
+              {!ordinaryOverview && <DashboardCharts reports={overviewReports} t={t} lang={lang} onDrillDown={OverviewChartFilter} />}
               <div className="dashboard-grid dashboard-overview-grid">
                 <section className={'panel lm-data-view dashboard-reports friendly-report-list' + (ordinaryOverview ? ' reports-page-list employee-overview-list' : '')} aria-labelledby="dashboard-reports-heading">
                   <div className="section-heading">
@@ -988,7 +993,7 @@ function App() {
                     </div>
                     {ordinaryOverview && <button className="secondary" type="button" onClick={()=>P('reports')}>{t('Mergi la Deconturi','Go to reports')} <ChevronRight size={16} aria-hidden="true"/></button>}
                   </div>
-                  {list(overviewReports, false, ordinaryOverview, true, ordinaryOverview)}
+                  {list(overviewReports, false, ordinaryOverview, true, ordinaryOverview, overviewChartFilter, () => OverviewChartFilter(null))}
                 </section>
                 <section className="panel report-instructions">
                   <h2>{t('Ghiduri', 'Help guides')}</h2>

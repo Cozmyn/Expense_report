@@ -67,3 +67,8 @@
   .lm-report-display-options[open] > summary, .lm-chart-active-filter { border: 1px solid Highlight; }
   .lm-data-table[tabindex]:focus-visible, .lm-smart-report-list .report-list-result:focus { outline-color: Highlight; }
 }
+
+/* Drill-down is separate from hover/pinning; no chart or KPI data changes. */
+.lm-chart-drilldown { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--lm-border); }
+.lm-chart-drilldown > span { min-width: 0; color: var(--lm-muted); font-size: var(--font-secondary); overflow-wrap: anywhere; }
+.lm-chart-drilldown button { min-height: 44px; }

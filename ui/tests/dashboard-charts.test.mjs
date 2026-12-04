@@ -44,7 +44,9 @@ test('dashboard uses original SVG charts without commercial chart dependencies o
   assert.match(chart, /prefers-reduced-motion: reduce/);
   assert.match(chart, /<dl className="lm-chart-values">/);
   assert.doesNotMatch(chart+dashboard, /\b(?:api|fetch)\s*\(/);
-  assert.match(read('src/main.tsx'), /<DashboardCharts reports=\{overviewReports\} t=\{t\} lang=\{lang\} \/>/);
+  assert.match(read('src/main.tsx'), /<DashboardCharts reports=\{overviewReports\} t=\{t\} lang=\{lang\} onDrillDown=\{OverviewChartFilter\} \/>/);
+  assert.match(chart, /disabled=\{!pinnedPoint\}/);
+  assert.match(chart, /if \(pinnedPoint\) onOpenPoint\(pinnedPoint\)/);
   assert.match(read('src/main.tsx'), /money\(sum\(overviewReports\.map\(\(r\) => r\.total\)\)\)/);
   assert.match(read('src/PlatformPages.tsx'), /Object\.entries\(totals\)\.map/);
 });

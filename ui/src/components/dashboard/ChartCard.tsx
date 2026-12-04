@@ -1,5 +1,7 @@
 import { useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { Card } from '../ui/card';
+import { Button } from '../ui/button';
+import { ArrowDown } from 'lucide-react';
 import { donutSegments, donutArc, barScale } from './chartGeometry.mjs';
 
 export type ChartPoint = {
@@ -33,20 +35,23 @@ type Props = {
   points: ChartPoint[];
   locale?: string;
   highlightHint?: string;
+  onOpenPoint?: (point: ChartPoint) => void;
 };
 
-export function ChartCard({ kind, title, description, seriesLabel, empty, points, locale = 'ro-RO', highlightHint }: Props) {
+export function ChartCard({ kind, title, description, seriesLabel, empty, points, locale = 'ro-RO', highlightHint, onOpenPoint }: Props) {
   const titleId = useId();
   const svgId = titleId.replace(/[^a-zA-Z0-9_-]/g, '');
   const appearanceKey = useSyncExternalStore(subscribeAppearance, appearance, () => 'light:reduce');
   const mode = appearanceKey.startsWith('dark') ? 'dark' : 'light';
   const t = (ro: string, en: string) => locale === 'en-GB' ? en : ro;
-  // Highlighting is strictly presentational. No filtering, export or financial calculation.
+  // Hover and pinned highlighting remain presentational. A separate explicit
+  // action may ask the caller to filter its own already scoped report list.
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
   const activeKey = hoverKey ?? pinnedKey;
   const activeIndex = points.findIndex(p => p.key === activeKey);
   const active = points[activeIndex];
+  const pinnedPoint = points.find(p => p.key === pinnedKey);
   const total = points.reduce((sum, p) => sum + p.value, 0);
   const maxValue = Math.max(0, ...points.map(p => p.value));
   const leaders = points.filter(p => p.value === maxValue);
@@ -189,6 +194,15 @@ export function ChartCard({ kind, title, description, seriesLabel, empty, points
                 <p className="lm-donut-hint">{t('Selectează o lună pentru detalii. Apasă din nou sau Escape pentru resetare.', 'Select a month for details. Select again or press Escape to reset.')}</p>
               </div>
             )}
+            {onOpenPoint && <div className="lm-chart-drilldown">
+              <Button type="button" variant="outline" className="secondary"
+                disabled={!pinnedPoint}
+                onClick={() => { if (pinnedPoint) onOpenPoint(pinnedPoint); }}>
+                <ArrowDown size={16} aria-hidden="true" />
+                {t('Vezi deconturile', 'View reports')}
+              </Button>
+              {pinnedPoint && <span>{pinnedPoint.label} · {number.format(pinnedPoint.value)} {seriesLabel.toLocaleLowerCase(locale)}</span>}
+            </div>}
           </>
         ) : <div className="lm-chart-empty muted"><svg aria-hidden="true" viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="5" y="5" width="30" height="30" rx="8"/><path d="M12 26V18m8 8V13m8 13V22"/></svg><p>{empty}</p></div>}
       </section>
