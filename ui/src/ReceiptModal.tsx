@@ -1354,7 +1354,7 @@ export default function ReceiptModal({
                 </details>
               </section>
             )}
-            {finance && compare(d.amount || '0', '0') < 0 && (
+            {compare(d.amount || '0', '0') < 0 && (
               <p className="issue warning">
                 {t(
                   'Sumă negativă: verifică documentul și sensul operațiunii. Finance va primi aceeași avertizare.',
@@ -1876,8 +1876,7 @@ export default function ReceiptModal({
                 {draftError && <p className="error" role="alert">{draftError}</p>}
                 {saveAttempted && !finance && vatCheckError && <button type="button" className="secondary"
                   onClick={() => VatRetry(n => n + 1)}>{t('Reîncearcă verificarea TVA', 'Retry VAT validation')}</button>}
-                {saveAttempted && !finance && compare(d.amount || '0', '0') < 0 && <p className="small muted">
-                  {t('Sumă negativă: verifică documentul și sensul operațiunii.', 'Negative amount: check the document and transaction direction.')}</p>}
+
               </section>
               {!saveDraft && !expense.id && draftStorageKey && (
                 <button type="button" className="secondary" disabled={busy || ocrSelecting || !draftReady}
