@@ -313,6 +313,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   const imageScroll=navOriginal.locator('.document-image-scroll');
   const originalImage=imageScroll.locator('img');
   await expect(originalImage).toBeVisible();
+  await expect.poll(()=>originalImage.evaluate(el=>(el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth>0)).toBe(true);
   const originalSrc=await originalImage.getAttribute('src');
   await expect(navOriginal.locator('output')).toHaveText('100%');
   await imageScroll.focus();

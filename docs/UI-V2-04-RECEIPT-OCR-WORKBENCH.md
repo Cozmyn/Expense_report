@@ -33,3 +33,7 @@ Based on the repaired Step 3 branch. Review of the real Chromium/mobile screensh
 ## Rollout and safety
 
 Keep this as a stacked draft on Step 3 until both prerequisite repairs and this branch pass. No merge to main, deployment, production document access, change to monetary calculations, schema, API permissions or OCR engine. Retain all original tests and secure server-side gates. Final visual QA and release acceptance remain Step 6.
+
+## CI repair record
+
+The first Step 4 run (47438464042, head 4e5b2a4) passed all 102 frontend unit tests but TypeScript reported TS2345 at four CapturePanel call sites: the generic report attachment dictionary did not declare the required scan property. Project the existing scan/ocr values into the helper's explicit shape; retain the original attachment for all actions. The full pipeline must run again. The OCR viewer regression also waits for a loaded original before comparing its source URL.

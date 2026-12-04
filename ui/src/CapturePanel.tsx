@@ -175,14 +175,17 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       sourceOriginal: manualOriginal(manualSource, report.id), data: {...receipt.data, date: '', country: '', amount: ''}});
   };
   useEffect(() => { ReceiptMode('Counted'); ManualSourceId(''); Queued([]); SelectionWarning(''); DragActive(false); }, [report.id]);
+  // Project the untyped report attachment into the helper's explicit input.
+  // Keep the original file object for upload, review and permission checks.
+  const intakeState = (file: Any) => ({scan:file.scan,ocr:file.ocr});
   const pendingFiles = files.filter((f: Any) => {
     const ocr = readIntakeOcr(f.ocr);
     return f.capture && (f.scan !== 'Clean' || pendingIntake.includes(f.id) ||
-      !ocr || intakeOcrUnavailable(f) || ['Pending','Processing'].includes(ocr.state));
+      !ocr || intakeOcrUnavailable(intakeState(f)) || ['Pending','Processing'].includes(ocr.state));
   });
-  const intakeSummary = intakeCounts(pendingFiles);
+  const intakeSummary = intakeCounts(pendingFiles.map(intakeState));
   const jumpToIntake = (status: IntakeStatus) => {
-    const target = pendingFiles.find((file: Any) => intakeFileAttention(file) === status);
+    const target = pendingFiles.find((file: Any) => intakeFileAttention(intakeState(file)) === status);
     const card = target && pendingCards.current.get(target.id);
     card?.focus({preventScroll:true});
     card?.scrollIntoView({block:'start',behavior:'instant'});
@@ -489,11 +492,11 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       </div>}
       {!editing && pendingFiles.map((file: Any) => {
         const ocr = readIntakeOcr(file.ocr);
-        const unavailable = intakeOcrUnavailable(file);
+        const unavailable = intakeOcrUnavailable(intakeState(file));
         return (
           <div className="capture-document lm-intake-document" key={file.id}
             ref={node=>{if(node)pendingCards.current.set(file.id,node);else pendingCards.current.delete(file.id);}}
-            data-intake-status={intakeFileAttention(file)} tabIndex={-1}>
+            data-intake-status={intakeFileAttention(intakeState(file))} tabIndex={-1}>
             <div className="section-heading">
               <h3>{file.name}</h3>
               {!JSON.parse(file.coveredLines || '[]').length && <button type="button" className="secondary"
