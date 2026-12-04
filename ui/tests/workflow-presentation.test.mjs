@@ -67,3 +67,12 @@ test('receipt fields visibly identify validation errors only after save is attem
   assert.match(css, /\[data-ui-workflow="receipt"\]\[data-save-attempted="true"\][\s\S]*?:is\(\[aria-invalid="true"\], :invalid\) \{\s*border-color: var\(--lm-danger\);\s*background-color: var\(--lm-danger-surface\);\s*box-shadow: inset 0 0 0 1px var\(--lm-danger\)/);
   assert.match(css, /\[data-ui-field\]:has\(> :is\(input, select, textarea\)[\s\S]*?> \.field-label-row > label/);
 });
+
+test('receipt currency dropdown is always available, independently of OCR permissions', () => {
+  const receipt = read('src/ReceiptModal.tsx');
+  const field = receipt.slice(receipt.indexOf('<Field name={t(\'Moneda bonului\''),receipt.indexOf("name={t('Total bon în moneda documentului'"));
+  assert.match(field, /<NativeSelect data-ocr-field="currency"/);
+  assert.match(field, /onChange=\{e => setManualCurrency\(e.target.value\)\}/);
+  assert.doesNotMatch(field, /canMapText|<input/);
+  assert.match(receipt, /receiptCurrencyOptions\(masters, d.currency\)/);
+});
