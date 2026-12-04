@@ -30,6 +30,17 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
   const ocrState = file.ocr ? JSON.parse(file.ocr).state : null;
   const processing = ocrState === 'Pending' || ocrState === 'Processing';
   const ready = !!summary && review.version === report.version && !processing;
+  // A stale review is refreshed automatically; confirmation still uses
+  // optimistic concurrency and is never performed by the polling loop.
+  useEffect(() => {
+    if (!review || review.version === report.version || changing || disabled || error || processing) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try { await refresh(); } catch { /* Retry the read. */ }
+      if (active) Retry(n => n + 1);
+    }, 1500);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [review?.version, report.version, changing, disabled, error, processing, retry]);
   const pending = (review?.candidates || []).filter((g: Any) => g.state === 'ReviewRequired' && !g.expenseId);
   const first = pending[0];
   const locked = disabled || changing || !ready;
@@ -58,7 +69,9 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
       })}>{t('Introdu numărul de bonuri manual','Enter receipt count manually')}</button>
       : <p role="status">{t('Se citesc documentele…','Reading documents…')}</p>;
   }
-  if (!summary) return <p role="alert">{t('Numărul nu este disponibil. Actualizează pagina.','Receipt count unavailable. Refresh the page.')}</p>;
+  if (!summary) return <div role="alert"><p>{t('Numărul de bonuri nu este disponibil.','Receipt count is unavailable.')}</p>
+    <button type="button" className="secondary" onClick={()=>Retry(n=>n+1)}>{t('Reîncearcă','Retry')}</button></div>;
+  if (!ready && !processing) return <p role="status">{t('Se actualizează numărul de bonuri…','Updating receipt count…')}</p>;
   const confirmed = summary.confirmed as number | null;
   const detected = Number(summary.detected || 0);
   const readablePages = Number(summary.readablePages || 0);

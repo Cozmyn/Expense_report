@@ -171,27 +171,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   const pendingFiles = files.filter((f: Any) => f.capture && (
     f.scan !== 'Clean' || pendingIntake.includes(f.id) ||
     !f.ocr || ['Pending','Processing'].includes(JSON.parse(f.ocr).state)));
-  const pollInFlight = React.useRef(false);
-  useEffect(() => {
-    if (
-      files.some(
-        (f: Any) =>
-          f.scan === 'Pending' ||
-          (f.ocr && ['Pending', 'Processing'].includes(JSON.parse(f.ocr).state)),
-      )
-    ) {
-      // Background scan polling is not a user mutation. It must not turn
-      // on the global busy flag and repeatedly freeze the active editor.
-      const timer = setInterval(async () => {
-        if (pollInFlight.current) return;
-        pollInFlight.current = true;
-        try { await refresh(); }
-        catch { /* Retry on the next poll; session expiry is handled by api. */ }
-        finally { pollInFlight.current = false; }
-      }, 1500);
-      return () => clearInterval(timer);
-    }
-  }, [report.version, JSON.stringify(files)]);
+  // ReportDetail owns the single read-only refresh loop for scan/OCR and checks.
   const complete = (file: Any) =>
     run(async () => {
       const grant = await api(
