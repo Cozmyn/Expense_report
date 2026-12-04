@@ -423,7 +423,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
             <button type="button" className="primary" disabled={intakeDisabled || manualDisabled || !ocrIntake} onClick={() => void upload(queued)}>
               {t('Încarcă fișierele selectate', 'Upload selected files')} ({queued.length})
             </button>
-            <button type="button" className="secondary" onClick={() => Queued([])}>
+            <button type="button" className="secondary" onClick={() => {Queued([]); SelectionWarning('');}}>
               {t('Anulează selecția', 'Cancel selection')}
             </button>
           </div>

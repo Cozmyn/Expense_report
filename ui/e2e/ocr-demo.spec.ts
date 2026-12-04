@@ -297,6 +297,61 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   expect(await textMapper.locator('.ocr-text-line').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
   expect(await dialog.getByLabel('Total bon în moneda documentului',{exact:true}).evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
   await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(4);
+  // Step 4: a single form and context-preserving navigation. Opening the
+  // document and filtering its text must not write any source associations.
+  const navigation=dialog.getByRole('navigation',{name:'Navigare în bon',exact:true});
+  await expect(navigation).toBeVisible();
+  await expect(navigation.locator('[data-receipt-nav="finance"]')).toHaveCount(0);
+  await expect(navigation.locator('.lm-receipt-nav-issue')).toHaveCount(0);
+  await expect(textMapper.locator('form')).toHaveCount(1);
+  const navDescription=dialog.getByLabel('Descriere / justificare',{exact:true});
+  const priorDescription=await navDescription.inputValue();
+  await navDescription.focus();
+  await navigation.locator('[data-receipt-nav="original"]').click();
+  await expect(navigation.locator('[data-receipt-nav="original"]')).toHaveAttribute('aria-current','location');
+  const navOriginal=textMapper.locator('.receipt-original');
+  const imageScroll=navOriginal.locator('.document-image-scroll');
+  const originalImage=imageScroll.locator('img');
+  await expect(originalImage).toBeVisible();
+  const originalSrc=await originalImage.getAttribute('src');
+  await expect(navOriginal.locator('output')).toHaveText('100%');
+  await imageScroll.focus();
+  await imageScroll.press('Equal');
+  await expect(navOriginal.locator('output')).toHaveText('125%');
+  await imageScroll.press('0');
+  await expect(navOriginal.locator('output')).toHaveText('100%');
+  await expect(originalImage).toHaveAttribute('src',originalSrc!);
+  await navOriginal.getByRole('button',{name:'Înapoi la câmpuri',exact:true}).click();
+  await expect(navDescription).toBeFocused();
+  await expect(navDescription).toHaveValue(priorDescription);
+  await expect(navigation.locator('[data-receipt-nav="description"]')).toHaveAttribute('aria-current','location');
+  let filterWrites=0;
+  const observeFilterWrites=(req:import('@playwright/test').Request)=>{
+    if(req.url().endsWith('/select-text') && req.method()==='POST')filterWrites++;
+  };
+  page.on('request',observeFilterWrites);
+  try {
+    await textMapper.locator('[data-ocr-target="amount"]').click();
+    const lines=textMapper.locator('.ocr-text-line');
+    const allCount=await lines.count();
+    expect(allCount).toBeGreaterThan(0);
+    const matching=textMapper.getByRole('button',{name:'Doar valori compatibile',exact:true});
+    await matching.click();
+    await expect(matching).toHaveAttribute('aria-pressed','true');
+    await expect.poll(()=>lines.count()).toBeGreaterThan(0);
+    await expect(lines.filter({hasText:/TOTAL\s+121[.,]00/i})).not.toHaveCount(0);
+    await expect(textMapper.locator('.ocr-line-needs-value')).toHaveCount(0);
+    expect(await lines.count()).toBeLessThanOrEqual(allCount);
+    await textMapper.getByRole('searchbox').fill('NO-MATCH-STEP4-000');
+    await expect(lines).toHaveCount(0);
+    await expect(textMapper.getByText('Niciun rând găsit.',{exact:true})).toBeVisible();
+    await textMapper.getByRole('button',{name:'Resetează filtrele OCR',exact:true}).click();
+    await expect(textMapper.getByRole('searchbox')).toBeFocused();
+    await expect(matching).toHaveAttribute('aria-pressed','false');
+    await expect(lines).toHaveCount(allCount);
+    expect(filterWrites).toBe(0);
+  } finally {page.off('request',observeFilterWrites);}
+  await screenshot('03-step4-receipt-workbench');
   await expect(dialog.getByLabel('Motiv corecție Finance', {exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Motiv corecție Finance', {exact:true})).toHaveCount(0);
   await expect(dialog.getByText('Mapare contabilă Finance (opțional)', {exact:true})).toHaveCount(0);

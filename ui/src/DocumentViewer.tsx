@@ -372,7 +372,7 @@ export default function DocumentViewer({
               ref={scrollRef}
               className="document-image-scroll"
               tabIndex={0}
-              aria-keyshortcuts={!crop ? '+ - 0' : undefined}
+              aria-keyshortcuts={!crop ? '= - 0' : undefined}
               onKeyDown={event=>{
                 // Only the focused image viewport handles zoom. Never steal
                 // input shortcuts or change geometry during region selection.
