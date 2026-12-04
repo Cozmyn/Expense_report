@@ -340,7 +340,7 @@ public static class Admin
                     }
                 )
         );
-        var config = api.MapGroup("/configuration").RequireAuthorization(p => p.RequireRole("Finance", "Admin"));
+        var config = api.MapGroup("/configuration").RequireAuthorization(p => p.RequireRole("Admin"));
         config.MapGet(
             "/masters",
             async (Db db) => await db.Masters.OrderBy(m => m.Kind).ThenBy(m => m.Code).ThenBy(m => m.From).ToListAsync()
@@ -369,11 +369,11 @@ public static class Admin
                                 404
                             );
                         Guard.Require(
-                            (m.Kind != "fx" && !(m.Kind == "policies" && VehicleDeductibility.IsCode(m.Code)))
-                                || c.User.IsInRole("Finance"),
+                            c.User.IsInRole("Admin") &&
+                                (!(m.Kind == "policies" && VehicleDeductibility.IsCode(m.Code)) || c.User.IsInRole("Finance")),
                             "forbidden",
-                            "Doar Finance poate modifica un curs valutar.",
-                            "Only Finance may change exchange rates.",
+                            "Administrarea este rezervată Admin. Pentru închiderea unei politici auto prin nomenclator sunt necesare și drepturi Finance.",
+                            "Administration requires Admin. Closing a vehicle policy through master data also requires Finance.",
                             403
                         );
                         Guard.Require(
