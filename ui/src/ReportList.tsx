@@ -8,6 +8,8 @@ import { NativeSelect } from './components/ui/select';
 import { Card } from './components/ui/card';
 import { KpiCard } from './components/dashboard/KpiCard';
 import { Badge } from './components/ui/badge';
+import { StatePanel } from './components/ui/StatePanel';
+import { reportStatusAppearance } from './components/ui/report-status.mjs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from './components/ui/table';
 import { Tooltip, TooltipTrigger, TooltipContent } from './components/ui/tooltip';
 
@@ -58,16 +60,9 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
     t(age(r) === 1 ? 'zi' : 'zile', age(r) === 1 ? 'day' : 'days');
 
   const roleNote = (r: Any) => viewerId ? (r.employeeId === viewerId ? t('Al meu','Mine') : r.canApprove ? t('Necesită decizia mea','Needs my decision') : '') : '';
-  const statusVisual = (s: string) => {
-    if (['POSTED','CLOSED'].includes(s)) return { Icon: CheckCircle2, tone: 'success' };
-    if (['REJECTED','EMPLOYEE_CORRECTION','FINANCE_CORRECTION'].includes(s)) return { Icon: AlertCircle, tone: 'danger' };
-    if (['MANAGER_REVIEW','REAPPROVAL_REQUIRED','FINANCE_REVIEW'].includes(s)) return { Icon: Clock, tone: 'warning' };
-    if (['READY_FOR_ERP','ERP_EXPORTED'].includes(s)) return { Icon: Send, tone: 'info' };
-    if (s === 'DRAFT') return { Icon: PencilLine, tone: 'review' };
-    return { Icon: Receipt, tone: 'neutral' };
-  };
   const reportTitle = (r: Any) => {
-    const { Icon, tone } = statusVisual(r.state);
+    const { icon, tone } = reportStatusAppearance(r.state);
+    const Icon = { draft: PencilLine, clock: Clock, alert: AlertCircle, send: Send, check: CheckCircle2, receipt: Receipt }[icon];
     return friendly ? <span className="report-title-content">
       <span className="report-status-icon" data-tone={tone}><Icon size={20} aria-hidden="true" /></span>
       <span>{title(r)}</span>
@@ -218,25 +213,16 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
         </Button>
       </nav>}
       {!shown.length && (
-        <div className="empty">
-          <Receipt size={32} />
-          <h3>
-            {rows.length
-              ? t('Niciun decont găsit.', 'No matching reports.')
-              : t('Nu sunt deconturi de afișat.', 'No reports to display.')}
-          </h3>
-          <p>
-            {rows.length
-              ? t(
-                  'Încearcă altă căutare sau alege „Toate stările”.',
-                  'Try a different search or select “All statuses”.',
-                )
-              : t(
-                  'Deconturile disponibile vor apărea aici.',
-                  'Available reports will appear here.',
-                )}
-          </p>
-        </div>
+        <StatePanel
+          icon={rows.length ? <Search size={26} /> : <Receipt size={26} />}
+          tone={rows.length ? 'info' : 'neutral'}
+          title={rows.length
+            ? t('Niciun decont găsit.', 'No matching reports.')
+            : t('Nu sunt deconturi de afișat.', 'No reports to display.')}
+          description={rows.length
+            ? t('Încearcă altă căutare sau alege „Toate stările”.', 'Try a different search or select “All statuses”.')
+            : t('Deconturile disponibile vor apărea aici.', 'Available reports will appear here.')}
+        />
       )}
     </>
   );

@@ -91,6 +91,7 @@ import './styles/dashboard.css';
 import './styles/workflows.css';
 import './styles/polish.css';
 import './styles/report-list.css';
+import './styles/foundation-v2.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
