@@ -57,3 +57,13 @@ test('receipt validation is silent before an attempted save and the footer stays
   assert.match(css, /> \.receipt-original \{ grid-column:2; grid-row:1; min-width:0; \}/);
   assert.match(css, /> form \{ grid-column:1; grid-row:1; min-width:0; \}/);
 });
+
+test('receipt fields visibly identify validation errors only after save is attempted', () => {
+  const receipt = read('src/ReceiptModal.tsx');
+  assert.match(receipt, /data-save-attempted=\{saveAttempted \? 'true' : undefined\}/);
+  assert.match(receipt, /data-ocr-field="financeFx" aria-invalid=\{saveAttempted && missingFields.some/);
+  assert.match(receipt, /data-ocr-field="ocrVerified" aria-invalid=\{saveAttempted && missingFields.some/);
+  const css = read('src/styles/workflows.css');
+  assert.match(css, /\[data-ui-workflow="receipt"\]\[data-save-attempted="true"\][\s\S]*?:is\(\[aria-invalid="true"\], :invalid\) \{\s*border-color: var\(--lm-danger\);\s*background-color: var\(--lm-danger-surface\);\s*box-shadow: inset 0 0 0 1px var\(--lm-danger\)/);
+  assert.match(css, /\[data-ui-field\]:has\(> :is\(input, select, textarea\)[\s\S]*?> \.field-label-row > label/);
+});

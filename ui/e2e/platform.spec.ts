@@ -1572,10 +1572,43 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     if(index===0){
       const beforeSave=await standardClient.get('/api/reports/'+standardReport.id);
       const beforeCount=(await beforeSave.json()).report.lines.length;
-      await form.getByLabel('Descriere / justificare',{exact:true}).fill('');
+      const description=form.getByLabel('Descriere / justificare',{exact:true});
+      const supplierCountry=form.getByLabel('Furnizorul este din România?',{exact:true});
+      await description.fill('');
+      await supplierCountry.selectOption('');
+      const invalidLook = async (control: import('@playwright/test').Locator) => control.evaluate(el => {
+        const sample=document.createElement('span');
+        sample.style.color='var(--lm-danger)';
+        el.parentElement!.appendChild(sample);
+        const danger=getComputedStyle(sample).color;
+        sample.style.color='var(--lm-danger-surface)';
+        const tint=getComputedStyle(sample).color;
+        sample.remove();
+        const style=getComputedStyle(el);
+        const label=el.closest('[data-ui-field]')?.querySelector('.field-label-row > label');
+        return { border:style.borderTopColor===danger, background:style.backgroundColor===tint,
+          label:!!label && getComputedStyle(label).color===danger };
+      });
+      const red={border:true,background:true,label:true};
+      const clear={border:false,background:false,label:false};
+      await expect.poll(()=>invalidLook(description)).toEqual(clear);
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(clear);
       await form.getByRole('button',{name:'Salvează și următorul',exact:true}).click();
       await expect(form.locator('.receipt-save-status')).toBeVisible();
       await expect(form.locator('.receipt-save-status')).toContainText('Descriere / justificare');
+      await expect(description).toHaveAttribute('aria-invalid','true');
+      await expect(supplierCountry).toHaveAttribute('aria-invalid','true');
+      await expect.poll(()=>invalidLook(description)).toEqual(red);
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(red);
+      await form.locator('.receipt-save-status').getByRole('button',{name:'Descriere / justificare',exact:true}).click();
+      await expect(description).toBeFocused();
+      await description.fill('Corrected receipt');
+      await expect(description).toHaveAttribute('aria-invalid','false');
+      await expect.poll(()=>invalidLook(description)).toEqual(clear);
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(red);
+      await supplierCountry.selectOption('no');
+      await expect(supplierCountry).toHaveAttribute('aria-invalid','false');
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(clear);
       expect((await (await standardClient.get('/api/reports/'+standardReport.id)).json()).report.lines.length).toBe(beforeCount);
     }
       await expect(form.getByRole('region',{name:'Text extras OCR',exact:true})).toHaveCount(0);

@@ -357,3 +357,39 @@
 .manager-receipt-facts dt { font-size:var(--font-secondary);color:var(--lm-muted); }
 .manager-receipt-facts dd { margin:4px 0 0;overflow-wrap:anywhere;font-weight:600; }
 @media(max-width:560px){.manager-review-shortcuts .actions,.manager-decision-assignment .actions{width:100%;}.manager-review-shortcuts .actions button,.manager-decision-assignment .actions button{flex:1;}}
+
+/* Only after an explicit final save: expose both business-rule and native
+   constraint failures. Keep the border size constant, and make the invalid
+   field unmistakable even when the previous neutral outline is focused.
+   The browser recomputes :invalid; React recomputes aria-invalid on edits. */
+[data-ui-workflow="receipt"][data-save-attempted="true"]
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea):not(:disabled):not([readonly]):is([aria-invalid="true"], :invalid) {
+  border-color: var(--lm-danger);
+  background-color: var(--lm-danger-surface);
+  box-shadow: inset 0 0 0 1px var(--lm-danger);
+  outline-color: var(--lm-danger);
+}
+[data-ui-workflow="receipt"][data-save-attempted="true"]
+  :is(input, select, textarea):not(:disabled):not([readonly]):is([aria-invalid="true"], :invalid):focus-visible {
+  outline-color: var(--lm-danger);
+}
+[data-ui-workflow="receipt"][data-save-attempted="true"]
+  [data-ui-field]:has(> :is(input, select, textarea):not(:disabled):not([readonly]):is([aria-invalid="true"], :invalid)) > .field-label-row > label,
+[data-ui-workflow="receipt"][data-save-attempted="true"]
+  label.confirmation:has(> input:not(:disabled):is([aria-invalid="true"], :invalid)) {
+  color: var(--lm-danger);
+  font-weight: 700;
+}
+[data-ui-workflow="receipt"][data-save-attempted="true"]
+  :is(input[type="checkbox"], input[type="radio"]):not(:disabled):is([aria-invalid="true"], :invalid) {
+  outline: 2px solid var(--lm-danger);
+  outline-offset: 2px;
+}
+[data-ui-workflow="receipt"] .receipt-save-status:not([hidden]) {
+  border-inline-start-color: var(--lm-danger);
+  background-color: var(--lm-danger-surface);
+  color: var(--lm-danger);
+}
+[data-ui-workflow="receipt"] .receipt-save-status:not([hidden]) .text-button {
+  color: var(--lm-danger);
+}

@@ -1029,6 +1029,7 @@ export default function ReceiptModal({
     <div className={inline ? 'receipt-workbench-content' : 'modal-overlay'}>
       <section
         data-ui-workflow="receipt"
+        data-save-attempted={saveAttempted ? 'true' : undefined}
         className={inline ? 'receipt-modal receipt-modal-inline' : 'modal receipt-modal'}
         ref={dialogRef}
         role={inline ? 'region' : 'dialog'}
@@ -1415,7 +1416,7 @@ export default function ReceiptModal({
                   </NativeSelect>
                 </Field>
                 {financeFxMode !== 'none' && <Field name={financeFxMode==='rate'?t('Curs FX nou','New FX rate'):t('Sumă finală RON','Final RON amount')}>
-                  <input data-ocr-field="financeFx" required type="number" step="any"
+                  <input data-ocr-field="financeFx" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'financeFx')} required type="number" step="any"
                     value={financeFxValue} onChange={e=>FinanceFxValue(e.target.value)} />
                 </Field>}
               </div>
@@ -1847,7 +1848,7 @@ export default function ReceiptModal({
             )}
             {finance && expense.ocrCandidate && (
               <label className="confirmation">
-                <input data-ocr-field="ocrVerified" type="checkbox" required checked={ocrVerified}
+                <input data-ocr-field="ocrVerified" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'ocrVerified')} type="checkbox" required checked={ocrVerified}
                   onChange={(event) => OcrVerified(event.target.checked)} />
                 {t(
                   expense.manualCountSlot ? 'Am verificat valorile și TVA-ul pe documentul original.' : 'Am verificat gruparea paginilor, valorile și TVA-ul pe documentul original.',
