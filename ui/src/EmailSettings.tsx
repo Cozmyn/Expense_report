@@ -42,7 +42,7 @@ export default function EmailSettings({t,run}: Any) {
             [t('Autentificare','Authentication'),data.authentication?t('Activă','Enabled'):t('Fără autentificare','No authentication')],
             [t('Parolă SMTP','SMTP password'),data.passwordConfigured?t('Configurată · ascunsă','Configured · hidden'):t('Neconfigurată','Not configured')],
             [t('Adresa aplicației','Application URL'),data.baseUrl]].map(([label,value])=>
-            <div className="report-fact" key={label}><dt>{label}</dt><dd>{value||'—'}</dd></div>)}
+            <div className="smtp-setting-fact" key={label}><dt>{label}</dt><dd>{value||'—'}</dd></div>)}
         </dl>
         <p className="small muted"><ShieldCheck size={16} aria-hidden="true"/> {t(
           'Setările de conectare sunt gestionate securizat în configurația instalării (.env în Docker local): SMTP_HOST, SMTP_PORT, SMTP_FROM, SMTP_USERNAME, SMTP_PASSWORD și APPLICATION_BASE_URL. Parola nu este afișată în aplicație. După modificarea configurației, repornește serviciul.',
