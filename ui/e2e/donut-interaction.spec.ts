@@ -8,7 +8,7 @@ test('donut highlights a status without hiding reports or changing totals', asyn
   });
   const employeeId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   const user = { id: employeeId, name: 'Donut fixture', userName: 'donut-fixture',
-    email: 'donut-fixture@example.invalid', worker: 'TEST', roles: ['Employee'], changePassword: false };
+    email: 'donut-fixture@example.invalid', worker: 'TEST', roles: ['Employee','Manager'], changePassword: false };
   const reports = ['MANAGER_REVIEW', 'MANAGER_REVIEW', 'POSTED', 'DRAFT'].map((state, index) => ({
     id: '00000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
     number: 'DONUT-' + index, purpose: 'Donut fixture ' + index, employeeId,

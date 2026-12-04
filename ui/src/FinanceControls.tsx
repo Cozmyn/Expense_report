@@ -240,7 +240,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
     </section>
   );
 }
-export function ResetPanel({ report, t, run, refresh, editable }: Any) {
+export function ResetPanel({ report, t, run, refresh, editable, showHeading = true }: Any) {
   const [data, D] = useState<Any>({ resets: [], restores: [] }),
     [confirmation, C] = useState(''),
     [reason, R] = useState('');
@@ -251,8 +251,8 @@ export function ResetPanel({ report, t, run, refresh, editable }: Any) {
   const body = { version: report.version, confirmation, reason };
   const valid = confirmation === report.number && reason.trim().length >= 3;
   return (
-    <section className="panel">
-      <h4>{t('Golire și restaurare', 'Reset & restore')}</h4>
+    <section className={showHeading ? 'panel' : 'draft-reset-body'}>
+      {showHeading && <h4>{t('Golire și restaurare', 'Reset & restore')}</h4>}
       <p>
         {t(
           'Golirea arhivează bonurile și păstrează fișierele și istoricul. Restaurarea este disponibilă doar când decontul este încă gol.',

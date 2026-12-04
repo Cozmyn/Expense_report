@@ -852,7 +852,11 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const ownRow=financePage.locator('.finance-ledger tbody tr').filter({hasText:ownReport.purpose}).first();
   await ownRow.locator('.report-link').click();
   await expect(financePage).toHaveURL(new RegExp('/finance/reports/'+ownReport.id+'$'));
-  await expect(financePage.getByRole('button',{name:'Calcul și FX',exact:true})).toBeVisible();
+  // An unsubmitted draft has no review tabs, even when opened from Finance.
+  await expect(financePage.getByRole('button',{name:'Calcul și FX',exact:true})).toHaveCount(0);
+  await expect(financePage.getByRole('button',{name:'Istoric și aprobări',exact:true})).toHaveCount(0);
+  await expect(financePage.getByRole('button',{name:'ERP',exact:true})).toHaveCount(0);
+  await expect(financePage.getByRole('button',{name:'Aprobatori',exact:true})).toHaveCount(0);
   await expect(financePage.getByRole('button',{name:'Decont nou',exact:true})).toHaveCount(0);
   await financePage.getByRole('button',{name:'Înapoi la Finance',exact:true}).click();
   await ownRow.getByRole('button',{name:/Editează decontul /}).click();
@@ -863,6 +867,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(financePage.getByRole('button',{name:'Finalizează verificarea',exact:true})).toHaveCount(0);
   await financePage.reload();
   await expect(financePage.getByRole('button',{name:'Aprobatori',exact:true})).toBeVisible();
+  await expect(financePage.getByRole('button',{name:'Calcul și FX',exact:true})).toBeVisible();
+  await expect(financePage.getByRole('button',{name:'Istoric și aprobări',exact:true})).toBeVisible();
+  await expect(financePage.getByRole('button',{name:'ERP',exact:true})).toBeVisible();
   await expect(financePage).toHaveURL(new RegExp('/finance/reports/'+ownReport.id+'/edit$'));
   await financeContext.close();
   detail = (await (await fin.get('/api/reports/' + report.id)).json()).report;

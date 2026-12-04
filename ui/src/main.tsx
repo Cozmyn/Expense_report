@@ -1144,9 +1144,10 @@ function ReportDetail({
   const [financePreview, FinancePreview] = useState<Any|null>(null);
   const [routingDirty, RoutingDirty] = useState(false);
   const [financeIntake, FinanceIntake] = useState(false);
+  const [draftResetOpen, DraftResetOpen] = useState(false);
   useEffect(()=>{if(editing)FinancePreview(null);},[editing?.id, !!editing]);
   useEffect(()=>{if(financePreview)document.getElementById('finance-inline-preview')?.scrollIntoView({block:'nearest',inline:'nearest'});},[financePreview?.id]);
-  useEffect(() => {SplitRequest(null); FinancePreview(null);}, [r.id]);
+  useEffect(() => {SplitRequest(null); FinancePreview(null); DraftResetOpen(false);}, [r.id]);
   const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || ''),
     [headerCard, HC] = useState(r.cardId || r.lines[0]?.data.cardId || ''),
     [headerCostCenter, HCC] = useState(r.payment || r.lines.length ? r.costCenter || '' : '');
@@ -2169,6 +2170,15 @@ function ReportDetail({
           me={me}
           masters={masters}
         />
+      )}
+      {/* Keep the existing reversible receipt reset available during creation
+          without exposing review/history tabs or loading reset data up front. */}
+      {creating && own && !editing && headerReady && (
+        <details className="panel draft-reset-options" open={draftResetOpen}
+          onToggle={event => DraftResetOpen(event.currentTarget.open)}>
+          <summary>{t('Golire și restaurare', 'Reset & restore')}</summary>
+          {draftResetOpen && <ResetPanel report={r} t={t} run={run} refresh={refresh} editable={editable} showHeading={false} />}
+        </details>
       )}
       {tab === 'history' && (
         <ResetPanel report={r} t={t} run={run} refresh={refresh} editable={editable} />

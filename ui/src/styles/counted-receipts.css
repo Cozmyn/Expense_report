@@ -45,3 +45,10 @@
 @media (max-width: 760px) {
   .capture-panel .receipt-intake-grid { grid-template-columns: minmax(0,1fr); }
 }
+
+/* Existing reversible reset is an optional draft action, not a history tab. */
+.draft-reset-options { margin-top:16px; }
+.draft-reset-options > summary { cursor:pointer; font-weight:600; color:var(--lm-muted); padding-block:4px; }
+.draft-reset-options > summary:focus-visible { outline:2px solid var(--lm-brand-ink); outline-offset:4px; }
+.draft-reset-options .draft-reset-body { padding-top:12px; min-width:0; }
+.draft-reset-body .simple-row { flex-wrap:wrap; gap:8px; overflow-wrap:anywhere; }
