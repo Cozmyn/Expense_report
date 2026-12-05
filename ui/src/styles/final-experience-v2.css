@@ -51,3 +51,28 @@
 .lm-recovery-panel h1,.lm-recovery-panel h2 { margin:0 0 6px; }
 .lm-recovery-panel p { margin:0 0 12px; color:var(--lm-muted); max-width:76ch; }
 .lm-recovery-panel > .lm-workspace-art { width:clamp(100px,13vw,160px); }
+
+.lm-final-flow { display:grid; gap:16px; }
+.lm-final-section-heading h2 { display:flex; align-items:center; gap:9px; }
+.lm-final-section-heading h2 svg { color:var(--lm-brand-ink); flex:none; }
+.lm-final-section-heading > .lm-workspace-art { width:110px; }
+.lm-final-step { min-width:0; border-top:1px solid var(--lm-border); padding-top:16px; }
+.lm-final-step-heading { display:flex; align-items:flex-start; gap:12px; margin-bottom:12px; }
+.lm-final-step-heading > span { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:10px; color:var(--lm-brand-ink); background:var(--lm-accent-surface); font-weight:750; }
+.lm-final-step-heading h3,.lm-final-step-heading p { margin:0; }
+.lm-final-step-heading p { color:var(--lm-muted); font-size:var(--font-secondary); margin-top:3px; }
+.lm-final-lookup { align-items:end; }
+.lm-final-count { display:flex; align-items:center; gap:8px; color:var(--lm-info); font-weight:650; }
+.lm-template-source { justify-content:flex-start; align-items:flex-start; gap:12px; }
+.lm-template-source > input { flex:none; margin-top:4px; }
+.lm-template-source > span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.lm-template-row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.lm-template-row > span:first-child { flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
+.lm-final-status { display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:8px; color:var(--lm-muted); background:var(--lm-surface-subtle); font-size:var(--font-secondary); font-weight:650; }
+.lm-final-status[data-tone="success"] { color:var(--lm-success); background:var(--lm-success-surface); }
+.lm-final-status[data-tone="warning"] { color:var(--lm-warning); background:var(--lm-warning-surface); }
+.lm-final-status[data-tone="review"] { color:var(--lm-review); background:var(--lm-review-surface); }
+.lm-final-confirm { border:1px solid var(--lm-control-border); border-inline-start:4px solid var(--lm-brand-ink); border-radius:var(--lm-panel-radius); background:var(--lm-surface-subtle); padding:14px; margin-block:12px; min-width:0; }
+.lm-final-confirm h3,.lm-final-confirm h4 { margin:0 0 6px; }
+.lm-final-confirm p { overflow-wrap:anywhere; }
+@media(max-width:600px){.lm-final-section-heading > .lm-workspace-art{width:80px;}.lm-template-row{align-items:flex-start;}.lm-final-lookup{align-items:stretch;}}

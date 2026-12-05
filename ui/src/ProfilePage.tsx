@@ -168,7 +168,7 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
               {c.saved}
             </p>
           )}
-          <Button className="primary" disabled={busy||!current||next.length<12||next!==confirm}>
+          <Button className="primary" disabled={busy||!current||next.length<12||confirm.length<12}>
             {busy ? c.saving : c.password}
           </Button>
         </form>
