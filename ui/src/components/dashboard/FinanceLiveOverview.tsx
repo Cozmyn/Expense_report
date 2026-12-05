@@ -78,7 +78,7 @@ export function FinanceLiveOverview({ t, lang, open, openWorkspace }: Props) {
       <div>
         <span className="eyebrow">FINANCE</span>
         <h1>{t('Finance — Status live', 'Finance — Live status')}</h1>
-        <p>{t('Monitorizarea tuturor deconturilor din organizație. Acces de citire; drepturile de operare rămân separate.', 'Monitoring all reports in the organization. Read access; operational permissions remain separate.')}</p>
+        
       </div>
       {openWorkspace && <button className="secondary" type="button" onClick={openWorkspace}>{t('Spațiu de lucru Finance', 'Finance workspace')}</button>}
     </PageHeader>

@@ -40,7 +40,6 @@ import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPane
 import { Breadcrumbs } from './components/layout/Breadcrumbs';
 import { AdministrationDirectory, FinanceSettingsDirectory, WorkspaceContextNav } from './components/layout/WorkspaceDirectory';
 import { workspaceParent, workspaceEntry, workspaceEntries } from './workspaceCatalog.mjs';
-import { WorkspaceGuide } from './components/layout/WorkspaceGuide';
 import { WorkspaceArtwork } from './components/ui/WorkspaceArtwork';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
@@ -113,7 +112,6 @@ import type { ChartSelection } from './components/dashboard/reportChartData.mjs'
 import { WorkspaceShortcuts } from './components/dashboard/WorkspaceShortcuts';
 import { navigationMatches, workspaceShortcutIds } from './components/layout/workspaceNavigation.mjs';
 import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview';
-import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
 import { useStatusRead } from './useStatusRead';
 import { FinanceQueue, BatchPanel } from './FinanceQueues';
@@ -181,7 +179,28 @@ function App() {
   // Keep the intended URL and authorization; permit account settings and retry.
   const page = workspaceReadFailed&&!workspaceReady&&!['profile','forbidden','not-found'].includes(routePage)
     ? 'workspace-unavailable' : routePage;
+  // Report tabs share the same workspace and remember their scroll position.
+  const reportTabScroll = useRef(new Map<string, number>());
+  const pendingTabScroll = useRef<number | null>(null);
   const acceptRoute = (next: AppRoute) => {
+    const previous = routeRef.current;
+    const sameReport = previous.page === 'detail' && next.page === 'detail'
+      && previous.reportId === next.reportId && previous.workspace === next.workspace
+      && !!previous.edit === !!next.edit;
+    if (sameReport) {
+      const previousPath = routePath(previous), nextPath = routePath(next);
+      if (previousPath !== nextPath) {
+        reportTabScroll.current.set(previousPath, window.scrollY);
+        const tabs = document.getElementById('report-workspace-tabs');
+        const anchor = tabs ? Math.max(0, window.scrollY + tabs.getBoundingClientRect().top - 100) : window.scrollY;
+        pendingTabScroll.current = reportTabScroll.current.get(nextPath) ?? Math.min(window.scrollY, anchor);
+      }
+      routeRef.current = next;
+      Route(next);
+      return;
+    }
+    reportTabScroll.current.clear();
+    pendingTabScroll.current = null;
     if (routeRef.current.reportId !== next.reportId || next.page !== 'detail') {
       D(null);
       DetailError('');
@@ -221,7 +240,9 @@ function App() {
     return () => { window.history.scrollRestoration = previousRestoration; };
   }, []);
   useLayoutEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    const top = pendingTabScroll.current ?? 0;
+    pendingTabScroll.current = null;
+    window.scrollTo({ top, left: 0, behavior: 'instant' });
   }, [navigationPath]);
   useEffect(() => {
     if (!me || me.changePassword || page !== 'detail' || !route.reportId || sessionExpired) return;
@@ -518,7 +539,7 @@ function App() {
               });
             }}
           >
-            <Field name={t('Utilizator', 'Username')}>
+            <Field name={t('Cod Worker', 'Worker code')}>
               <Input
                 autoComplete="username"
                 required
@@ -688,11 +709,6 @@ function App() {
     const [, Icon, label] = item as any;
     return [{ id, label: String(label), icon: <LayoutIcon name={id} fallback={Icon} size={22} /> }];
   });
-  const overviewDescription = role('Manager')
-    ? t('Deconturile proprii și aprobările care îți revin.', 'Your own reports and approvals assigned to you.')
-    : globalOverview
-      ? t('Deconturile personale sunt separate de activitățile organizației.', 'Personal reports are separate from organization-wide tasks.')
-      : t('Urmărește deconturile tale și continuă ce ai de completat.', 'Track your reports and finish any outstanding work.');
   const noticeDestination = () => {
     // A job link must never strand Finance / Employee users in an Admin-only page.
     if (role('Admin')) return 'jobs';
@@ -958,22 +974,21 @@ function App() {
             <button type="button" className="secondary" disabled={busy} onClick={()=>run(()=>refresh(route.reportId))}>{t('Actualizează decontul','Refresh report')}</button></div>
           </section>}
           {page !== 'forbidden' && page !== 'not-found' && <WorkspaceContextNav t={t} roles={me.roles} page={page} onNavigate={P}/>}
-          {!sessionExpired&&page!=='detail'&&<WorkspaceGuide key={page} page={page} t={t}/>}
           {page === 'administration' && <AdministrationDirectory t={t} roles={me.roles} onNavigate={P}/>}
           {page === 'posting' && role('Finance') && (
             <PostingDashboard t={t} run={run} open={open} />
           )}
           {page === 'finance-settings' && role('Admin') && <FinanceSettingsDirectory t={t} roles={me.roles} onNavigate={P}/>}
           {page === 'finance-currency' && role('Admin') && <>
-            <PageHeader><div><h1>{t('Configurare monede și cursuri','Currency & rate configuration')}</h1><p>{t('Reguli globale de conversie și rotunjire, cu perioade de valabilitate.','Global conversion and rounding rules, with effective periods.')}</p></div></PageHeader>
+            <PageHeader><div><h1>{t('Configurare monede și cursuri','Currency & rate configuration')}</h1></div></PageHeader>
             <section className="panel lm-operation-panel"><CurrencySettings t={t} run={run} refresh={load}/></section>
           </>}
           {page === 'finance-vehicles' && role('Admin') && <>
-            <PageHeader><div><h1>{t('Configurare deductibilitate auto','Vehicle deductibility configuration')}</h1><p>{t('Politici aplicate cheltuielilor auto, cu versiunile existente.','Policies applied to vehicle expenses, including existing versions.')}</p></div></PageHeader>
+            <PageHeader><div><h1>{t('Configurare deductibilitate auto','Vehicle deductibility configuration')}</h1></div></PageHeader>
             <section className="panel lm-operation-panel"><VehicleSettings t={t} run={run} refresh={load}/></section>
           </>}
           {page === 'finance-tax' && role('Admin') && <>
-            <PageHeader><div><h1>{t('Configurare politici TVA','VAT policy configuration')}</h1><p>{t('Ciorne, aprobare independentă și istoric.','Drafts, independent approval and history.')}</p></div></PageHeader>
+            <PageHeader><div><h1>{t('Configurare politici TVA','VAT policy configuration')}</h1></div></PageHeader>
             <section className="panel lm-operation-panel"><TaxPolicyPanel t={t} run={run} me={me} masters={masters}/></section>
           </>}
           {page === 'dashboard' && (
@@ -982,9 +997,7 @@ function App() {
                 <div>
                   <span className="eyebrow">{t('DECONTURI', 'EXPENSE REPORTS')}</span>
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
-                  <p>{overviewDescription}</p>
                 </div>
-                <WorkspaceArtwork kind="overview" className="lm-page-header-art"/>
                 {role('Employee') && (
                   <button
                     className="primary"
@@ -1076,18 +1089,11 @@ function App() {
                   <div className="section-heading">
                     <div className="dashboard-list-heading"><span className="dashboard-list-icon"><Receipt size={22} aria-hidden="true" /></span>
                       <div><h2 id="dashboard-reports-heading">{t('Toate deconturile', 'All reports')}</h2>
-                        <p>{ordinaryOverview ? t('Deschide un decont pentru a continua sau a-i verifica starea.', 'Open a report to continue or check its status.') : t('Deschide un decont pentru a vedea detaliile.', 'Open a report to see its details.')}</p>
                       </div>
                     </div>
                     {ordinaryOverview && <button className="secondary" type="button" onClick={()=>P('reports')}>{t('Mergi la Deconturi','Go to reports')} <ChevronRight size={16} aria-hidden="true"/></button>}
                   </div>
                   {list(overviewReports, false, ordinaryOverview, true, ordinaryOverview, overviewChartFilter, () => OverviewChartFilter(null))}
-                </section>
-                <section className="panel report-instructions">
-                  <h2>{t('Ghiduri', 'Help guides')}</h2>
-                  
-                  <ReportHelp t={t} />
-                  {(role('OcrTrainer') || role('Finance')) && <OcrHelp t={t} />}
                 </section>
               </div>
             </>
@@ -1109,18 +1115,8 @@ function App() {
                         ? t('Spațiu de lucru Finance', 'Finance workspace')
                         : t('Deconturi', 'Expense reports')}
                   </h1>
-                  <p>
-                    {page === 'approvals'
-                      ? t('Verifică bonurile și justificările înainte să aprobi sau să respingi.',
-                          'Review receipts and explanations before approving or rejecting.')
-                      : page === 'finance'
-                        ? t('Rezolvă activitățile curente, pregătește rambursările și urmărește finalizarea. Arhiva este separată.',
-                            'Resolve current work, prepare reimbursements and track completion. The archive is separate.')
-                        : t('Găsește și urmărește deconturile disponibile. Deschide unul pentru detalii.',
-                            'Find and track available reports. Open a report for details.')}
-                  </p>
+                  
                 </div>
-                <WorkspaceArtwork kind={page==='approvals'?'approval':page==='finance'?'finance':'receipt'} className="lm-page-header-art"/>
                 {role('Employee') && page === 'reports' && (
                   <button
                     className="primary"
@@ -1219,13 +1215,13 @@ function App() {
           {page === 'notification-rules' && <MasterPage key="notifications" section="notifications" t={t} run={run} refresh={load} />}
           {page === 'erp-settings' && <MasterPage key="erp" section="erp" t={t} run={run} refresh={load} />}
           {page === 'erp-acceptance' && <>
-            <PageHeader><div><h1>{t('Control și acceptanță ERP','ERP controls & acceptance')}</h1><p>{t('Verifică dovezile și înregistrează acceptanța doar cu drepturile existente.','Review evidence and record acceptance only with existing permissions.')}</p></div></PageHeader>
+            <PageHeader><div><h1>{t('Control și acceptanță ERP','ERP controls & acceptance')}</h1></div></PageHeader>
             <section className="panel lm-operation-panel"><FinanceAcceptancePanel t={t} run={run} masters={masters} me={me}/></section>
           </>}
           {page === 'policy-settings' && <MasterPage key="policies" section="policies" t={t} run={run} refresh={load} />}
           {page === 'users' && <UsersPage t={t} run={run} />}
           {page === 'employee-import' && <>
-            <PageHeader><div><h1>{t('Import angajați și manageri','Import employees and managers')}</h1><p>{t('Verifică fișierul, previzualizarea și consecințele înainte de confirmare.','Review the file, preview and consequences before confirmation.')}</p></div></PageHeader>
+            <PageHeader><div><h1>{t('Import angajați și manageri','Import employees and managers')}</h1></div></PageHeader>
             <EmployeeImport t={t} run={run} refresh={load}/>
           </>}
           {page === 'finance-suppliers' && <FinanceQueue t={t} run={run} />}
@@ -1233,14 +1229,14 @@ function App() {
             <Reconciliation t={t} masters={masters} label={label} run={run} open={open} />
           )}
           {page === 'card-exceptions' && role('Finance') && <>
-            <PageHeader><div><h1>{t('Excepții ale tranzacțiilor bancare','Bank transaction exceptions')}</h1><p>{t('Clasifică principalul, comisioanele, adaosul FX și reversările. Consultă istoricul fără a modifica alocările existente.','Classify principal, fees, FX markup and reversals. Review history without altering existing allocations.')}</p></div></PageHeader>
+            <PageHeader><div><h1>{t('Excepții ale tranzacțiilor bancare','Bank transaction exceptions')}</h1></div></PageHeader>
             <BankCharges t={t} run={run} masters={masters} refresh={load}/>
           </>}
           {page === 'delegations' && <DelegationPage t={t} run={run} busy={busy} />}
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
           {page === 'jobs' && <JobsPage t={t} run={run} busy={busy} statusEnabled={!sessionExpired} />}
           {page === 'ocr-templates' && <>
-            <PageHeader><div><h1>{t('Șabloane OCR furnizori','Supplier OCR layouts')}</h1><p>{t('Gestionează versiunile și dovezile verificate, separat de starea operațională OCR.','Manage revisions and verified evidence, separate from operational OCR status.')}</p></div></PageHeader>
+            <PageHeader><div><h1>{t('Șabloane OCR furnizori','Supplier OCR layouts')}</h1></div></PageHeader>
             <SupplierTemplates t={t} run={run}/>
           </>}
 
@@ -1671,7 +1667,7 @@ function ReportDetail({
       <PageHeader>
         <div>
           <span className="eyebrow">
-            {financeWorkspace ? 'FINANCE · ' : ''}{r.number} · {t('REVIZIA', 'REVISION')} {r.revision}
+            {r.number}
           </span>
           <h1>{r.purpose || t('Decont nou', 'New expense report')}</h1>
           <span className={'badge ' + r.state.toLowerCase()}>{state(r.state)}</span>
@@ -1702,7 +1698,6 @@ function ReportDetail({
           )}
         </div>}
       </PageHeader>
-      {!editing&&!headerSetup&&<WorkspaceGuide key={r.id+':'+tab} page="detail" t={t}/>}
       {financeWorkspace && !editing && <section className="report-next-step finance-current-step" aria-label={t('Stare și următorul pas','Status and next step')}>
         <div>
           <strong>{financeStateLabel(r.state,t)}</strong>
@@ -1787,17 +1782,15 @@ function ReportDetail({
         </span>
       </div>}
       <section className="panel compact report-metadata" data-ui-section="report-facts">
-        <h2><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Datele decontului', 'Report details')}</h2>
+        <h2 className="report-facts-heading">{t('Datele decontului', 'Report details')}</h2>
         {/* Identity data is a static summary, not disabled-looking form controls. */}
         <dl className="report-facts-grid report-facts-static" aria-label={t('Date de identificare, doar citire','Read-only identity details')}>
           <div className="report-fact" data-report-fact="employee">
-            <dt>{t('Nume angajat', 'Employee name')}</dt>
+            <dt><Users className="report-fact-icon" size={22} aria-hidden="true"/>{t('Angajat', 'Employee')}</dt>
             <dd>{r.employeeName || t('Nedisponibil în istoricul acestui decont', 'Not recorded for this report')}</dd>
           </div>
           <div className="report-fact" data-report-fact="approver">
-            <dt>{detail.approvalRouting?.routingMode === 'FinanceManual'
-              ? t('Aprobator implicit al decontului', 'Default report approver')
-              : t('Manager de aprobare (calculat automat)', 'Approval manager (calculated automatically)')}</dt>
+            <dt><ShieldCheck className="report-fact-icon" size={22} aria-hidden="true"/>{t('Aprobator', 'Approver')}</dt>
             <dd>{(own || r.state === 'DRAFT' || r.state === 'REJECTED')
                 ? (detail.approvalRouting?.ready
                     ? detail.approvalRouting.managerName
@@ -1807,19 +1800,13 @@ function ReportDetail({
                     : t('Responsabil neconfigurat — vezi mesajul de mai jos',
                         'Owner not configured — see details below'))
                 : detail.managerName || t('Manager neconfigurat', 'No manager assigned')}</dd>
-            <dd className="small muted">{detail.approvalRouting?.routingMode === 'FinanceManual'
-              ? t('Desemnat de Finance pentru acest decont.', 'Assigned by Finance for this report.')
-              : detail.approvalRouting?.routingMode === 'Fixed'
-              ? t('Excepție aprobată în Admin: manager fix pentru acest angajat.',
-                  'Admin-configured exception: this employee has a named approver.')
-              : t('Centrul cu cel mai mare total în RON.', 'Highest-total cost centre in RON.')}</dd>
           </div>
           <div className="report-fact" data-report-fact="worker">
-            <dt>LantID</dt>
+            <dt><FileText className="report-fact-icon" size={22} aria-hidden="true"/>{t('Cod Worker', 'Worker code')}</dt>
             <dd>{r.employeeWorker || t('Neconfigurat', 'Not configured')}</dd>
           </div>
           <div className="report-fact" data-report-fact="department">
-            <dt>{t('Departament', 'Department')}</dt>
+            <dt><Building2 className="report-fact-icon" size={22} aria-hidden="true"/>{t('Departament', 'Department')}</dt>
             <dd>{r.departmentCode || t('Neconfigurat — contactează administratorul', 'Not configured — contact your administrator')}</dd>
           </div>
         </dl>
@@ -1983,7 +1970,7 @@ function ReportDetail({
           <td>{a.approved?t('Aprobat','Approved'):t('În așteptare','Pending')}</td>
         </tr>)}</tbody></table></div>
       </section>}
-      {!creating && <div className="tabs">
+      {!creating && <div className="tabs report-workspace-tabs" id="report-workspace-tabs" role="group" aria-label={t('Secțiuni decont','Report sections')}>
         {[
           ['expenses', t('Cheltuieli', 'Expenses')],
           ...(showFinancials ? [['financials', t('Calcul și FX', 'Calculations & FX')]] : []),
@@ -1991,7 +1978,7 @@ function ReportDetail({
           ['history', t('Istoric și aprobări', 'History & approvals')],
           ...(finance || me.roles.includes('Auditor') ? [['erp', 'ERP']] : []),
         ].map(([id, name]) => (
-          <button key={id} className={tab === id ? 'active' : ''}
+          <button type="button" key={id} aria-pressed={tab === id} className={tab === id ? 'active' : ''}
             disabled={!!editing && id !== 'expenses'}
             title={editing && id !== 'expenses' ? t('Salvează sau închide bonul înainte de schimbarea filei',
               'Save or close the receipt before switching tabs') : undefined}

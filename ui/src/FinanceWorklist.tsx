@@ -15,7 +15,7 @@ const viewNames:Record<string,[string,string]>={
   erp:['ERP de procesat','ERP work'],
   payment:['Rambursări','Reimbursements'],
   finish:['De finalizat','To close'],
-  waiting:['În așteptare / ciorne','Waiting / drafts'],
+  waiting:['Așteptare / ciorne','Waiting / drafts'],
   archive:['Arhivă','Archive'],
 };
 const viewIcons:Record<string,LucideIcon>={active:ListTodo,review:ClipboardCheck,erp:FileSpreadsheet,payment:Wallet,finish:CheckCircle2,waiting:Clock3,archive:Archive};
@@ -146,7 +146,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
     <nav className="finance-focus-nav" aria-label={t('Liste de lucru Finance','Finance worklists')}>
       {financeViews.map(v=>{const Icon=viewIcons[v];return <button className={'finance-focus-tab '+(view===v?'is-current':'')} data-worklist={v} key={v} type="button"
         aria-pressed={view===v} disabled={exporting||erpBusy} onClick={()=>selectView(v)}>
-        <span className="finance-tab-label"><span className="workflow-icon" aria-hidden="true"><Icon size={18}/></span>{name(v)}</span><strong>{rows===null?'—':counts[v]}</strong>
+        <span className="workflow-icon" aria-hidden="true"><Icon size={25}/></span><span className="finance-tab-label">{name(v)}</span><strong>{rows===null?'—':counts[v]}</strong>
         {v==='payment'&&rows!==null&&<small>{amount(financeTotals(list).payment)}</small>}
       </button>;})}
     </nav>
@@ -154,11 +154,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
       <div className="section-heading">
         <div>
           <h3>{view==='active'?t('Deconturi active','Active reports'):view==='archive'?t('Arhivă deconturi','Report archive'):name(view)}</h3>
-          <p className="small muted">{view==='payment'?t('Numai deconturile postate în ERP, neînchise, cu rambursare personală pozitivă. Verifică plata externă; lista nu este un ordin de plată.','Only ERP-posted, unclosed reports with a positive employee reimbursement. Check external payment; this list is not a payment order.'):
-            view==='archive'?t('Deconturi închise sau respinse. Filtrează după data închiderii sau ultima modificare a celor respinse.','Closed or rejected reports. Filter by closure date or last update of rejected reports.'):
-            view==='waiting'?t('Ciorne, aprobări în așteptare și deconturi returnate. Nu sunt gata pentru Finance.','Drafts, pending approvals and returned reports. They are not ready for Finance.'):
-            view==='finish'?t('Deconturi postate care nu îndeplinesc criteriile listei de rambursare. Verifică dacă sunt gata de închidere.','Posted reports outside the reimbursement criteria. Verify whether they are ready to close.'):
-            t('Prioritizează activitățile curente; ciornele și deconturile finalizate au liste separate.','Prioritise current work; drafts and completed reports have separate lists.')}</p>
+          
         </div>
         <button type="button" className="secondary" disabled={!selected.length||loading||exporting||failed} onClick={()=>void download()}>
           <Download size={16} aria-hidden="true"/>{exporting?t('Se pregătește lista…','Preparing list…'):t('Descarcă lista CSV','Download list CSV')}

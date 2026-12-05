@@ -24,21 +24,16 @@ async function openNavigation(page:Page){
   if(await menu.isVisible())await menu.click();
   return page.getByRole('navigation',{name:'Navigare principală',exact:true});
 }
-test('Contextual artwork and guidance are optional, bilingual, responsive and read-only; dedicated routes are searchable',async({page},info)=>{
+test('Operational pages omit guidance in both languages and remain responsive; dedicated routes are searchable',async({page},info)=>{
   const {calls,unexpected}=await fixture(page,['Admin'],async(route,path)=>{
     if(path==='/api/finance/currency-policies'){await route.fulfill({json:[]});return true;}
     return false;
   });
   await page.goto('/administration');
-  const guide=page.locator('details[data-guide-page="administration"]');
-  await expect(guide).toBeVisible();
-  await expect(guide).not.toHaveAttribute('open','');
-  await guide.locator('summary').click();
-  await expect(guide.locator('ol li')).toHaveCount(3);
-  await expect(guide.locator('svg.lm-workspace-art')).toHaveAttribute('aria-hidden','true');
+  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
   await page.screenshot({path:info.outputPath('step6-guide-light-ro.png'),fullPage:true});
   await page.getByRole('button',{name:'Schimbă limba în engleză',exact:true}).click();
-  await expect(guide.locator('summary')).toContainText('Guide to this page');
+  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
   await expect(guide).toHaveAttribute('open','');
   await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
@@ -49,7 +44,7 @@ test('Contextual artwork and guidance are optional, bilingual, responsive and re
   await nav.getByRole('searchbox',{name:'Caută în meniu'}).fill('monede si cursuri');
   await nav.locator('[data-nav-id="finance-currency"]').click();
   await expect(page).toHaveURL(/\/finance-currency$/);
-  await expect(page.locator('details[data-guide-page="finance-currency"]')).toBeVisible();
+  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Administrare monede și rotunjire',exact:true})).toBeVisible();
   expect(calls.every(call=>call.startsWith('GET '))).toBe(true);
   expect(unexpected).toEqual([]);
@@ -67,7 +62,7 @@ test('Initial read failure does not display an empty workspace; retry restores t
   unavailable=false;
   await page.getByRole('button',{name:'Reîncearcă încărcarea datelor',exact:true}).click();
   await expect(page.getByRole('button',{name:'Decont nou',exact:true})).toBeEnabled();
-  await expect(page.locator('details[data-guide-page="reports"]')).toBeVisible();
+  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Datele nu sunt disponibile încă',exact:true})).toHaveCount(0);
   expect(unexpected).toEqual([]);
 });

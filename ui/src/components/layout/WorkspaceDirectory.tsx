@@ -53,7 +53,7 @@ export function AdministrationDirectory({t,roles,onNavigate}:Omit<Navigation,'pa
       <div>
         <span className="eyebrow">{t('ADMINISTRARE · CENTRU DE LUCRU','ADMINISTRATION · WORK CENTRE')}</span>
         <h1>{t('Centru de administrare','Administration centre')}</h1>
-        <p>{t('Alege activitatea pe care vrei să o gestionezi. Configurația, accesul și monitorizarea au pagini distincte.','Choose the task you want to manage. Configuration, access and monitoring have separate pages.')}</p>
+        
       </div>
       <WorkspaceArtwork kind="admin" className="lm-admin-directory-illustration"/>
     </div>
