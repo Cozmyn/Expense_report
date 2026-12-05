@@ -71,7 +71,8 @@ input[data-numeric-text=true]{font-variant-numeric:tabular-nums}
 .lm-main table[data-fit-layout=stacked] :is(tbody,tfoot){display:block;width:100%}
 .lm-main table[data-fit-layout=stacked] :is(tbody,tfoot)>tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border:1px solid var(--lm-border);border-radius:10px;margin-block:7px;overflow:visible;background:var(--lm-surface)}
 .lm-main table[data-fit-layout=stacked] :is(td,th){display:block;width:auto!important;min-width:0;border:0;padding:7px 9px!important;white-space:normal}
-.lm-main table[data-fit-layout=stacked] td[data-column-label]:not([colspan])::before{content:attr(data-column-label);display:block;color:var(--lm-muted);font-size:.77rem;font-weight:650;margin-bottom:3px}
+/* Column headers already provide the accessible label. Keep the visual label decorative. */
+.lm-main table[data-fit-layout=stacked] td[data-column-label]:not([colspan])::before{content:attr(data-column-label);content:attr(data-column-label) / "";display:block;color:var(--lm-muted);font-size:.77rem;font-weight:650;margin-bottom:3px}
 .lm-main table[data-fit-layout=stacked] :is(td,th)[colspan],.lm-main table[data-fit-layout=stacked] .lm-table-detail-wide{grid-column:1/-1}
 .lm-main table[data-fit-layout=stacked] :is(td,th):is(.right,.amount,.expense-number){text-align:start}
 .lm-main table[data-fit-layout=stacked] td:first-child:not([colspan]){grid-column:1/-1;background:var(--lm-surface-subtle);border-radius:10px 10px 0 0}
