@@ -1,29 +1,28 @@
 # UI refresh — pasul 1: fundație și plasă de siguranță
 
-**Stare:** implementare draft; validarea pe CI și aprobarea proprietarului sunt obligatorii. Nu se trece la pasul 2.
+**Stare:** Draft. Validarea CI și aprobarea proprietarului sunt obligatorii. Nu se trece la Pasul 2.
 
 ## Product/UX Lead
-- Problemă: culori și stiluri distribuite în mai multe fișiere, fără referință vizuală completă pentru o schimbare controlată.
-- Soluție: înaintea migrării, înghețăm CSS-ul din `324d9630464676bdb8658b4df8ebe2be7c94ca51` și construim separat versiunea de referință și cea candidat. Capturăm login, dashboard, listă, detaliu, editor bon, Finance, Admin.
-- Clickuri: 0 schimbări de flux la acest pas; deschiderea editorului din detaliu rămâne un click. Nu eliminăm acțiuni.
-- Riscuri: diferențe de font/rasterizare, stări asincrone, fallback-uri light/dark și culori neconvertibile în SVG/canvas. Comparăm pe același browser și în aceeași rulare. Documentul original nu este recolorat.
+- Problemă: culori istorice distribuite, fără o matrice vizuală și de regresie completă.
+- Soluție: referință completă din commitul main `324d9630464676bdb8658b4df8ebe2be7c94ca51`, înainte de tokenizare; 335 ocurențe CSS trec la tokeni constanți de compatibilitate, fără schimbare intenționată a valorilor.
+- Fluxuri și clickuri: niciuna dintre acțiunile existente nu a fost eliminată. Deschiderea editorului din detaliu rămâne un click. Riscuri: cascade, stări asincrone, rasterizare, teme, panouri OCR și elemente de confirmare.
+- Tokenii compatibili sunt temporari. Pasul 5 conține o sub-etapă explicită de consolidare în 15–20 de roluri semantice, cu aprobarea schimbărilor vizuale, eliminarea aliasurilor și ștergerea inventarului după acceptare.
 
-## Regression Guardian — protocol
-- Manifestul păstrează hash-urile Git ale fișierelor CSS înainte și ale tuturor surselor non-CSS, resurselor, configurației build și testelor existente. Orice diferență neautorizată blochează matricea.
-- Fixture read-only: proiecție a conturilor/nomenclatoarelor din `server/DemoData.cs`, cu exemplul deja documentat în `docs/LOCAL-DEMO.md` (DEMO-001, 121 RON, TVA 21 RON). Rolul Admin folosește identitatea bootstrap CI deja existentă, deoarece DEMO_DATA nu creează Admin. ID-urile sunt deterministe în mock; nu se conectează la un mediu real și nu se inserează date în DB.
-- Orice cerere externă sau endpoint neprevăzut e blocat. Singura cerere POST permisă este calculul read-only TVA existent. Se înregistrează metodă, URL complet inclusiv query și corp exact; se compară și multiplicitatea. Comparația permisiunilor în această etapă este protejarea fișierelor de rutare și a întregului cod runtime; testele de rol existente rămân intacte.
-- Nu se afirmă „payload-uri API identice, rute identice, permisiuni identice” până la rezultate efective ale matricei și testelor.
+## Regression Guardian — protocol specific fiecărei etape
+- `e2e/ui-refresh-policy.json` fixează etapa, SHA-ul de referință și lista exactă de căi UI permise pentru etapa respectivă. `ui-refresh-scope.spec.ts` verifică separat diff-ul Git și interzice fișierele din afara UI și modulele invariabile de API, rute, calcule, validări, ciorne și geometrie. Nu există verificare universală care să înghețe toate fișierele React pentru pașii viitori.
+- În CI, `git archive` extrage întregul folder UI din commitul fixat; dacă shallow checkout nu conține SHA-ul, se cere explicit acel commit. Nu se folosește main/HEAD ca fallback. Referința și candidatul se compilează separat în temporare, cu lockfile-ul fiecărei versiuni. Nu se stochează copii ale CSS sau hash-uri masive în repository.
+- La următorul pas, după acceptarea celui curent, actualizați prin review SHA-ul referinței la commitul acceptat și lista exactă a fișierelor permise. Căile protejate rămân interzise. Testul scope nu se dezactivează. Nu se aprobă anticipat diferențe vizuale.
+- Fixture read-only: proiecție izolată a conturilor/nomenclatoarelor din `server/DemoData.cs`, cu exemplul documentat `DEMO-001`, 121 RON, TVA 21 RON din `docs/LOCAL-DEMO.md`. Admin folosește identitatea bootstrap CI existentă, OCR folosește combinația de roluri Employee/OcrTrainer deja testată în `ocr-demo.spec.ts`. ID-urile sunt deterministe și documentul SVG redă exclusiv exemplul demonstrativ; nu se creează conturi sau date reale și nu se inserează nimic în DB.
+- Orice cerere externă sau endpoint neprevăzut e blocat. Sunt permise numai citiri și cele două POST existente de calcul TVA/verificare registru în scenariile demo. Se înregistrează metodă, URL complet inclusiv query, corp exact și multiplicitate; se compară cu referința. Nu se confirmă aprobarea din modal și nu se aplică propunerile OCR.
+- Confirmarea „payload-uri API identice, rute identice, permisiuni identice” este condiționată de testele și artefactele reale, nu se declară anticipat. Testele existente rămân intacte.
 
-## QA / Release
-- 7 ecrane × 3 viewport-uri (1440, 1024, 390×844) × 2 teme × 2 limbi = 84 perechi PNG și transcript JSON. Viewport-urile desktop au înălțimea 844 px pentru comparație. Capturile complete înainte/după și rapoartele pixelilor se publică în artefactul existent `browser-results`.
-- Diferența strictă este numărul pixelilor RGBA diferiți / numărul total de pixeli; dimensiuni diferite eșuează. Prag strict sub 1%. Nu există update automat de baselines, skip sau toleranță de culoare.
-- Build-urile de referință/candidat se scriu exclusiv în directoare temporare. Nu se modifică server, teste backend, pipeline sau schema.
-- `npm test --prefix ui`, `npm run build --prefix ui`, `npm run test:e2e --prefix ui` trebuie să fie verzi. Matricea rulează în proiectele Playwright existente, fără omiterea testelor vechi.
-- Etapa 1 rămâne draft până la confirmarea capturilor, tokenilor și testelor pe head exact. Raportul nu este o certificare de accesibilitate. Pașii 2–5 sunt blocați.
-
-## Candidat de tokeni — pentru review, nu aprobat
-- Referința CSS este fixată anterior migrării (commit `478e462fd3b0878dd6e078f25612d6867050a514`). Matricea construiește separat această referință și candidatul, capturând referința prima pentru fiecare combinație. Capturile nu sunt încă validate.
-- 335 apariții de culori CSS trec la tokeni constanți; 261 tokeni de compatibilitate și 17 aliasuri legacy sunt inventariați. Valorile literale din desenul documentului, fallback-ul graficului și metadatele temei sunt mapate, nu înlocuite în runtime. Nu se schimbă cascadele intenționat și nu se elimină reguli `!important` fără confirmare.
-- Rularea locală în Chromium nu a putut valida capturile: politica mediului blochează navigarea la localhost. Nu se revendică rezultate de pixeli, accesibilitate sau payload-uri încă neobținute. Verificarea se bazează pe GitHub Actions și artefactele head-ului exact.
-- Pe commitul de referință cu infrastructura de teste, joburile backend/frontend (SQLite și PostgreSQL) și verificările de integritate/siguranță au trecut; browser-workflows era încă în curs la ultima verificare. Rezultatele respective nu certifică acest candidat.
-- Pasul 2 rămâne blocat până la review-ul rezultatelor de pe candidatul final și confirmarea explicită a utilizatorului. Niciun merge automat.
+## QA / Release — matrice extinsă
+- 15 scenarii × 3 viewport-uri (1440, 1024, 390×844) × light/dark × RO/EN = **180 perechi** PNG și transcript JSON (360 imagini așteptate).
+- Șapte ecrane inițiale: login, dashboard, listă, detaliu, editor bon cu original, Finance, Admin.
+- Opt scenarii suplimentare: editor OCR real `unified-ocr-editor` (formular unic, opt rânduri OCR, document încărcat), notificări deschise, modal Radix de confirmare aprobare Manager, listă goală, eroare de citire, previzualizare Finance cu original, focus vizibil din tastatură, hover desktop / focus prin tap pe mobil.
+- Screenshot-uri full-page pentru ecranele de bază și OCR, viewport pentru interacțiunile cu overlay/focus/hover. Se verifică starea vizibilă efectivă a componentelor și încărcarea documentului, nu doar existența în DOM. Lista acceptă cardurile existente sub 1100px.
+- Pasul 1: **0 pixeli RGBA modificați și dimensiuni identice**, fără toleranță de culoare, fără excepții. La pașii vizuali ulteriori, se admit numai praguri pe cheia exactă a unei capturi, cu motiv și, pentru dimensiuni schimbate, perechile înainte/după aprobate explicit în policy. Pixelii din afara suprapunerii sunt numărați ca schimbați. Nicio relaxare globală.
+- Capturi, transcripturi, rezultatele diferențelor și raportul scope sunt publicate în artefactul `browser-results` existent. Build-urile de referință/candidat scriu exclusiv în temporare; server, teste backend, pipeline și schema nu sunt modificate.
+- `npm test --prefix ui`, `npm run build --prefix ui` și `npm run test:e2e --prefix ui` trebuie să fie verzi pe head exact. Matricea rulează în proiectele Playwright existente, fără omiterea sau relaxarea testelor vechi.
+- Blocaj anterior: validarea Chromium locală nu a fost disponibilă; rezultatele vizuale și API sunt încă de verificat pe candidatul revizuit în GitHub Actions. Rulările mai vechi nu certifică noul head.
+- PR-ul rămâne draft. Pașii 2–5 sunt blocați până la confirmarea etapei curente. Niciun merge automat.

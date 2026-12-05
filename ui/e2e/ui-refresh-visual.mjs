@@ -1,51 +1,50 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
+import { expect } from '@playwright/test';
+import { ui, archiveReference } from './ui-refresh-git.mjs';
 import { serveDemoApi, visualScreens } from './ui-refresh-demo.mjs';
 
-const ui = fileURLToPath(new URL('../',import.meta.url));
-const reference = join(ui,'e2e','ui-refresh-baseline');
-const manifest = JSON.parse(readFileSync(join(reference,'manifest.json'),'utf8'));
 const origin = 'http://127.0.0.1:5080';
-const hash = data => createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex');
-export function verifyBaseline() {
-  for (const [file,sha] of Object.entries(manifest.unchanged)) {
-    if (hash(readFileSync(join(ui,file)))!==sha) throw Error('Stage 1 behavior/source changed: '+file);
-  }
-  for(const [file,sha] of Object.entries(manifest.css)) {
-    if(hash(readFileSync(join(reference,file)))!==sha) throw Error('Frozen reference changed: '+file);
-  }
-}
 export async function buildVisualPair() {
-  verifyBaseline();
   const temp=mkdtempSync(join(tmpdir(),'decont-visual-'));
   const cleanup=()=>rmSync(temp,{recursive:true,force:true});
   try {
-    const root=join(temp,'reference');
-    mkdirSync(root);
-    for(const entry of ['src','public','index.html','vite.config.ts','tsconfig.json','package.json'])
-      cpSync(join(ui,entry),join(root,entry),{recursive:true});
-    symlinkSync(join(ui,'node_modules'),join(root,'node_modules'),'junction');
-    for(const file of Object.keys(manifest.css)){
-      mkdirSync(dirname(join(root,file)),{recursive:true});
-      cpSync(join(reference,file),join(root,file));
-    }
+    const tar=join(temp,'reference.tar'),checkout=join(temp,'reference');
+    mkdirSync(checkout);
+    const referenceCommit=archiveReference(tar);
+    execFileSync('tar',['-xf',tar,'-C',checkout],{stdio:'inherit',timeout:120_000});
+    rmSync(tar);
+    const root=join(checkout,'ui');
+    // Use identical dependencies when the lock matches. Otherwise install
+    // the archived version's own locked dependencies in the temporary tree.
+    if(readFileSync(join(root,'package-lock.json')).equals(readFileSync(join(ui,'package-lock.json'))))
+      symlinkSync(join(ui,'node_modules'),join(root,'node_modules'),'junction');
+    else execFileSync(process.platform==='win32'?'npm.cmd':'npm',['ci','--no-audit','--no-fund'],
+      {cwd:root,stdio:'inherit',timeout:180_000,shell:process.platform==='win32'});
     const before=join(temp,'before'),after=join(temp,'after');
-    // Explicit output directories: never write to server/wwwroot.
-    await build({root,configFile:join(root,'vite.config.ts'),build:{outDir:before,emptyOutDir:true},logLevel:'warn'});
-    await build({root:ui,configFile:join(ui,'vite.config.ts'),build:{outDir:after,emptyOutDir:true},logLevel:'warn'});
-    return {before,after,cleanup};
+    const compile=(source,outDir)=>execFileSync(process.execPath,
+      [join(source,'node_modules','vite','bin','vite.js'),'build','--outDir',outDir,'--emptyOutDir','--logLevel','warn'],
+      {cwd:source,stdio:'inherit',timeout:180_000});
+    // The full reference UI is built from Git, including React sources,
+    // config, assets and CSS. Both builds use temp output, never server/wwwroot.
+    compile(root,before);
+    compile(ui,after);
+    return {before,after,referenceCommit,cleanup};
   }catch(error){cleanup();throw error;}
 }
-const mediaTypes={'.js':'text/javascript','.css':'text/css','.html':'text/html','.avif':'image/avif','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.woff2':'font/woff2'};
+const mediaTypes={'.js':'text/javascript','.css':'text/css','.html':'text/html','.avif':'image/avif','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.woff2':'font/woff2','.woff':'font/woff','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg','.ico':'image/x-icon'};
 const extension = name => name.slice(name.lastIndexOf('.'));
+const readyImage=async locator=>{
+  await expect(locator.first()).toBeVisible();
+  await expect.poll(()=>locator.first().evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
+};
 export async function captureVisual(browser, dist, screenName, width, theme, language, output) {
   const screen=visualScreens[screenName];
+  const ro=language==='ro';
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,
-    isMobile:width===390,hasTouch:width===390,locale:language==='ro'?'ro-RO':'en-GB',
+    isMobile:width===390,hasTouch:width===390,locale:ro?'ro-RO':'en-GB',
     timezoneId:'UTC',colorScheme:theme,reducedMotion:'reduce',serviceWorkers:'block'});
   const journal=[],unexpected=[],pageErrors=[];
   try {
@@ -70,34 +69,92 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
     await page.clock.setFixedTime(new Date('2026-02-02T10:00:00Z'));
     await page.goto(origin+screen.path);
     await page.locator(screen.selector).first().waitFor({state:'visible'});
-    if(screenName==='dashboard'||screenName==='reports')
-      await page.getByText('Lant00001',{exact:true}).first().waitFor({state:'visible'});
-    if(screenName==='finance') await page.locator('.finance-ledger tbody tr').first().waitFor({state:'visible'});
-    if(screenName==='admin') await page.getByText('DEMO Employee',{exact:true}).first().waitFor({state:'visible'});
-    if(screenName==='receipt'){
+    if(['dashboard','reports','notifications'].includes(screenName))
+      await expect(page.locator('.report-list-number:visible').first()).toHaveText('Lant00001');
+    if(screenName==='finance') await expect(page.locator('.finance-ledger tbody tr').first()).toBeVisible();
+    if(screenName==='admin') await expect(page.getByText('DEMO Employee',{exact:true}).first()).toBeVisible();
+    if(screenName==='reports-empty') await expect(page.getByRole('heading',{name:ro?'Nu sunt deconturi de afișat.':'No reports to display.',exact:true})).toBeVisible();
+    if(screenName==='reports-error') await expect(page.getByRole('heading',{name:ro?'Datele nu sunt disponibile încă':'Workspace data is not available yet',exact:true})).toBeVisible();
+
+    if(screen.action==='edit'||screen.action==='ocr'){
       const vatResponse=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/vat-validation');
       const rulesResponse=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/rules');
       const supplierResponse=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/suppliers/lookup');
-      await page.locator('.saved-expense-row').getByRole('button',{name:language==='ro'?'Editează':'Edit',exact:true}).click();
-      await page.locator('.receipt-modal-inline').waitFor({state:'visible'});
+      await page.locator('.saved-expense-row').getByRole('button',{name:ro?'Editează':'Edit',exact:true}).click();
+      const editor=page.locator('.receipt-modal-inline');
+      await expect(editor).toBeVisible();
       await Promise.all([vatResponse,rulesResponse,supplierResponse]);
+      await readyImage(editor.locator('.receipt-original img'));
+      if(screen.action==='ocr'){
+        const unified=editor.locator('.unified-ocr-editor');
+        await expect(unified).toBeVisible();
+        await expect(unified.locator('form')).toHaveCount(1);
+        await expect(unified.locator('.receipt-source-workspace.has-original')).toBeVisible();
+        await expect(unified.locator('.receipt-ocr-workspace .ocr-text-line')).toHaveCount(8);
+        await expect(unified.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
+        await expect(unified.locator('.receipt-original')).toBeVisible();
+        // Keep all three existing panes, OCR text, image and actual form
+        // in the baseline. Do not select or apply a value.
+      }
+    }
+    if(screen.action==='notifications'){
+      await page.getByRole('button',{name:ro?'Notificări':'Notifications',exact:true}).click();
+      const panel=page.locator('#notification-list');
+      await expect(panel).toBeVisible();
+      await expect(panel.locator('.inbox-row')).toHaveCount(1);
+      await expect(panel.getByRole('button',{name:ro?'Închide notificările':'Close notifications',exact:true})).toBeFocused();
+    }
+    if(screen.action==='approval'){
+      await page.locator('#manager-decision').getByRole('button',{name:ro?'Aprobă revizia':'Approve revision',exact:true}).click();
+      await expect(page.getByRole('dialog',{name:ro?'Confirmă aprobarea':'Confirm approval',exact:true})).toBeVisible();
+      await expect(page.getByRole('button',{name:ro?'Confirmă decizia':'Confirm decision',exact:true})).toBeEnabled();
+      // Capture the real Radix confirmation without committing the decision.
+    }
+    if(screen.action==='preview'){
+      await page.locator('.saved-expense-row').getByRole('button',{name:ro?'Previzualizează':'Preview',exact:true}).click();
+      const preview=page.locator('#finance-inline-preview');
+      await expect(preview).toBeVisible();
+      await readyImage(preview.locator('[data-ui-workflow="finance-original"] img'));
+    }
+    if(screen.action==='focus'){
+      await page.getByLabel(ro?'Cod Worker':'Worker code',{exact:true}).focus();
+      await page.keyboard.press('Tab');
+      const password=page.getByLabel(ro?'Parolă':'Password',{exact:true});
+      await expect(password).toBeFocused();
+      expect(await password.evaluate(el=>el.matches(':focus-visible'))).toBe(true);
+    }
+    if(screen.action==='pointer'){
+      if(width===390){
+        // Touch hardware has no hover; capture the actual touch-focused
+        // control instead of inventing a desktop pointer on mobile.
+        const worker=page.getByLabel(ro?'Cod Worker':'Worker code',{exact:true});
+        await worker.tap();
+        await expect(worker).toBeFocused();
+      }else{
+        const submit=page.getByRole('button',{name:ro?'Autentificare':'Sign in',exact:true});
+        await submit.hover();
+        expect(await submit.evaluate(el=>el.matches(':hover'))).toBe(true);
+      }
     }
     await page.evaluate(async ()=>{
       await document.fonts.ready;
       await Promise.all(Array.from(document.images).filter(img=>img.getAttribute('src')).map(img=>img.decode()));
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      window.scrollTo(0,0);
     });
+    // Preserve the actual interaction viewport for overlays/focus/hover.
+    // Regular page captures start at the top and include full content.
+    const interaction=['notifications','approval','preview','focus','pointer'].includes(screen.action);
+    if(!interaction) await page.evaluate(()=>window.scrollTo(0,0));
     const state=await page.locator('html').evaluate(el=>({theme:el.dataset.theme,language:el.lang,scrollWidth:document.documentElement.scrollWidth}));
     if(state.theme!==theme||state.language!==language) throw Error('Wrong visual theme or language: '+JSON.stringify(state));
     if(state.scrollWidth>width+2)throw Error('Horizontal page overflow: '+JSON.stringify(state));
-    if(pageErrors.length||unexpected.length)throw Error(JSON.stringify({pageErrors,unexpected}));
     const path=new URL(page.url()).pathname;
-    const buffer=await page.screenshot({path:output,fullPage:true,animations:'disabled',caret:'hide',scale:'css'});
+    const buffer=await page.screenshot({path:output,fullPage:!interaction,animations:'disabled',caret:'hide',scale:'css'});
     // Keep method, complete relative URL (including query), and original body.
     // Sort only parallel request ordering; counts and payload bytes stay exact.
     const calls=journal.map(x=>JSON.stringify(x)).sort();
-    writeFileSync(output.replace(/\.png$/,'.json'),JSON.stringify({path,state,calls: calls.map(x=>JSON.parse(x))},null,2));
+    writeFileSync(output.replace(/\.png$/,'.json'),JSON.stringify({path,state,calls: calls.map(x=>JSON.parse(x)),pageErrors,unexpected},null,2));
+    if(pageErrors.length||unexpected.length)throw Error(JSON.stringify({pageErrors,unexpected}));
     return {buffer,calls,path};
   }finally{await context.close();}
 }
@@ -108,16 +165,22 @@ export async function comparePixels(browser,before,after) {
       const image=async value=>createImageBitmap(new Blob([Uint8Array.from(atob(value),c=>c.charCodeAt(0))],{type:'image/png'}));
       const [a,b]=await Promise.all([image(before),image(after)]);
       try{
-        if(a.width!==b.width||a.height!==b.height)
-          return {ratio:1,before:[a.width,a.height],after:[b.width,b.height],changed:null};
         const pixels=img=>{
           const canvas=new OffscreenCanvas(img.width,img.height),ctx=canvas.getContext('2d',{willReadFrequently:true});
           ctx.drawImage(img,0,0);
           return ctx.getImageData(0,0,img.width,img.height).data;
         };
-        const x=pixels(a),y=pixels(b);let changed=0;
-        for(let i=0;i<x.length;i+=4) if(x[i]!==y[i]||x[i+1]!==y[i+1]||x[i+2]!==y[i+2]||x[i+3]!==y[i+3])changed++;
-        return {ratio:changed/(a.width*a.height),before:[a.width,a.height],after:[b.width,b.height],changed};
+        const x=pixels(a),y=pixels(b);
+        const width=Math.min(a.width,b.width),height=Math.min(a.height,b.height);
+        const overlap=width*height,union=a.width*a.height+b.width*b.height-overlap;
+        // Pixels outside either image also count as changed. Stage 1
+        // separately requires identical dimensions and exactly zero pixels.
+        let changed=union-overlap;
+        for(let row=0;row<height;row++)for(let col=0;col<width;col++){
+          const i=(row*a.width+col)*4,j=(row*b.width+col)*4;
+          if(x[i]!==y[j]||x[i+1]!==y[j+1]||x[i+2]!==y[j+2]||x[i+3]!==y[j+3])changed++;
+        }
+        return {ratio:changed/union,before:[a.width,a.height],after:[b.width,b.height],changed};
       }finally{a.close();b.close();}
     },{before:before.toString('base64'),after:after.toString('base64')});
   }finally{await page.close();}

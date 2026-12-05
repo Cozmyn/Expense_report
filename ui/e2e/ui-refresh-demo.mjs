@@ -51,14 +51,57 @@ const original = '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="52
 const detail = {report:{...row,lines:[receipt],attachments:[attachment]},employeeCostCenter:'DEMO-OPS',
   managerName:manager.name,approvalRouting:{ready:true,managerName:manager.name,dominantCostCenter:'DEMO-OPS',routingMode:'CostCenter',costCenters:[]},
   issues:[],sourceGroups:[],approvalAssignments:[],pendingIntake:[],comments:[],timeline:[],snapshots:[]};
+// OCR evidence is a test-only projection of the SAME documented DEMO-001
+// receipt. The OcrTrainer role is already exercised by ocr-demo.spec.ts.
+// No real account, upload, document extraction or OCR mutation is performed.
+const ocrUser={...employee,roles:['Employee','OcrTrainer']};
+const region={page:1,x:0.03,y:0.03,width:0.94,height:0.92};
+const field=(value,y,width=.8)=>({value,page:1,box:{x:.055,y,width,height:.045},confidence:.96});
+const ocrGroup={id:id(33),bundleId:attachment.id,expenseId:receipt.id,state:'ReviewRequired',
+  fields:JSON.stringify({supplier:field('DEMO Market SRL',.15),cui:field('RO9000000011',.22),
+    invoice:field('DEMO-001',.29),date:field('2026-02-01',.36),hasCompanyCui:field('9000000046',.43),
+    amount:field('121.00',.75),currency:field('RON',.75)}),
+  taxes:JSON.stringify([{rate:21,vat:'21.00',page:1,box:{x:.05,y:.64,width:.8,height:.045}}]),
+  regions:JSON.stringify([region]),manualCountSlot:false};
+const ocrAttachment={...attachment,receiptMode:'Single',capture:true,ocr:JSON.stringify({state:'ReviewRequired'})};
+const ocrDetail={...detail,report:{...detail.report,attachments:[ocrAttachment]},sourceGroups:[ocrGroup]};
+const financeRow={...row,state:'FINANCE_REVIEW',receipts:1,approvers:[{name:manager.name,approved:true}],payments:['Personal'],cardIds:[],canExport:false,canEdit:true};
+const financeDetail={...detail,report:{...detail.report,state:'FINANCE_REVIEW'},financeCanEdit:false};
+const managerRow={...row,state:'MANAGER_REVIEW',canApprove:true};
+const managerDetail={...detail,report:{...detail.report,state:'MANAGER_REVIEW'},approvalAssignments:[
+  {managerId:manager.id,managerName:manager.name,positions:[1],total:'121.00',canApprove:true,approved:false}
+]};
+const notices=[{id:id(34),reportId:row.id,reportNumber:row.number,reportPurpose:row.purpose,
+  employeeName:employee.name,reportState:'MANAGER_REVIEW',event:'PartialApproval',at:timestamp,read:false}];
+const ocrLines=[
+  {page:1,number:1,text:'DEMO Market SRL',values:{supplier:['DEMO Market SRL']}},
+  {page:1,number:2,text:'RO9000000011',values:{cui:['RO9000000011']}},
+  {page:1,number:3,text:'DEMO-001',values:{invoice:['DEMO-001']}},
+  {page:1,number:4,text:'01.02.2026',values:{date:['2026-02-01']}},
+  {page:1,number:5,text:'CUI 9000000046',values:{hasCompanyCui:['9000000046']}},
+  {page:1,number:6,text:'BAZA 100.00 RON',values:{currency:['RON']}},
+  {page:1,number:7,text:'TVA 21% 21.00 RON',values:{'taxVat:21':['21.00'],currency:['RON']}},
+  {page:1,number:8,text:'TOTAL 121.00 RON',values:{amount:['121.00'],currency:['RON']}},
+];
+const login={path:'/',selector:'.internal-login-panel',user:null};
+const reports={path:'/reports',selector:'.lm-smart-report-list',user:employee,rows:[row]};
+const detailPath='/reports/'+row.id;
 export const visualScreens = {
-  login:{path:'/',selector:'.internal-login-panel',user:null},
-  dashboard:{path:'/dashboard',selector:'.lm-kpi',user:employee},
-  reports:{path:'/reports',selector:'.report-list-table',user:employee},
-  detail:{path:'/reports/'+row.id,selector:'.saved-expense-row',user:employee},
-  receipt:{path:'/reports/'+row.id,selector:'.saved-expense-row',user:employee},
+  login,
+  dashboard:{path:'/dashboard',selector:'.lm-kpi',user:employee,rows:[row]},
+  reports,
+  detail:{path:detailPath,selector:'.saved-expense-row',user:employee,rows:[row],detail},
+  receipt:{path:detailPath,selector:'.saved-expense-row',user:employee,rows:[row],detail,action:'edit'},
   finance:{path:'/finance',selector:'.finance-focus-tab',user:finance},
   admin:{path:'/users',selector:'.admin-users-list',user:admin},
+  'receipt-ocr':{path:detailPath,selector:'.saved-expense-row',user:ocrUser,rows:[row],detail:ocrDetail,action:'ocr'},
+  notifications:{...reports,notices,action:'notifications'},
+  'approval-modal':{path:detailPath,selector:'#manager-decision',user:manager,rows:[managerRow],detail:managerDetail,action:'approval'},
+  'reports-empty':{...reports,rows:[],selector:'.lm-state-panel.empty'},
+  'reports-error':{...reports,failReports:true,selector:'.lm-recovery-panel[role="alert"]'},
+  'finance-preview':{path:'/finance/reports/'+row.id,selector:'.saved-expense-row',user:finance,detail:financeDetail,action:'preview'},
+  'login-focus':{...login,action:'focus'},
+  'login-pointer':{...login,action:'pointer'},
 };
 export async function serveDemoApi(route, screen, journal, unexpected) {
   const request = route.request(), url = new URL(request.url()), method = request.method();
@@ -68,19 +111,31 @@ export async function serveDemoApi(route, screen, journal, unexpected) {
   const json = (value,status=200) => route.fulfill({status,json:value});
   if (method==='GET') {
     if(path==='/api/me') return screen.user ? json(screen.user) : json({},401);
-    if(path==='/api/reports') return json(screen.user===employee?[row]:[]);
+    if(path==='/api/reports') return screen.failReports
+      ? json({ro:'Citire indisponibilă',en:'Read unavailable'},503) : json(screen.rows||[]);
     if(path==='/api/masters'||path==='/api/configuration/masters') return json(masters);
-    if(path==='/api/notices') return json([]);
+    if(path==='/api/notices') return json(screen.notices||[]);
     if(path==='/api/auth/csrf') return json({token:'demo-test-csrf'});
-    if(path==='/api/reports/'+row.id) return json(detail);
+    if(path==='/api/reports/'+row.id&&screen.detail) return json(screen.detail);
     if(path==='/api/report-attachments/'+attachment.id) return route.fulfill({contentType:'image/svg+xml',body:original});
-    if(path==='/api/finance/workspace') return json([{...row,state:'FINANCE_REVIEW',receipts:1,approvers:[{name:manager.name,approved:true}],payments:['Personal'],cardIds:[],canExport:false,canEdit:true}]);
+    if(path==='/api/finance/workspace') return json([financeRow]);
     if(path==='/api/admin/users') return json([employee,manager,finance,auditor,admin]);
     if(path==='/api/rules') return json({project:'OPTIONAL',costCenter:'REQUIRED'});
-    if(path==='/api/suppliers/lookup') return json({found:true,cui:'9000000011',name:receipt.data.supplier});
+    if(path==='/api/suppliers/lookup'&&url.searchParams.get('cui')?.replace(/^RO/,'')==='9000000011')
+      return json({found:true,cui:'9000000011',name:receipt.data.supplier});
+    if(path==='/api/reports/'+row.id+'/documents/'+attachment.id+'/groups/'+ocrGroup.id+'/text-lines'&&screen.action==='ocr')
+      return json({version:1,attemptId:id(35),lines:ocrLines});
   }
-  // Existing read-only VAT calculation endpoint; this does not commit data.
-  if(method==='POST'&&path==='/api/vat-validation') return json({taxes:[tax],issues:[],calculation:{policy:{exponent:2}}});
+  // Existing read-only VAT calculation and registry verification endpoints.
+  // Allow only the intended demo scenarios. Actual request bodies are recorded
+  // without normalization; all state-changing operations remain blocked.
+  if(method==='POST'&&path==='/api/vat-validation'&&['edit','ocr'].includes(screen.action))
+    return json({taxes:[tax],issues:[],calculation:{policy:{exponent:2}}});
+  if(method==='POST'&&path==='/api/suppliers/validate'&&screen.action==='preview'){
+    const body=request.postDataJSON();
+    if(String(body.cui).replace(/^RO/,'')==='9000000011'&&body.date===receipt.data.date)
+      return json({valid:true,cui:'9000000011',name:receipt.data.supplier});
+  }
   unexpected.push(entry);
   return json({ro:'Cerere neașteptată',en:'Unexpected request'},404);
 }

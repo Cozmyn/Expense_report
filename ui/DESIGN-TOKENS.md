@@ -40,5 +40,15 @@ Aliasurile sunt definite **doar** în dark mode. În light mode se păstrează f
 - `DocumentViewer.tsx` (contururi document), `ChartCard.tsx` (fallback de culoare pentru grafic) și `ThemeProvider.tsx` (meta theme-color): culorile literale sunt mapate, dar consumatorii rămân nemodificați în etapa 1. SVG-ul favicon și meta tag-urile statice sunt inventariate, nu recolorate. Geometria, OCR și originalele nu sunt atinse.
 - `!important`: păstrăm declarațiile existente pentru reflow, document, print, cascade responsive și reduced motion până la dovada vizuală că pot fi eliminate. Nu eliminăm forțat reguli și nu schimbăm ordinea importurilor.
 
+## Eliminarea punții de compatibilitate — criteriu final pentru pasul 5
+
+Cei 261 tokeni `--lm-compat-color-*` sunt **o punte temporară, nu sistemul de design final**. La Pasul 5, ca sub-etapă distinctă de mutările pure de cod, se consolidează în aproximativ 15–20 de roluri cromatice semantice (canvas, surface, elevated/subtle, text, muted, border, control-border, focus, primary, primary-foreground, accent, success, warning, info, review, danger și variantele de suprafață asociate). Paletele de brand, seriile grafice și contururile de document cu semnificație specifică rămân categorii separate; nu se comprimă forțat semantica statusurilor sau contrastul.
+
+Criterii obligatorii de închidere:
+1. Zero utilizări și declarații `--lm-compat-color-*` și zero aliasuri `--lm-legacy-*` în CSS runtime. Fiecare consumator trece la un rol semantic, nu la alt hex redenumit.
+2. Schimbările vizuale intenționate necesită aprobarea Product/UX și dovezi înainte/după; nu se amestecă cu mutările pure. Pragurile sunt individuale, motivate, nu relaxări globale; accesibilitatea are prioritate.
+3. Revalidare completă light/dark/system, RO/EN, accesibilitate, rute, payload-uri și funcționalitate. Dacă o cerință semantică intră în conflict cu o regulă absolută, se raportează conflictul înainte de implementare.
+4. După acceptarea Pasului 5, se șterge `design-token-inventory.json` (istoricul Git păstrează traseul migrării). Până atunci rămâne un inventar compact, fără pierdere de informație, câte o înregistrare pe linie.
+
 ## Validare
-Matricea Playwright compară originalul înghețat și candidatul în același browser, cu prag strict de diferență sub 1% și jurnale API identice. `UI-REFRESH-STEP1.md` descrie protocolul. Testele existente rămân neschimbate; raportarea finală a rezultatelor se face numai după CI pe commitul exact.
+Matricea Playwright compară originalul înghețat și candidatul în același browser, cu exact zero pixeli RGBA diferiți și dimensiuni identice și jurnale API identice. `UI-REFRESH-STEP1.md` descrie protocolul. Testele existente rămân neschimbate; raportarea finală a rezultatelor se face numai după CI pe commitul exact.
