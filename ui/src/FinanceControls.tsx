@@ -477,7 +477,9 @@ export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
         disabled={
           gate.blocked||!me?.roles?.includes('Finance') ||
           !data ||
-          data.issues.length > 0
+          data.issues.length > 0 ||
+          !Object.values(checks).every(Boolean) ||
+          reason.trim().length < 3 || !companyCode.trim()
         }
         onClick={e=>{
           if(!validateFields(e.currentTarget.closest('section'),[

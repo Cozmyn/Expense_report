@@ -47,7 +47,7 @@ export function Field({name,children,note,action,validationKey}:{
       const first=target.form?.querySelector(':invalid:not(fieldset)');
       if(!first||first===target){target.focus({preventScroll:true});target.scrollIntoView({block:'center',behavior:'instant'});}
     }}
-    onInputCapture={clear} onChangeCapture={clear}>
+    onChange={clear}>
     <div className="field-label-row"><Label htmlFor={id}>{name}</Label>{action}</div>
     {control?React.cloneElement(control,{id,'aria-describedby':described,'aria-invalid':message?true:control.props['aria-invalid']}):children}
     {note&&<small id={id+'-note'}>{note}</small>}

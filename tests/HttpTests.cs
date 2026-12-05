@@ -208,6 +208,28 @@ public class HttpTests
         Assert.Equal("Lant00002", (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetString());
         var replay = await alice.PostAsJsonAsync("/api/reports", new { purpose = "First" });
         Assert.Equal(await first.Content.ReadAsStringAsync(), await replay.Content.ReadAsStringAsync());
+
+        // Both workers can request a number at once. If serialization rejects
+        // one request, retry that exact operation with its original key.
+        foreach (var client in new[] { alice, bob })
+        {
+            client.DefaultRequestHeaders.Remove("Idempotency-Key");
+            client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        }
+        var parallel = await Task.WhenAll(
+            alice.PostAsJsonAsync("/api/reports", new { purpose = "Third" }),
+            bob.PostAsJsonAsync("/api/reports", new { purpose = "Fourth" }));
+        if (parallel[0].StatusCode == HttpStatusCode.Conflict)
+            parallel[0] = await alice.PostAsJsonAsync("/api/reports", new { purpose = "Third" });
+        if (parallel[1].StatusCode == HttpStatusCode.Conflict)
+            parallel[1] = await bob.PostAsJsonAsync("/api/reports", new { purpose = "Fourth" });
+        var numbers = new List<string>();
+        foreach (var result in parallel)
+        {
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            numbers.Add((await result.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetString()!);
+        }
+        Assert.Equal(new[] { "Lant00003", "Lant00004" }, numbers.OrderBy(x => x));
     }
 
     [Fact]

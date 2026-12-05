@@ -563,7 +563,7 @@ export function UsersPage({ t, run }: Any) {
       try{
         const result=await api('/admin/users'+(id?'/'+id:''),id?'PUT':'POST',{
           worker:code,name:form.name.trim(),email:form.email.trim(),managerId:form.managerId||null,
-          costCenter:form.costCenter||null,active:form.active,roles:form.roles,password:form.password||null,
+          costCenter:form.costCenter??'',active:form.active,roles:form.roles,password:form.password||null,
           reason:form.reason||null,approvalMode:form.approvalMode,fixedApproverId:form.fixedApproverId||null
         });
         I(result.id);F(old=>({...old,worker:code,password:'',reason:''}));clearPrivate();Saved(true);
@@ -647,7 +647,7 @@ export function UsersPage({ t, run }: Any) {
             >
               <span>
                 <strong>
-                  {u.name} <span className="user-activity" data-active={u.active}>{u.active?t('Activ','Active'):t('Dezactivat','Disabled')}</span>
+                  <span className="user-display-name">{u.name}</span> <span className="user-activity" data-active={u.active}>{u.active?t('Activ','Active'):t('Dezactivat','Disabled')}</span>
                 </strong>
                 <small>
                   {u.worker || '—'} · {u.email} · {t('Centru de cost', 'Cost centre')}: {u.costCenter || '—'} · {u.approvalMode === 'Fixed'

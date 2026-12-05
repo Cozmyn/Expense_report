@@ -4,14 +4,14 @@ test('shadcn login controls preserve native validation, labels and persistent er
   await page.setViewportSize({ width: 320, height: 720 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.goto('/');
-  const username = page.getByLabel('Utilizator', { exact: true });
+  const username = page.getByLabel('Cod Worker', { exact: true });
   const password = page.getByLabel('Parolă', { exact: true });
   const submit = page.getByRole('button', { name: 'Autentificare', exact: true });
   await expect(username).toHaveAttribute('data-slot', 'input');
   await expect(password).toHaveAttribute('data-slot', 'input');
   await expect(submit).toHaveAttribute('data-slot', 'button');
   await expect(page.locator('.internal-login-panel')).toHaveAttribute('data-slot', 'card');
-  await expect(page.locator('label[data-slot="label"]').filter({ hasText: 'Utilizator' })).toBeVisible();
+  await expect(page.locator('label[data-slot="label"]').filter({ hasText: 'Cod Worker' })).toBeVisible();
   expect(await username.evaluate(el => (el as HTMLInputElement).required)).toBe(true);
   expect(await password.evaluate(el => (el as HTMLInputElement).type)).toBe('password');
   expect(await submit.evaluate(el => (el as HTMLButtonElement).type)).toBe('submit');
@@ -31,6 +31,8 @@ test('shadcn login controls preserve native validation, labels and persistent er
   });
   await username.fill('ui-component-check');
   await password.fill('Synthetic-test-value1!');
+  await expect(username).toHaveValue('ui-component-check');
+  await expect(password).toHaveValue('Synthetic-test-value1!');
   await submit.click();
   const error = page.getByRole('alert').filter({ hasText: 'Eroare de verificare a componentei.' });
   await expect(error).toBeVisible();
