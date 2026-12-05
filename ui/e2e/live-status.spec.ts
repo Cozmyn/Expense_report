@@ -34,10 +34,29 @@ test('job and email states update from server reads without refresh buttons or m
   await expect(page.getByText('Unele stări nu au putut fi actualizate. Se va reîncerca automat.',{exact:true})).toHaveCount(0);
   await page.goto('/email-settings');
   const history=page.getByRole('region',{name:'Istoric livrări e-mail',exact:true});
-  await expect(history.getByText('În așteptare',{exact:true})).toBeVisible();
+  // Match actual delivery records, never identically named filter options.
+  const deliveries=history.getByRole('list',{name:'Înregistrări de livrare',exact:true});
+  const filter=history.getByRole('combobox',{name:'Stare livrare',exact:true});
+  await expect(filter).toHaveValue('all');
+  await expect(deliveries.getByRole('listitem')).toHaveCount(1);
+  await expect(deliveries.getByText('În așteptare',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Actualizează',exact:true})).toHaveCount(0);
   const oldJobReads=jobReads;
-  await expect(history.getByText('Acceptat de serverul SMTP',{exact:true})).toBeVisible({timeout:12000});
+  await expect(deliveries.getByText('Acceptat de serverul SMTP',{exact:true})).toBeVisible({timeout:12000});
+  await expect(deliveries.getByText('În așteptare',{exact:true})).toHaveCount(0);
+  // A filter must affect records, not pause the live reads or mutate delivery state.
+  await filter.selectOption('Pending');
+  await expect(deliveries.getByRole('listitem')).toHaveCount(0);
+  await expect(history.getByText('Nu există operațiuni e-mail în această selecție.',{exact:true})).toBeVisible();
+  const previousEmailReads=emailReads;
+  await expect.poll(()=>emailReads,{timeout:12000}).toBeGreaterThan(previousEmailReads);
+  await expect(filter).toHaveValue('Pending');
+  await expect(deliveries.getByRole('listitem')).toHaveCount(0);
+  await filter.selectOption('Completed');
+  await expect(deliveries.getByRole('listitem')).toHaveCount(1);
+  await expect(deliveries.getByText('Acceptat de serverul SMTP',{exact:true})).toBeVisible();
+  await filter.selectOption('all');
+  await expect(deliveries.getByRole('listitem')).toHaveCount(1);
   expect(jobReads).toBe(oldJobReads);
   expect(mutations).toEqual([]);
 });

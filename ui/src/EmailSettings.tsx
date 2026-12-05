@@ -74,7 +74,9 @@ export default function EmailSettings({t,run,statusEnabled = true}: Any) {
       <h2>{t('Istoric livrări e-mail','Email delivery history')}</h2>
       <p className="small muted">{t('Ultimele 50 de operațiuni. Acceptarea de către SMTP nu confirmă primirea în inbox.','Latest 50 operations. SMTP acceptance does not confirm inbox receipt.')}</p>
       <Field name={t('Stare livrare','Delivery state')}><select value={scope} onChange={event=>{Scope(event.target.value);Page(0);}}><option value="all">{t('Toate','All')}</option>{Object.entries(labels).map(([id,label])=><option key={id} value={id}>{t(...label)}</option>)}</select></Field>
-      {resultPage.rows.map((row:Any)=><div className="simple-row" key={row.id}><span>{displayDateTime(row.completedAt||row.due,t)} · {row.attempts} {t('încercări','attempts')}</span><strong>{labels[row.state]?t(...labels[row.state]):row.state}</strong></div>)}
+      <div role="list" aria-label={t('Înregistrări de livrare','Delivery records')}>
+        {resultPage.rows.map((row:Any)=><div role="listitem" className="simple-row" key={row.id}><span>{displayDateTime(row.completedAt||row.due,t)} · {row.attempts} {t('încercări','attempts')}</span><strong>{labels[row.state]?t(...labels[row.state]):row.state}</strong></div>)}
+      </div>
       {data&&!live.failed&&resultPage.total===0&&<p>{t('Nu există operațiuni e-mail în această selecție.','No email operations in this selection.')}</p>}
       {data&&<WorkspacePager t={t} window={resultPage} label={t('livrări','deliveries')} onPage={Page}/>}
     </section>
