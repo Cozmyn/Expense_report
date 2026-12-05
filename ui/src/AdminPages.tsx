@@ -599,7 +599,7 @@ export function UsersPage({ t, run }: Any) {
       </div>
       {readState==='loading'&&<p role="status">{t('Se încarcă utilizatorii…','Loading users…')}</p>}
       {readState==='failed'&&<p className="issue warning" role="alert">{t('Utilizatorii nu au putut fi verificați. Modificările sunt blocate.','Users could not be verified. Changes are blocked.')}</p>}
-      <div className="actions"><button type="button" className="secondary" disabled={saving||readState==='loading'} onClick={()=>run(load)}>{t('Actualizează utilizatorii','Refresh users')}</button></div>
+      {(!editorOpen||readState==='failed')&&<div className="actions"><button type="button" className="secondary" disabled={saving||readState==='loading'} onClick={()=>run(load)}>{t('Actualizează utilizatorii','Refresh users')}</button></div>}
       {/* Employee imports are now a separate Admin destination. */}
       <section className={'panel admin-users-layout lm-data-view '+(editorOpen?'has-editor':'')}>
         {!editorOpen&&<div className="admin-users-list">
@@ -1054,7 +1054,8 @@ export function DelegationPage({ t, run, busy=false }: Any) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if(busy||gate.blocked||!valid)return;
+          if(busy||gate.blocked)return;
+          if(!validateFields(e.currentTarget,[{key:'managerId',message:!form.managerId?t('Manager: selectează managerul.','Manager: select a manager.'):''},{key:'delegateId',message:!form.delegateId||form.managerId===form.delegateId?t('Delegat: selectează un alt manager activ.','Delegate: select a different active manager.'):''},{key:'from',message:!form.from?t('Din: introdu data de început.','From: enter a start date.'):''},{key:'to',message:!form.to||form.to<form.from?t('Până la: introdu o dată egală sau ulterioară datei de început.','To: enter a date on or after the start date.'):''}])||!valid)return;
           run(()=>gate.write(async () => {
             await api('/admin/delegations', 'POST', form);
             F(old=>({...old,delegateId:''}));
@@ -1064,7 +1065,7 @@ export function DelegationPage({ t, run, busy=false }: Any) {
       >
         <div className="form-grid">
           {(['managerId', 'delegateId'] as const).map((k) => (
-            <Field key={k} name={k === 'managerId' ? 'Manager' : t('Delegat', 'Delegate')}>
+            <Field key={k} validationKey={k} name={k === 'managerId' ? 'Manager' : t('Delegat', 'Delegate')}>
               <select
                 required
                 value={form[k]}
@@ -1082,7 +1083,7 @@ export function DelegationPage({ t, run, busy=false }: Any) {
             </Field>
           ))}
           {(['from', 'to'] as const).map((k) => (
-            <Field key={k} name={k === 'from' ? t('Din', 'From') : t('Până la', 'To')}>
+            <Field key={k} validationKey={k} name={k === 'from' ? t('Din', 'From') : t('Până la', 'To')}>
               <input
                 type="date"
                 required
@@ -1093,7 +1094,7 @@ export function DelegationPage({ t, run, busy=false }: Any) {
             </Field>
           ))}
         </div>
-        <button className="primary" disabled={busy||gate.blocked||!valid}>{t('Creează delegare', 'Create delegation')}</button>
+        <button className="primary" disabled={busy||gate.blocked}>{t('Creează delegare', 'Create delegation')}</button>
       </form>
       <h2>{t('Delegări înregistrate','Recorded delegations')}</h2>
       <div className="actions lm-operation-scopes" role="group" aria-label={t('Perioada delegării','Delegation period')}>

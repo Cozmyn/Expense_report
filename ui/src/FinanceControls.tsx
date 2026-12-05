@@ -5,7 +5,7 @@ import { api } from './api';
 import { useVerifiedRead } from './useVerifiedRead';
 import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { formatMoney } from './decimal.mjs';
 type Any = Record<string, any>;
 export function TaxPolicyPanel({ t, run, me, masters }: Any) {
@@ -37,11 +37,13 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
     const rule=JSON.parse(p.json);
     return workspaceTextMatches([rule.company,rule.category,rule.authority,p.author],query);
   }),page);
-  const act=(id:string,action:string)=>run(()=>gate.write(async()=>{
+  const act=(root:HTMLElement|null,id:string,action:string)=>{
+    if(!validateFields(root,[{key:'reason',message:reason.trim().length<3?t('Motiv politică: introdu minimum 3 caractere.','Policy reason: enter at least 3 characters.'):''}]))return;
+    run(()=>gate.write(async()=>{
     await api('/finance/tax-policies/'+id+'/'+action,'POST',{reason});
     Notice(t('Decizie înregistrată.','Decision recorded.'));
     await load();
-  }));
+  }));};
   useEffect(() => {
     run(load);
   }, []);
@@ -64,7 +66,8 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if(fingerprint===lastDraft||(form.to&&form.to<form.from))return;
+          if(fingerprint===lastDraft)return;
+          if(!validateFields(e.currentTarget,[{key:'reason',message:reason.trim().length<3?t('Motiv politică: introdu minimum 3 caractere.','Policy reason: enter at least 3 characters.'):''},{key:'to',message:form.to&&form.to<form.from?t('Valabil până la: data nu poate preceda începutul.','Effective to: cannot precede the start date.'):''},{key:'company',message:!form.company.trim()?t('Companie: introdu codul companiei.','Company: enter the company code.'):''},{key:'authority',message:!form.authority.trim()?t('Referință autoritate: introdu referința.','Authority reference: enter the reference.'):''}]))return;
           run(()=>gate.write(async () => {
             await api('/finance/tax-policies', 'POST', {
               rule: { ...form, to: form.to || null, priority: Number(form.priority) },
@@ -76,7 +79,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
         }}
       >
         <div className="form-grid">
-          <Field name={t('Companie', 'Company')}>
+          <Field validationKey="company" name={t('Companie', 'Company')}>
             <input required value={form.company} onChange={(e) => set('company', e.target.value)} />
           </Field>
           <Field name={t('Tip document', 'Document kind')}>
@@ -130,10 +133,10 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
             ['from', t('Valabil din', 'Effective from')],
             ['to', t('Valabil până la', 'Effective to')],
           ].map(([key, name]) => (
-            <Field key={key} name={name}>
+            <Field key={key} validationKey={key} name={name}>
               <input
                 type="date"
-                required={key === 'from'}
+                required={key === 'from'} min={key==='to'?form.from:undefined}
                 value={form[key]}
                 onChange={(e) => set(key, e.target.value)}
               />
@@ -189,7 +192,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
               <option value="false">{t('Nu', 'No')}</option>
             </NativeSelect>
           </Field>
-          <Field name={t('Referință autoritate', 'Authority reference')}>
+          <Field validationKey="authority" name={t('Referință autoritate', 'Authority reference')}>
             <input
               required
               value={form.authority}
@@ -197,10 +200,10 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
             />
           </Field>
         </div>
-        <Field name={t('Motiv politică', 'Policy reason')}>
+        <Field validationKey="reason" name={t('Motiv politică', 'Policy reason')}>
           <input required minLength={3} value={reason} onChange={(e) => R(e.target.value)} />
         </Field>
-        <button className="primary" disabled={gate.blocked||fingerprint===lastDraft||reason.trim().length<3||Boolean(form.to&&form.to<form.from)}>{t('Salvează ciorna politicii', 'Save policy draft')}</button>
+        <button className="primary" disabled={gate.blocked||fingerprint===lastDraft}>{t('Salvează ciorna politicii', 'Save policy draft')}</button>
       </form>
       <h3>{t('Politici și istoric','Policies & history')}</h3>
       <WorkspaceSearch t={t} label={t('Caută companie, categorie sau referință','Search company, category or reference')} value={query} onChange={(v:string)=>{Query(v);Page(0);}}/>
@@ -228,8 +231,8 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
             {!approved && !retired && (
               <button
                 className="secondary"
-                disabled={gate.blocked||!me?.roles?.includes('Finance') || p.author === me?.id || reason.trim().length < 3}
-                onClick={()=>act(p.id,'approve')}
+                disabled={gate.blocked||!me?.roles?.includes('Finance') || p.author === me?.id}
+                onClick={e=>act(e.currentTarget.closest('section'),p.id,'approve')}
               >
                 {t('Aprobă politica', 'Approve policy')}
               </button>
@@ -237,8 +240,8 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
             {approved && !retired && (
               <button
                 className="secondary danger"
-                disabled={gate.blocked||reason.trim().length<3}
-                onClick={()=>act(p.id,'retire')}
+                disabled={gate.blocked}
+                onClick={e=>act(e.currentTarget.closest('section'),p.id,'retire')}
               >
                 {t('Închide politica', 'Retire policy')}
               </button>
