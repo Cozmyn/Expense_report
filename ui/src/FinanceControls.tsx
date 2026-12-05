@@ -30,7 +30,8 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
     deductibility: 'CATEGORY_MAPPING',
   });
   const gate=useVerifiedRead();
-  const [query,Query]=useState(''), [page,Page]=useState(0), [notice,Notice]=useState('');
+  const [query,Query]=useState(''), [page,Page]=useState(0), [notice,Notice]=useState(''),[lastDraft,LastDraft]=useState('');
+  const fingerprint=JSON.stringify({...form,reason});
   const load=()=>gate.read(()=>api('/finance/tax-policies'),D);
   const result=workspacePageWindow((data.policies as Any[]).filter(p=>{
     const rule=JSON.parse(p.json);
@@ -63,13 +64,13 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if(form.to&&form.to<form.from)return;
+          if(fingerprint===lastDraft||(form.to&&form.to<form.from))return;
           run(()=>gate.write(async () => {
             await api('/finance/tax-policies', 'POST', {
               rule: { ...form, to: form.to || null, priority: Number(form.priority) },
               reason,
             });
-            Notice(t('Ciornă salvată.','Draft saved.'));Query(form.company);Page(0);
+            LastDraft(fingerprint);Notice(t('Ciornă salvată.','Draft saved.'));Query(form.company);Page(0);
             await load();
           }));
         }}
@@ -199,7 +200,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
         <Field name={t('Motiv politică', 'Policy reason')}>
           <input required minLength={3} value={reason} onChange={(e) => R(e.target.value)} />
         </Field>
-        <button className="primary" disabled={gate.blocked||reason.trim().length<3||Boolean(form.to&&form.to<form.from)}>{t('Salvează ciorna politicii', 'Save policy draft')}</button>
+        <button className="primary" disabled={gate.blocked||fingerprint===lastDraft||reason.trim().length<3||Boolean(form.to&&form.to<form.from)}>{t('Salvează ciorna politicii', 'Save policy draft')}</button>
       </form>
       <h3>{t('Politici și istoric','Policies & history')}</h3>
       <WorkspaceSearch t={t} label={t('Caută companie, categorie sau referință','Search company, category or reference')} value={query} onChange={(v:string)=>{Query(v);Page(0);}}/>

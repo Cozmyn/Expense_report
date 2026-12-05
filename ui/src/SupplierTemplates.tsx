@@ -122,7 +122,7 @@ export default function SupplierTemplates({t,run}:Any){
     </section>
     <section className="lm-final-step">
       <div className="section-heading"><div><h3>{t('Versiuni active și dezactivate','Enabled and disabled versions')}</h3><p className="small muted">{t('Istoricul este separat de editorul dovezilor.','History is separate from the evidence editor.')}</p></div>
-        <button type="button" className="secondary" disabled={busy} onClick={()=>{ErrorMessage('');void refresh();}}><RefreshCw size={17} aria-hidden="true"/>{t('Actualizează șabloanele','Refresh layouts')}</button></div>
+        <button type="button" className="secondary" disabled={busy||!!target} onClick={()=>{ErrorMessage('');void refresh();}}><RefreshCw size={17} aria-hidden="true"/>{t('Actualizează șabloanele','Refresh layouts')}</button></div>
       <div className="actions lm-operation-scopes" role="group" aria-label={t('Stare șablon','Layout status')}>
         {([['all','Toate','All'],['enabled','Active','Enabled'],['disabled','Dezactivate','Disabled']] as const).map(([v,ro,en])=><button type="button" key={v} className="secondary" aria-pressed={scope===v} onClick={()=>{Scope(v);Page(0);}}>{t(ro,en)}</button>)}
       </div>

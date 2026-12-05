@@ -4,7 +4,7 @@ const guide=(art,goal,steps,note)=>Object.freeze({art,goal,steps,note});
 export const pageGuides=Object.freeze({
   dashboard:guide('overview',['Începe cu activitățile care îți revin.','Start with the tasks assigned to you.'],[
     ['Consultă indicatorii și lista de deconturi din aria ta.','Review indicators and reports within your scope.'],
-    ['Folosește filtrele sau o categorie din grafic pentru a restrânge lista, fără să schimbi totalurile generale.','Use filters or a chart category to narrow the list without changing overall totals.'],
+    ['Folosește filtrele sau, dacă este disponibil, graficul pentru a restrânge lista fără să schimbi totalurile generale.','Use filters or, where available, a chart category to narrow the list without changing overall totals.'],
     ['Deschide un decont sau folosește accesul rapid pentru activitatea următoare.','Open a report or use quick access for the next task.']]),
   reports:guide('receipt',['Găsește decontul și continuă din starea lui actuală.','Find a report and continue from its current state.'],[
     ['Caută după număr sau scop; filtrează după stare și ordonează lista.','Search by number or purpose; filter by status and sort.'],
@@ -15,7 +15,7 @@ export const pageGuides=Object.freeze({
     ['Compară valorile cu originalele și verifică alocările care îți revin.','Compare amounts to originals and inspect the allocations assigned to you.'],
     ['Confirmă aprobarea sau precizează motivul unei returnări/respingere.','Confirm approval or explain a return/rejection.']],['Rolul de manager nu permite aprobarea propriului decont.','A manager role does not authorize approving your own report.']),
   reporting:guide('analysis',['Analizează cheltuielile fără să pierzi legătura cu bonurile.','Analyze expenses while keeping the link to receipts.'],[
-    ['Alege perioada, filtrele și criteriul de grupare.','Choose the period, filters and grouping.'],
+    ['Alege gruparea și caută perioada, angajatul sau categoria în rezultatele disponibile.','Choose a grouping and search for the period, employee or category in the available results.'],
     ['Deschide un grup pentru detalii; revino la toate grupurile când este necesar.','Open a group for details; return to all groups when needed.'],
     ['Verifică aria filtrată înainte de exportul CSV.','Check the filtered scope before exporting CSV.']]),
   profile:guide('security',['Controlează preferințele și securitatea contului.','Manage preferences and account security.'],[
@@ -104,7 +104,7 @@ export const pageGuides=Object.freeze({
     ['Folosește destinația de acceptanță pentru controale și dovezi.','Use the acceptance destination for controls and evidence.']]),
   'erp-acceptance':guide('approval',['Înregistrează acceptanța doar pe baza dovezilor verificate.','Record acceptance only against verified evidence.'],[
     ['Verifică cerințele și datele de referință.','Check requirements and reference data.'],
-    ['Revizuiește rezultatele și atașează referințele justificative cerute.','Review outcomes and provide the required supporting references.'],
+    ['Revizuiește rezultatele și introdu referința verificării.','Review outcomes and enter the verification reference.'],
     ['Confirmă doar cu rolurile și condițiile existente.','Confirm only with the existing roles and conditions.']]),
   'email-settings':guide('operations',['Verifică livrarea fără să expui credențialele.','Verify delivery without exposing credentials.'],[
     ['Consultă configurația și starea serverului de e-mail.','Inspect email server configuration and status.'],

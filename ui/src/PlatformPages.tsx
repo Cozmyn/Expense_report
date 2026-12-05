@@ -405,6 +405,8 @@ export function Reporting({ t, run, open }: Any) {
     [q, Q] = useState(''),
     [savedReady, SavedReady] = useState(false),
     [filterFeedback, FilterFeedback] = useState('');
+  const [readState,ReadState]=useState<'loading'|'ready'|'failed'>('loading');
+  const [preferencesFailed,PreferencesFailed]=useState(false);
   const [selectedGroup, SelectedGroup] = useState<string | null>(null);
   const [groupPage, GroupPage] = useState(0);
   const [receiptPage, ReceiptPage] = useState(0);
@@ -415,18 +417,23 @@ export function Reporting({ t, run, open }: Any) {
   useEffect(() => { SelectedGroup(null); ReceiptPage(0); GroupPage(0); }, [unassigned]);
   const allowedGroups = ['month', 'employee', 'costCenter', 'category', 'supplier',
     'gl', 'project', 'cardId', 'state'];
+  const loadRows=async()=>{
+    ReadState('loading');
+    try{const results=await api('/reporting');R(results);ReadState('ready');}
+    catch(error){ReadState('failed');throw error;}
+  };
   useEffect(() => {
-    run(async () => {
-      const [results, preferences] = await Promise.all([
-        api('/reporting'),
-        api('/preferences/reporting-filters'),
-      ]);
-      R(results);
-      if (preferences && typeof preferences === 'object') {
-        if (allowedGroups.includes(preferences.group)) G(preferences.group);
-        if (typeof preferences.q === 'string') Q(preferences.q.slice(0, 300));
-      }
-      SavedReady(true);
+    run(async()=>{
+      await Promise.allSettled([loadRows(),(async()=>{
+        try{
+          const preferences=await api('/preferences/reporting-filters');
+          if(preferences&&typeof preferences==='object'){
+            if(allowedGroups.includes(preferences.group))G(preferences.group);
+            if(typeof preferences.q==='string')Q(preferences.q.slice(0,300));
+          }
+          SavedReady(true);
+        }catch{PreferencesFailed(true);}
+      })()]);
     });
   }, []);
   // Keep the existing saved-search and CSV scope; grouping/drill-down
@@ -492,6 +499,9 @@ export function Reporting({ t, run, open }: Any) {
   return (
     <section className="panel lm-data-view lm-reporting-view">
       <h1>{t('Raportare cheltuieli', 'Expense reporting')}</h1>
+      {readState==='loading'&&<p role="status">{t('Se încarcă raportarea…','Loading reporting…')}</p>}
+      {readState==='failed'&&<p className="issue warning" role="alert">{t('Raportarea nu a putut fi actualizată. Exportul este blocat; rezultatele vechi pot fi depășite.','Reporting could not be refreshed. Export is blocked; previous results may be stale.')}</p>}
+      {preferencesFailed&&<p className="small muted" role="status">{t('Preferințele salvate nu au putut fi citite. Poți continua cu filtrele curente.','Saved preferences could not be loaded. Continue with the current filters.')}</p>}
       <div className="form-grid">
         <Field name={t('Grupează după', 'Group by')}>
           <NativeSelect value={group} onChange={(e) => { G(e.target.value); GroupPage(0); clearGroup(); }}>
@@ -517,6 +527,7 @@ export function Reporting({ t, run, open }: Any) {
         </Field>
       </div>
       <div className="actions reporting-preferences">
+        <button type="button" className="secondary" disabled={readState==='loading'} onClick={()=>run(loadRows)}>{t('Actualizează raportarea','Refresh reporting')}</button>
         <button type="button" className="secondary" disabled={!savedReady}
           onClick={() => run(async () => {
             await api('/preferences/reporting-filters', 'PUT', { group, q: q.slice(0, 300) });
@@ -532,16 +543,16 @@ export function Reporting({ t, run, open }: Any) {
         }}>
           {t('Resetează afișarea', 'Reset view')}
         </button>
-        <button type="button" className="secondary" disabled={!scoped.length}
+        <button type="button" className="secondary" disabled={readState!=='ready'||!scoped.length}
           onClick={download}>
           {t('Exportă rezultatele CSV', 'Export results CSV')}
         </button>
       </div>
       <p className="small muted" role="status">
-        {scoped.length} {t('bonuri afișate', 'receipts shown')}
+        {readState==='ready'?scoped.length:'—'} {t('bonuri afișate', 'receipts shown')}
         {filterFeedback ? ' · ' + filterFeedback : ''}
       </p>
-      {savedReady && !scoped.length && <StatePanel icon={<Search size={26}/>} tone="info"
+      {readState==='ready' && !scoped.length && <StatePanel icon={<Search size={26}/>} tone="info"
         title={t('Nu există bonuri pentru această selecție.', 'No receipts match this selection.')}
         description={t('Încearcă altă căutare sau resetează afișarea.', 'Try a different search or reset the view.')}/>}
       {entries.length>0 && <>

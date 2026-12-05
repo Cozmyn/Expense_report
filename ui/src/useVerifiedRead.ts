@@ -1,17 +1,20 @@
 import { useRef, useState } from 'react';
 
-// One mutation at a time; a failed refresh must not re-enable stale actions.
+// Ignore an older read completing after a newer request. A failed refresh
+// must not re-enable a stale action; mutation locking is synchronous.
 export function useVerifiedRead() {
   const [state, setState] = useState<'loading'|'ready'|'failed'>('loading');
-  const [saving, setSaving] = useState(false);
-  const lock = useRef(false);
-  const read = async <T,>(load:()=>Promise<T>, apply:(data:T)=>void) => {
-    setState('loading');
-    try {const data=await load();apply(data);setState('ready');}
-    catch(error){setState('failed');throw error;}
+  const current=useRef(state), sequence=useRef(0);
+  const [saving,setSaving]=useState(false);
+  const lock=useRef(false);
+  const mark=(next:typeof state)=>{current.current=next;setState(next);};
+  const read=async <T,>(load:()=>Promise<T>,apply:(data:T)=>void)=>{
+    const seq=++sequence.current;mark('loading');
+    try{const data=await load();if(seq===sequence.current){apply(data);mark('ready');}}
+    catch(error){if(seq===sequence.current){mark('failed');throw error;}}
   };
-  const write = async (action:()=>Promise<void>) => {
-    if(lock.current || state!=='ready')return;
+  const write=async(action:()=>Promise<void>)=>{
+    if(lock.current||current.current!=='ready')return;
     lock.current=true;setSaving(true);
     try{await action();}finally{lock.current=false;setSaving(false);}
   };

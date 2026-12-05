@@ -788,7 +788,7 @@ function App() {
             <span className="nav-caption">{t('Pagini dedicate','Focused pages')}</span>
             {childMatches.map(entry=><button type="button" key={entry.id} data-nav-id={entry.id} title={t(...entry.label)}
               className={page===entry.id?'active':''} aria-current={page===entry.id?'page':undefined}
-              onClick={()=>P(entry.id)}>
+              onClick={()=>{P(entry.id);Mobile(false);SN(false);}}>
               <span className="lm-nav-icon" aria-hidden="true"><LayoutIcon name={entry.id} fallback={ArrowUpRight}/></span>
               <span className="lm-nav-label">{t(...entry.label)}</span>
             </button>)}

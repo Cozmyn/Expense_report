@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { WorkspacePager } from './components/ui/WorkspaceListControls';
+import { workspacePageWindow } from './workspaceCatalog.mjs';
 import { Mail, ShieldCheck, Send } from 'lucide-react';
 import { useStatusRead } from './useStatusRead';
 import { api } from './api';
@@ -8,25 +10,29 @@ type Any=Record<string,any>;
 
 export default function EmailSettings({t,run,statusEnabled = true}: Any) {
   const [reason, Reason] = useState('');
+  const [scope,Scope]=useState('all'),[page,Page]=useState(0);
+  const command=useRef(false);
   const [busy, Busy] = useState(false);
   const [result, Result] = useState<'connected'|'failed'|'queued'|null>(null);
   const live = useStatusRead<Any>('admin-email',
     signal=>api('/admin/email','GET',undefined,{signal}),5000,statusEnabled&&!busy);
   const data = live.data;
   const action = (test: 'test-connection'|'test-message') => {
-    Busy(true); Result(null);
+    if(command.current||live.failed||!data?.configured||reason.trim().length<3)return;
+    command.current=true;Busy(true); Result(null);
     run(async()=>{
       try {
         const response=await api('/admin/email/'+test,'POST',{reason:reason.trim()});
         Result(test==='test-message'?'queued':response.connected?'connected':'failed');
         // Resume status reads after the explicit, authorized action.
-      } finally { Busy(false); }
+      } finally { command.current=false;Busy(false); }
     });
   };
   const labels:Record<string,[string,string]> = {
     Pending:['În așteptare','Pending'],Processing:['În procesare','Processing'],
     Completed:['Acceptat de serverul SMTP','Accepted by SMTP server'],Failed:['Livrare neconfirmată','Delivery unconfirmed'],Skipped:['Omise','Skipped']
   };
+  const resultPage=workspacePageWindow(((data?.deliveries||[]) as Any[]).filter(row=>scope==='all'||row.state===scope),page);
   return <>
     <div className="page-heading"><div><h1>{t('E-mail și notificări','Email & notifications')}</h1>
       <p>{t('Verifică SMTP, trimite un mesaj de test și gestionează regulile de notificare.','Check SMTP, send a test message and manage notification rules.')}</p></div></div>
@@ -67,8 +73,10 @@ export default function EmailSettings({t,run,statusEnabled = true}: Any) {
     <section className="panel lm-data-view" aria-label={t('Istoric livrări e-mail','Email delivery history')}>
       <h2>{t('Istoric livrări e-mail','Email delivery history')}</h2>
       <p className="small muted">{t('Ultimele 50 de operațiuni. Acceptarea de către SMTP nu confirmă primirea în inbox.','Latest 50 operations. SMTP acceptance does not confirm inbox receipt.')}</p>
-      {data?.deliveries?.map((row:Any)=><div className="simple-row" key={row.id}><span>{displayDateTime(row.completedAt||row.due,t)} · {row.attempts} {t('încercări','attempts')}</span><strong>{labels[row.state]?t(...labels[row.state]):row.state}</strong></div>)}
-      {data?.deliveries?.length===0&&<p>{t('Nu există încă operațiuni e-mail.','No email operations yet.')}</p>}
+      <Field name={t('Stare livrare','Delivery state')}><select value={scope} onChange={event=>{Scope(event.target.value);Page(0);}}><option value="all">{t('Toate','All')}</option>{Object.entries(labels).map(([id,label])=><option key={id} value={id}>{t(...label)}</option>)}</select></Field>
+      {resultPage.rows.map((row:Any)=><div className="simple-row" key={row.id}><span>{displayDateTime(row.completedAt||row.due,t)} · {row.attempts} {t('încercări','attempts')}</span><strong>{labels[row.state]?t(...labels[row.state]):row.state}</strong></div>)}
+      {data&&!live.failed&&resultPage.total===0&&<p>{t('Nu există operațiuni e-mail în această selecție.','No email operations in this selection.')}</p>}
+      {data&&<WorkspacePager t={t} window={resultPage} label={t('livrări','deliveries')} onPage={Page}/>}
     </section>
   </>;
 }
