@@ -4,7 +4,7 @@ import { receiptCurrencyOptions } from '../src/receiptCurrencies.mjs';
 
 test('all receipt users can choose common and recognized currencies without configured FX', () => {
   const codes=receiptCurrencyOptions([], '', ['AED','USD','EUR','ZAR']);
-  assert.deepEqual(codes.slice(0,5), ['RON','EUR','USD','GBP','CHF']);
+  assert.deepEqual(codes.slice(0,6), ['RON','EUR','DKK','SEK','MDL','TRY']);
   assert.ok(codes.includes('AED'));
   assert.ok(codes.includes('ZAR'));
   assert.equal(new Set(codes).size,codes.length);

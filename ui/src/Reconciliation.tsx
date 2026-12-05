@@ -1,3 +1,4 @@
+import { NumericInput } from './components/ui/NumericInput';
 import { importErrorMessage, displayDate } from './i18n.mjs';
 import { minimum, compare, negate, sub, sum, formatMoney } from './decimal.mjs';
 import { useEffect, useRef, useState } from 'react';
@@ -264,7 +265,7 @@ export default function Reconciliation({t,masters,label,run,open}:Any){
           <span>{l?.reportNumber} · {l?.data.supplier||l?.data.description} · {l?.data.date}</span><strong>{original(c.amount,activeTransaction.currency)}</strong>
         </button>;})}</div>}
         <Field validationKey="receipt" name={t('Bon eligibil','Eligible receipt')}><select value={line} disabled={busy} onChange={e=>selectReceipt(e.target.value)}><option value="">{t('Alege bonul','Choose receipt')}</option>{compatible.map(l=><option key={l.id} value={l.id}>{l.reportNumber} · {l.position}. {l.data.supplier||l.data.description} · {original(l.remaining,l.data.currency)} · {l.data.date}</option>)}</select></Field>
-        <Field validationKey="amount" name={t('Sumă alocată în moneda originală','Amount allocated in original currency')}><input ref={amountRef} value={amount} inputMode="decimal" disabled={busy} onChange={e=>A(e.target.value)}/></Field>
+        <Field validationKey="amount" name={t('Sumă alocată în moneda originală','Amount allocated in original currency')}><NumericInput ref={amountRef} value={amount} step="any" disabled={busy} onChange={e=>A(e.target.value)}/></Field>
         <p className="small muted">{t('Suma RON este preluată proporțional din extras; o asociere completă folosește exact principalul bancar.','RON is allocated proportionally from the statement; a complete allocation uses the exact bank principal.')}</p>
         <button type="button" className="primary" disabled={busy||failed} onClick={confirmAllocation}>{t('Confirmă alocarea','Confirm allocation')}</button>
       </section>}

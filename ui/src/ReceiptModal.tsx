@@ -1,3 +1,4 @@
+import { CurrencyPicker } from './components/ui/CurrencyPicker';
 import { numericTextError } from './numericText.mjs';
 import { NumericInput } from './components/ui/NumericInput';
 import { displayDateTime } from './i18n.mjs';
@@ -481,6 +482,9 @@ export default function ReceiptModal({
     modified.current = true;
     OcrVerified(false);
     ManualFields(old => old.includes('currency') ? old : [...old, 'currency']);
+    manualEdits.current.currency = (manualEdits.current.currency || 0) + 1;
+    ManualOverrides(old => old.includes('currency') ? old : [...old, 'currency']);
+    NativeError('');
     D((old: Any) => ({...old, currency: value, taxCurrency: value}));
   };
   const companyPolicy = masters.find((m: Any) => m.kind === 'policies' && m.code === 'company' &&
@@ -1436,11 +1440,8 @@ export default function ReceiptModal({
                 </Field>
               <div className="form-grid">
                 <Field name={t('Moneda bonului', 'Receipt currency')} action={statusAction('currency')}>
-                  <NativeSelect data-ocr-field="currency" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'currency')} required value={d.currency || ''}
-                    onChange={e => setManualCurrency(e.target.value)}>
-                    <option value="">{t('Alege moneda', 'Choose currency')}</option>
-                    {manualCurrencies.map(code => <option key={code} value={code}>{code}</option>)}
-                  </NativeSelect>
+                  <CurrencyPicker data-ocr-field="currency" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'currency')}
+                    required value={d.currency || ''} codes={manualCurrencies} t={t} onValueChange={setManualCurrency}/>
                 </Field>
                 <Field
                   name={t('Total bon în moneda documentului', 'Receipt total in document currency')} action={statusAction('amount')}

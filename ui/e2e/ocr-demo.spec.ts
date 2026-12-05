@@ -454,10 +454,11 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   // Currency can be chosen without selecting a source row.
   const manualCurrency = textMapper.getByLabel('Moneda bonului', {exact:true});
   await expect(manualCurrency).toHaveCount(1);
-  await manualCurrency.selectOption('');
-  await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveValue('');
-  await manualCurrency.selectOption('RON');
-  await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveValue('RON');
+  await textMapper.getByRole('button',{name:'Șterge moneda',exact:true}).click();
+  await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveAttribute('data-value','');
+  await manualCurrency.click();
+  await page.getByRole('listbox').getByRole('option',{name:'RON',exact:true}).click();
+  await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveAttribute('data-value','RON');
   // Selecting supplier CUI must never offer the known company CUI.
   await textMapper.locator('[data-ocr-target="cui"]').click();
   await textMapper.getByRole('searchbox').fill(companyCui);
@@ -648,8 +649,9 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('yes');
       await dialog.getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true }).selectOption('no');
       await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(4);
-      await textMapper.getByLabel('Moneda bonului', {exact:true}).selectOption('RON');
-      await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveValue('RON');
+      await textMapper.getByLabel('Moneda bonului', {exact:true}).click();
+       await page.getByRole('listbox').getByRole('option',{name:'RON',exact:true}).click();
+      await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveAttribute('data-value','RON');
     } else if (step === 2) {
       // A printed code with no prefix is retained after explicit non-VAT confirmation.
       await dialog.getByLabel('Furnizorul este din România?', {exact:true}).selectOption('yes');

@@ -103,6 +103,7 @@ import './styles/receipt-workbench-v2.css';
 import './styles/operations-workspaces-v2.css';
 import './styles/final-experience-v2.css';
 import './styles/focused-forms.css';
+import './styles/compact-tables-and-inputs.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
