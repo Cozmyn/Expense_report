@@ -31,7 +31,10 @@ test('layout slots are presentational and retain the original app-owned navigati
   assert.match(app, /previousFocus\.focus\(\{ preventScroll: true \}\)/);
   assert.match(app, /window\.history\.scrollRestoration = 'manual'/);
   assert.match(app, /window\.history\.scrollRestoration = previousRestoration/);
-  assert.match(app, /useLayoutEffect\(\(\) => \{\s*window\.scrollTo\(\{ top: 0, left: 0, behavior: 'instant' \}\);\s*\}, \[navigationPath\]\)/);
+  assert.match(app, /const top = pendingTabScroll\.current \?\? 0;/);
+  assert.match(app, /pendingTabScroll\.current = null;\s*window\.scrollTo\(\{ top, left: 0, behavior: 'instant' \}\);\s*\}, \[navigationPath\]\)/);
+  assert.match(app, /reportTabScroll\.current\.set\(previousPath, window\.scrollY\)/);
+  assert.match(app, /reportTabScroll\.current\.clear\(\)/);
 });
 
 test('Iconify uses local Tabler icon objects and retains the Lucide fallback', () => {
