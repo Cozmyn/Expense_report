@@ -2,6 +2,9 @@ import { displayDate, displayDateTime, uiLabel } from './i18n.mjs';
 import { NativeSelect } from './components/ui/select';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
+import { useVerifiedRead } from './useVerifiedRead';
+import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
+import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 import { Field } from './Fields';
 import { formatMoney } from './decimal.mjs';
 type Any = Record<string, any>;
@@ -26,7 +29,18 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
     authority: '',
     deductibility: 'CATEGORY_MAPPING',
   });
-  const load = () => api('/finance/tax-policies').then(D);
+  const gate=useVerifiedRead();
+  const [query,Query]=useState(''), [page,Page]=useState(0), [notice,Notice]=useState('');
+  const load=()=>gate.read(()=>api('/finance/tax-policies'),D);
+  const result=workspacePageWindow((data.policies as Any[]).filter(p=>{
+    const rule=JSON.parse(p.json);
+    return workspaceTextMatches([rule.company,rule.category,rule.authority,p.author],query);
+  }),page);
+  const act=(id:string,action:string)=>run(()=>gate.write(async()=>{
+    await api('/finance/tax-policies/'+id+'/'+action,'POST',{reason});
+    Notice(t('Decizie înregistrată.','Decision recorded.'));
+    await load();
+  }));
   useEffect(() => {
     run(load);
   }, []);
@@ -40,16 +54,24 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
           'Drafts do not change calculations. A different administrator with the Finance role must approve them. Receipt FX changes do not require another manager approval.',
         )}
       </p>
+      <div className="actions">
+        <button type="button" className="secondary" disabled={gate.saving||gate.state==='loading'} onClick={()=>run(load)}>{t('Actualizează politicile','Refresh policies')}</button>
+      </div>
+      {gate.state==='loading'&&<p role="status">{t('Se încarcă politicile…','Loading policies…')}</p>}
+      {gate.state==='failed'&&<p role="alert" className="issue warning">{t('Politicile nu au putut fi verificate. Actualizează înainte de modificare.','Policies could not be verified. Refresh before making changes.')}</p>}
+      {notice&&<p role="status" className="muted">{notice}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run(async () => {
+          if(form.to&&form.to<form.from)return;
+          run(()=>gate.write(async () => {
             await api('/finance/tax-policies', 'POST', {
               rule: { ...form, to: form.to || null, priority: Number(form.priority) },
               reason,
             });
+            Notice(t('Ciornă salvată.','Draft saved.'));Query(form.company);Page(0);
             await load();
-          });
+          }));
         }}
       >
         <div className="form-grid">
@@ -177,9 +199,12 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
         <Field name={t('Motiv politică', 'Policy reason')}>
           <input required minLength={3} value={reason} onChange={(e) => R(e.target.value)} />
         </Field>
-        <button className="primary">{t('Salvează ciorna politicii', 'Save policy draft')}</button>
+        <button className="primary" disabled={gate.blocked||reason.trim().length<3||Boolean(form.to&&form.to<form.from)}>{t('Salvează ciorna politicii', 'Save policy draft')}</button>
       </form>
-      {data.policies.map((p: Any) => {
+      <h3>{t('Politici și istoric','Policies & history')}</h3>
+      <WorkspaceSearch t={t} label={t('Caută companie, categorie sau referință','Search company, category or reference')} value={query} onChange={(v:string)=>{Query(v);Page(0);}}/>
+      {gate.state==='ready'&&!result.total&&<p className="muted">{t('Nicio politică în selecția curentă.','No policies in the current selection.')}</p>}
+      {result.rows.map((p: Any) => {
         const rule = JSON.parse(p.json),
           approved = data.decisions.some((d: Any) => d.policyId === p.id && d.action === 'APPROVE'),
           retired = data.decisions.some((d: Any) => d.policyId === p.id && d.action === 'RETIRE');
@@ -202,13 +227,8 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
             {!approved && !retired && (
               <button
                 className="secondary"
-                disabled={!me?.roles?.includes('Finance') || p.author === me?.id || reason.trim().length < 3}
-                onClick={() =>
-                  run(async () => {
-                    await api('/finance/tax-policies/' + p.id + '/approve', 'POST', { reason });
-                    await load();
-                  })
-                }
+                disabled={gate.blocked||!me?.roles?.includes('Finance') || p.author === me?.id || reason.trim().length < 3}
+                onClick={()=>act(p.id,'approve')}
               >
                 {t('Aprobă politica', 'Approve policy')}
               </button>
@@ -216,13 +236,8 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
             {approved && !retired && (
               <button
                 className="secondary danger"
-                disabled={reason.trim().length < 3}
-                onClick={() =>
-                  run(async () => {
-                    await api('/finance/tax-policies/' + p.id + '/retire', 'POST', { reason });
-                    await load();
-                  })
-                }
+                disabled={gate.blocked||reason.trim().length<3}
+                onClick={()=>act(p.id,'retire')}
               >
                 {t('Închide politica', 'Retire policy')}
               </button>
@@ -237,6 +252,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
           </div>
         );
       })}
+      <WorkspacePager t={t} window={result} label={t('politici','policies')} onPage={Page}/>
     </section>
   );
 }
@@ -396,7 +412,14 @@ export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
   const [companyCode, Company] = useState(
     company ? String(JSON.parse(company.json).cui).replace(/^RO/, '') : 'DEFAULT',
   );
-  const load = () => api('/finance/acceptance').then(D);
+  const gate=useVerifiedRead();
+  const [page,Page]=useState(0),[notice,Notice]=useState('');
+  const resetChecks=()=>C({totalsChecked:false,sourceChecked:false,roundingChecked:false,erpChecked:false});
+  const load=()=>gate.read(()=>api('/finance/acceptance'),next=>{
+    if(data?.configurationHash!==next.configurationHash)resetChecks();
+    D(next);
+  });
+  const result=workspacePageWindow((data?.records||[]) as Any[],page);
   useEffect(() => {
     run(load);
   }, []);
@@ -410,8 +433,12 @@ export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
           'Confirm only checks actually performed against documents and ERP. Automated tests do not replace this acceptance. Configuration changes require a fresh review.',
         )}
       </p>
+      <div className="actions"><button type="button" className="secondary" disabled={gate.saving||gate.state==='loading'} onClick={()=>run(load)}>{t('Actualizează verificările','Refresh checks')}</button></div>
+      {gate.state==='loading'&&<p role="status">{t('Se încarcă verificările…','Loading checks…')}</p>}
+      {gate.state==='failed'&&<p role="alert" className="issue warning">{t('Verificările nu au putut fi citite. Acceptanța este blocată.','Checks could not be loaded. Acceptance is blocked.')}</p>}
+      {notice&&<p role="status">{notice}</p>}
       <Field name={t('Companie verificată', 'Reviewed company')}>
-        <input value={companyCode} onChange={(e) => Company(e.target.value)} />
+        <input value={companyCode} disabled={gate.saving} onChange={(e) => {Company(e.target.value);resetChecks();}} />
       </Field>
       {[
         ['totalsChecked', t('Am reprodus bazele și totalurile', 'I reproduced bases and totals')],
@@ -431,7 +458,7 @@ export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
         <label className="check-line" key={key}>
           <input
             type="checkbox"
-            checked={checks[key]}
+            checked={checks[key]} disabled={gate.blocked}
             onChange={(e) => C({ ...checks, [key]: e.target.checked })}
           />
           {label}
@@ -448,7 +475,7 @@ export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
       <button
         className="primary"
         disabled={
-          !me?.roles?.includes('Finance') ||
+          gate.blocked||!me?.roles?.includes('Finance') ||
           !data ||
           data.issues.length > 0 ||
           !Object.values(checks).every(Boolean) ||
@@ -456,32 +483,35 @@ export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
           !companyCode
         }
         onClick={() =>
-          run(async () => {
+          run(()=>gate.write(async () => {
             await api('/finance/acceptance', 'POST', {
               ...checks,
               company: companyCode,
               configurationHash: data!.configurationHash,
               reason,
             });
+            resetChecks();R('');Notice(t('Acceptanță înregistrată.','Acceptance recorded.'));Page(0);
             await load();
-          })
+          }))
         }
       >
         {t('Înregistrează acceptanța Finance', 'Record Finance acceptance')}
       </button>
-      {data?.records.map((r: Any) => (
+      <h3>{t('Istoric acceptanță','Acceptance history')}</h3>
+      {result.rows.map((r: Any) => (
         <div className="simple-row" key={r.id}>
           <span>
             {displayDateTime(r.at,t)} · {r.actor} · {r.reason}
           </span>
           <strong>
-            {r.configurationHash === data.configurationHash
+            {r.configurationHash === data?.configurationHash
               ? t('Configurare curentă', 'Current configuration')
               : t('Configurare anterioară', 'Previous configuration')}
           </strong>
         </div>
       ))}
-      {data && !data.records.length && (
+      <WorkspacePager t={t} window={result} label={t('înregistrări','records')} onPage={Page}/>
+      {gate.state==='ready'&&data && !data.records.length && (
         <p>
           {t(
             'Nu există o acceptanță Finance înregistrată.',

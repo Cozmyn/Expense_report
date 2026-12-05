@@ -5,6 +5,9 @@ import { CalculationVersions } from './FinanceControls';
 import { formatMoney } from './decimal.mjs';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
+import { useVerifiedRead } from './useVerifiedRead';
+import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
+import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 import { Field } from './Fields';
 type Any = Record<string, any>;
 export default function FinancialWorkspace({
@@ -19,7 +22,8 @@ export default function FinancialWorkspace({
   compact = false,
 }: Any) {
   const [rows, R] = useState<Any[]>([]);
-  const load = async () => R(await api(`/reports/${report.id}/financials`));
+  const gate=useVerifiedRead();
+  const load=()=>gate.read(()=>api(`/reports/${report.id}/financials`),R);
   useEffect(() => {
     run(load);
   }, [report.id, report.version]);
@@ -32,6 +36,8 @@ export default function FinancialWorkspace({
           'Finance checks final amounts. RON needs no exchange rate. For foreign currency, approval uses the RON estimate; before completing the report Finance confirms that estimate, the bank amount (if matched), or a documented rate / amount. Rounding differences never become zero-rated VAT base.',
         )}
       </p>}
+      {gate.state==='loading'&&<p role="status">{t('Se încarcă calculele…','Loading calculations…')}</p>}
+      {gate.state==='failed'&&<div className="issue warning" role="alert">{t('Calculele nu au putut fi citite.','Calculations could not be loaded.')} <button type="button" className="secondary" onClick={()=>run(load)}>{t('Reîncearcă','Retry')}</button></div>}
       {rows.map((row) => (
         <FinancialLine
           key={row.id}
@@ -40,10 +46,10 @@ export default function FinancialWorkspace({
           t={t}
           run={run}
           refresh={refresh}
-          editable={finance && editable}
+          editable={finance && editable && !gate.blocked}
         />
       ))}
-      {!rows.length && (
+      {gate.state==='ready'&&!rows.length && (
         <p>
           {t('Adaugă un bon pentru a vedea calculul.', 'Add a receipt to see its calculation.')}
         </p>
@@ -291,7 +297,10 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
     estimateRate: '',
     reason: '',
   });
-  const load = async () => P(await api('/finance/currency-policies'));
+  const gate=useVerifiedRead();
+  const [query,Query]=useState(''),[page,Page]=useState(0),[notice,Notice]=useState('');
+  const load=()=>gate.read(()=>api('/finance/currency-policies'),P);
+  const result=workspacePageWindow(policies.filter(p=>workspaceTextMatches([p.currency,p.reason,p.version],query)),page);
   useEffect(() => {
     run(load);
   }, []);
@@ -307,10 +316,14 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
           'Versions are retained. The effective date controls calculation policy; the new estimated rate applies to subsequent entries without rewriting approved estimates. Maximum tolerance is RON 2.',
         )}
       </p>
+      <div className="actions"><button type="button" className="secondary" disabled={gate.saving||gate.state==='loading'} onClick={()=>run(load)}>{t('Actualizează versiunile','Refresh versions')}</button></div>
+      {gate.state==='loading'&&<p role="status">{t('Se încarcă versiunile…','Loading versions…')}</p>}
+      {gate.state==='failed'&&<p role="alert" className="issue warning">{t('Versiunile nu au putut fi verificate. Salvarea este blocată.','Versions could not be verified. Saving is blocked.')}</p>}
+      {notice&&<p role="status">{notice}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run(async () => {
+          run(()=>gate.write(async () => {
             await api('/finance/currency-policies', 'POST', {
               currency: form.currency,
               from: form.from,
@@ -323,9 +336,10 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
                 estimateRate: form.estimateRate || null,
               },
             });
+            Notice(t('Versiune salvată.','Version saved.'));F(v=>({...v,reason:''}));Query(form.currency);Page(0);
             await load();
             await refresh();
-          });
+          }));
         }}
       >
         <div className="form-grid">
@@ -401,10 +415,13 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
         </div>
-        <button className="primary">{t('Salvează versiunea', 'Save version')}</button>
+        <button className="primary" disabled={gate.blocked||form.reason.trim().length<3}>{t('Salvează versiunea', 'Save version')}</button>
       </form>
+      <h3>{t('Istoric versiuni','Version history')}</h3>
+      <WorkspaceSearch t={t} label={t('Caută monedă sau motiv','Search currency or reason')} value={query} onChange={(v:string)=>{Query(v);Page(0);}}/>
       <div className="queue">
-        {policies.map((p) => (
+        {gate.state==='ready'&&!result.total&&<p className="muted">{t('Nicio versiune în selecția curentă.','No versions in the current selection.')}</p>}
+        {result.rows.map((p) => (
           <div className="simple-row" key={p.id}>
             <strong>
               {p.currency} · v{p.version}
@@ -415,6 +432,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
           </div>
         ))}
       </div>
+      <WorkspacePager t={t} window={result} label={t('versiuni','versions')} onPage={Page}/>
     </section>
   );
 }

@@ -1,7 +1,8 @@
 import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 import { displayDateTime, displayDate, uiLabel } from './i18n.mjs';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useVerifiedRead } from './useVerifiedRead';
 import { api } from './api';
 import { Field } from './Fields';
 import { formatMoney, formatOriginal, parseFinancialJson } from './decimal.mjs';
@@ -16,8 +17,10 @@ export function VehicleSettings({ t, run, refresh }: Any) {
     [from, F] = useState(day()),
     [reason, R] = useState(''),
     [codes, C] = useState<Any>({});
-  const load = async () => {
-    const next = await api('/finance/vehicle-deductibility');
+  const gate=useVerifiedRead();
+  const [page,Page]=useState(0),[notice,Notice]=useState('');
+  const result=workspacePageWindow((data?.versions||[]) as Any[],page);
+  const load=()=>gate.read(()=>api('/finance/vehicle-deductibility'),next=>{
     D(next);
     if (!data) {
       const current = next.versions.find(
@@ -29,7 +32,7 @@ export function VehicleSettings({ t, run, refresh }: Any) {
         C(Object.fromEntries(Object.entries(settings).filter(([key]) => key.endsWith('Code'))));
       }
     }
-  };
+  });
   useEffect(() => {
     run(load);
   }, []);
@@ -42,20 +45,23 @@ export function VehicleSettings({ t, run, refresh }: Any) {
           'Default 50% for vehicle expenses, regardless of payment method. A new version preserves history and requires affected calculations to be reviewed by Finance.',
         )}
       </p>
+      <div className="actions"><button type="button" className="secondary" disabled={gate.saving||gate.state==='loading'} onClick={()=>run(load)}>{t('Actualizează politica auto','Refresh vehicle policy')}</button></div>
+      {gate.state==='failed'&&<p role="alert" className="issue warning">{t('Politica nu a putut fi verificată. Salvarea este blocată.','Policy could not be verified. Saving is blocked.')}</p>}
+      {notice&&<p role="status">{notice}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run(async () => {
+          run(()=>gate.write(async () => {
             await api('/finance/vehicle-deductibility', 'POST', {
               percentage,
               from,
               reason,
               taxCodes: codes,
             });
-            R('');
+            R('');Notice(t('Versiune salvată.','Version saved.'));Page(0);
             await load();
             await refresh();
-          });
+          }));
         }}
       >
         <div className="form-grid">
@@ -116,17 +122,17 @@ export function VehicleSettings({ t, run, refresh }: Any) {
         <Field name={t('Motiv schimbare procent', 'Percentage change reason')}>
           <input required minLength={3} value={reason} onChange={(e) => R(e.target.value)} />
         </Field>
-        <button className="primary" disabled={!data}>
+        <button className="primary" disabled={gate.blocked||!data||reason.trim().length<3}>
           {t('Salvează procentul auto', 'Save vehicle percentage')}
         </button>
       </form>
       <h3>{t('Istoricul procentelor', 'Percentage history')}</h3>
       {!data ? (
-        <p role="status">{t('Se încarcă…', 'Loading…')}</p>
+        <p role="status">{gate.state==='failed'?t('Date indisponibile.','Data unavailable.'):t('Se încarcă…','Loading…')}</p>
       ) : !data.versions.length ? (
         <p>{t('Se aplică procentul implicit de 50%.', 'The default 50% applies.')}</p>
       ) : (
-        data.versions.map((v: Any) => {
+        result.rows.map((v: Any) => {
           const d = parseFinancialJson(v.json);
           return (
             <div className="simple-row" key={v.id}>
@@ -139,6 +145,7 @@ export function VehicleSettings({ t, run, refresh }: Any) {
           );
         })
       )}
+      <WorkspacePager t={t} window={result} label={t('versiuni','versions')} onPage={Page}/>
     </section>
   );
 }
@@ -493,10 +500,15 @@ export function PostingDashboard({ t, run, open }: Any) {
     [view, View]=useState<'batches'|'totals'|'exceptions'>('batches'),
     [exceptionPage, ExceptionPage]=useState(0),
     [exceptionQuery, ExceptionQuery]=useState('');
+  const traceSequence=useRef(0);
+  const [traceBusy,TraceBusy]=useState(false);
+  const clearTrace=()=>{traceSequence.current++;S(null);TraceBusy(false);};
+  const readTrace=(id:string)=>run(async()=>{const seq=++traceSequence.current;S(null);TraceBusy(true);try{const next=await api('/finance/batches/'+id+'/lines');if(seq===traceSequence.current)S(next);}finally{if(seq===traceSequence.current)TraceBusy(false);}});
+  const switchView=(v:typeof view)=>{clearTrace();View(v);};
   const dirty=JSON.stringify(filter)!==JSON.stringify(applied);
   const load = async (page=1, criteria=applied) => {
     if(loading)return;
-    Loading(true);Failed(false);
+    clearTrace();Loading(true);Failed(false);
     try {
       const result=await api('/finance/posting-dashboard?' + new URLSearchParams({...criteria,page:String(page)}));
       D(result);Applied({...criteria});S(null);ExceptionPage(0);
@@ -585,9 +597,9 @@ export function PostingDashboard({ t, run, open }: Any) {
             </p>
           )}
           <div className="lm-operation-summary">
-            <button type="button" className={'secondary '+(view==='batches'?'is-current':'')} aria-pressed={view==='batches'} onClick={()=>View('batches')}>{t('Exporturi','Exports')} · {data.total}</button>
-            <button type="button" className={'secondary '+(view==='totals'?'is-current':'')} aria-pressed={view==='totals'} onClick={()=>View('totals')}>{t('Totaluri contabile','Accounting totals')}</button>
-            <button type="button" className={'secondary '+(view==='exceptions'?'is-current':'')} aria-pressed={view==='exceptions'} onClick={()=>View('exceptions')}>{t('Deconturi în verificare','Reports awaiting review')} · {data.exceptions.length}</button>
+            <button type="button" className={'secondary '+(view==='batches'?'is-current':'')} aria-pressed={view==='batches'} onClick={()=>switchView('batches')}>{t('Exporturi','Exports')} · {data.total}</button>
+            <button type="button" className={'secondary '+(view==='totals'?'is-current':'')} aria-pressed={view==='totals'} onClick={()=>switchView('totals')}>{t('Totaluri contabile','Accounting totals')}</button>
+            <button type="button" className={'secondary '+(view==='exceptions'?'is-current':'')} aria-pressed={view==='exceptions'} onClick={()=>switchView('exceptions')}>{t('Deconturi în verificare','Reports awaiting review')} · {data.exceptions.length}</button>
           </div>
           {view==='batches'&&<>
           <div className="table-wrap" role="region" aria-label={t('Exporturi contabile','Accounting exports')} tabIndex={0}>
@@ -626,9 +638,7 @@ export function PostingDashboard({ t, run, open }: Any) {
                       <td>
                         <button
                           className="text-button"
-                          onClick={() =>
-                            run(async () => S(await api('/finance/batches/' + b.id + '/lines')))
-                          }
+                          disabled={loading} onClick={()=>readTrace(b.id)}
                         >
                           {t('Vezi rândurile salvate', 'View saved lines')}
                         </button>
@@ -686,11 +696,12 @@ export function PostingDashboard({ t, run, open }: Any) {
           </section>}
         </>
       )}
-      {selected && (
+      {traceBusy&&<p role="status">{t('Se citesc rândurile contabile…','Loading posting lines…')}</p>}
+      {selected && view==='batches' && (
         <section className="panel">
           <div className="section-heading">
             <h2>{t('Rânduri contabile salvate', 'Saved posting lines')}</h2>
-            <button className="secondary" onClick={() => S(null)}>
+            <button className="secondary" onClick={clearTrace}>
               {t('Închide detaliile', 'Close details')}
             </button>
           </div>
