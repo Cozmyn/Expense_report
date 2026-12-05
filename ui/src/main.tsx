@@ -9,6 +9,7 @@ import FinancialWorkspace from './FinancialWorkspace';
 import ProfilePage from './ProfilePage';
 import EmployeeImport from './EmployeeImport';
 import Reconciliation from './Reconciliation';
+import BankCharges from './BankCharges';
 import PasswordRecovery from './PasswordRecovery';
 import {
   Comments,
@@ -37,6 +38,10 @@ import { Topbar } from './components/layout/Topbar';
 import { NotificationCenter, type InboxNotice } from './components/layout/NotificationCenter';
 import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPanel';
 import { Breadcrumbs } from './components/layout/Breadcrumbs';
+import { AdministrationDirectory, FinanceSettingsDirectory, WorkspaceContextNav } from './components/layout/WorkspaceDirectory';
+import { workspaceParent, workspaceEntry, workspaceEntries } from './workspaceCatalog.mjs';
+import { WorkspaceGuide } from './components/layout/WorkspaceGuide';
+import { WorkspaceArtwork } from './components/ui/WorkspaceArtwork';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
 import { LegalCenterPage, LegalFooter, isLegalPath } from './LegalCenter';
@@ -91,6 +96,12 @@ import './styles/dashboard.css';
 import './styles/workflows.css';
 import './styles/polish.css';
 import './styles/report-list.css';
+import './styles/foundation-v2.css';
+import './styles/role-workspaces-v2.css';
+import './styles/smart-data-v2.css';
+import './styles/receipt-workbench-v2.css';
+import './styles/operations-workspaces-v2.css';
+import './styles/final-experience-v2.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
@@ -98,6 +109,9 @@ import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals, personalOverviewReports, canSeeFinanceOverview } from './expenseOverview.mjs';
 import { Stat, ReportList } from './ReportList';
 import { DashboardCharts } from './components/dashboard/DashboardCharts';
+import type { ChartSelection } from './components/dashboard/reportChartData.mjs';
+import { WorkspaceShortcuts } from './components/dashboard/WorkspaceShortcuts';
+import { navigationMatches, workspaceShortcutIds } from './components/layout/workspaceNavigation.mjs';
 import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview';
 import { ReportHelp, OcrHelp } from './QuickGuides';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
@@ -128,6 +142,23 @@ function App() {
     [showNotices, SN] = useState(false),
     [sessionExpired, SessionExpired] = useState(false);
   const [inboxStale, InboxStale] = useState(false);
+  const [workspaceReady, WorkspaceReady] = useState(false);
+  const [workspaceReadFailed, WorkspaceReadFailed] = useState(false);
+  const [detailReadAttempt, DetailReadAttempt] = useState(0);
+  const [detailStale, DetailStale] = useState(false);
+  const workspaceReadSequence = useRef(0);
+  const pendingWork = useRef(0);
+  const creatingReport = useRef(false);
+  const [compactSidebar, CompactSidebar] = useState(false);
+  const [navigationQuery, NavigationQuery] = useState('');
+  const [overviewChartFilter, OverviewChartFilter] = useState<ChartSelection | null>(null);
+  const navigationSearchRef = useRef<HTMLInputElement>(null);
+  // Desktop density is an in-memory preference, not a viewport state.
+  // Only the desktop media query applies compact layout. Resizing, printing
+  // or taking full-page screenshots must never overwrite that preference.
+  // The mobile drawer always retains its normal labels and focus behavior.
+  useEffect(() => { NavigationQuery(''); }, [lang, me?.id]);
+  useEffect(() => { CompactSidebar(false); OverviewChartFilter(null); }, [me?.id]);
   const noticeSequence = useRef(0);
   const reportSequence = useRef(0);
   const inboxTrigger = useRef<HTMLButtonElement>(null);
@@ -145,15 +176,23 @@ function App() {
   // persisting employee search data in browser storage.
   const [financeQueueView, FinanceQueueView] = useState('active');
   const resumeAfterLogin = useRef<{ userId: string } | null>(null);
-  const page = me && !canVisit(route, me.roles) ? 'forbidden' : route.page;
+  const routePage = me && !canVisit(route, me.roles) ? 'forbidden' : route.page;
+  // A failed initial read is not an empty set of reports or master data.
+  // Keep the intended URL and authorization; permit account settings and retry.
+  const page = workspaceReadFailed&&!workspaceReady&&!['profile','forbidden','not-found'].includes(routePage)
+    ? 'workspace-unavailable' : routePage;
   const acceptRoute = (next: AppRoute) => {
     if (routeRef.current.reportId !== next.reportId || next.page !== 'detail') {
       D(null);
       DetailError('');
+      DetailStale(false);
     }
     routeRef.current = next;
     Route(next);
     E('');
+    N('');
+    NavigationQuery('');
+    OverviewChartFilter(null);
     Mobile(false);
     SN(false);
   };
@@ -185,27 +224,35 @@ function App() {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [navigationPath]);
   useEffect(() => {
-    if (!me || me.changePassword || page !== 'detail' || !route.reportId) return;
+    if (!me || me.changePassword || page !== 'detail' || !route.reportId || sessionExpired) return;
+    const controller=new AbortController();
     let active = true;
     const id = route.reportId;
     const epoch = authEpoch.current;
     DetailError('');
-    api('/reports/' + id).then(result => {
-      if (active && epoch === authEpoch.current && routeRef.current.reportId === id) D(result);
+    api('/reports/' + id,'GET',undefined,{signal:controller.signal}).then(result => {
+      if (active && epoch === authEpoch.current && routeRef.current.reportId === id) {D(result);DetailStale(false);}
     }).catch(error => {
       if (active && epoch === authEpoch.current && routeRef.current.reportId === id) {
         D(null);
         DetailError(error instanceof Error?error:localizeRequestError(error,t));
       }
     });
-    return () => {active = false;};
-  }, [me?.id, me?.changePassword, page, route.reportId]);
+    return () => {active = false;controller.abort();};
+  }, [me?.id, me?.changePassword, page, route.reportId,detailReadAttempt,sessionExpired]);
   useEffect(() => {
     if (!me || me.changePassword || page === 'forbidden' || page === 'not-found') return;
     const canonical = routePath(route);
     if (window.location.pathname !== canonical)
       window.history.replaceState(window.history.state, '', canonical);
   }, [me?.id, me?.changePassword, route, page]);
+  // Meaningful browser tab titles, without including personal report purpose.
+  useEffect(()=>{
+    const named=workspaceEntry(routePage);
+    const titles:Record<string,[string,string]>={dashboard:['Privire de ansamblu','Overview'],reports:['Deconturi','Expense reports'],approvals:['Aprobări','Approvals'],reporting:['Raportare','Reporting'],profile:['Profilul meu','My profile'],detail:['Detalii decont','Report details'],forbidden:['Acces indisponibil','Access unavailable'],'not-found':['Pagina nu există','Page not found']};
+    const title=!me?t('Autentificare','Sign in'):me.changePassword?t('Schimbare parolă','Password change'):named?t(...named.label):titles[routePage]?t(...titles[routePage]):t('Spațiu de lucru','Workspace');
+    document.title=title+' · decont';
+  },[routePage,lang,me?.id,me?.changePassword]);
   const mobileMenuOpen = useRef<HTMLButtonElement>(null);
   const mobileMenuClose = useRef<HTMLButtonElement>(null);
   const mobileMenuRestoreFocus = useRef<HTMLElement | null>(null);
@@ -265,26 +312,34 @@ function App() {
   const role = (r: string) => me?.roles.includes(r);
   const label = (m: Any) => (lang === 'ro' ? m.nameRo : m.nameEn || m.nameRo);
   async function run(work: () => Promise<any>, rethrow = false) {
-    B(true);
-    E('');
+    const epoch=authEpoch.current;
+    if(pendingWork.current++===0){B(true);E('');}
     try {
       return await work();
     } catch (e) {
-      E(e instanceof Error?e:localizeRequestError(e,t));
+      if(epoch===authEpoch.current)E(e instanceof Error?e:localizeRequestError(e,t));
       if (rethrow) throw e;
     } finally {
-      B(false);
+      if(--pendingWork.current===0)B(false);
     }
   }
   async function load() {
     const epoch = authEpoch.current;
+    const readSeq=++workspaceReadSequence.current;
     const reportSeq = ++reportSequence.current;
     const noticeSeq = ++noticeSequence.current;
-    const [rs, ms, ns] = await Promise.all([api('/reports'), api('/masters'), api('/notices')]);
-    if (epoch !== authEpoch.current) return;
-    if (reportSeq === reportSequence.current) R(rs);
-    Masters(ms);
-    if (noticeSeq === noticeSequence.current) { Notices(ns); InboxStale(false); }
+    try{
+      const [rs, ms, ns] = await Promise.all([api('/reports'), api('/masters'), api('/notices')]);
+      if (epoch !== authEpoch.current||readSeq!==workspaceReadSequence.current) return;
+      if(!Array.isArray(rs)||!Array.isArray(ms)||!Array.isArray(ns))throw Error(t('Datele spațiului de lucru nu sunt valide.','Workspace data is invalid.'));
+      if (reportSeq === reportSequence.current) R(rs);
+      Masters(ms);
+      if (noticeSeq === noticeSequence.current) { Notices(ns); InboxStale(false); }
+      WorkspaceReady(true);WorkspaceReadFailed(false);
+    }catch(error){
+      if(epoch===authEpoch.current&&readSeq===workspaceReadSequence.current)WorkspaceReadFailed(true);
+      throw error;
+    }
   }
   async function refreshInbox(signal?: AbortSignal) {
     const epoch = authEpoch.current;
@@ -357,14 +412,25 @@ function App() {
   const openFinance = (id: string, edit = false, tab: AppRoute['tab'] = 'expenses') =>
     navigate({page:'detail', workspace:'finance', edit, reportId:id.toLowerCase(), tab});
   async function refresh(id?: string) {
-    const epoch = authEpoch.current;
-    await load();
-    if (epoch === authEpoch.current && id && routeRef.current.reportId === id) {
-      const updated = await api('/reports/' + id);
-      if (epoch === authEpoch.current && routeRef.current.reportId === id)
-        D(current => current?.report.id === id && Number(current.report.version) > Number(updated.report.version)
-          ? current : updated);
-    }
+    const epoch=authEpoch.current;
+    // A report refresh must not be prevented by an unrelated inbox or master read.
+    const workspace=load();
+    const reportRead=async()=>{
+      if(!id||routeRef.current.reportId!==id)return;
+      try{
+        const updated=await api('/reports/'+id);
+        if(epoch===authEpoch.current&&routeRef.current.reportId===id){
+          D(current=>current?.report.id===id&&Number(current.report.version)>Number(updated.report.version)?current:updated);
+          DetailStale(false);
+        }
+      }catch(error){
+        if(epoch===authEpoch.current&&routeRef.current.reportId===id)DetailStale(true);
+        throw error;
+      }
+    };
+    const outcomes=await Promise.allSettled([workspace,reportRead()]);
+    const failed=outcomes.find(outcome=>outcome.status==='rejected');
+    if(failed?.status==='rejected')throw failed.reason;
   }
   async function refreshReportStatus(id: string, signal: AbortSignal) {
     const epoch = authEpoch.current;
@@ -375,12 +441,29 @@ function App() {
   }
   async function change(path: string, body: any, method = 'POST', rethrow = false) {
     return run(async () => {
-      const result = await api(path, method, body);
-      await refresh(detail?.report.id);
-      N(t('Modificările au fost salvate.', 'Changes saved.'));
+      const id=detail?.report.id,epoch=authEpoch.current;
+      const result=await api(path,method,body);
+      // A confirmed write is a success even if a subsequent GET fails.
+      // Keep stale report controls locked until the same report is read again.
+      let refreshed=true;
+      try{await refresh(id);}catch{refreshed=false;}
+      if(epoch===authEpoch.current&&routeRef.current.reportId===id)N(refreshed
+        ?t('Modificările au fost salvate.','Changes saved.')
+        :t('Modificările au fost salvate, dar unele date nu au putut fi recitite. Actualizează înainte de alte modificări.','Changes were saved, but some data could not be refreshed. Refresh before making further changes.'));
       return result;
     }, rethrow);
   }
+  const createReport=()=>{
+    if(creatingReport.current||busy||sessionExpired||workspaceReadFailed)return;
+    creatingReport.current=true;
+    run(async()=>{
+      try{
+        const created=await api('/reports','POST',{purpose:''});
+        await open(created.id);
+        try{await load();}catch{/* The report exists; the workspace retry banner explains the read failure. */}
+      }finally{creatingReport.current=false;}
+    });
+  };
   const [username, U] = useState(''),
     [password, Password] = useState(''),
     [newPassword, NP] = useState('');
@@ -425,7 +508,11 @@ function App() {
                 if (previous && previous.userId !== u.id) P('dashboard', true);
                 D(null);
                 DetailError('');
-                if (!u.changePassword) await load();
+                WorkspaceReady(false);WorkspaceReadFailed(false);
+                if (!u.changePassword) {
+                  Password('');
+                  try{await load();}catch{/* Auth succeeded. Offer a separate workspace-data retry. */}
+                }
                 M(u);
                 SessionExpired(false);
               });
@@ -485,6 +572,7 @@ function App() {
             run(async () => {
               await api('/auth/change-password', 'POST', { current: password, new: newPassword });
               M(await api('/me'));
+              Password('');NP('');
               await load();
             });
           }}
@@ -537,12 +625,14 @@ function App() {
     ...(role('Finance')
       ? [
           ['finance', Building2, 'Finance'],
+          ['finance-suppliers', Database, t('Furnizori și conturi ERP', 'Suppliers & ERP accounts')],
           ['posting', FileText, t('Situație contabilă', 'Accounting overview')],
           ['cards', WalletCards, t('Carduri și tranzacții', 'Cards & transactions')],
         ]
       : []),
     ...(role('Admin')
       ? [
+          ['administration', Settings, t('Centru de administrare', 'Administration centre')],
           ['settings', Database, t('Master Data', 'Master data')],
           ['imports', FileUp, t('Importuri și istoric', 'Imports & history')],
           ['users', Users, t('Utilizatori și acces', 'Users & access')],
@@ -563,7 +653,7 @@ function App() {
   const navGroups = [
     {
       title: t('Zilnic', 'Everyday tasks'),
-      ids: ['dashboard', 'reports', 'approvals', 'finance', 'cards'],
+      ids: ['dashboard', 'reports', 'approvals', 'finance', 'finance-suppliers', 'cards'],
     },
     {
       title: t('Analiză și control', 'Insights & controls'),
@@ -571,13 +661,38 @@ function App() {
     },
     {
       title: t('Administrare', 'Administration'),
-      ids: ['settings', 'imports', 'users', 'assignments', 'delegations', 'email-settings', 'finance-settings', 'erp-settings', 'policy-settings', 'jobs'],
+      ids: ['administration', 'settings', 'imports', 'users', 'assignments', 'delegations'],
+    },
+    {
+      title: t('Reguli și sistem', 'Rules & system'),
+      ids: ['email-settings', 'finance-settings', 'erp-settings', 'policy-settings', 'jobs'],
     },
     {
       title: t('Contul meu', 'My account'),
       ids: ['profile'],
     },
   ];
+  // Search and shortcuts consume the existing role-filtered navigation;
+  // they cannot create a route or add authority. Short menus need no filter.
+  const navSearchEnabled = nav.length >= 7;
+  const isNavigationMatch = ([id, , label]: any) => !navSearchEnabled || navigationMatches(String(id), String(label), navigationQuery);
+  // Child destinations are searchable without permanently lengthening the rail.
+  const childMatches = navigationQuery.trim() ? workspaceEntries.filter(entry=>
+    entry.parent!==entry.id && canVisit({page:entry.id},me.roles) &&
+    navigationMatches(entry.id,entry.label.join(' '),navigationQuery)
+  ) : [];
+  const matchingNavigationCount = nav.filter(isNavigationMatch).length+childMatches.length;
+  const quickLinks = workspaceShortcutIds(nav.map(([id]) => String(id))).flatMap(id => {
+    const item = nav.find(([key]) => key === id);
+    if (!item) return [];
+    const [, Icon, label] = item as any;
+    return [{ id, label: String(label), icon: <LayoutIcon name={id} fallback={Icon} size={22} /> }];
+  });
+  const overviewDescription = role('Manager')
+    ? t('Deconturile proprii și aprobările care îți revin.', 'Your own reports and approvals assigned to you.')
+    : globalOverview
+      ? t('Deconturile personale sunt separate de activitățile organizației.', 'Personal reports are separate from organization-wide tasks.')
+      : t('Urmărește deconturile tale și continuă ce ai de completat.', 'Track your reports and finish any outstanding work.');
   const noticeDestination = () => {
     // A job link must never strand Finance / Employee users in an Admin-only page.
     if (role('Admin')) return 'jobs';
@@ -586,9 +701,11 @@ function App() {
     return 'dashboard';
   };
   const state = (s: string) => stateText[s]?.[lang === 'ro' ? 0 : 1] || s;
-  const list = (rows: Any[], managerQueue = false, simplified = false, friendly = simplified, personal = false) => (
+  const list = (rows: Any[], managerQueue = false, simplified = false, friendly = simplified, personal = false,
+    chartFilter: ChartSelection | null = null, onClearChartFilter?: () => void) => (
     <ReportList rows={rows} t={t} state={state} open={open} lang={lang}
-      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} simplified={simplified} friendly={friendly} personal={personal} />
+      viewerId={role('Manager') ? me.id : undefined} reviewAction={managerQueue} simplified={simplified} friendly={friendly} personal={personal}
+      chartFilter={chartFilter} onClearChartFilter={onClearChartFilter} />
   );
   const approvals = approvalCounts(overviewReports, me.id);
   const unreadCount = notices.filter(n => !n.read).length;
@@ -598,6 +715,7 @@ function App() {
   };
   return (
     <AppLayout
+      compactSidebar={compactSidebar}
       skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
       footer={<LegalFooter t={t} />}
       sidebar={
@@ -615,9 +733,31 @@ function App() {
             <X />
           </button>
         </div>
+        <button type="button" className="icon lm-sidebar-density"
+          aria-label={t('Meniu compact', 'Compact navigation')}
+          aria-pressed={compactSidebar} aria-controls="primary-navigation"
+          title={compactSidebar ? t('Extinde meniul', 'Expand navigation') : t('Restrânge meniul', 'Collapse navigation')}
+          onClick={() => { CompactSidebar(value => !value); NavigationQuery(''); }}>
+          {compactSidebar ? <ChevronRight size={20} aria-hidden="true" /> : <ChevronLeft size={20} aria-hidden="true" />}
+        </button>
         <nav id="primary-navigation" aria-label={t('Navigare principală', 'Main navigation')}>
+          {navSearchEnabled && <div className="lm-nav-search">
+            <div className="lm-nav-search-row">
+              <Input ref={navigationSearchRef} type="search" value={navigationQuery}
+                aria-label={t('Caută în meniu', 'Search navigation')}
+                placeholder={t('Caută în meniu…', 'Search navigation…')}
+                onChange={event => NavigationQuery(event.target.value)} />
+              {navigationQuery && <button type="button" className="icon lm-nav-search-clear"
+                aria-label={t('Șterge filtrul meniului', 'Clear navigation filter')}
+                title={t('Șterge filtrul meniului', 'Clear navigation filter')}
+                onClick={() => { NavigationQuery(''); navigationSearchRef.current?.focus(); }}><X size={18} aria-hidden="true" /></button>}
+            </div>
+            {navigationQuery.trim() && <p className="lm-nav-search-result" aria-live="polite">
+              {matchingNavigationCount ? t('Pagini găsite', 'Pages found') + ': ' + matchingNavigationCount : t('Nicio pagină găsită.', 'No pages found.')}
+            </p>}
+          </div>}
           {navGroups.map((group) => {
-            const items = nav.filter(([id]: any) => group.ids.includes(id));
+            const items = nav.filter(([id]: any) => group.ids.includes(id)).filter(isNavigationMatch);
             if (!items.length) return null;
             return (
               <div className="nav-group" key={group.title}>
@@ -626,8 +766,9 @@ function App() {
                   <button
                     key={id}
                     data-nav-id={id}
-                    className={page === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'active' : ''}
-                    aria-current={page === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'page' : undefined}
+                    title={text}
+                    className={workspaceParent(page) === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'active' : ''}
+                    aria-current={workspaceParent(page) === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'page' : undefined}
                     onClick={() => {
                       P(id);
                       Mobile(false);
@@ -643,6 +784,15 @@ function App() {
               </div>
             );
           })}
+          {!!childMatches.length&&<div className="nav-group">
+            <span className="nav-caption">{t('Pagini dedicate','Focused pages')}</span>
+            {childMatches.map(entry=><button type="button" key={entry.id} data-nav-id={entry.id} title={t(...entry.label)}
+              className={page===entry.id?'active':''} aria-current={page===entry.id?'page':undefined}
+              onClick={()=>{P(entry.id);Mobile(false);SN(false);}}>
+              <span className="lm-nav-icon" aria-hidden="true"><LayoutIcon name={entry.id} fallback={ArrowUpRight}/></span>
+              <span className="lm-nav-label">{t(...entry.label)}</span>
+            </button>)}
+          </div>}
         </nav>
 
         <div className="user">
@@ -661,6 +811,7 @@ function App() {
                 M(null);
                 D(null);
                 R([]); Masters([]); Notices([]);
+                WorkspaceReady(false);WorkspaceReadFailed(false);DetailStale(false);
                 resumeAfterLogin.current = null;
                 Password('');
                 P('dashboard', true);
@@ -691,7 +842,7 @@ function App() {
             <strong>
               {page === 'detail'
                 ? (route.workspace === 'finance' ? 'Finance / ' : '') + (detail?.report.number || '')
-                : (nav.find((n) => n[0] === page)?.[2] as string)}
+                : ((nav.find((n) => n[0] === page)?.[2] as string) || (workspaceEntry(page) ? t(...workspaceEntry(page)!.label) : page==='workspace-unavailable'?t('Date indisponibile','Data unavailable'):page==='forbidden'?t('Acces indisponibil','Access unavailable'):page==='not-found'?t('Pagina nu există','Page not found'):''))}
             </strong>
           </Breadcrumbs>
           <div className="header-actions">
@@ -768,6 +919,7 @@ function App() {
                   SessionExpired(false);
                   D(null);
                   R([]); Masters([]); Notices([]);
+                  WorkspaceReady(false);WorkspaceReadFailed(false);DetailStale(false);
                   M(null);
                   Password('');
                 }}
@@ -794,54 +946,50 @@ function App() {
               </Button>
             </Alert>
           )}
+          {workspaceReadFailed&&!sessionExpired&&<section className="panel lm-recovery-panel" role="alert">
+            <WorkspaceArtwork kind="operations"/>
+            <div><h2>{workspaceReady?t('Unele date pot fi depășite','Some data may be stale'):t('Datele nu sunt disponibile încă','Workspace data is not available yet')}</h2>
+            <p>{workspaceReady?t('Ultima citire completă a eșuat. Nu interpreta o listă veche ca fiind actualizată.','The latest full read failed. Do not treat an older list as current.'):t('Autentificarea a reușit, dar încărcarea datelor nu. Nu afișăm totaluri sau liste goale în locul datelor lipsă.','You are signed in, but loading data failed. Missing data is not shown as zero totals or empty lists.')}</p>
+            <button type="button" className="secondary" disabled={busy} onClick={()=>run(load)}>{t('Reîncearcă încărcarea datelor','Retry loading workspace data')}</button></div>
+          </section>}
+          {detailStale&&page==='detail'&&!sessionExpired&&<section className="panel lm-recovery-panel" role="alert">
+            <AlertCircle size={26} aria-hidden="true"/><div><h2>{t('Decontul trebuie recitit','Report needs refreshing')}</h2>
+            <p>{t('Păstrăm ultima versiune afișată. Recitește decontul înainte de a continua cu alte modificări.','The last displayed version is retained. Refresh the report before continuing with changes.')}</p>
+            <button type="button" className="secondary" disabled={busy} onClick={()=>run(()=>refresh(route.reportId))}>{t('Actualizează decontul','Refresh report')}</button></div>
+          </section>}
+          {page !== 'forbidden' && page !== 'not-found' && <WorkspaceContextNav t={t} roles={me.roles} page={page} onNavigate={P}/>}
+          {!sessionExpired&&page!=='detail'&&<WorkspaceGuide key={page} page={page} t={t}/>}
+          {page === 'administration' && <AdministrationDirectory t={t} roles={me.roles} onNavigate={P}/>}
           {page === 'posting' && role('Finance') && (
             <PostingDashboard t={t} run={run} open={open} />
           )}
-          {page === 'finance-settings' && role('Admin') && (
-            <>
-              <PageHeader>
-                <div>
-                  <h1>{t('Configurare financiară', 'Finance settings')}</h1>
-                  <p>
-                    {t(
-                      'Monede, rotunjire, cursuri, deductibilitate auto și politici TVA. Numai administratorii pot modifica aceste reguli globale.',
-                      'Currencies, rounding, rates, vehicle deductibility and VAT policies. Only administrators can change these global rules.',
-                    )}
-                  </p>
-                </div>
-              </PageHeader>
-              <section className="panel">
-                <CurrencySettings t={t} run={run} refresh={load} />
-                <VehicleSettings t={t} run={run} refresh={load} />
-                <TaxPolicyPanel t={t} run={run} me={me} masters={masters} />
-                
-              </section>
-            </>
-          )}
+          {page === 'finance-settings' && role('Admin') && <FinanceSettingsDirectory t={t} roles={me.roles} onNavigate={P}/>}
+          {page === 'finance-currency' && role('Admin') && <>
+            <PageHeader><div><h1>{t('Configurare monede și cursuri','Currency & rate configuration')}</h1><p>{t('Reguli globale de conversie și rotunjire, cu perioade de valabilitate.','Global conversion and rounding rules, with effective periods.')}</p></div></PageHeader>
+            <section className="panel lm-operation-panel"><CurrencySettings t={t} run={run} refresh={load}/></section>
+          </>}
+          {page === 'finance-vehicles' && role('Admin') && <>
+            <PageHeader><div><h1>{t('Configurare deductibilitate auto','Vehicle deductibility configuration')}</h1><p>{t('Politici aplicate cheltuielilor auto, cu versiunile existente.','Policies applied to vehicle expenses, including existing versions.')}</p></div></PageHeader>
+            <section className="panel lm-operation-panel"><VehicleSettings t={t} run={run} refresh={load}/></section>
+          </>}
+          {page === 'finance-tax' && role('Admin') && <>
+            <PageHeader><div><h1>{t('Configurare politici TVA','VAT policy configuration')}</h1><p>{t('Ciorne, aprobare independentă și istoric.','Drafts, independent approval and history.')}</p></div></PageHeader>
+            <section className="panel lm-operation-panel"><TaxPolicyPanel t={t} run={run} me={me} masters={masters}/></section>
+          </>}
           {page === 'dashboard' && (
             <>
               <PageHeader>
                 <div>
                   <span className="eyebrow">{t('DECONTURI', 'EXPENSE REPORTS')}</span>
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
-                  <p>
-                    {t(
-                      ordinaryOverview ? 'Urmărește deconturile tale și continuă ce ai de completat.' : 'Deconturile proprii și aprobările care îți revin.',
-                      ordinaryOverview ? 'Track your reports and finish any outstanding work.' : 'Your own reports and approvals assigned to you.',
-                    )}
-                  </p>
+                  <p>{overviewDescription}</p>
                 </div>
+                <WorkspaceArtwork kind="overview" className="lm-page-header-art"/>
                 {role('Employee') && (
                   <button
                     className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      run(async () => {
-                        const r = await api('/reports', 'POST', { purpose: '' });
-                        await refresh();
-                        await open(r.id);
-                      })
-                    }
+                    disabled={busy||workspaceReadFailed||sessionExpired}
+                    onClick={createReport}
                   >
                     <Plus size={18} />
                     {t('Decont nou', 'New report')}
@@ -921,7 +1069,8 @@ function App() {
               {role('Manager') && (
                 <ManagerNextActions reports={overviewReports} open={open} t={t} onAll={() => P('approvals')} />
               )}
-              {!ordinaryOverview && <DashboardCharts reports={overviewReports} t={t} lang={lang} />}
+              <WorkspaceShortcuts entries={quickLinks} t={t} onNavigate={P} />
+              {!ordinaryOverview && <DashboardCharts reports={overviewReports} t={t} lang={lang} onDrillDown={OverviewChartFilter} />}
               <div className="dashboard-grid dashboard-overview-grid">
                 <section className={'panel lm-data-view dashboard-reports friendly-report-list' + (ordinaryOverview ? ' reports-page-list employee-overview-list' : '')} aria-labelledby="dashboard-reports-heading">
                   <div className="section-heading">
@@ -932,7 +1081,7 @@ function App() {
                     </div>
                     {ordinaryOverview && <button className="secondary" type="button" onClick={()=>P('reports')}>{t('Mergi la Deconturi','Go to reports')} <ChevronRight size={16} aria-hidden="true"/></button>}
                   </div>
-                  {list(overviewReports, false, ordinaryOverview, true, ordinaryOverview)}
+                  {list(overviewReports, false, ordinaryOverview, true, ordinaryOverview, overviewChartFilter, () => OverviewChartFilter(null))}
                 </section>
                 <section className="panel report-instructions">
                   <h2>{t('Ghiduri', 'Help guides')}</h2>
@@ -971,17 +1120,12 @@ function App() {
                             'Find and track available reports. Open a report for details.')}
                   </p>
                 </div>
+                <WorkspaceArtwork kind={page==='approvals'?'approval':page==='finance'?'finance':'receipt'} className="lm-page-header-art"/>
                 {role('Employee') && page === 'reports' && (
                   <button
                     className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      run(async () => {
-                        const r = await api('/reports', 'POST', { purpose: '' });
-                        await load();
-                        await open(r.id);
-                      })
-                    }
+                    disabled={busy||workspaceReadFailed||sessionExpired}
+                    onClick={createReport}
                   >
                     <Plus size={18} />
                     {t('Decont nou', 'New report')}
@@ -1016,24 +1160,25 @@ function App() {
                     edit={(id:string)=>openFinance(id,true)} masters={masters} label={label}
                     view={financeQueueView} onView={FinanceQueueView}
                     openOverview={()=>P('finance-overview')} />
-                  <details className="panel finance-supplier-work"><summary>{t('Furnizori de completat și conturi ERP','Suppliers to resolve and ERP accounts')}</summary>
-                    <FinanceQueue t={t} run={run} />
-                  </details>
+                  {/* Supplier operations have a separate permission-gated destination. */}
                 </>
               )}
             </>
           )}
           {(page === 'forbidden' || page === 'not-found') && (
-            <section className="panel" role="status">
-              <h1>{page === 'forbidden' ? t('Acces indisponibil', 'Access unavailable') : t('Pagina nu există', 'Page not found')}</h1>
+            <section className="panel lm-recovery-panel" role="status">
+              <WorkspaceArtwork kind={page==='forbidden'?'security':'overview'}/>
+              <div><h1>{page === 'forbidden' ? t('Acces indisponibil', 'Access unavailable') : t('Pagina nu există', 'Page not found')}</h1>
               <p>{page === 'forbidden' ? t('Contul tău nu are acces la această pagină.', 'Your account cannot access this page.') : t('Verifică adresa sau revino la pagina principală.', 'Check the address or return to the dashboard.')}</p>
-              <button type="button" className="primary" onClick={() => P('dashboard')}>{t('Pagina principală', 'Dashboard')}</button>
+              <button type="button" className="primary" onClick={() => P('dashboard')}>{t('Pagina principală', 'Dashboard')}</button></div>
             </section>
           )}
           {page === 'detail' && (!detail || detail.report.id !== route.reportId) && (
             <section className="panel" role={detailError ? 'alert' : 'status'}>
               <h1>{detailError ? t('Decont indisponibil', 'Report unavailable') : t('Se încarcă decontul…', 'Loading report…')}</h1>
-              {detailError && <><p>{localizeRequestError(detailError,t)}</p><button className="secondary" onClick={() => P(route.workspace === 'finance' ? 'finance' : 'reports')}>{route.workspace === 'finance' ? t('Înapoi la Finance','Back to Finance') : t('Înapoi la deconturi', 'Back to reports')}</button></>}
+              {detailError && <><p>{localizeRequestError(detailError,t)}</p><div className="actions">
+                <button type="button" className="primary" disabled={sessionExpired} onClick={()=>{DetailError('');DetailReadAttempt(n=>n+1);}}>{t('Reîncearcă deschiderea','Retry opening report')}</button>
+                <button type="button" className="secondary" onClick={() => P(route.workspace === 'finance' ? 'finance' : 'reports')}>{route.workspace === 'finance' ? t('Înapoi la Finance','Back to Finance') : t('Înapoi la deconturi', 'Back to reports')}</button></div></>}
             </section>
           )}
           {page === 'detail' && detail && detail.report.id === route.reportId && (
@@ -1049,7 +1194,7 @@ function App() {
               label={label}
               t={t}
               state={state}
-              busy={busy}
+              busy={busy||detailStale||sessionExpired}
               run={run}
               change={change}
               refresh={() => refresh(detail.report.id)}
@@ -1066,25 +1211,38 @@ function App() {
           )}
           {page === 'profile' && <ProfilePage me={me as any} lang={lang} setLanguage={L} />}{' '}
           {page === 'reporting' && <Reporting t={t} run={run} open={open} />}{' '}
-          {page === 'assignments' && <Assignments t={t} run={run} />}{' '}
+          {page === 'assignments' && <Assignments key="organization" section="organization" t={t} run={run} busy={busy} />}{' '}
+          {page === 'cost-centre-owners' && <Assignments key="owners" section="owners" t={t} run={run} busy={busy} />}
           {page === 'settings' && <MasterPage key="master" section="master" t={t} run={run} refresh={load} onImport={()=>P('imports')} />}
           {page === 'imports' && <MasterPage key="imports" section="import" t={t} run={run} refresh={load} onManual={()=>P('settings')} />}
-          {page === 'email-settings' && <>
-            <EmailSettings t={t} run={run} statusEnabled={!sessionExpired} />
-            <MasterPage key="notifications" section="notifications" t={t} run={run} refresh={load} />
-          </>}
-          {page === 'erp-settings' && <>
-            <MasterPage key="erp" section="erp" t={t} run={run} refresh={load} />
-            <section className="panel"><FinanceAcceptancePanel t={t} run={run} masters={masters} me={me} /></section>
+          {page === 'email-settings' && <EmailSettings t={t} run={run} statusEnabled={!sessionExpired} />}
+          {page === 'notification-rules' && <MasterPage key="notifications" section="notifications" t={t} run={run} refresh={load} />}
+          {page === 'erp-settings' && <MasterPage key="erp" section="erp" t={t} run={run} refresh={load} />}
+          {page === 'erp-acceptance' && <>
+            <PageHeader><div><h1>{t('Control și acceptanță ERP','ERP controls & acceptance')}</h1><p>{t('Verifică dovezile și înregistrează acceptanța doar cu drepturile existente.','Review evidence and record acceptance only with existing permissions.')}</p></div></PageHeader>
+            <section className="panel lm-operation-panel"><FinanceAcceptancePanel t={t} run={run} masters={masters} me={me}/></section>
           </>}
           {page === 'policy-settings' && <MasterPage key="policies" section="policies" t={t} run={run} refresh={load} />}
           {page === 'users' && <UsersPage t={t} run={run} />}
+          {page === 'employee-import' && <>
+            <PageHeader><div><h1>{t('Import angajați și manageri','Import employees and managers')}</h1><p>{t('Verifică fișierul, previzualizarea și consecințele înainte de confirmare.','Review the file, preview and consequences before confirmation.')}</p></div></PageHeader>
+            <EmployeeImport t={t} run={run} refresh={load}/>
+          </>}
+          {page === 'finance-suppliers' && <FinanceQueue t={t} run={run} />}
           {page === 'cards' && (
             <Reconciliation t={t} masters={masters} label={label} run={run} open={open} />
           )}
-          {page === 'delegations' && <DelegationPage t={t} run={run} />}
+          {page === 'card-exceptions' && role('Finance') && <>
+            <PageHeader><div><h1>{t('Excepții ale tranzacțiilor bancare','Bank transaction exceptions')}</h1><p>{t('Clasifică principalul, comisioanele, adaosul FX și reversările. Consultă istoricul fără a modifica alocările existente.','Classify principal, fees, FX markup and reversals. Review history without altering existing allocations.')}</p></div></PageHeader>
+            <BankCharges t={t} run={run} masters={masters} refresh={load}/>
+          </>}
+          {page === 'delegations' && <DelegationPage t={t} run={run} busy={busy} />}
           {page === 'audit' && <AuditSearch t={t} run={run} />}{' '}
-          {page === 'jobs' && <><JobsPage t={t} run={run} busy={busy} statusEnabled={!sessionExpired} /><SupplierTemplates t={t} run={run} /></>}
+          {page === 'jobs' && <JobsPage t={t} run={run} busy={busy} statusEnabled={!sessionExpired} />}
+          {page === 'ocr-templates' && <>
+            <PageHeader><div><h1>{t('Șabloane OCR furnizori','Supplier OCR layouts')}</h1><p>{t('Gestionează versiunile și dovezile verificate, separat de starea operațională OCR.','Manage revisions and verified evidence, separate from operational OCR status.')}</p></div></PageHeader>
+            <SupplierTemplates t={t} run={run}/>
+          </>}
 
     </AppLayout>
   );
@@ -1544,6 +1702,7 @@ function ReportDetail({
           )}
         </div>}
       </PageHeader>
+      {!editing&&!headerSetup&&<WorkspaceGuide key={r.id+':'+tab} page="detail" t={t}/>}
       {financeWorkspace && !editing && <section className="report-next-step finance-current-step" aria-label={t('Stare și următorul pas','Status and next step')}>
         <div>
           <strong>{financeStateLabel(r.state,t)}</strong>

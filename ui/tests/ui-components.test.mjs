@@ -43,7 +43,10 @@ test('report state classes and persistent error/success semantics are preserved'
   const app = read('src/main.tsx');
   assert.match(reports, /<NativeSelect\s+aria-label/);
   assert.match(reports, /className=\{'badge ' \+ r\.state\.toLowerCase\(\)\}/);
-  assert.match(reports, /<Table containerClassName="table-wrap report-list-table">/);
+  assert.match(reports, /<DataTable containerClassName="report-list-table" density=\{density\}/);
+  assert.match(ui('DataTable'), /'table-wrap lm-data-table'/);
+  assert.match(ui('DataTable'), /role: 'region', 'aria-label': regionLabel, tabIndex: 0/);
+  assert.match(ui('table'), /<table data-slot="table"/);
   assert.match(app, /<Alert variant="destructive" className="error" role="alert">/);
   assert.match(app, /<Alert variant="success" className="success" role="status">/);
   assert.match(app, /onClick=\{\(\) => E\(''\)\}/);

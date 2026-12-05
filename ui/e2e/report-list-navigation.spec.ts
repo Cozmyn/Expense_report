@@ -4,6 +4,7 @@ test('report list is readable, paginated and route changes start at the top', as
   const mobile = info.project.name === 'mobile';
   const width = mobile ? 390 : 1440;
   await page.setViewportSize({ width, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     localStorage.setItem('decont.language', 'ro');
     localStorage.setItem('decont.theme', 'system');
@@ -40,6 +41,8 @@ test('report list is readable, paginated and route changes start at the top', as
   await expect(entries).toHaveCount(10);
   await expect(entries.first()).toContainText('UX-23');
   await expect(entries.first()).toBeVisible();
+  await expect(entries.first().locator('.report-status-icon')).toHaveAttribute('data-tone', 'success');
+  await page.screenshot({ path: info.outputPath('ui-v2-reports-light.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 2);
 
   await list.getByRole('button', { name: 'Următor', exact: true }).click();
@@ -57,6 +60,20 @@ test('report list is readable, paginated and route changes start at the top', as
   await list.getByRole('textbox', { name: 'Caută deconturi' }).fill('UX-01');
   await expect(entries).toHaveCount(1);
   await expect(entries.first()).toContainText('UX-01');
+  await expect(entries.first().locator('.report-status-icon')).toHaveAttribute('data-tone', 'neutral');
+  await list.getByRole('textbox', { name: 'Caută deconturi' }).fill('NO-MATCH-UI-V2');
+  const empty = list.locator('[data-slot="state-panel"]');
+  await expect(empty).toBeVisible();
+  await expect(empty.getByRole('heading', { name: 'Niciun decont găsit.' })).toBeVisible();
+  await expect(empty).toHaveAttribute('data-tone', 'info');
+  await expect(empty.locator('.lm-state-icon')).toHaveAttribute('aria-hidden', 'true');
+  await page.screenshot({ path: info.outputPath('ui-v2-empty-light.png'), fullPage: true });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(empty).toBeVisible();
+  await page.screenshot({ path: info.outputPath('ui-v2-empty-dark.png'), fullPage: true });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await list.getByRole('button', { name: 'Resetează', exact: true }).click();
   await expect(result).toHaveText('1–10 din 23 deconturi');
   await expect(entries.first()).toContainText('UX-23');

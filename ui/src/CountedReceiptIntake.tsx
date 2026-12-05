@@ -115,7 +115,12 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
             await refresh(); Retry(n => n + 1);
           })}>{t('Reîncearcă citirea OCR', 'Retry OCR reading')}</button>}
       </>}
-      {confirmed && <p role="status"><strong>{saved} / {confirmed}</strong> {t('bonuri salvate','receipts saved')}</p>}
+      {confirmed && <div className="lm-counted-progress">
+        <p role="status"><strong>{saved} / {confirmed}</strong> {t('bonuri salvate','receipts saved')}</p>
+        {Number.isSafeInteger(confirmed) && Number.isSafeInteger(saved) && saved>=0 && saved<=confirmed &&
+          <progress max={confirmed} value={saved} aria-label={t('Bonuri salvate din numărul confirmat','Saved receipts out of confirmed count')}
+            aria-valuetext={saved+' / '+confirmed}/>}
+      </div>}
       {!authorized && !confirmed && <p>{t('Confirmarea necesită acces OCR autorizat.','Confirmation requires authorized OCR access.')}</p>}
       {!confirmed && !adjusting && authorized && <div className="actions">
         <button type="button" className="primary" disabled={locked || detected > maximum} onClick={() => confirm(detected)}>

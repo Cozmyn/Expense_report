@@ -1,6 +1,6 @@
 import { roleLabel } from './UiLabels';
-import { useState } from 'react';
-import { api } from './api';
+import { useRef, useState } from 'react';
+import { api, localizeRequestError } from './api';
 import { Field } from './Fields';
 import { Card } from './components/ui/card';
 import { Button } from './components/ui/button';
@@ -63,6 +63,8 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
     [busy, Busy] = useState(false),
     [error, Error] = useState(''),
     [saved, Saved] = useState(false);
+  const pending=useRef(false);
+  const mismatch=!!confirm&&next!==confirm;
   return (
     <>
       <PageHeader>
@@ -101,13 +103,14 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            if(pending.current)return;
             Saved(false);
             Error('');
             if (next !== confirm) {
               Error(c.mismatch);
               return;
             }
-            Busy(true);
+            pending.current=true;Busy(true);
             try {
               await api('/auth/change-password', 'POST', { current, new: next });
               Current('');
@@ -115,9 +118,9 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
               Confirm('');
               Saved(true);
             } catch (e) {
-              Error((e as Error).message);
+              Error(localizeRequestError(e,(ro,en)=>lang==='en'?en:ro));
             } finally {
-              Busy(false);
+              pending.current=false;Busy(false);
             }
           }}
         >
@@ -127,7 +130,8 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
               autoComplete="current-password"
               required
               value={current}
-              onChange={(e) => Current(e.target.value)}
+              disabled={busy}
+              onChange={(e) => {Current(e.target.value);Saved(false);Error('');}}
             />
           </Field>
           <Field name={c.next} note={c.hint}>
@@ -137,7 +141,8 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
               minLength={12}
               required
               value={next}
-              onChange={(e) => Next(e.target.value)}
+              disabled={busy}
+              onChange={(e) => {Next(e.target.value);Saved(false);Error('');}}
             />
           </Field>
           <Field name={c.confirm}>
@@ -147,9 +152,12 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
               minLength={12}
               required
               value={confirm}
-              onChange={(e) => Confirm(e.target.value)}
+              disabled={busy}
+              aria-invalid={mismatch||undefined}
+              onChange={(e) => {Confirm(e.target.value);Saved(false);Error('');}}
             />
           </Field>
+          {mismatch&&<p className="issue warning" role="status">{c.mismatch}</p>}
           {error && (
             <p className="error" role="alert">
               {error}
@@ -160,7 +168,7 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
               {c.saved}
             </p>
           )}
-          <Button className="primary" disabled={busy}>
+          <Button className="primary" disabled={busy||!current||next.length<12||confirm.length<12}>
             {busy ? c.saving : c.password}
           </Button>
         </form>

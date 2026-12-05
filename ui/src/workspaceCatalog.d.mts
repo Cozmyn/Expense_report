@@ -1,0 +1,13 @@
+export type WorkspaceEntry={id:string;icon:string;label:[string,string];description:[string,string];parent:string};
+export type WorkspaceGroup={id:string;title:[string,string];description:[string,string];ids:readonly string[]};
+export const workspaceEntries:readonly WorkspaceEntry[];
+export const financeWorkspaceIds:readonly string[];
+export const financeSettingsIds:readonly string[];
+export const administrationGroups:readonly WorkspaceGroup[];
+export function workspaceEntry(id:string):WorkspaceEntry|null;
+export function workspaceParent(id:string):string;
+export function accessibleWorkspaceEntries(ids:readonly string[],roles:readonly string[]):WorkspaceEntry[];
+export function relatedWorkspaceEntries(page:string,roles:readonly string[]):WorkspaceEntry[];
+export function workspaceMatches(entry:WorkspaceEntry,query:string):boolean;
+export function workspacePageWindow<T>(rows:readonly T[],requestedPage:number,size?:number):{page:number;pages:number;start:number;end:number;rows:T[];total:number};
+export function workspaceTextMatches(values:readonly unknown[],query:string):boolean;

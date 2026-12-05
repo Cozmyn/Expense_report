@@ -1,5 +1,4 @@
 import { importErrorMessage, displayDate } from './i18n.mjs';
-import BankCharges from './BankCharges';
 import { minimum, compare, negate, sub, sum, formatMoney } from './decimal.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { Upload, CheckCircle2, AlertCircle, RefreshCw, Wallet, FileSpreadsheet, ArrowUpRight } from 'lucide-react';
@@ -268,6 +267,5 @@ export default function Reconciliation({t,masters,label,run,open}:Any){
       {waitingReceipts.slice(currentReceiptPage*pageSize,(currentReceiptPage+1)*pageSize).map(l=><div className="simple-row" key={l.id}><span><strong>{l.reportNumber} · {l.data.supplier||l.data.description}</strong><small>{l.data.date} · {cardLabel(l.data.cardId)}</small></span><strong>{original(l.remaining,l.data.currency)}</strong><button type="button" className="text-button" onClick={()=>open(l.reportId)}>{t('Deschide decontul','Open report')}</button></div>)}
       <Pager page={currentReceiptPage} count={waitingReceipts.length} set={ReceiptPage} t={t}/>
     </details>
-    <details className="panel"><summary><strong>{t('Excepții: comisioane, adaos FX și reversări','Exceptions: fees, FX markup and reversals')}</strong></summary><BankCharges t={t} run={run} masters={masters} refresh={load}/></details>
   </>;
 }

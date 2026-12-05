@@ -25,7 +25,7 @@ export default function OcrProcessingProgress({scan, ocr, t}: {
   const done = p.completed === phases.length;
   const phaseText = p.completed + '/' + phases.length + ' ' + t('etape finalizate','stages completed');
   const Icon = p.stage === 'PartiallyProcessed' ? AlertCircle : done ? CheckCircle2 : p.stage === 'Queued' ? Clock : ScanLine;
-  return <section className="ocr-processing-progress" aria-label={t('Progres procesare document','Document processing progress')}>
+  return <section className="ocr-processing-progress" data-stage-tone={p.stage==='PartiallyProcessed'?'warning':done?'review':'processing'} aria-label={t('Progres procesare document','Document processing progress')}>
     <div className="ocr-progress-heading">
       <Icon size={20} aria-hidden="true"/>
       <p role="status">{label}</p>
@@ -34,7 +34,7 @@ export default function OcrProcessingProgress({scan, ocr, t}: {
     <progress className="ocr-stage-bar" max={phases.length} value={p.completed}
       aria-label={t('Etape OCR finalizate','Completed OCR stages')} aria-valuetext={phaseText}/>
     <ol className="ocr-progress-phases">
-      {phases.map((phase,i)=><li key={i} data-phase-state={i<p.completed?'complete':i===p.completed?'current':'pending'}>
+      {phases.map((phase,i)=><li key={i} aria-current={i===p.completed?'step':undefined} data-phase-state={i<p.completed?'complete':i===p.completed?'current':'pending'}>
         {i<p.completed && <CheckCircle2 size={15} aria-hidden="true"/>}
         <span>{phase}</span>
       </li>)}

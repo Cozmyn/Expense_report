@@ -2,9 +2,14 @@
 import * as React from 'react';
 import { cn } from '@/lib/cn';
 
-function Table({ className, containerClassName, ...props }: React.ComponentProps<'table'> & { containerClassName?: string }) {
+type TableProps = React.ComponentProps<'table'> & {
+  containerClassName?: string;
+  containerProps?: React.ComponentPropsWithoutRef<'div'>;
+};
+function Table({ className, containerClassName, containerProps, ...props }: TableProps) {
+  const { className: wrapperClass, ...wrapperProps } = containerProps ?? {};
   return (
-    <div data-slot="table-container" className={cn('tw:relative tw:w-full tw:overflow-x-auto', containerClassName)}>
+    <div {...wrapperProps} data-slot="table-container" className={cn('tw:relative tw:w-full tw:overflow-x-auto', containerClassName, wrapperClass)}>
       <table data-slot="table" className={cn('tw:w-full tw:caption-bottom tw:text-sm', className)} {...props} />
     </div>
   );

@@ -2,11 +2,15 @@
 const rules = {
   dashboard: [], reports: [], reporting: [], profile: [],
   approvals: ['Manager'], finance: ['Finance'], 'finance-overview': ['Finance', 'Admin', 'Auditor'], posting: ['Finance'],
-  cards: ['Finance'],
+  cards: ['Finance'], 'card-exceptions': ['Finance'],
   'finance-settings': ['Admin'], settings: ['Admin'], imports: ['Admin'],
   'email-settings': ['Admin'], 'erp-settings': ['Admin'], 'policy-settings': ['Admin'],
   users: ['Admin'], delegations: ['Admin'],
   assignments: ['Admin'], jobs: ['Admin'], audit: ['Finance', 'Admin', 'Auditor'],
+  'finance-suppliers': ['Finance'],
+  administration: ['Admin'], 'employee-import': ['Admin'], 'cost-centre-owners': ['Admin'],
+  'finance-currency': ['Admin'], 'finance-vehicles': ['Admin'], 'finance-tax': ['Admin'],
+  'notification-rules': ['Admin'], 'erp-acceptance': ['Admin'], 'ocr-templates': ['Admin'],
 };
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tabs = ['expenses', 'financials', 'history', 'erp'];

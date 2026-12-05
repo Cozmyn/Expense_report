@@ -210,7 +210,8 @@ test('Reversible reset, statement charges and independent Finance policy approva
   await fp.goto('/');
   await expect(fp.getByRole('heading', { name: 'Privire de ansamblu', exact: true })).toBeVisible();
   await navigate(fp, 'Carduri și tranzacții');
-  await fp.getByText('Excepții: comisioane, adaos FX și reversări', { exact: true }).click();
+  await fp.getByRole('link',{name:'Excepții: comisioane, adaos FX și reversări',exact:true}).click();
+  await expect(fp).toHaveURL(/\/card-exceptions$/);
   await fp
     .getByLabel('Tranzacție de clasificat', { exact: true })
     .selectOption({ label: 'TX-' + tag + ' · 51,00 RON' });
@@ -268,7 +269,8 @@ test('Reversible reset, statement charges and independent Finance policy approva
   await fp.screenshot({ path: info.outputPath('03-calculation-provenance.png'), fullPage: true });
   // Global Finance policy editors were intentionally moved out of the per-report calculation tab.
   await navigate(fp, 'Configurare financiară');
-  await fp.getByText('Politici TVA și aprobare', { exact: true }).click();
+  await fp.locator('.lm-directory-grid a[href="/finance-tax"]').click();
+  await expect(fp).toHaveURL(/\/finance-tax$/);
   await fp.getByLabel('Companie', { exact: true }).fill('CI-' + tag);
   // Scope the effective-date field to the policy editor, not another Finance panel.
   const effectiveFrom = fp.locator('[data-ui-workflow="finance-policy"]').getByLabel('Valabil din', { exact: true });
@@ -304,7 +306,8 @@ test('Reversible reset, statement charges and independent Finance policy approva
   const rp = await reviewerContext.newPage();
   await openReport(rp, report.purpose);
   await navigate(rp, 'Configurare financiară');
-  await rp.getByText('Politici TVA și aprobare', { exact: true }).click();
+  await rp.locator('.lm-directory-grid a[href="/finance-tax"]').click();
+  await expect(rp).toHaveURL(/\/finance-tax$/);
   await rp
     .getByLabel('Motiv politică', { exact: true })
     .fill('Independent Finance reviewer checked policy');
@@ -329,7 +332,8 @@ test('Reversible reset, statement charges and independent Finance policy approva
   });
   await navigate(rp, 'Configurare ERP');
   await expect(rp.getByRole('heading', { name: 'Configurare ERP', exact: true })).toBeVisible();
-  await rp.getByText('Acceptanță Finance și ERP', { exact: true }).click();
+  await rp.getByRole('link',{name:'Acceptanță Finance și ERP',exact:true}).click();
+  await expect(rp).toHaveURL(/\/erp-acceptance$/);
   await expect(
     rp.getByRole('button', { name: 'Înregistrează acceptanța Finance', exact: true }),
   ).toBeDisabled();

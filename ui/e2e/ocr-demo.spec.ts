@@ -297,6 +297,62 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   expect(await textMapper.locator('.ocr-text-line').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
   expect(await dialog.getByLabel('Total bon în moneda documentului',{exact:true}).evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
   await expect(textMapper.locator('[data-ocr-target]')).toHaveCount(4);
+  // Step 4: a single form and context-preserving navigation. Opening the
+  // document and filtering its text must not write any source associations.
+  const navigation=dialog.getByRole('navigation',{name:'Navigare în bon',exact:true});
+  await expect(navigation).toBeVisible();
+  await expect(navigation.locator('[data-receipt-nav="finance"]')).toHaveCount(0);
+  await expect(navigation.locator('.lm-receipt-nav-issue')).toHaveCount(0);
+  await expect(textMapper.locator('form')).toHaveCount(1);
+  const navDescription=dialog.getByLabel('Descriere / justificare',{exact:true});
+  const priorDescription=await navDescription.inputValue();
+  await navDescription.focus();
+  await navigation.locator('[data-receipt-nav="original"]').click();
+  await expect(navigation.locator('[data-receipt-nav="original"]')).toHaveAttribute('aria-current','location');
+  const navOriginal=textMapper.locator('.receipt-original');
+  const imageScroll=navOriginal.locator('.document-image-scroll');
+  const originalImage=imageScroll.locator('img');
+  await expect(originalImage).toBeVisible();
+  await expect.poll(()=>originalImage.evaluate(el=>(el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth>0)).toBe(true);
+  const originalSrc=await originalImage.getAttribute('src');
+  await expect(navOriginal.locator('output')).toHaveText('100%');
+  await imageScroll.focus();
+  await imageScroll.press('Equal');
+  await expect(navOriginal.locator('output')).toHaveText('125%');
+  await imageScroll.press('0');
+  await expect(navOriginal.locator('output')).toHaveText('100%');
+  await expect(originalImage).toHaveAttribute('src',originalSrc!);
+  await navOriginal.getByRole('button',{name:'Înapoi la câmpuri',exact:true}).click();
+  await expect(navDescription).toBeFocused();
+  await expect(navDescription).toHaveValue(priorDescription);
+  await expect(navigation.locator('[data-receipt-nav="description"]')).toHaveAttribute('aria-current','location');
+  let filterWrites=0;
+  const observeFilterWrites=(req:import('@playwright/test').Request)=>{
+    if(req.url().endsWith('/select-text') && req.method()==='POST')filterWrites++;
+  };
+  page.on('request',observeFilterWrites);
+  try {
+    await textMapper.locator('[data-ocr-target="amount"]').click();
+    const lines=textMapper.locator('.ocr-text-line');
+    const allCount=await lines.count();
+    expect(allCount).toBeGreaterThan(0);
+    const matching=textMapper.getByRole('button',{name:'Doar valori compatibile',exact:true});
+    await matching.click();
+    await expect(matching).toHaveAttribute('aria-pressed','true');
+    await expect.poll(()=>lines.count()).toBeGreaterThan(0);
+    await expect(lines.filter({hasText:/TOTAL\s+121[.,]00/i})).not.toHaveCount(0);
+    await expect(textMapper.locator('.ocr-line-needs-value')).toHaveCount(0);
+    expect(await lines.count()).toBeLessThanOrEqual(allCount);
+    await textMapper.getByRole('searchbox').fill('NO-MATCH-STEP4-000');
+    await expect(lines).toHaveCount(0);
+    await expect(textMapper.getByText('Niciun rând găsit.',{exact:true})).toBeVisible();
+    await textMapper.getByRole('button',{name:'Resetează filtrele OCR',exact:true}).click();
+    await expect(textMapper.getByRole('searchbox')).toBeFocused();
+    await expect(matching).toHaveAttribute('aria-pressed','false');
+    await expect(lines).toHaveCount(allCount);
+    expect(filterWrites).toBe(0);
+  } finally {page.off('request',observeFilterWrites);}
+  await screenshot('03-step4-receipt-workbench');
   await expect(dialog.getByLabel('Motiv corecție Finance', {exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Motiv corecție Finance', {exact:true})).toHaveCount(0);
   await expect(dialog.getByText('Mapare contabilă Finance (opțional)', {exact:true})).toHaveCount(0);
@@ -453,7 +509,9 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   // Re-enter the same field: search resets and all source rows remain available.
   await amountTarget.click();
   await expect(textMapper.getByRole('searchbox')).toHaveValue('');
-  await expect(textMapper.getByRole('button', { name: /Doar potriviri/ })).toHaveCount(0);
+  // The new explicit filter is off after re-entering a field, so manual-only
+  // source rows remain available (the purpose of the original regression).
+  await expect(textMapper.getByRole('button',{name:'Doar valori compatibile',exact:true})).toHaveAttribute('aria-pressed','false');
   await textMapper.getByRole('searchbox').fill('DESCRIPTION');
   const unparsed = textMapper.locator('.ocr-text-line').first();
   await expect(unparsed).toBeEnabled();
@@ -579,6 +637,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
   await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
   await expect(dialog).not.toBeVisible();
+  let checkedMultiPageFilter=false;
   for (let step = 1; step < 9; step++) {
     const state = await review();
     const next = state.candidates.find((g: any) => g.state === 'ReviewRequired');
@@ -619,6 +678,28 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       await dialog.getByLabel('Număr bon / document', {exact:true}).fill('NONVAT-' + tag);
       await expect(dialog.getByRole('checkbox', {name:/Confirm că furnizorul nu este înregistrat/})).toHaveCount(0);
     } else await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('no');
+    if(!checkedMultiPageFilter && next.pages.length>1){
+      // A real multi-page source group: choices are derived from actual text
+      // lines, not merely the document's page count or synthetic options.
+      const sourceText=await employee.get('/api/reports/'+report.id+'/documents/'+source.id+'/groups/'+next.id+'/text-lines');
+      expect(sourceText.ok()).toBeTruthy();
+      const raw=(await sourceText.json()).lines as {page:number;number:number;text:string}[];
+      const actualPages=[...new Set(raw.map(line=>line.page))].sort((a,b)=>a-b);
+      if(actualPages.length>1){
+        const filter=textMapper.getByRole('combobox',{name:'Pagina textului OCR',exact:true});
+        await expect(filter).toBeVisible();
+        const lines=textMapper.locator('.ocr-text-line');
+        await expect(lines).toHaveCount(raw.length);
+        const selectedPage=actualPages[actualPages.length-1];
+        await filter.selectOption(String(selectedPage));
+        await expect(lines).toHaveCount(raw.filter(line=>line.page===selectedPage).length);
+        const renderedNumbers=await lines.locator('.ocr-line-number').allTextContents();
+        expect(renderedNumbers).toEqual(raw.filter(line=>line.page===selectedPage).map(line=>line.page+':'+line.number));
+        await textMapper.getByRole('button',{name:'Resetează filtrele OCR',exact:true}).click();
+        await expect(lines).toHaveCount(raw.length);
+        checkedMultiPageFilter=true;
+      }
+    }
     await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(category);
       await dialog
       .getByLabel('Descriere / justificare', { exact: true })
@@ -628,6 +709,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
     await expect(dialog).not.toBeVisible();
   }
+  expect(checkedMultiPageFilter, 'The fixture must exercise a real multi-page OCR text group').toBe(true);
   const verified = await detail();
   expect(verified.lines).toHaveLength(9);
   const pendingMapping = verified.lines.flatMap((l: any) => l.data.taxes).find((tax: any) => Number(tax.printedRate) === 21);

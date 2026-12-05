@@ -979,6 +979,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await configurationPage.addInitScript(()=>localStorage.setItem('decont.language','ro'));
   await configurationPage.goto('/finance-settings');
   await expect(configurationPage.getByRole('heading', {name:'Configurare financiară',exact:true})).toBeVisible();
+  await configurationPage.locator('.lm-directory-grid a[href="/finance-vehicles"]').click();
+  await expect(configurationPage).toHaveURL(/\/finance-vehicles$/);
   const vehicle = configurationPage.getByRole('heading', { name: 'Deductibilitate auto', exact: true }).locator('..');
   await expect(vehicle.locator('h4').first()).toBeVisible();
   await expect(vehicle.getByLabel('Procent deductibil auto', { exact: true })).toHaveValue('50');
@@ -1549,6 +1551,39 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await expect(standardPage.getByRole('button',{name:'Alege fișiere',exact:true})).toBeEnabled();
     await expect(standardPage.getByRole('button',{name:'Istoric și aprobări',exact:true})).toHaveCount(0);
     await expect(standardPage.locator('.report-header-step')).toHaveCount(0);
+    // Step 4: chooser/drop parity, invalid format handling and queue cancel.
+    // These synthetic files must remain local, never become attachments.
+    const dropzone=standardPage.locator('.lm-intake-dropzone');
+    await expect(dropzone).toHaveAttribute('data-upload-enabled','true');
+    const validDrop=await standardPage.evaluateHandle(()=>{
+      const dt=new DataTransfer();
+      dt.items.add(new File(['synthetic queue only'],'queue-a.pdf',{type:'application/pdf'}));
+      dt.items.add(new File(['synthetic queue only'],'queue-b.png',{type:'image/png'}));
+      return dt;
+    });
+    try {
+      await dropzone.dispatchEvent('dragover',{dataTransfer:validDrop});
+      await expect(dropzone).toHaveAttribute('data-drag-active','true');
+      await dropzone.dispatchEvent('drop',{dataTransfer:validDrop});
+    } finally {await validDrop.dispose();}
+    const localQueue=standardPage.getByRole('region',{name:'Fișiere pregătite pentru încărcare',exact:true});
+    await expect(localQueue.locator('.capture-queued-file')).toHaveCount(2);
+    await expect(localQueue.getByText('queue-a.pdf',{exact:true})).toBeVisible();
+    await expect(localQueue.getByText('queue-b.png',{exact:true})).toBeVisible();
+    await expect(localQueue.getByRole('combobox')).toHaveCount(0);
+    const invalidDrop=await standardPage.evaluateHandle(()=>{
+      const dt=new DataTransfer();
+      dt.items.add(new File(['<svg/>'],'unsupported.svg',{type:'image/svg+xml'}));
+      return dt;
+    });
+    try {await dropzone.dispatchEvent('drop',{dataTransfer:invalidDrop});}
+    finally {await invalidDrop.dispose();}
+    await expect(standardPage.getByText(/Selecția conține un format neacceptat/)).toBeVisible();
+    await expect(localQueue.locator('.capture-queued-file')).toHaveCount(2);
+    await shot(standardPage,'step4-intake-queue');
+    await localQueue.getByRole('button',{name:'Anulează selecția',exact:true}).click();
+    await expect(localQueue).toHaveCount(0);
+    expect((await (await standardClient.get('/api/reports/'+standardReport.id)).json()).report.attachments).toHaveLength(0);
     const photo=await standardPage.evaluate((tag)=>{
       const canvas=document.createElement('canvas');canvas.width=1800;canvas.height=850;
       const ctx=canvas.getContext('2d')!;ctx.fillStyle='#dedede';ctx.fillRect(0,0,1800,850);
@@ -1593,6 +1628,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await expect(form.locator('.receipt-save-status')).not.toBeVisible();
     await expect(form.locator('[aria-invalid="true"]')).toHaveCount(0);
     await expect(form.locator('.receipt-save-footer')).toHaveCSS('position','static');
+    const receiptNav=form.getByRole('navigation',{name:'Navigare în bon',exact:true});
+    await expect(receiptNav.locator('[data-receipt-nav="ocr"],[data-receipt-nav="finance"]')).toHaveCount(0);
+    await expect(receiptNav.locator('.lm-receipt-nav-issue')).toHaveCount(0);
+    await expect(form.locator('form')).toHaveCount(1);
     const originalPane=form.locator('.receipt-editor-layout > .receipt-original');
     await expect(originalPane).toBeVisible();
     const picture=await originalPane.boundingBox();
@@ -1626,6 +1665,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       await form.getByRole('button',{name:'Salvează și următorul',exact:true}).click();
       await expect(form.locator('.receipt-save-status')).toBeVisible();
       await expect(form.locator('.receipt-save-status')).toContainText('Descriere / justificare');
+      await expect(receiptNav.locator('[data-receipt-nav="description"] .lm-receipt-nav-issue')).toHaveText('1');
       await expect(description).toHaveAttribute('aria-invalid','true');
       await expect(supplierCountry).toHaveAttribute('aria-invalid','true');
       await expect.poll(()=>invalidLook(description)).toEqual(red);
@@ -1633,6 +1673,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       await form.locator('.receipt-save-status').getByRole('button',{name:'Descriere / justificare',exact:true}).click();
       await expect(description).toBeFocused();
       await description.fill('Corrected receipt');
+      await expect(receiptNav.locator('[data-receipt-nav="description"] .lm-receipt-nav-issue')).toHaveCount(0);
       await expect(description).toHaveAttribute('aria-invalid','false');
       await expect.poll(()=>invalidLook(description)).toEqual(clear);
       await expect.poll(()=>invalidLook(supplierCountry)).toEqual(red);

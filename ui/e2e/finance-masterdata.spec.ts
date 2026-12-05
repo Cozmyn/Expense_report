@@ -90,7 +90,8 @@ test('Administration pages and sidebar are restricted to Admin, including direct
     if(path==='/api/configuration/masters'||path==='/api/masters'||path==='/api/reports'||path==='/api/notices'||path==='/api/directory'||path==='/api/finance/workspace')return route.fulfill({json:[]});
     return route.fulfill({status:404,json:{ro:'Cerere neașteptată',en:'Unexpected request'}});
   });
-  const restricted=['settings','imports','users','assignments','delegations','email-settings','finance-settings','erp-settings','policy-settings','jobs'];
+  const roots=['settings','imports','users','assignments','delegations','email-settings','finance-settings','erp-settings','policy-settings','jobs','administration'];
+  const restricted=[...roots,'employee-import','cost-centre-owners','finance-currency','finance-vehicles','finance-tax','notification-rules','erp-acceptance','ocr-templates'];
   for(const path of restricted) {
     await page.goto('/'+path);
     await expect(page.getByRole('heading',{name:'Acces indisponibil',exact:true})).toBeVisible();
@@ -105,7 +106,9 @@ test('Administration pages and sidebar are restricted to Admin, including direct
   await expect(page.getByRole('region',{name:'Configurare SMTP',exact:true})).toContainText('smtp.example.invalid');
   await expect(page.getByText('Configurată · ascunsă',{exact:true})).toBeVisible();
   await expect(page.getByRole('region',{name:'Istoric livrări e-mail',exact:true})).toBeVisible();
+  await page.getByRole('navigation',{name:'Navigare în spațiul de lucru',exact:true}).getByRole('link',{name:'Reguli de notificare',exact:true}).click();
+  await expect(page).toHaveURL(/\/notification-rules$/);
   await expect(page.getByRole('heading',{name:'Reguli de notificare',exact:true})).toBeVisible();
-  for(const path of restricted)await expect(page.locator('[data-nav-id="'+path+'"]')).toHaveCount(1);
+  for(const path of roots)await expect(page.locator('[data-nav-id="'+path+'"]')).toHaveCount(1);
   await expect(page.locator('[data-nav-id="finance"]')).toHaveCount(0);
 });
