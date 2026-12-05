@@ -3,7 +3,9 @@ import { Button } from './components/ui/button';
 import React, { useRef, useState } from 'react';
 import { localizeRequestError } from './api';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
+import { passwordProblems } from './formValidation.mjs';
+import { LocalizedRequestError } from './api';
 export default function PasswordRecovery({ t }: any) {
   const [open, O] = useState(false),
     [username, U] = useState(''),
@@ -26,6 +28,8 @@ export default function PasswordRecovery({ t }: any) {
           onSubmit={async (e) => {
             e.preventDefault();
             if(pending.current)return;
+            const root=e.currentTarget;
+            if(token&&!validateFields(root,[{key:'password',message:passwordProblems(password,t)}]))return;
             pending.current=true;B(true);M('');Failed(false);
             try {
               if (token && userId) {
@@ -44,16 +48,17 @@ export default function PasswordRecovery({ t }: any) {
               }
             } catch (error) {
               Failed(true);M(localizeRequestError(error,t));
+              if(error instanceof LocalizedRequestError&&error.code==='password')validateFields(root,[{key:'password',message:localizeRequestError(error,t)}]);
             } finally {
               pending.current=false;B(false);
             }
           }}
         >
-          <Field name={token ? t('Parolă nouă', 'New password') : t('Utilizator', 'Username')}>
+          <Field validationKey={token?'password':'username'} name={token ? t('Parolă nouă', 'New password') : t('Utilizator', 'Username')} note={token?t('Minimum 8 caractere: literă mare, literă mică, cifră și simbol.','At least 8 characters: uppercase, lowercase, digit and symbol.'):undefined}>
             <Input
               required
               type={token ? 'password' : 'text'}
-              minLength={token ? 12 : 1}
+              minLength={token ? 8 : 1}
               autoComplete={token?'new-password':'username'}
               disabled={busy}
               value={token ? password : username}

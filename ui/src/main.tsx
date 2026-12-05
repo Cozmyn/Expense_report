@@ -25,7 +25,8 @@ import CapturePanel, { prepareReceipt } from './CapturePanel';
 import ReceiptAuditReview from './ReceiptAuditReview';
 import FinanceOriginalPreview from './FinanceOriginalPreview';
 import ExpenseModal from './ReceiptModal';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
+import { passwordProblems } from './formValidation.mjs';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { Card } from './components/ui/card';
@@ -569,6 +570,7 @@ function App() {
           className="panel password"
           onSubmit={(e) => {
             e.preventDefault();
+            if(!validateFields(e.currentTarget,[{key:'password',message:passwordProblems(newPassword,t)}]))return;
             run(async () => {
               await api('/auth/change-password', 'POST', { current: password, new: newPassword });
               M(await api('/me'));
@@ -594,7 +596,7 @@ function App() {
               required
             />
           </Field>
-          <Field name={t('Parola nouă', 'New password')}>
+          <Field validationKey="password" name={t('Parola nouă', 'New password')}>
             <input
               type="password"
               autoComplete="new-password"
