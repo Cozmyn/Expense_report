@@ -8,6 +8,7 @@
 @source "../";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @theme inline {
+  --spacing: var(--lm-spacing-unit);
   --color-background: var(--lm-canvas);
   --color-foreground: var(--lm-text);
   --color-card: var(--lm-surface);
@@ -44,11 +45,18 @@
   --color-chart-4: var(--lm-chart-violet-3);
   --color-chart-5: var(--lm-chart-red-3);
   --color-chart-6: var(--lm-chart-brown-3);
-  --radius-sm: 6px;
+  --radius-sm: var(--lm-radius-small);
   --radius-md: var(--lm-control-radius);
   --radius-lg: var(--lm-panel-radius);
-  --radius-xl: 16px;
+  --radius-xl: var(--lm-radius-large);
   --text-xs: var(--font-secondary);
   --text-sm: var(--font-secondary);
   --text-base: var(--font-body);
+  --text-ui: var(--lm-font-ui);
+  --text-heading-1: var(--lm-font-h1);
+  --text-heading-2: var(--lm-font-h2);
+  --text-heading-3: var(--lm-font-h3);
+  --text-heading-4: var(--lm-font-h4);
+  --shadow-panel: var(--lm-panel-shadow);
+  --shadow-action: var(--lm-action-shadow);
 }

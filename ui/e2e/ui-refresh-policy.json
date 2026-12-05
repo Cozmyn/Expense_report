@@ -1,0 +1,25 @@
+{
+  "stage": 1,
+  "referenceCommit": "324d9630464676bdb8658b4df8ebe2be7c94ca51",
+  "allowedChanges": [
+    "ui/CHANGELOG-UI.md",
+    "ui/DESIGN-TOKENS.md",
+    "ui/UI-REFRESH-STEP1.md",
+    "ui/design-token-inventory.json",
+    "ui/e2e/ui-refresh-policy.json",
+    "ui/e2e/ui-refresh-git.mjs",
+    "ui/e2e/ui-refresh-scope.spec.ts",
+    "ui/e2e/ui-refresh-demo.mjs",
+    "ui/e2e/ui-refresh-visual.mjs",
+    "ui/e2e/ui-refresh-visual.spec.ts",
+    "ui/src/style.css",
+    "ui/src/workspace.css",
+    "ui/src/styles/compact-tables-and-inputs.css",
+    "ui/src/styles/foundation-v2.css",
+    "ui/src/styles/layout.css",
+    "ui/src/styles/legal.css",
+    "ui/src/styles/tailwind.css",
+    "ui/src/styles/tokens.css"
+  ],
+  "approvedVisualChanges": {}
+}
