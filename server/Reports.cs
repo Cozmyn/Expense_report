@@ -758,8 +758,12 @@ public class Reports(Db db, Posting? posting = null)
             }
             else if (action == "return")
             {
+                Guard.Require(r.EmployeeId!=Actor(u),"self_approval",
+                    "Un alt operator Finance trebuie să returneze decontul propriu.","Another Finance operator must return your own report.",403);
+                Guard.Require(!await db.Batches.AnyAsync(b=>b.ReportId==r.Id && (b.State=="Exported" || b.State=="Posted")),
+                    "batch","Există un export activ.","There is an active export.",409);
                 Guard.Require(
-                    States.FinanceEdit(r.State),
+                    States.FinanceEdit(r.State) || r.State is States.Manager or States.Reapproval,
                     "state",
                     "Decontul nu este în verificare.",
                     "Report is not in review."

@@ -926,7 +926,7 @@ export function FinanceRouting({ report, t, run, refresh, reason, onDirty }: Any
         </select></td>
       </tr>)}</tbody></table></div>}
 
-    <button className="primary" disabled={!dirty||reason.trim().length<3}
+    <button type="button" className="primary" disabled={!dirty||reason.trim().length<3}
       onClick={()=>run(async()=>{await api('/finance/reports/'+report.id+'/approval-plan','POST',{
         version:report.version,employeeId:employee,managerId:manager||null,
         lines:report.lines.map((l:Any)=>({lineId:l.id,managerId:lineManagers[l.id]||null})),reason,

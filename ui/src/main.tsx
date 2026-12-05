@@ -1408,7 +1408,8 @@ function ReportDetail({
     ['FINANCE_REVIEW', 'FINANCE_CORRECTION', 'READY_FOR_ERP', 'PENDING_VENDOR', 'PENDING_CARD_MATCH'].includes(r.state);
   const financeCorrection = financeReview && r.state === 'FINANCE_CORRECTION';
   const canStartFinanceCorrection = auditFinance && finance && financeContextEdit && correctionAllowed && r.state !== 'FINANCE_CORRECTION';
-  const financeDecisions = finance && !selfFinance && financeContextEdit && !own;
+  const financeDecisions = finance && !selfFinance && !own;
+  const canForceApprove=financeDecisions && correctionAllowed && ['MANAGER_REVIEW','REAPPROVAL_REQUIRED','FINANCE_CORRECTION'].includes(r.state);
   const approvalAssignments: Any[] = detail.approvalAssignments || [];
   const myApprovalAssignments = approvalAssignments.filter((assignment:Any)=>assignment.canApprove);
   const editable = own || financeReview;
@@ -1717,6 +1718,7 @@ function ReportDetail({
             <small>{visibleIssues.filter((p:Any)=>p.blocking).length} {t('verificări blocante','blocking checks')} · {visibleIssues.filter((p:Any)=>!p.blocking).length} {t('atenționări','warnings')}</small>}
           {selfFinance && <small>{t('Decont propriu: verificarea finală necesită alt utilizator Finance.','Your own report requires an independent Finance reviewer.')}</small>}
         </div>
+        {finance && correctionAllowed && tab!=='approvals' && <button className="secondary" type="button" onClick={()=>T('approvals')}>{t('Gestionează aprobatorii','Manage approvers')}</button>}
         {['READY_FOR_ERP','ERP_EXPORTED','POSTED'].includes(r.state) && tab!=='erp' && <button className="secondary" type="button"
           onClick={()=>{if(routingDirty && !window.confirm(t('Renunți la planul nesalvat?','Discard the unsaved approval plan?')))return;T('erp');}}>{t('Deschide etapa ERP','Open ERP stage')}</button>}
       </section>}
@@ -1906,7 +1908,7 @@ function ReportDetail({
                 placeholder={t('De exemplu, deplasare la client', 'For example, client visit')}
               />
             </Field>
-            {!own && !financeWorkspace && (
+            {!own && financeReview && (
               <Field name={t('Motivul modificării', 'Reason for change')}>
                 <input value={reason} onChange={(e) => Reason(e.target.value)} required />
               </Field>
@@ -1948,10 +1950,10 @@ function ReportDetail({
         </section>
       )}
       {!headerSetup && <>
-      {auditFinance && finance && financeContextEdit && !editing && (!financeWorkspace || correctionAllowed) && <section className="panel finance-correction-panel">
+      {auditFinance && finance && financeContextEdit && !editing && (!financeWorkspace || (correctionAllowed && tab==='expenses')) && <section className="panel finance-correction-panel">
         <h2>{financeWorkspace ? t('Editare Finance','Finance editing') : t('Corecții și aprobări Finance','Finance corrections and approvals')}</h2>
         <Field name={t('Motiv corecție / reaprobare','Correction / reapproval reason')}>
-          <input value={reason} onChange={e=>Reason(e.target.value)} data-finance-reason/>
+          <input value={reason} onChange={e=>Reason(e.target.value)} data-finance-reason minLength={3} required placeholder={t('Minimum 3 caractere','At least 3 characters')}/>
         </Field>
         {financeCorrection && !financeWorkspace && <p role="status">{t('Decontul este deschis pentru corecții. Deciziile vechi rămân în istoric; retrimite la aprobare după finalizarea modificărilor.',
           'The report is open for corrections. Old decisions remain in history; resubmit once changes are complete.')}</p>}
@@ -1970,14 +1972,14 @@ function ReportDetail({
             {t('Retrimite la aprobare','Resubmit for approval')}
           </button>}
       </section>}
-      {!editing && (!financeWorkspace || tab === 'approvals') && approvalAssignments.length > 1 && <section className="panel" aria-label={t('Aprobatori pe cheltuială','Receipt approval assignments')}>
+      {!editing && (!financeWorkspace || tab === 'approvals') && approvalAssignments.length > 0 && <section className="panel" aria-label={t('Aprobatori pe cheltuială','Receipt approval assignments')}>
         <h2>{t('Aprobatori pe cheltuială','Receipt approval assignments')}</h2>
         <div className="table-wrap"><table><thead><tr>
           <th>{t('Aprobator','Approver')}</th><th>{t('Bonuri','Receipts')}</th>
           <th>{t('Sumă RON','RON amount')}</th><th>{t('Decizie','Decision')}</th>
         </tr></thead><tbody>{approvalAssignments.map(a=><tr key={a.managerId}>
           <td>{a.managerName}</td><td>{a.positions.join(', ')}</td><td>{money(a.total)}</td>
-          <td>{a.approved?t('Aprobat','Approved'):t('În așteptare','Pending')}</td>
+          <td>{a.financeApproved?t('Aprobat excepțional de Finance','Exceptionally approved by Finance'):a.approved?t('Aprobat','Approved'):t('În așteptare','Pending')}</td>
         </tr>)}</tbody></table></div>
       </section>}
       {!creating && <div className="tabs report-workspace-tabs" id="report-workspace-tabs" role="group" aria-label={t('Secțiuni decont','Report sections')}>
@@ -1998,10 +2000,21 @@ function ReportDetail({
         ))}
       </div>}
       {financeWorkspace && tab === 'approvals' && !editing && <section className="panel finance-approvals-tab">
-        {financeCorrection ? <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} onDirty={RoutingDirty} /> :
-          <><h2>{t('Aprobatori','Approvers')}</h2>
-          <p>{detail.managerName || detail.approvalRouting?.managerName || '—'}</p>
-          {financeEditing && canStartFinanceCorrection && <p className="small muted">{t('Deschide decontul pentru corecții pentru a modifica planul.','Open the report for correction to change the plan.')}</p>}</>}
+        <h2>{t('Aprobatori și stare','Approvers & status')}</h2>
+        {correctionAllowed && finance ? <>
+          <Field name={t('Motiv / comentariu obligatoriu','Required reason / comment')}><input value={reason} required minLength={3} onChange={e=>Reason(e.target.value)} placeholder={t('Minimum 3 caractere','At least 3 characters')}/></Field>
+          <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} onDirty={RoutingDirty} />
+          <div className="actions">
+            {['FINANCE_CORRECTION','FINANCE_REVIEW','READY_FOR_ERP','PENDING_VENDOR','PENDING_CARD_MATCH','MANAGER_REVIEW','REAPPROVAL_REQUIRED'].includes(r.state)&&(!selfFinance||r.state==='FINANCE_CORRECTION')&&
+              <button type="button" className="secondary" disabled={busy||!headerReady||routingDirty||reason.trim().length<3} onClick={()=>{if(window.confirm(t('Retrimiți decontul tuturor aprobatorilor?','Resubmit to all assigned approvers?')))change('/finance/reports/'+r.id+'/resubmit',{version:r.version,reason});}}>{t('Retrimite la aprobare','Resubmit for approval')}</button>}
+            {canForceApprove&&<button type="button" className="primary" disabled={busy||!headerReady||routingDirty||reason.trim().length<3} onClick={()=>{if(window.confirm(t('Confirmi aprobarea excepțională Finance în locul aprobatorilor restanți? Decizia și motivul vor fi înregistrate în istoric.','Confirm exceptional Finance approval in place of pending approvers? The decision and reason will be recorded.')))change('/finance/reports/'+r.id+'/force-approve',{version:r.version,reason});}}>{t('Aprobă excepțional (Finance)','Exceptional approval (Finance)')}</button>}
+            {financeDecisions&&['FINANCE_CORRECTION','FINANCE_REVIEW','READY_FOR_ERP','PENDING_VENDOR','PENDING_CARD_MATCH','MANAGER_REVIEW','REAPPROVAL_REQUIRED'].includes(r.state)&&
+              <button type="button" className="secondary" disabled={busy||routingDirty||reason.trim().length<3} onClick={()=>{if(window.confirm(t('Returnezi decontul angajatului pentru corecții?','Return the report to the employee for correction?')))action('return');}}>{t('Returnează angajatului','Return to employee')}</button>}
+            {financeDecisions&&['FINANCE_REVIEW','PENDING_VENDOR','PENDING_CARD_MATCH'].includes(r.state)&&
+              <button type="button" className="primary" disabled={busy||routingDirty||!headerReady} onClick={()=>action('complete')}>{t('Finalizează verificarea','Complete finance review')}</button>}
+          </div>
+          {routingDirty&&<small role="status">{t('Salvează planul înainte de schimbarea stării.','Save the plan before changing status.')}</small>}
+        </>:<p>{detail.managerName || detail.approvalRouting?.managerName || '—'}</p>}
       </section>}
       {financeWorkspace && !correctionAllowed && tab === 'expenses' && <p className="small muted">{t('Decont blocat pentru editare. Verifică starea exportului în ERP.','Report locked for editing. Check its ERP export status.')}</p>}
       {financeWorkspace && tab === 'expenses' && financeReview && headerReady && !editing && !financeIntake && !(detail.pendingIntake || []).length &&
@@ -2141,18 +2154,20 @@ function ReportDetail({
                       [t('Descriere','Description'),d.description || '—'],
                     ].map(([label,value])=><div key={label} className={label===t('Descriere','Description')?'lm-table-detail-wide':undefined}><dt>{label}</dt><dd>{value}</dd></div>)}
                   </dl>
+                  {editable&&!own&&headerReady&&<Field name={t('Motiv modificare bon','Receipt change reason')}><input required minLength={3} value={reason} onChange={e=>Reason(e.target.value)}/></Field>}
                   <div className="actions lm-detail-actions">
                     {originals.filter((o:Any)=>o.scan==='Clean').map((o:Any,index:number)=><a key={o.id} href={o.url} target="_blank" rel="noreferrer" className="secondary" title={o.name}><FileText size={16}/>{t('Original','Original')} {index+1}</a>)}
                     {editable && headerReady && <>
-                      {manualOcrOriginal && <button className="secondary" disabled={busy || !!editing || reason.trim().length<3}
+                      {manualOcrOriginal && <button className="secondary" disabled={busy || !!editing || (!own && reason.trim().length<3)}
                         onClick={async()=>{const prepared=await change(`/reports/${r.id}/lines/${l.id}/ocr-prepare`,{...version,documentId:manualOcrOriginal.id});if(prepared){HeaderEditing(false);FinancePreview(null);Editing(l);}}}><ScanLine size={16}/>{t('Activează OCR','Enable OCR')}</button>}
-                      <button className="secondary danger" title={t('Arhivează','Archive')} aria-label={t('Arhivează','Archive')} disabled={busy || !!editing}
+                      <button className="secondary danger" title={t('Arhivează','Archive')} aria-label={t('Arhivează','Archive')} disabled={busy || !!editing || (!own && reason.trim().length<3)}
                         onClick={()=>{if(window.confirm(t('Arhivezi această cheltuială?','Archive this expense?'))) change(`/reports/${r.id}/lines/${l.id}/archive`,version);}}><Archive size={16}/>{t('Arhivează','Archive')}</button>
                     </>}
                   </div>
                 </div>
               </td></tr>}
               {expenseDetailId===l.id && financeReview && !editing && financeWorkspace && <tr className="expense-finance-row finance-compact-exception"><td colSpan={expenseColumns}>
+                <Field name={t('Motiv excepție bon','Receipt exception reason')}><input required minLength={3} value={reason} onChange={e=>Reason(e.target.value)}/></Field>
                 <NativeSelect aria-label={t('Excepții bon ','Receipt exceptions ')+l.position} value="" disabled={busy || reason.trim().length<3}
                   onChange={e=>{const kind=e.target.value;if(kind && window.confirm(t('Confirmi această excepție pentru bon?','Confirm this receipt exception?'))) change(`/finance/reports/${r.id}/lines/${l.id}/disposition`,{...version,kind});}}>
                   <option value="">{t('Excepții Finance','Finance exceptions')}</option>
@@ -2191,6 +2206,7 @@ function ReportDetail({
                       </button>
                       <button
                         className="text-button"
+                        disabled={busy||reason.trim().length<3}
                         onClick={() =>
                           change(`/finance/reports/${r.id}/lines/${l.id}/disposition`, {
                             ...version,
@@ -2305,7 +2321,7 @@ function ReportDetail({
       {(!financeWorkspace || tab === 'history') && ((detail.comments || []).length > 0 || decision || finance) && <Comments detail={detail} t={t} run={run} refresh={refresh} allowed={decision || (finance && financeContextEdit)} />}
       {tab === 'history' && <RevisionComparison detail={detail} t={t} run={run} />}{' '}
       {tab === 'history' && <ReportJobs report={r} t={t} busy={busy} statusEnabled={statusEnabled} />}{' '}
-      {financeWorkspace && finance && !selfFinance && tab === 'history' && <section className="panel compact">{(!financeEditing || !correctionAllowed) && <Field name={t('Motiv blocare legală','Legal hold reason')}><input value={reason} onChange={e=>Reason(e.target.value)}/></Field>}<button className="secondary" disabled={busy||reason.trim().length<3} onClick={()=>change('/finance/reports/'+r.id+'/legal-hold',{...version,hold:!r.legalHold})}>{r.legalHold?t('Ridică blocarea legală','Release legal hold'):t('Aplică blocare legală','Apply legal hold')}</button></section>}
+      {financeWorkspace && finance && !selfFinance && tab === 'history' && <section className="panel compact">{<Field name={t('Motiv blocare legală','Legal hold reason')}><input value={reason} onChange={e=>Reason(e.target.value)}/></Field>}<button className="secondary" disabled={busy||reason.trim().length<3} onClick={()=>change('/finance/reports/'+r.id+'/legal-hold',{...version,hold:!r.legalHold})}>{r.legalHold?t('Ridică blocarea legală','Release legal hold'):t('Aplică blocare legală','Apply legal hold')}</button></section>}
       {tab === 'history' && (
         <section className="panel">
           <h2>{t('Istoric decont', 'Report history')}</h2>
@@ -2408,7 +2424,7 @@ function ReportDetail({
         decide={(kind:string, managerId:string)=>action(kind,managerId)} />}
       {!editing && !decision && financeDecisions && (!financeWorkspace || (tab === 'expenses' && ['FINANCE_REVIEW','READY_FOR_ERP'].includes(r.state))) && (
         <section data-ui-section="decision" className="panel decision-panel">
-          {(!financeWorkspace || decision) && <Field name={t('Motiv / observații', 'Reason / comments')}>
+          {<Field name={t('Motiv / observații (obligatoriu la returnare)', 'Reason / comments (required for return)')}>
             <Textarea
               value={reason}
               onChange={(e) => Reason(e.target.value)}

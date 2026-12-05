@@ -26,14 +26,14 @@ public static class FinanceApprovalPlan
             && !report.Lines.Any(l => !l.Archived && l.ApprovalManagerId != null);
         // Old decisions had no explicit assignment. They are valid only for
         // the legacy single-manager plan, never as approval of multiple owners.
-        return decisions.Where(d => d.ReportId == report.Id && d.Revision == report.Revision && d.Action == "approve")
+        return decisions.Where(d => d.ReportId == report.Id && d.Revision == report.Revision && (d.Action == "approve" || d.Action == "financeApprove"))
             .Select(d => d.ApprovalManagerId ?? (legacyPlan && required.Count == 1 ? required[0] : ""))
             .Where(id => required.Contains(id)).ToHashSet(StringComparer.Ordinal);
     }
 
     public static async Task<HashSet<string>> Approved(Db db, Report report) =>
         Approved(report, await db.Decisions.AsNoTracking().Where(d => d.ReportId == report.Id
-            && d.Revision == report.Revision && d.Action == "approve").ToListAsync());
+            && d.Revision == report.Revision && (d.Action == "approve" || d.Action == "financeApprove")).ToListAsync());
 
     public static async Task<bool> AllApproved(Db db, Report report, string? justApproved = null)
     {
@@ -120,7 +120,9 @@ public static class FinanceApprovalPlan
 
     public static async Task<object[]> Assignments(Db db, Report report, ClaimsPrincipal actor)
     {
-        var approved = await Approved(db, report);
+        var decisions = await db.Decisions.AsNoTracking().Where(d=>d.ReportId==report.Id && d.Revision==report.Revision).ToListAsync();
+        var approved = Approved(report, decisions);
+        var forced = decisions.Where(d=>d.Action=="financeApprove").Select(d=>d.ApprovalManagerId).ToHashSet();
         var permitted = await Authorized(db, report, actor);
         var required = Required(report);
         var names = await db.Users.Where(u=>required.Contains(u.Id)).ToDictionaryAsync(u=>u.Id,u=>u.Name);
@@ -132,6 +134,7 @@ public static class FinanceApprovalPlan
                 lineIds = lines.Select(l=>l.Id), positions = lines.Select(l=>l.Position),
                 total = Rules.Money(lines.Sum(l=>l.Final())),
                 approved = approved.Contains(id),
+                financeApproved = forced.Contains(id),
                 canApprove = (report.State is States.Manager or States.Reapproval) && permitted.Contains(id) && !approved.Contains(id)
             };
         }).ToArray();
@@ -163,7 +166,7 @@ public static class FinanceApprovalPlan
             var postedBatches=batches.Where(b=>b.State=="Posted").ToLookup(b=>b.ReportId);
             var activeExports=batches.ToLookup(b=>b.ReportId);
             var users=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.Name);
-            var approvals=(await db.Decisions.AsNoTracking().Where(d=>ids.Contains(d.ReportId) && d.Action=="approve")
+            var approvals=(await db.Decisions.AsNoTracking().Where(d=>ids.Contains(d.ReportId) && (d.Action=="approve" || d.Action=="financeApprove"))
                 .ToListAsync()).ToLookup(d=>d.ReportId);
             var closures=(await db.Audits.AsNoTracking().Where(a=>a.ReportId!=null && ids.Contains(a.ReportId.Value) && a.Action=="close")
                 .Select(a=>new {a.ReportId,a.At}).ToListAsync()).ToLookup(a=>a.ReportId);
@@ -235,8 +238,15 @@ public static class FinanceApprovalPlan
                 var report = await svc.Version(id,input.Version,c.User);
                 FinanceActor(report,c.User);
                 Guard.Reason(input.Reason);
-                Guard.Require(report.State == States.FinanceCorrection,"state",
-                    "Deschide decontul pentru corecție Finance.","Open the report for Finance correction.",409);
+                Guard.Require(States.FinanceCanCorrect(report.State) &&
+                    !await db.Batches.AnyAsync(b=>b.ReportId==id && (b.State=="Exported" || b.State=="Posted")),"state",
+                    "Decontul este blocat de starea ERP.","The report is locked by ERP status.",409);
+                if(report.State!=States.FinanceCorrection)
+                {
+                    svc.Snapshot(report,c.User);
+                    report.State=States.FinanceCorrection;
+                    svc.Log(c.User,id,"Report","FinanceCorrectionStarted",reason:input.Reason);
+                }
                 var employee = await users.FindByIdAsync(input.EmployeeId);
                 Guard.Require(employee != null && (employee.Id != Reports.Actor(c.User) || employee.Id == report.EmployeeId)
                     && await PlatformFeatures.Active(db,employee,DateOnly.FromDateTime(DateTime.UtcNow))
@@ -286,6 +296,54 @@ public static class FinanceApprovalPlan
                 Reports.Touch(report);
                 svc.Log(c.User,id,"Report","FinanceApprovalPlanChanged",before,new {report.EmployeeId,report.ManagerId,
                     report.ApprovalOverrideManagerId,lines=lines.Select(l=>new{l.Id,l.ApprovalManagerId}).ToArray()},input.Reason);
+                return Api.View(report);
+            }));
+        group.MapPost("/force-approve",async (Guid id,VersionRequest input,Db db,Reports svc,HttpContext c)=>
+            await Api.Atomic(db,c,input,async()=>
+            {
+                var report=await svc.Version(id,input.Version,c.User);
+                FinanceActor(report,c.User);
+                Guard.Require(report.EmployeeId!=Reports.Actor(c.User),"self_approval",
+                    "Nu îți poți aproba propriul decont.","You cannot approve your own report.",403);
+                Guard.Reason(input.Reason);
+                Guard.Require(report.State is States.Manager or States.Reapproval or States.FinanceCorrection,
+                    "state","Aprobarea excepțională este disponibilă pentru deconturile în aprobare sau corecție.",
+                    "Exceptional approval is available for reports awaiting approval or correction.",409);
+                Guard.Require(!await db.Batches.AnyAsync(b=>b.ReportId==id && (b.State=="Exported" || b.State=="Posted")),
+                    "batch","Există un export activ.","There is an active export.",409);
+                Reports.RequireHeader(report);
+                var route=await CostCenterRouting.Preview(db,report);
+                Guard.Require(route.Ready,route.ErrorCode??"approval_route",route.MessageRo??"Alege aprobatorul.",route.MessageEn??"Choose an approver.");
+                var before=report.State;
+                if(report.State==States.FinanceCorrection)
+                {
+                    report.ManagerId=route.ManagerId!;
+                    // Bind the exceptional decision to the current plan.
+                    svc.Snapshot(report,c.User);
+                }
+                else Guard.Require(route.ManagerId==report.ManagerId,"approval_route_changed",
+                    "Salvează planul actualizat de aprobatori înainte de aprobare.","Save the updated approval plan before approval.",409);
+                var issues=await svc.Validate(report);
+                Guard.Require(!issues.Any(x=>x.Blocking),"validation",Serialization.Write(issues),Serialization.Write(issues));
+                var required=Required(report);
+                Guard.Require(required.Count>0 && report.Lines.Any(l=>!l.Archived),"approval",
+                    "Decontul trebuie să conțină bonuri și aprobatori.","The report must contain receipts and approvers.");
+                var approved=await Approved(db,report);
+                var snapshot=db.Snapshots.Local.SingleOrDefault(s=>s.ReportId==id && s.Revision==report.Revision)
+                    ?? await db.Snapshots.SingleAsync(s=>s.ReportId==id && s.Revision==report.Revision);
+                var pending=required.Where(x=>!approved.Contains(x)).ToList();
+                Guard.Require(pending.Count>0,"approval","Nu există aprobări restante.","No pending approvals.");
+                foreach(var manager in pending)
+                    db.Decisions.Add(new Decision{ReportId=id,Revision=report.Revision,
+                        Actor=Reports.Actor(c.User),ApprovalManagerId=manager,Action="financeApprove",
+                        Reason=input.Reason!.Trim(),RevisionHash=snapshot.Hash});
+                report.State=States.Finance;
+                report.ApprovedPersonal=Rules.Personal(report);
+                Reports.Touch(report);
+                svc.Log(c.User,id,"Report","FinanceExceptionalApproval",before,
+                    new{report.State,report.Revision,approvers=pending},input.Reason);
+                await svc.EnsureVendorRequests(report);
+                await svc.Notify(report,report.EmployeeId,"approve");
                 return Api.View(report);
             }));
         group.MapPost("/resubmit",async (Guid id,VersionRequest input,Db db,Reports svc,HttpContext c)=>
