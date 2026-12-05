@@ -296,7 +296,7 @@ export function PostingPreview({ report, detail, t, run, finance, canDownloadTes
             {t('Actualizează previzualizarea', 'Refresh preview')}
           </button>
           {canDownloadTest&&data?.frozen&&data.batchId&&<a className="text-button" href={'/api/batches/'+data.batchId+'/xlsx'}>{t('Descarcă exportul salvat','Download saved export')}</a>}
-          {canDownloadTest&&!data?.frozen&&data?.rows?.length>0&&data.fingerprint&&!data.issues?.some((p:Any)=>p.blocking)&&['FINANCE_REVIEW','READY_FOR_ERP'].includes(report.state)&&
+          {canDownloadTest&&data&&!data.frozen&&data.rows?.length>0&&data.fingerprint&&!data.issues?.some((p:Any)=>p.blocking)&&['FINANCE_REVIEW','READY_FOR_ERP'].includes(report.state)&&
             <a className="secondary text-button" title={t('Nu schimbă starea. Nu importa în ERP.','Does not change status. Do not import into ERP.')} href={'/api/reports/'+report.id+'/erp-preview/xlsx?'+new URLSearchParams({version:String(report.version),fingerprint:data.fingerprint})}>{t('Descarcă XLSX de test','Download test XLSX')}</a>}
         </div>
       </div>

@@ -2369,7 +2369,7 @@ function ReportDetail({
             detail={detail}
             t={t}
             run={run}
-            finance={finance && !selfFinance && financeContextEdit}
+            finance={finance && !selfFinance && (financeContextEdit || r.state==='READY_FOR_ERP')}
             canDownloadTest={finance}
             canGenerateExport={finance && !selfFinance && !own}
             refresh={refresh}
