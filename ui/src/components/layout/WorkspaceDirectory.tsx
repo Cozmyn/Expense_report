@@ -2,7 +2,8 @@ import { useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ArrowUpRight, ArrowLeft, ArrowLeftRight, Building2, FileText, WalletCards, ChartNoAxesCombined, ShieldCheck, Settings, Users, Upload, Network, Clock, Database, ListChecks, Mail, Bell, Activity, ScanLine, Car, Percent, Store, Search, X, type LucideIcon } from 'lucide-react';
 import { Input } from '../ui/input';
 import { routePath } from '../../routes.mjs';
-import { accessibleWorkspaceEntries, administrationGroups, financeSettingsIds, relatedWorkspaceEntries, workspaceMatches, type WorkspaceEntry } from '../../workspaceCatalog.mjs';
+import { navigationMatches } from './workspaceNavigation.mjs';
+import { accessibleWorkspaceEntries, financeSettingsIds, relatedWorkspaceEntries, workspaceMatches, workspaceHub, workspaceHubSections, workspaceDestinationLabel, type WorkspaceEntry } from '../../workspaceCatalog.mjs';
 type Translate=(ro:string,en:string)=>string;
 type Navigation={t:Translate;roles:string[];page:string;onNavigate:(page:string)=>void};
 const icons:Record<string,LucideIcon>={ledger:Building2,supplier:Store,posting:FileText,card:WalletCards,chart:ChartNoAxesCombined,audit:ShieldCheck,admin:Settings,users:Users,import:Upload,organization:Network,owner:Building2,clock:Clock,database:Database,rules:ListChecks,settings:Settings,currency:ArrowLeftRight,vehicle:Car,tax:Percent,mail:Mail,bell:Bell,activity:Activity,scan:ScanLine};
@@ -20,32 +21,47 @@ function Destination({entry,t,onNavigate}: {entry:WorkspaceEntry;t:Translate;onN
   const Icon=icons[entry.icon]||FileText;
   return <WorkspaceLink id={entry.id} onNavigate={onNavigate} className="lm-workspace-destination">
     <span className="lm-workspace-destination-icon"><Icon size={22} aria-hidden="true"/></span>
-    <span className="lm-workspace-destination-copy"><strong>{t(...entry.label)}</strong><small>{t(...entry.description)}</small></span>
+    <span className="lm-workspace-destination-copy"><strong>{t(...workspaceDestinationLabel(entry))}</strong><small>{t(...entry.description)}</small></span>
     <ArrowUpRight size={17} aria-hidden="true" className="lm-workspace-destination-arrow"/>
   </WorkspaceLink>;
 }
 export function WorkspaceContextNav({t,roles,page,onNavigate}:Navigation){
-  const related=relatedWorkspaceEntries(page,roles);
-  const admin=roles.includes('Admin')&&(page==='administration'||administrationGroups.some(group=>group.id!=='controls'&&group.ids.includes(page)));
-  if(!related.length&&!admin)return null;
   if(page==='administration')return null;
-  return <nav className="lm-workspace-context" aria-label={t('Navigare în spațiul de lucru','Workspace navigation')}>
+  const hub=workspaceHub(page,roles);
+  // Finance and Auditor use grouped links on their existing home routes.
+  // Keep all destinations visible in page content, with no third click.
+  const fullHub=hub==='finance'||hub==='finance-overview';
+  const sections=fullHub?workspaceHubSections(hub,roles):[];
+  const admin=hub==='administration';
+  const related=admin?relatedWorkspaceEntries(page,roles):[];
+  const links=(entries:WorkspaceEntry[])=>entries.map(entry=>{
+    const Icon=icons[entry.icon]||FileText;
+    return <WorkspaceLink key={entry.id} id={entry.id} current={page===entry.id}
+      onNavigate={onNavigate} className="lm-workspace-context-link">
+      <Icon size={17} aria-hidden="true"/><span>{t(...workspaceDestinationLabel(entry))}</span>
+    </WorkspaceLink>;
+  });
+  if(!fullHub&&!admin)return null;
+  return <nav className="lm-workspace-context" aria-label={t('Navigare în spațiul de lucru','Workspace navigation')} data-workspace-hub={hub}>
     {admin&&<WorkspaceLink id="administration" onNavigate={onNavigate} className="lm-workspace-context-home">
       <ArrowLeft size={17} aria-hidden="true"/>{t('Centru de administrare','Administration centre')}
     </WorkspaceLink>}
-    {related.length>1&&page!=='finance-settings'&&<div className="lm-workspace-context-links">
-      {related.map(entry=>{const Icon=icons[entry.icon]||FileText;return <WorkspaceLink key={entry.id} id={entry.id}
-        current={page===entry.id} onNavigate={onNavigate} className="lm-workspace-context-link">
-        <Icon size={17} aria-hidden="true"/><span>{t(...entry.label)}</span>
-      </WorkspaceLink>;})}
+    {fullHub&&<div className="lm-hub-sections">
+      {sections.map(section=><div className="lm-hub-section" key={section.id} role="group" aria-label={t(...section.title)}>
+        <span className="lm-hub-section-title" aria-hidden="true">{t(...section.title)}</span>
+        <div className="lm-hub-section-links">{links(section.entries)}</div>
+      </div>)}
     </div>}
+    {admin&&related.length>1&&page!=='finance-settings'&&<div className="lm-workspace-context-links">{links(related)}</div>}
   </nav>;
 }
+
 export function AdministrationDirectory({t,roles,onNavigate}:Omit<Navigation,'page'>){
   const [query,Query]=useState('');
   const inputRef=useRef<HTMLInputElement>(null);
   const id=useId();
-  const groups=administrationGroups.map(group=>({...group,entries:accessibleWorkspaceEntries(group.ids,roles).filter(entry=>workspaceMatches(entry,query))})).filter(group=>group.entries.length>0);
+  const groups=workspaceHubSections('administration',roles).map(group=>({...group,entries:group.entries.filter(entry=>
+    workspaceMatches(entry,query)||navigationMatches(entry.id,workspaceDestinationLabel(entry).join(' '),query))})).filter(group=>group.entries.length>0);
   const count=groups.reduce((sum,group)=>sum+group.entries.length,0);
   return <section className="lm-admin-directory">
     <div className="lm-admin-directory-hero">
@@ -65,7 +81,7 @@ export function AdministrationDirectory({t,roles,onNavigate}:Omit<Navigation,'pa
     </div>
     {groups.length===0&&<div className="panel lm-directory-empty"><Search size={28} aria-hidden="true"/><h2>{t('Nicio activitate găsită','No matching tasks')}</h2><p>{t('Schimbă termenul de căutare sau șterge filtrul.','Change your search or clear the filter.')}</p></div>}
     {groups.map(group=><section className="lm-directory-group" key={group.id} aria-label={t(...group.title)}>
-      <div className="lm-directory-group-heading"><h2>{t(...group.title)}</h2><p>{t(...group.description)}</p></div>
+      <div className="lm-directory-group-heading"><h2>{t(...group.title)}</h2>{group.description&&<p>{t(...group.description)}</p>}</div>
       <div className="lm-directory-grid">{group.entries.map(entry=><Destination key={entry.id} entry={entry} t={t} onNavigate={onNavigate}/>)}</div>
     </section>)}
   </section>;

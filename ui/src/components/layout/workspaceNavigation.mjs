@@ -1,10 +1,9 @@
 import { canVisit } from '../../routes.mjs';
-import { workspaceEntries } from '../../workspaceCatalog.mjs';
+import { workspaceEntries, workspaceEntry, workspaceHub, workspaceDestinationLabel } from '../../workspaceCatalog.mjs';
+import { vocabulary } from '../../i18n.mjs';
 
-// Mechanical extraction of the old sidebar. This preparatory PR does not
-// change any label, icon, order, group, search threshold or destination.
-// A later reviewed UI PR can group roots differently without changing the
-// complete authorized destination set.
+// Original sidebar registry retained as the complete destination and search
+// reference. Only the displayed root list is grouped into real-route hubs.
 const rootEntries = Object.freeze([
   {
     "id": "dashboard",
@@ -183,81 +182,69 @@ const rootEntries = Object.freeze([
     ]
   }
 ]);
+const navLabel=key=>vocabulary.navigation[key];
 const rootGroups = Object.freeze([
-  {
-    "title": [
-      "Zilnic",
-      "Everyday tasks"
-    ],
-    "ids": [
-      "dashboard",
-      "reports",
-      "approvals",
-      "finance",
-      "finance-suppliers",
-      "cards"
-    ]
-  },
-  {
-    "title": [
-      "Analiză și control",
-      "Insights & controls"
-    ],
-    "ids": [
-      "finance-overview",
-      "reporting",
-      "posting",
-      "audit"
-    ]
-  },
-  {
-    "title": [
-      "Administrare",
-      "Administration"
-    ],
-    "ids": [
-      "administration",
-      "settings",
-      "imports",
-      "users",
-      "assignments",
-      "delegations"
-    ]
-  },
-  {
-    "title": [
-      "Reguli și sistem",
-      "Rules & system"
-    ],
-    "ids": [
-      "email-settings",
-      "finance-settings",
-      "erp-settings",
-      "policy-settings",
-      "jobs"
-    ]
-  },
-  {
-    "title": [
-      "Contul meu",
-      "My account"
-    ],
-    "ids": [
-      "profile"
-    ]
-  }
+  {title:navLabel('group-everyday'),ids:['dashboard','reports','approvals']},
+  {title:navLabel('group-insights'),ids:['reporting']},
+  {title:navLabel('group-workspaces'),ids:['finance','administration','finance-overview']},
+  {title:navLabel('group-account'),ids:['profile']},
 ]);
+function hubLabel(entry) {
+  return ['administration','finance-overview'].includes(entry.id)?navLabel(entry.id):entry.label;
+}
 export function buildNavigation(roles) {
-  const roots = rootEntries.filter(entry => canVisit({page:entry.id},roles));
-  const children = workspaceEntries.filter(entry =>
+  // Retain every original permitted route and its previous label in the
+  // searchable registry. Reducing the rail must not reduce quick access.
+  const legacyRoots = rootEntries.filter(entry => canVisit({page:entry.id},roles));
+  const dedicated = workspaceEntries.filter(entry =>
     entry.parent!==entry.id && canVisit({page:entry.id},roles));
+  const allEntries = [
+    ...legacyRoots.map(entry=>({...entry,searchLabel:[...entry.label,...hubLabel(entry)].join(' ')})),
+    ...dedicated.map(entry=>({id:entry.id,icon:'ArrowUpRight',
+      label:workspaceDestinationLabel(entry),searchLabel:[...entry.label,...workspaceDestinationLabel(entry)].join(' ')})),
+  ];
+  const roots = legacyRoots.filter(entry=>{
+    const hub=workspaceHub(entry.id,roles);
+    return !hub||hub===entry.id;
+  }).map(entry=>({...entry,label:hubLabel(entry)}));
+  const rootIds=new Set(roots.map(entry=>entry.id));
+  const children=workspaceEntries.filter(entry=>
+    !rootIds.has(entry.id)&&canVisit({page:entry.id},roles));
   return {
     roots,
-    groups: rootGroups.map(group=>({title:group.title,ids:group.ids})),
+    groups:rootGroups.map(group=>({title:group.title,ids:group.ids})),
     children,
-    destinations: [...roots.map(entry=>entry.id),...children.map(entry=>entry.id)],
-    searchEnabled: roots.length >= 7,
+    allEntries,
+    destinations:allEntries.map(entry=>entry.id),
+    legacyRootCount:legacyRoots.length,
+    // Preserve the previous availability of search even when the sidebar
+    // becomes shorter. Search still returns a single real destination.
+    searchEnabled:legacyRoots.length>=7,
   };
+}
+export function searchNavigation(model,query) {
+  if(!String(query??'').trim())return [];
+  return model.allEntries.filter(entry=>
+    navigationMatches(entry.id,entry.searchLabel+' '+entry.label.join(' '),query));
+}
+export function navigationActiveRoot(page,roles,workspace) {
+  if(page==='detail')return workspace==='finance'&&canVisit({page:'finance'},roles)?'finance':'reports';
+  return workspaceHub(page,roles)||page;
+}
+export function navigationPageLabel(page) {
+  const special=navLabel('page-'+page);
+  if(special)return special;
+  const entry=workspaceEntry(page);
+  return entry?workspaceDestinationLabel(entry):rootEntries.find(entry=>entry.id===page)?.label||navLabel('workspace');
+}
+export function navigationTrail(page,roles,workspace,reportNumber) {
+  const active=navigationActiveRoot(page,roles,workspace);
+  const title=page==='detail'&&reportNumber?[reportNumber,reportNumber]:navigationPageLabel(page);
+  const root=buildNavigation(roles).roots.find(entry=>entry.id===active);
+  const parts=[{id:null,label:navLabel('workspace')}];
+  if(root&&active!==page)parts.push({id:root.id,label:root.label});
+  parts.push({id:null,label:title});
+  return parts;
 }
 
 // Presentation only. Callers must supply the already authorized navigation.

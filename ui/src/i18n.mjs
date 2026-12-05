@@ -139,6 +139,108 @@ export function eventTitle(code,t) {
   return pick(eventLabels,String(code??'').split(':')[0],t,t('Altă acțiune înregistrată','Other recorded action'));
 }
 export const vocabulary = {
+  navigation:{
+    "finance": [
+      "Finance",
+      "Finance"
+    ],
+    "administration": [
+      "Administrare",
+      "Administration"
+    ],
+    "finance-overview": [
+      "Status și audit",
+      "Status & audit"
+    ],
+    "finance-activities": [
+      "Activități",
+      "Activities"
+    ],
+    "finance-suppliers": [
+      "Furnizori",
+      "Suppliers"
+    ],
+    "finance-cards": [
+      "Carduri",
+      "Cards"
+    ],
+    "finance-accounting": [
+      "Contabilitate",
+      "Accounting"
+    ],
+    "finance-status": [
+      "Status",
+      "Status"
+    ],
+    "admin-people": [
+      "Persoane",
+      "People"
+    ],
+    "admin-configuration": [
+      "Date și reguli",
+      "Data & rules"
+    ],
+    "admin-finance": [
+      "Financiar și ERP",
+      "Finance & ERP"
+    ],
+    "admin-communication": [
+      "Sistem",
+      "System"
+    ],
+    "admin-controls": [
+      "Monitorizare și control",
+      "Monitoring & control"
+    ],
+    "card-exceptions": [
+      "Excepții bancare",
+      "Bank exceptions"
+    ],
+    "group-everyday": [
+      "Zilnic",
+      "Everyday tasks"
+    ],
+    "group-insights": [
+      "Analiză",
+      "Insights"
+    ],
+    "group-workspaces": [
+      "Spații de lucru",
+      "Workspaces"
+    ],
+    "group-account": [
+      "Contul meu",
+      "My account"
+    ],
+    "search-results": [
+      "Rezultatele căutării",
+      "Search results"
+    ],
+    "breadcrumb": [
+      "Fir de navigare",
+      "Breadcrumb"
+    ],
+    "workspace": [
+      "Spațiu de lucru",
+      "Workspace"
+    ],
+    "page-detail": [
+      "Detalii decont",
+      "Report details"
+    ],
+    "page-forbidden": [
+      "Acces indisponibil",
+      "Access unavailable"
+    ],
+    "page-not-found": [
+      "Pagina nu există",
+      "Page not found"
+    ],
+    "page-workspace-unavailable": [
+      "Date indisponibile",
+      "Data unavailable"
+    ]
+  },
   tableDensity:{compact:['Tabele compacte','Compact tables'],scroll:['Tabel cu derulare','Scrollable table']},
   status:{
     DRAFT:['Ciornă','Draft'], MANAGER_REVIEW:['La manager','Manager review'], REJECTED:['Respins','Rejected'],
