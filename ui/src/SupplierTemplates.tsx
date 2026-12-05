@@ -5,7 +5,6 @@ import { Field } from './Fields';
 import { Input } from './components/ui/input';
 import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
-import { WorkspaceArtwork } from './components/ui/WorkspaceArtwork';
 type Any=Record<string,any>;
 const supplierKey=(value:string)=>value.trim().replace(/^RO\s*/i,'').replace(/\s/g,'');
 
@@ -77,7 +76,7 @@ export default function SupplierTemplates({t,run}:Any){
   const sourceResult=workspacePageWindow(samples.filter(item=>workspaceTextMatches([item.bundle,...(Array.isArray(item.fields)?item.fields:[])],sampleQuery)),samplePage,20);
   return <section data-ui-workflow="supplier-templates" className="panel supplier-template-manager lm-final-flow">
     <div className="section-heading lm-final-section-heading"><div><h2><ScanLine size={22} aria-hidden="true"/>{t('Șabloane OCR versionate ale furnizorilor','Versioned supplier OCR layouts')}</h2>
-      <p className="muted">{t('Un layout poate avea versiuni distincte pentru filiale, facturi sau case de marcat. Dezactivarea păstrează istoricul.','A layout can have separate revisions for branches, invoices or cash registers. Disabling preserves history.')}</p></div><WorkspaceArtwork kind="receipt"/></div>
+      <p className="muted">{t('Un layout poate avea versiuni distincte pentru filiale, facturi sau case de marcat. Dezactivarea păstrează istoricul.','A layout can have separate revisions for branches, invoices or cash registers. Disabling preserves history.')}</p></div></div>
     {error&&<p role="alert" className="issue warning">{error}</p>}
     {feedback&&<p role="status" className="success"><CheckCircle2 size={18} aria-hidden="true"/>{feedback}</p>}
     {versionsFailed&&<p role="status" className="issue warning">{t('Citirea șabloanelor a eșuat. Modificările sunt blocate până la o citire reușită.','Layout read failed. Changes are blocked until a successful read.')}</p>}

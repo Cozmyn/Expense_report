@@ -12,3 +12,5 @@
 .lm-field-error { display:block;color:var(--lm-danger);font-size:var(--font-secondary);font-weight:600;overflow-wrap:anywhere; }
 .lm-field-invalid .field-label-row label { color:var(--lm-danger); }
 @media(forced-colors:active){.lm-field-invalid :is(input,textarea,select),.lm-field-invalid .role-picker{outline:2px solid CanvasText;}.lm-field-error{color:CanvasText;}}
+
+.lm-field-invalid input[type=checkbox],.lm-field-invalid input[type=radio] { outline:2px solid var(--lm-danger); outline-offset:3px; }
