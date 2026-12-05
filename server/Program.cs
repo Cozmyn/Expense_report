@@ -87,7 +87,7 @@ builder.Services.AddDbContext<Db>(o =>
 builder
     .Services.AddIdentity<User, IdentityRole>(o =>
     {
-        o.Password.RequiredLength = 12;
+        o.Password.RequiredLength = 8;
         o.Lockout.MaxFailedAccessAttempts = 5;
         o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         o.User.RequireUniqueEmail = true;
@@ -561,12 +561,7 @@ app.MapPost(
         {
             var u = await users.FindByIdAsync(Reports.Actor(c.User));
             var result = await users.ChangePasswordAsync(u!, i.Current, i.New);
-            Guard.Require(
-                result.Succeeded,
-                "password",
-                "Parola nu respectă politica sau parola actuală este incorectă.",
-                "Password policy failed or current password is incorrect."
-            );
+            AccountValidation.RequireIdentity(result);
             u!.ChangePassword = false;
             await users.UpdateAsync(u);
             reports.Log(c.User, null, "Authentication", "PasswordChanged");

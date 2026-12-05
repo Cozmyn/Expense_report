@@ -40,7 +40,6 @@ import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPane
 import { Breadcrumbs } from './components/layout/Breadcrumbs';
 import { AdministrationDirectory, FinanceSettingsDirectory, WorkspaceContextNav } from './components/layout/WorkspaceDirectory';
 import { workspaceParent, workspaceEntry, workspaceEntries } from './workspaceCatalog.mjs';
-import { WorkspaceGuide } from './components/layout/WorkspaceGuide';
 import { WorkspaceArtwork } from './components/ui/WorkspaceArtwork';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
@@ -102,6 +101,7 @@ import './styles/smart-data-v2.css';
 import './styles/receipt-workbench-v2.css';
 import './styles/operations-workspaces-v2.css';
 import './styles/final-experience-v2.css';
+import './styles/focused-forms.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
@@ -581,8 +581,8 @@ function App() {
           <h2>{t('Alege o parolă nouă', 'Choose a new password')}</h2>
           <p>
             {t(
-              'Minimum 12 caractere, cu majuscule, minuscule, cifre și simboluri.',
-              'At least 12 characters, with uppercase, lowercase, numbers and symbols.',
+              'Minimum 8 caractere, cu majuscule, minuscule, cifre și simboluri.',
+              'At least 8 characters, with uppercase, lowercase, numbers and symbols.',
             )}
           </p>
           <Field name={t('Parola temporară', 'Temporary password')}>
@@ -598,7 +598,7 @@ function App() {
             <input
               type="password"
               autoComplete="new-password"
-              minLength={12}
+              minLength={8}
               value={newPassword}
               onChange={(e) => NP(e.target.value)}
               required
@@ -958,7 +958,6 @@ function App() {
             <button type="button" className="secondary" disabled={busy} onClick={()=>run(()=>refresh(route.reportId))}>{t('Actualizează decontul','Refresh report')}</button></div>
           </section>}
           {page !== 'forbidden' && page !== 'not-found' && <WorkspaceContextNav t={t} roles={me.roles} page={page} onNavigate={P}/>}
-          {!sessionExpired&&page!=='detail'&&<WorkspaceGuide key={page} page={page} t={t}/>}
           {page === 'administration' && <AdministrationDirectory t={t} roles={me.roles} onNavigate={P}/>}
           {page === 'posting' && role('Finance') && (
             <PostingDashboard t={t} run={run} open={open} />
@@ -984,7 +983,6 @@ function App() {
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
                   <p>{overviewDescription}</p>
                 </div>
-                <WorkspaceArtwork kind="overview" className="lm-page-header-art"/>
                 {role('Employee') && (
                   <button
                     className="primary"
@@ -1120,7 +1118,6 @@ function App() {
                             'Find and track available reports. Open a report for details.')}
                   </p>
                 </div>
-                <WorkspaceArtwork kind={page==='approvals'?'approval':page==='finance'?'finance':'receipt'} className="lm-page-header-art"/>
                 {role('Employee') && page === 'reports' && (
                   <button
                     className="primary"
@@ -1702,7 +1699,6 @@ function ReportDetail({
           )}
         </div>}
       </PageHeader>
-      {!editing&&!headerSetup&&<WorkspaceGuide key={r.id+':'+tab} page="detail" t={t}/>}
       {financeWorkspace && !editing && <section className="report-next-step finance-current-step" aria-label={t('Stare și următorul pas','Status and next step')}>
         <div>
           <strong>{financeStateLabel(r.state,t)}</strong>

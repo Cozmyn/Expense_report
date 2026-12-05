@@ -98,12 +98,7 @@ public static class PasswordRecovery
                         );
                     }
                     var result = await users.ResetPasswordAsync(user!, token, i.Password);
-                    Guard.Require(
-                        result.Succeeded,
-                        "reset",
-                        "Link invalid/expirat sau parola nu respectă politica.",
-                        "Invalid/expired link or password policy failed."
-                    );
+                    AccountValidation.RequireIdentity(result);
                     user!.ChangePassword = false;
                     await users.UpdateAsync(user);
                     await db.Sessions.Where(s => s.UserId == user.Id).ExecuteDeleteAsync();

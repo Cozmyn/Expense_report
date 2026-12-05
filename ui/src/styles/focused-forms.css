@@ -1,0 +1,14 @@
+/* A single active editor, at the full workspace width. No change to report
+   and receipt layouts or evidence panes. */
+.admin-users-layout,.admin-users-layout.has-editor,.master-data-panel,.profile-layout { grid-template-columns:minmax(0,1fr); align-items:start; }
+.admin-users-layout > .admin-users-list,.admin-users-layout > .admin-users-editor,.master-data-panel > .queue { border:0;padding:0;min-width:0;width:100%; }
+.admin-users-layout .admin-users-editor { grid-column:1/-1; }
+.admin-users-layout .account-fields > .form-grid,.master-data-panel .form-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); }
+.admin-users-layout .role-picker { display:flex;flex-wrap:wrap;gap:8px 18px; }
+.admin-users-layout .role-picker label { min-height:44px;display:inline-flex;align-items:center;gap:8px; }
+.lm-field-invalid { min-width:0; }
+.lm-field-invalid :is(input,textarea,select):not([type=checkbox]):not([type=radio]),.lm-field-invalid .role-picker { border:2px solid var(--lm-danger); background:var(--lm-danger-surface); }
+.lm-field-invalid .role-picker { padding:8px;border-radius:var(--lm-control-radius); }
+.lm-field-error { display:block;color:var(--lm-danger);font-size:var(--font-secondary);font-weight:600;overflow-wrap:anywhere; }
+.lm-field-invalid .field-label-row label { color:var(--lm-danger); }
+@media(forced-colors:active){.lm-field-invalid :is(input,textarea,select),.lm-field-invalid .role-picker{outline:2px solid CanvasText;}.lm-field-error{color:CanvasText;}}

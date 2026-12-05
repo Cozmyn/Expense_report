@@ -26,13 +26,7 @@ public static class Admin
         "notificationRules",
     ];
 
-    static void Identity(IdentityResult result) =>
-        Guard.Require(
-            result.Succeeded,
-            "identity",
-            "Datele contului sau parola nu respectă politica: " + string.Join(", ", result.Errors.Select(e => e.Code)),
-            "Account or password policy failed: " + string.Join(", ", result.Errors.Select(e => e.Code))
-        );
+    static void Identity(IdentityResult result) => AccountValidation.RequireIdentity(result);
 
     private static async Task<string> EmployeeCostCenter(string? code, Db db)
     {
@@ -105,13 +99,10 @@ public static class Admin
                     i,
                     async () =>
                     {
-                        Guard.Require(i.Roles.All(Roles.Contains), "role", "Rol invalid.", "Invalid role.");
-                        Guard.Require(
-                            !string.IsNullOrWhiteSpace(i.Name) && !string.IsNullOrWhiteSpace(i.Email),
-                            "user",
-                            "Numele și emailul sunt obligatorii.",
-                            "Name and email are required."
-                        );
+                        Guard.Require(i.Roles.Length > 0 && i.Roles.All(Roles.Contains), "role", "Roluri: selectează cel puțin un rol valid.", "Roles: select at least one valid role.");
+                        Guard.Require(!string.IsNullOrWhiteSpace(i.Name), "user_name", "Nume complet: completează numele.", "Full name: enter the name.");
+                        Guard.Require(System.Net.Mail.MailAddress.TryCreate(i.Email, out _), "user_email", "E-mail: introdu o adresă validă.", "Email: enter a valid address.");
+                        Guard.Require(!string.IsNullOrWhiteSpace(i.Username), "user_identifier", "Cod Worker / utilizator: completează codul.", "Worker code / username: enter the code.");
                         await Manager(i.ManagerId, um);
                         var u = new User
                         {
@@ -163,7 +154,9 @@ public static class Admin
                         var u =
                             await um.FindByIdAsync(id)
                             ?? throw new DomainException("user", "Cont inexistent.", "Account not found.", 404);
-                        Guard.Require(i.Roles.All(Roles.Contains), "role", "Rol invalid.", "Invalid role.");
+                        Guard.Require(i.Roles.Length > 0 && i.Roles.All(Roles.Contains), "role", "Roluri: selectează cel puțin un rol valid.", "Roles: select at least one valid role.");
+                        Guard.Require(!string.IsNullOrWhiteSpace(i.Name), "user_name", "Nume complet: completează numele.", "Full name: enter the name.");
+                        Guard.Require(System.Net.Mail.MailAddress.TryCreate(i.Email, out _), "user_email", "E-mail: introdu o adresă validă.", "Email: enter a valid address.");
                         Guard.Reason(i.Reason);
                         Guard.Require(
                             id != Reports.Actor(c.User) || i.Active && i.Roles.Contains("Admin"),

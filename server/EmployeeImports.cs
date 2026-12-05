@@ -207,12 +207,7 @@ public static class EmployeeImports
                             };
                             var password = input.TemporaryPassword;
                             var result = await users.CreateAsync(user, password);
-                            Guard.Require(
-                                result.Succeeded,
-                                "identity",
-                                "Importul nu respectă politica conturilor.",
-                                "Import violates account policy."
-                            );
+                            AccountValidation.RequireIdentity(result, "temporary_password");
                             result = await users.AddToRoleAsync(user, row.Role);
                             Guard.Require(
                                 result.Succeeded,

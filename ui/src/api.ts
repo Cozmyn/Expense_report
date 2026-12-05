@@ -87,7 +87,7 @@ function handleExpiredSession(path: string, status: number): boolean {
   return expired;
 }
 export class LocalizedRequestError extends Error {
-  constructor(public readonly ro:string,public readonly en:string){super(translate(ro,en));this.name='LocalizedRequestError';}
+  constructor(public readonly ro:string,public readonly en:string,public readonly code?:string){super(translate(ro,en));this.name='LocalizedRequestError';}
 }
 export function localizeRequestError(error:unknown,t:(ro:string,en:string)=>string=translate):string{
   if(error instanceof LocalizedRequestError)return t(error.ro,error.en);
@@ -96,7 +96,8 @@ export function localizeRequestError(error:unknown,t:(ro:string,en:string)=>stri
   return requestErrorMessage(null,503,t);
 }
 function problemError(problem:unknown,status:number){
-  return new LocalizedRequestError(requestErrorMessage(problem,status,(ro)=>ro),requestErrorMessage(problem,status,(_ro,en)=>en));
+  const code=problem&&typeof problem==='object'&&'code' in problem&&typeof problem.code==='string'?problem.code:undefined;
+  return new LocalizedRequestError(requestErrorMessage(problem,status,(ro)=>ro),requestErrorMessage(problem,status,(_ro,en)=>en),code);
 }
 function expiredSessionError(){
   return new LocalizedRequestError('Sesiunea a expirat. Autentifică-te din nou.','Session expired. Sign in again.');
