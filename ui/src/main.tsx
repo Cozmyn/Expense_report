@@ -142,6 +142,13 @@ function App() {
     [showNotices, SN] = useState(false),
     [sessionExpired, SessionExpired] = useState(false);
   const [inboxStale, InboxStale] = useState(false);
+  const [workspaceReady, WorkspaceReady] = useState(false);
+  const [workspaceReadFailed, WorkspaceReadFailed] = useState(false);
+  const [detailReadAttempt, DetailReadAttempt] = useState(0);
+  const [detailStale, DetailStale] = useState(false);
+  const workspaceReadSequence = useRef(0);
+  const pendingWork = useRef(0);
+  const creatingReport = useRef(false);
   const [compactSidebar, CompactSidebar] = useState(false);
   const [navigationQuery, NavigationQuery] = useState('');
   const [overviewChartFilter, OverviewChartFilter] = useState<ChartSelection | null>(null);
@@ -169,15 +176,21 @@ function App() {
   // persisting employee search data in browser storage.
   const [financeQueueView, FinanceQueueView] = useState('active');
   const resumeAfterLogin = useRef<{ userId: string } | null>(null);
-  const page = me && !canVisit(route, me.roles) ? 'forbidden' : route.page;
+  const routePage = me && !canVisit(route, me.roles) ? 'forbidden' : route.page;
+  // A failed initial read is not an empty set of reports or master data.
+  // Keep the intended URL and authorization; permit account settings and retry.
+  const page = workspaceReadFailed&&!workspaceReady&&!['profile','forbidden','not-found'].includes(routePage)
+    ? 'workspace-unavailable' : routePage;
   const acceptRoute = (next: AppRoute) => {
     if (routeRef.current.reportId !== next.reportId || next.page !== 'detail') {
       D(null);
       DetailError('');
+      DetailStale(false);
     }
     routeRef.current = next;
     Route(next);
     E('');
+    N('');
     NavigationQuery('');
     OverviewChartFilter(null);
     Mobile(false);
@@ -211,27 +224,35 @@ function App() {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [navigationPath]);
   useEffect(() => {
-    if (!me || me.changePassword || page !== 'detail' || !route.reportId) return;
+    if (!me || me.changePassword || page !== 'detail' || !route.reportId || sessionExpired) return;
+    const controller=new AbortController();
     let active = true;
     const id = route.reportId;
     const epoch = authEpoch.current;
     DetailError('');
-    api('/reports/' + id).then(result => {
-      if (active && epoch === authEpoch.current && routeRef.current.reportId === id) D(result);
+    api('/reports/' + id,'GET',undefined,{signal:controller.signal}).then(result => {
+      if (active && epoch === authEpoch.current && routeRef.current.reportId === id) {D(result);DetailStale(false);}
     }).catch(error => {
       if (active && epoch === authEpoch.current && routeRef.current.reportId === id) {
         D(null);
         DetailError(error instanceof Error?error:localizeRequestError(error,t));
       }
     });
-    return () => {active = false;};
-  }, [me?.id, me?.changePassword, page, route.reportId]);
+    return () => {active = false;controller.abort();};
+  }, [me?.id, me?.changePassword, page, route.reportId,detailReadAttempt,sessionExpired]);
   useEffect(() => {
     if (!me || me.changePassword || page === 'forbidden' || page === 'not-found') return;
     const canonical = routePath(route);
     if (window.location.pathname !== canonical)
       window.history.replaceState(window.history.state, '', canonical);
   }, [me?.id, me?.changePassword, route, page]);
+  // Meaningful browser tab titles, without including personal report purpose.
+  useEffect(()=>{
+    const named=workspaceEntry(routePage);
+    const titles:Record<string,[string,string]>={dashboard:['Privire de ansamblu','Overview'],reports:['Deconturi','Expense reports'],approvals:['Aprobări','Approvals'],reporting:['Raportare','Reporting'],profile:['Profilul meu','My profile'],detail:['Detalii decont','Report details'],forbidden:['Acces indisponibil','Access unavailable'],'not-found':['Pagina nu există','Page not found']};
+    const title=!me?t('Autentificare','Sign in'):me.changePassword?t('Schimbare parolă','Password change'):named?t(...named.label):titles[routePage]?t(...titles[routePage]):t('Spațiu de lucru','Workspace');
+    document.title=title+' · decont';
+  },[routePage,lang,me?.id,me?.changePassword]);
   const mobileMenuOpen = useRef<HTMLButtonElement>(null);
   const mobileMenuClose = useRef<HTMLButtonElement>(null);
   const mobileMenuRestoreFocus = useRef<HTMLElement | null>(null);
@@ -291,26 +312,34 @@ function App() {
   const role = (r: string) => me?.roles.includes(r);
   const label = (m: Any) => (lang === 'ro' ? m.nameRo : m.nameEn || m.nameRo);
   async function run(work: () => Promise<any>, rethrow = false) {
-    B(true);
-    E('');
+    const epoch=authEpoch.current;
+    if(pendingWork.current++===0){B(true);E('');}
     try {
       return await work();
     } catch (e) {
-      E(e instanceof Error?e:localizeRequestError(e,t));
+      if(epoch===authEpoch.current)E(e instanceof Error?e:localizeRequestError(e,t));
       if (rethrow) throw e;
     } finally {
-      B(false);
+      if(--pendingWork.current===0)B(false);
     }
   }
   async function load() {
     const epoch = authEpoch.current;
+    const readSeq=++workspaceReadSequence.current;
     const reportSeq = ++reportSequence.current;
     const noticeSeq = ++noticeSequence.current;
-    const [rs, ms, ns] = await Promise.all([api('/reports'), api('/masters'), api('/notices')]);
-    if (epoch !== authEpoch.current) return;
-    if (reportSeq === reportSequence.current) R(rs);
-    Masters(ms);
-    if (noticeSeq === noticeSequence.current) { Notices(ns); InboxStale(false); }
+    try{
+      const [rs, ms, ns] = await Promise.all([api('/reports'), api('/masters'), api('/notices')]);
+      if (epoch !== authEpoch.current||readSeq!==workspaceReadSequence.current) return;
+      if(!Array.isArray(rs)||!Array.isArray(ms)||!Array.isArray(ns))throw Error(t('Datele spațiului de lucru nu sunt valide.','Workspace data is invalid.'));
+      if (reportSeq === reportSequence.current) R(rs);
+      Masters(ms);
+      if (noticeSeq === noticeSequence.current) { Notices(ns); InboxStale(false); }
+      WorkspaceReady(true);WorkspaceReadFailed(false);
+    }catch(error){
+      if(epoch===authEpoch.current&&readSeq===workspaceReadSequence.current)WorkspaceReadFailed(true);
+      throw error;
+    }
   }
   async function refreshInbox(signal?: AbortSignal) {
     const epoch = authEpoch.current;
@@ -383,14 +412,25 @@ function App() {
   const openFinance = (id: string, edit = false, tab: AppRoute['tab'] = 'expenses') =>
     navigate({page:'detail', workspace:'finance', edit, reportId:id.toLowerCase(), tab});
   async function refresh(id?: string) {
-    const epoch = authEpoch.current;
-    await load();
-    if (epoch === authEpoch.current && id && routeRef.current.reportId === id) {
-      const updated = await api('/reports/' + id);
-      if (epoch === authEpoch.current && routeRef.current.reportId === id)
-        D(current => current?.report.id === id && Number(current.report.version) > Number(updated.report.version)
-          ? current : updated);
-    }
+    const epoch=authEpoch.current;
+    // A report refresh must not be prevented by an unrelated inbox or master read.
+    const workspace=load();
+    const reportRead=async()=>{
+      if(!id||routeRef.current.reportId!==id)return;
+      try{
+        const updated=await api('/reports/'+id);
+        if(epoch===authEpoch.current&&routeRef.current.reportId===id){
+          D(current=>current?.report.id===id&&Number(current.report.version)>Number(updated.report.version)?current:updated);
+          DetailStale(false);
+        }
+      }catch(error){
+        if(epoch===authEpoch.current&&routeRef.current.reportId===id)DetailStale(true);
+        throw error;
+      }
+    };
+    const outcomes=await Promise.allSettled([workspace,reportRead()]);
+    const failed=outcomes.find(outcome=>outcome.status==='rejected');
+    if(failed?.status==='rejected')throw failed.reason;
   }
   async function refreshReportStatus(id: string, signal: AbortSignal) {
     const epoch = authEpoch.current;
@@ -401,12 +441,29 @@ function App() {
   }
   async function change(path: string, body: any, method = 'POST', rethrow = false) {
     return run(async () => {
-      const result = await api(path, method, body);
-      await refresh(detail?.report.id);
-      N(t('Modificările au fost salvate.', 'Changes saved.'));
+      const id=detail?.report.id,epoch=authEpoch.current;
+      const result=await api(path,method,body);
+      // A confirmed write is a success even if a subsequent GET fails.
+      // Keep stale report controls locked until the same report is read again.
+      let refreshed=true;
+      try{await refresh(id);}catch{refreshed=false;}
+      if(epoch===authEpoch.current&&routeRef.current.reportId===id)N(refreshed
+        ?t('Modificările au fost salvate.','Changes saved.')
+        :t('Modificările au fost salvate, dar unele date nu au putut fi recitite. Actualizează înainte de alte modificări.','Changes were saved, but some data could not be refreshed. Refresh before making further changes.'));
       return result;
     }, rethrow);
   }
+  const createReport=()=>{
+    if(creatingReport.current||busy||sessionExpired||workspaceReadFailed)return;
+    creatingReport.current=true;
+    run(async()=>{
+      try{
+        const created=await api('/reports','POST',{purpose:''});
+        await open(created.id);
+        try{await load();}catch{/* The report exists; the workspace retry banner explains the read failure. */}
+      }finally{creatingReport.current=false;}
+    });
+  };
   const [username, U] = useState(''),
     [password, Password] = useState(''),
     [newPassword, NP] = useState('');
@@ -451,7 +508,11 @@ function App() {
                 if (previous && previous.userId !== u.id) P('dashboard', true);
                 D(null);
                 DetailError('');
-                if (!u.changePassword) await load();
+                WorkspaceReady(false);WorkspaceReadFailed(false);
+                if (!u.changePassword) {
+                  Password('');
+                  try{await load();}catch{/* Auth succeeded. Offer a separate workspace-data retry. */}
+                }
                 M(u);
                 SessionExpired(false);
               });
@@ -511,6 +572,7 @@ function App() {
             run(async () => {
               await api('/auth/change-password', 'POST', { current: password, new: newPassword });
               M(await api('/me'));
+              Password('');NP('');
               await load();
             });
           }}
@@ -749,6 +811,7 @@ function App() {
                 M(null);
                 D(null);
                 R([]); Masters([]); Notices([]);
+                WorkspaceReady(false);WorkspaceReadFailed(false);DetailStale(false);
                 resumeAfterLogin.current = null;
                 Password('');
                 P('dashboard', true);
@@ -779,7 +842,7 @@ function App() {
             <strong>
               {page === 'detail'
                 ? (route.workspace === 'finance' ? 'Finance / ' : '') + (detail?.report.number || '')
-                : ((nav.find((n) => n[0] === page)?.[2] as string) || (workspaceEntry(page) ? t(...workspaceEntry(page)!.label) : ''))}
+                : ((nav.find((n) => n[0] === page)?.[2] as string) || (workspaceEntry(page) ? t(...workspaceEntry(page)!.label) : page==='workspace-unavailable'?t('Date indisponibile','Data unavailable'):page==='forbidden'?t('Acces indisponibil','Access unavailable'):page==='not-found'?t('Pagina nu există','Page not found'):''))}
             </strong>
           </Breadcrumbs>
           <div className="header-actions">
@@ -856,6 +919,7 @@ function App() {
                   SessionExpired(false);
                   D(null);
                   R([]); Masters([]); Notices([]);
+                  WorkspaceReady(false);WorkspaceReadFailed(false);DetailStale(false);
                   M(null);
                   Password('');
                 }}
@@ -882,6 +946,17 @@ function App() {
               </Button>
             </Alert>
           )}
+          {workspaceReadFailed&&!sessionExpired&&<section className="panel lm-recovery-panel" role="alert">
+            <WorkspaceArtwork kind="operations"/>
+            <div><h2>{workspaceReady?t('Unele date pot fi depășite','Some data may be stale'):t('Datele nu sunt disponibile încă','Workspace data is not available yet')}</h2>
+            <p>{workspaceReady?t('Ultima citire completă a eșuat. Nu interpreta o listă veche ca fiind actualizată.','The latest full read failed. Do not treat an older list as current.'):t('Autentificarea a reușit, dar încărcarea datelor nu. Nu afișăm totaluri sau liste goale în locul datelor lipsă.','You are signed in, but loading data failed. Missing data is not shown as zero totals or empty lists.')}</p>
+            <button type="button" className="secondary" disabled={busy} onClick={()=>run(load)}>{t('Reîncearcă încărcarea datelor','Retry loading workspace data')}</button></div>
+          </section>}
+          {detailStale&&page==='detail'&&!sessionExpired&&<section className="panel lm-recovery-panel" role="alert">
+            <AlertCircle size={26} aria-hidden="true"/><div><h2>{t('Decontul trebuie recitit','Report needs refreshing')}</h2>
+            <p>{t('Păstrăm ultima versiune afișată. Recitește decontul înainte de a continua cu alte modificări.','The last displayed version is retained. Refresh the report before continuing with changes.')}</p>
+            <button type="button" className="secondary" disabled={busy} onClick={()=>run(()=>refresh(route.reportId))}>{t('Actualizează decontul','Refresh report')}</button></div>
+          </section>}
           {page !== 'forbidden' && page !== 'not-found' && <WorkspaceContextNav t={t} roles={me.roles} page={page} onNavigate={P}/>}
           {!sessionExpired&&page!=='detail'&&<WorkspaceGuide key={page} page={page} t={t}/>}
           {page === 'administration' && <AdministrationDirectory t={t} roles={me.roles} onNavigate={P}/>}
@@ -913,14 +988,8 @@ function App() {
                 {role('Employee') && (
                   <button
                     className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      run(async () => {
-                        const r = await api('/reports', 'POST', { purpose: '' });
-                        await refresh();
-                        await open(r.id);
-                      })
-                    }
+                    disabled={busy||workspaceReadFailed||sessionExpired}
+                    onClick={createReport}
                   >
                     <Plus size={18} />
                     {t('Decont nou', 'New report')}
@@ -1055,14 +1124,8 @@ function App() {
                 {role('Employee') && page === 'reports' && (
                   <button
                     className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      run(async () => {
-                        const r = await api('/reports', 'POST', { purpose: '' });
-                        await load();
-                        await open(r.id);
-                      })
-                    }
+                    disabled={busy||workspaceReadFailed||sessionExpired}
+                    onClick={createReport}
                   >
                     <Plus size={18} />
                     {t('Decont nou', 'New report')}
@@ -1103,16 +1166,19 @@ function App() {
             </>
           )}
           {(page === 'forbidden' || page === 'not-found') && (
-            <section className="panel" role="status">
-              <h1>{page === 'forbidden' ? t('Acces indisponibil', 'Access unavailable') : t('Pagina nu există', 'Page not found')}</h1>
+            <section className="panel lm-recovery-panel" role="status">
+              <WorkspaceArtwork kind={page==='forbidden'?'security':'overview'}/>
+              <div><h1>{page === 'forbidden' ? t('Acces indisponibil', 'Access unavailable') : t('Pagina nu există', 'Page not found')}</h1>
               <p>{page === 'forbidden' ? t('Contul tău nu are acces la această pagină.', 'Your account cannot access this page.') : t('Verifică adresa sau revino la pagina principală.', 'Check the address or return to the dashboard.')}</p>
-              <button type="button" className="primary" onClick={() => P('dashboard')}>{t('Pagina principală', 'Dashboard')}</button>
+              <button type="button" className="primary" onClick={() => P('dashboard')}>{t('Pagina principală', 'Dashboard')}</button></div>
             </section>
           )}
           {page === 'detail' && (!detail || detail.report.id !== route.reportId) && (
             <section className="panel" role={detailError ? 'alert' : 'status'}>
               <h1>{detailError ? t('Decont indisponibil', 'Report unavailable') : t('Se încarcă decontul…', 'Loading report…')}</h1>
-              {detailError && <><p>{localizeRequestError(detailError,t)}</p><button className="secondary" onClick={() => P(route.workspace === 'finance' ? 'finance' : 'reports')}>{route.workspace === 'finance' ? t('Înapoi la Finance','Back to Finance') : t('Înapoi la deconturi', 'Back to reports')}</button></>}
+              {detailError && <><p>{localizeRequestError(detailError,t)}</p><div className="actions">
+                <button type="button" className="primary" disabled={sessionExpired} onClick={()=>{DetailError('');DetailReadAttempt(n=>n+1);}}>{t('Reîncearcă deschiderea','Retry opening report')}</button>
+                <button type="button" className="secondary" onClick={() => P(route.workspace === 'finance' ? 'finance' : 'reports')}>{route.workspace === 'finance' ? t('Înapoi la Finance','Back to Finance') : t('Înapoi la deconturi', 'Back to reports')}</button></div></>}
             </section>
           )}
           {page === 'detail' && detail && detail.report.id === route.reportId && (
@@ -1128,7 +1194,7 @@ function App() {
               label={label}
               t={t}
               state={state}
-              busy={busy}
+              busy={busy||detailStale||sessionExpired}
               run={run}
               change={change}
               refresh={() => refresh(detail.report.id)}

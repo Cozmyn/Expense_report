@@ -44,3 +44,10 @@
 @media(prefers-reduced-motion:reduce){.lm-page-guide-chevron{transition:none;}}
 @media(forced-colors:active){.lm-page-guide{border-color:CanvasText;}.lm-page-guide > summary{color:LinkText;}}
 @media print{.lm-page-guide,.lm-page-header-art{display:none!important;}}
+
+.lm-recovery-panel { display:flex; flex-wrap:wrap; align-items:center; gap:16px; padding:clamp(16px,2.4vw,24px); min-width:0; }
+.lm-recovery-panel > div { flex:1 1 260px; min-width:0; overflow-wrap:anywhere; }
+.lm-recovery-panel > svg { flex:none; }
+.lm-recovery-panel h1,.lm-recovery-panel h2 { margin:0 0 6px; }
+.lm-recovery-panel p { margin:0 0 12px; color:var(--lm-muted); max-width:76ch; }
+.lm-recovery-panel > .lm-workspace-art { width:clamp(100px,13vw,160px); }
