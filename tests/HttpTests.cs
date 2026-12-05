@@ -585,7 +585,7 @@ public class HttpTests
         client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
         var result = await client.PostAsJsonAsync(
             "/api/auth/login",
-            new { username, password = "Valid-test-Password1!" }
+            new { worker = username, password = "Valid-test-Password1!" }
         );
         Assert.Equal(HttpStatusCode.OK, result.StatusCode);
         csrf = await client.GetFromJsonAsync<JsonElement>("/api/auth/csrf");

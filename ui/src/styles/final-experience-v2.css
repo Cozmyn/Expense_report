@@ -109,3 +109,5 @@
 @media(max-width: 1050px) { .lm-main .report-metadata .report-facts-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
 @media(max-width: 540px) { .lm-main .finance-focus-nav { grid-template-columns: repeat(2,minmax(0,1fr)); } .lm-main .report-metadata .report-facts-grid { gap: 8px; } .lm-main .report-metadata .report-fact { padding-inline-start: 33px; } .lm-main .report-metadata .report-fact .report-fact-icon { width: 18px; height: 18px; } }
 @media(forced-colors:active) { .lm-main .finance-focus-tab.is-current { border: 2px solid Highlight; } }
+
+.lm-main .expense-detail-grid[hidden] { display: none !important; }

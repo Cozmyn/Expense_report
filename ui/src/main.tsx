@@ -487,7 +487,7 @@ function App() {
       }finally{creatingReport.current=false;}
     });
   };
-  const [username, U] = useState(''),
+  const [workerCode, U] = useState(''),
     [password, Password] = useState(''),
     [newPassword, NP] = useState('');
   if (loading)
@@ -521,7 +521,7 @@ function App() {
             onSubmit={(e) => {
               e.preventDefault();
               run(async () => {
-                await api('/auth/login', 'POST', { worker: username.trim(), password });
+                await api('/auth/login', 'POST', { worker: workerCode.trim(), password });
                 const u = await api('/me');
                 const previous = resumeAfterLogin.current;
                 resumeAfterLogin.current = null;
@@ -545,7 +545,7 @@ function App() {
               <Input
                 autoComplete="username"
                 required
-                value={username}
+                value={workerCode}
                 onChange={(e) => U(e.target.value)}
               />
             </Field>
@@ -2023,8 +2023,8 @@ function ReportDetail({
           manualDisabled={r.lines.length >= 50 || !headerReady}
         />
       )}
-       {tab === 'expenses' && (
-        <div className="detail-grid expense-detail-grid">
+       {(tab === 'expenses' || !!financePreview) && (
+        <div className="detail-grid expense-detail-grid" hidden={tab !== 'expenses'}>
           <section data-ui-section="expenses" className="panel expense-table-panel">
             <div className="expense-table-heading">
               <h2>{t('Cheltuieli salvate', 'Saved expenses')} <span className="count">{r.lines.length}/50</span></h2>

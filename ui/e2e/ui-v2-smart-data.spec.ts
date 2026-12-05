@@ -157,7 +157,7 @@ test('Auditor live overview chart drill-down never alters global KPI or adds wri
   expect(unexpected).toEqual([]);
 });
 
-test('Finance details and active filters preserve cross-page ERP eligibility and selection',async({page})=>{
+test('Finance details and active filters preserve cross-page ERP eligibility and selection',async({page},info)=>{
   const financeRows=Array.from({length:35},(_,i)=>report(i+1,{
     state:'READY_FOR_ERP',canExport:i!==34,canEdit:i<2,version:3,employeeId:i<20?ownId:otherId,
     employeeName:i<20?'Employee A':'Employee B',employeeWorker:'WORKER',costCenter:'CC-123',
@@ -165,6 +165,18 @@ test('Finance details and active filters preserve cross-page ERP eligibility and
   }));
   const unexpected=await fixture(page,['Finance'],[],{'/api/finance/workspace':financeRows});
   await page.goto('/finance');
+  await expect(page.locator('.finance-focus-tab')).toHaveCount(7);
+  await expect(page.locator('.finance-focus-tab .workflow-icon svg')).toHaveCount(7);
+  await expect(page.getByText('Prioritizează activitățile curente;', {exact:false})).toHaveCount(0);
+  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
+  const tile = page.locator('.finance-focus-tab').first();
+  expect(await tile.evaluate(el=>el.getBoundingClientRect().height)).toBeLessThan(110);
+  expect(await tile.locator('svg').evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(24);
+  await info.attach('compact-finance-light-'+info.project.name,{body:await page.locator('.finance-focus-heading, .finance-focus-nav').first().screenshot({animations:'disabled'}),contentType:'image/png'});
+  await page.screenshot({path:info.outputPath('compact-finance-light.png'),fullPage:true});
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+  await page.screenshot({path:info.outputPath('compact-finance-dark.png'),fullPage:true});
+  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
   await page.locator('[data-worklist="erp"]').click();
   const table=page.locator('.finance-focus-table');
   await expect(table.locator('tbody tr')).toHaveCount(30);

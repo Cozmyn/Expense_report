@@ -252,7 +252,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await page.getByRole('button', { name: 'Schimbă limba în engleză', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.getByRole('button', { name: 'Switch language to Romanian', exact: true }).click();
-  await page.getByLabel('Utilizator', { exact: true }).fill('employee-' + suffix);
+  await page.getByLabel('Cod Worker', { exact: true }).fill('employee-' + suffix);
   await page.getByLabel('Parolă', { exact: true }).fill(initial);
   await browserLogin(page);
   await expect(page.getByRole('heading', { name: 'Alege o parolă nouă' })).toBeVisible();
@@ -292,17 +292,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect.poll(async()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width+2);
   await shot(page, '02-dashboard');
-  const ocrHelp = page.locator('.report-instructions .quick-help').filter({
-    hasText: 'Cum citește aplicația un bon?',
-  });
-  await expect(ocrHelp.locator('summary')).toBeVisible();
-  await expect(ocrHelp).not.toHaveAttribute('open', '');
-  await ocrHelp.locator('summary').click();
-  await expect(ocrHelp.getByText(/OCR poate greși sau poate rata câmpuri/)).toBeVisible();
-  await ocrHelp.locator('summary').click();
+  await expect(page.locator('.report-instructions')).toHaveCount(0);
   await page.getByRole('button', { name: 'Schimbă limba în engleză', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
-  await expect(page.getByText('How does receipt scanning work?', { exact: true })).toBeVisible();
+  await expect(page.getByText('How does receipt scanning work?', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Switch language to Romanian', exact: true }).click();
   await page.getByRole('button', { name: 'Decont nou', exact: true }).click();
   const confirmHeader = page.getByRole('button', { name: 'Confirmă și treci la cheltuieli', exact: true });
@@ -363,6 +356,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(identityFacts.locator('[data-report-fact="employee"] dd')).toHaveText('employee-' + suffix);
   await expect(identityFacts.locator('[data-report-fact="worker"] dd')).toHaveText('employee-' + suffix);
   await expect(identityFacts.locator('input,select,textarea,[contenteditable="true"]')).toHaveCount(0);
+  await expect(identityFacts.locator('.report-fact-icon')).toHaveCount(4);
+  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
+  await expect(page.locator('.report-detail .page-heading .eyebrow')).toHaveText(/^Lant\d{5,}$/);
   await expect(page.locator('.entry-mode-choice')).toHaveCount(0);
   await expect(
     page.getByRole('heading', { name: 'Client visit ' + suffix, exact: true }),
@@ -668,7 +664,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const sharedPage = await shared.newPage();
     await sharedPage.goto(sharedUrl);
     await expect(sharedPage.getByRole('heading', {name:'Autentificare'})).toBeVisible();
-    await sharedPage.getByLabel('Utilizator', {exact:true}).fill('manager-' + suffix);
+    await sharedPage.getByLabel('Cod Worker', {exact:true}).fill('manager-' + suffix);
     await sharedPage.getByLabel('Parolă', {exact:true}).fill(changed);
     await browserLogin(sharedPage);
     await expect(sharedPage).toHaveURL(new RegExp(sharedUrl+'$'));
@@ -796,6 +792,16 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await compactViewer.getByRole('button',{name:'Mărește',exact:true}).click();
   await expect(compactViewer.locator('output')).toHaveText('125%');
   await expect.poll(async()=> (await compactViewer.locator('.document-image-stage').boundingBox())!.width).toBeGreaterThan(fitted.width);
+  // The detail screen, selected receipt and zoom must survive an in-page tab visit.
+  const detailUrl = financePage.url();
+  await financePage.getByRole('button',{name:'Istoric și aprobări',exact:true}).click();
+  await expect(financePage.getByRole('button',{name:'Istoric și aprobări',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(inlinePreview).not.toBeVisible();
+  await financePage.getByRole('button',{name:'Cheltuieli',exact:true}).click();
+  await expect(financePage).toHaveURL(detailUrl);
+  await expect(inlinePreview).toBeVisible();
+  await expect(compactViewer.locator('output')).toHaveText('125%');
+  await shot(financePage, 'compact-report-preview-restored');
   await compactViewer.getByRole('button',{name:'Încadrează',exact:true}).click();
   await expect(compactViewer.locator('output')).toHaveText('100%');
   await inlinePreview.getByRole('button',{name:'Închide previzualizarea',exact:true}).click();

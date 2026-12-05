@@ -19,15 +19,15 @@ Pentru a vedea parola inițială locală, fără a o trimite nimănui:
 
     Get-Content .env | Where-Object { $_ -match '^DEMO_PASSWORD=' }
 
-Conturi: demo_employee (Employee), demo_manager (Manager), demo_finance (Finance), demo_auditor (Auditor). Folosesc aceeași parolă inițială generată local; fiecare trebuie să o schimbe la prima autentificare. Parolele existente nu sunt resetate la relansare.
+Conturi: DEMO-E001 (Employee), DEMO-M001 (Manager), DEMO-F001 (Finance), DEMO-A001 (Auditor). Folosesc aceeași parolă inițială generată local; fiecare trebuie să o schimbe la prima autentificare. Parolele existente nu sunt resetate la relansare.
 
 ## Scenariu de test
 
-1. Autentifică-te ca demo_employee. Creează un decont cu scop „Test decont local”, plată personală, centru DEMO-OPS.
+1. Autentifică-te ca DEMO-E001. Creează un decont cu scop „Test decont local”, plată personală, centru DEMO-OPS.
 2. Alege DEMO-GENERAL, proiect DEMO-PROJECT, țară RO, monedă RON.
 3. Pentru bonul fictiv cu CUI companie 9000000046, furnizorul DEMO Market are CUI sintetic RO9000000011; număr DEMO-001; total 121,00; TVA 21% = 21,00, TVA 11% = 0. Baza 21% devine 100,00.
 4. Încarcă un document de test (nu o dovadă fiscală reală). Așteaptă ClamAV și verifică grupul OCR. Selectează câmpul, rândul și valoarea din text; verifică manual toate propunerile.
-5. Salvează și trimite către demo_manager. Centrele DEMO au proprietar demo_manager. Apoi autentifică-te ca demo_finance pentru verificarea calculului, acceptare Finance și test export ERP. Acțiunile de aprobare/postare rămân explicite.
+5. Salvează și trimite către DEMO-M001. Centrele DEMO au proprietar DEMO-M001. Apoi autentifică-te ca DEMO-F001 pentru verificarea calculului, acceptare Finance și test export ERP. Acțiunile de aprobare/postare rămân explicite.
 6. Pentru plăți cu cardul companiei există DEMO-CARD-001 și tranzacția fictivă DEMO-TXN-121; verifică sensul tranzacției, valoarea și data înainte de reconciliere.
 7. Testează și un bon fără CUI, un bon în EUR (curs demonstrativ 5 RON/EUR), și un bon mixt de 232,00 RON cu TVA 11,00 la 11% și 21,00 la 21%.
 

@@ -7,7 +7,7 @@ test('final login design reflows from 320 to 1920 pixels and supports enlarged t
     localStorage.setItem('decont.theme', 'system');
   });
   await page.goto('/');
-  const username = page.getByLabel('Utilizator', { exact: true });
+  const username = page.getByLabel('Cod Worker', { exact: true });
   const password = page.getByLabel('Parolă', { exact: true });
   const submit = page.getByRole('button', { name: 'Autentificare', exact: true });
   await expect(username).toBeVisible();

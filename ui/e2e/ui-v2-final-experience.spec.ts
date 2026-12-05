@@ -169,8 +169,8 @@ test('Manual account editor has no unrelated list and validates missing fields b
     if(path==='/api/admin/users'){
       if(route.request().method()==='GET'){await route.fulfill({json:accounts});return true;}
       const body=route.request().postDataJSON();mutations.push(body);
-      if(body.username==='historic'){await route.fulfill({status:422,json:{code:'user_identifier',ro:'Cod Worker / utilizator: există deja un cont cu acest cod.',en:'Worker code / username: an account already uses this code.'}});return true;}
-      accounts.push({...body,id:'new-account',userName:body.username});await route.fulfill({json:{id:'new-account'}});return true;
+      if(body.worker==='historic'){await route.fulfill({status:422,json:{code:'user_identifier',ro:'Cod Worker: există deja un cont cu acest cod.',en:'Worker code: an account already uses this code.'}});return true;}
+      accounts.push({...body,id:'new-account',userName:body.worker});await route.fulfill({json:{id:'new-account'}});return true;
     }
     return false;
   });
@@ -183,9 +183,9 @@ test('Manual account editor has no unrelated list and validates missing fields b
   const save=editor.getByRole('button',{name:'Salvează contul',exact:true});
   await expect(save).toBeEnabled();
   await save.click();
-  const code=editor.getByLabel('Cod Worker / utilizator',{exact:true});
+  const code=editor.getByLabel('Cod Worker',{exact:true});
   await expect(code).toHaveAttribute('aria-invalid','true');
-  await expect(editor.locator('[data-validation-key="username"] .lm-field-error')).toContainText('Cod Worker / utilizator');
+  await expect(editor.locator('[data-validation-key="worker"] .lm-field-error')).toContainText('Cod Worker');
   await expect(editor.getByLabel('Nume complet',{exact:true})).toHaveAttribute('aria-invalid','true');
   expect(mutations).toHaveLength(0);
   await code.fill('historic');
@@ -199,13 +199,13 @@ test('Manual account editor has no unrelated list and validates missing fields b
   expect(mutations).toHaveLength(0);
   await password.fill('Aa1!abcd');
   await save.click();
-  await expect(editor.locator('[data-validation-key="username"] .lm-field-error')).toContainText('există deja');
+  await expect(editor.locator('[data-validation-key="worker"] .lm-field-error')).toContainText('există deja');
   expect(mutations).toHaveLength(1);
   await code.fill('WORKER123');
   await save.click();
   await expect(editor.getByText('Contul a fost salvat.',{exact:true})).toBeVisible();
   expect(mutations).toHaveLength(2);
-  expect(mutations[1].username).toBe('WORKER123');
+  expect(mutations[1]).not.toHaveProperty('username');
   expect(mutations[1].worker).toBe('WORKER123');
   await page.screenshot({path:info.outputPath('focused-account-editor.png'),fullPage:true});
   await editor.getByRole('button',{name:'Înapoi la utilizatori',exact:true}).click();
@@ -214,7 +214,7 @@ test('Manual account editor has no unrelated list and validates missing fields b
   await page.getByRole('button',{name:'Schimbă limba în engleză',exact:true}).click();
   await page.getByRole('button',{name:'New account',exact:true}).click();
   await editor.getByRole('button',{name:'Save account',exact:true}).click();
-  await expect(editor.locator('[data-validation-key="username"] .lm-field-error')).toContainText('Worker code / username: complete this field.');
+  await expect(editor.locator('[data-validation-key="worker"] .lm-field-error')).toContainText('Worker code: complete this field.');
   expect(mutations).toHaveLength(2);
   expect(unexpected).toEqual([]);
 });
