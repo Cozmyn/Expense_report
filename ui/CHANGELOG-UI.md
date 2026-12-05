@@ -21,6 +21,11 @@
 - Separare contracte de acces / aspect în cele patru teste aprobate; aserțiunile de securitate, rutele directe și fluxurile funcționale rămân intacte. Test nou pentru 31 de rute, 128 combinații de roluri și acces prin maximum două clickuri de la meniul deschis; jurnal browser per profil.
 - PR de pregătire separat; porțile Pasului 1 și 2 rămân active. Hub-urile nu sunt implementate și nu există aprobare vizuală anticipată.
 
+## Pasul 3B — hub-uri de navigare (draft)
+- Rail redus: Finance, Administrare și Status/audit pe rutele existente. Toate destinațiile, scurtăturile, căutarea și permisiunile rămân în catalogul complet. Breadcrumb semantic, etichete noi RO/EN prin i18n, fără intrări ascunse artificiale.
+- Modelul pur: 42 → 24 intrări cumulate pentru cinci profiluri (42,86% reducere); Finance + Admin 21 → 6. 31 rute statice, 128 combinații de roluri; verificare browser obligatorie. Manager păstrează Aprobări, singura destinație exclusivă existentă.
+- 72 perechi vizuale suplimentare de la referința fixă #72, cu jurnale API exacte și scope separat; toate testele pregătitoare rămân neschimbate. Candidatul nu este acceptat până la CI verde pe meniul vechi și pașii anteriori, plus review vizual.
+
 ## Idei care necesită backend (doar inventar, neimplementate)
 - Preferințe de densitate sincronizate între dispozitive (în acest proiect densitatea va fi locală, conform cerinței).
 - Indicatori și sumarizări server-side pentru volume mari, dacă se dovedește necesar după măsurarea performanței.

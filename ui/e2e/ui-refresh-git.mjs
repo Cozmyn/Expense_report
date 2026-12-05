@@ -37,17 +37,18 @@ export function visualLimit(key) {
 export function dimensionPolicy(key) {
   return policy.approvedVisualChanges[key]?.expectedDimensions;
 }
-export function ensureReference() {
-  // actions/checkout defaults to shallow history. Fetch only the pinned
-  // commit if absent; never replace the reference with HEAD or mutable main.
-  try { git(['cat-file','-e',policy.referenceCommit+'^{commit}'],{stdio:'ignore'}); }
-  catch { git(['fetch','--no-tags','--depth=1','origin',policy.referenceCommit],{stdio:'inherit'}); }
-  const actual=git(['rev-parse','--verify',policy.referenceCommit+'^{commit}'],{encoding:'utf8'}).trim();
-  if(actual!==policy.referenceCommit)throw Error('Incorrect visual reference: '+actual);
+export function ensureReference(referenceCommit=policy.referenceCommit) {
+  // The default active stage reference is unchanged. An additional draft
+  // comparison may specify its own immutable exact SHA, never mutable HEAD.
+  if(!validSha(referenceCommit))throw Error('Full immutable reference required');
+  try { git(['cat-file','-e',referenceCommit+'^{commit}'],{stdio:'ignore'}); }
+  catch { git(['fetch','--no-tags','--depth=1','origin',referenceCommit],{stdio:'inherit'}); }
+  const actual=git(['rev-parse','--verify',referenceCommit+'^{commit}'],{encoding:'utf8'}).trim();
+  if(actual!==referenceCommit)throw Error('Incorrect visual reference: '+actual);
   return actual;
 }
-export function archiveReference(destination) {
-  const sha=ensureReference();
+export function archiveReference(destination,referenceCommit=policy.referenceCommit) {
+  const sha=ensureReference(referenceCommit);
   git(['archive','--format=tar','--output='+destination,sha,'ui']);
   return sha;
 }
@@ -68,4 +69,17 @@ export function stageScope() {
   const allowed=new Set(policy.allowedChanges);
   return {stage:policy.stage,referenceCommit:sha,changed,
     unexpected:changed.filter(path=>!path.startsWith('ui/')||invariantFiles.has(path)||!allowed.has(path))};
+}
+
+// Additional, independent scope check for the stacked hub candidate. It
+// does not replace the active stage scope or any existing invariant gate.
+export function candidateScope(referenceCommit,allowedChanges) {
+  const sha=ensureReference(referenceCommit);
+  if(!Array.isArray(allowedChanges)||new Set(allowedChanges).size!==allowedChanges.length||
+    allowedChanges.some(path=>typeof path!=='string'||!path.startsWith('ui/')||path.includes('..')||/[?*\\]/.test(path)))
+    throw Error('Exact candidate UI allowlist required');
+  const changed=git(['diff','--no-ext-diff','--no-renames','--name-only','-z',sha,'--'],{encoding:'utf8'})
+    .split('\0').filter(Boolean).sort();
+  const allowed=new Set(allowedChanges);
+  return {referenceCommit:sha,changed,unexpected:changed.filter(path=>!path.startsWith('ui/')||invariantFiles.has(path)||!allowed.has(path))};
 }

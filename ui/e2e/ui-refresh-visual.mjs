@@ -7,13 +7,13 @@ import { ui, archiveReference } from './ui-refresh-git.mjs';
 import { serveDemoApi, visualScreens } from './ui-refresh-demo.mjs';
 
 const origin = 'http://127.0.0.1:5080';
-export async function buildVisualPair() {
+export async function buildVisualPair(requestedReference) {
   const temp=mkdtempSync(join(tmpdir(),'decont-visual-'));
   const cleanup=()=>rmSync(temp,{recursive:true,force:true});
   try {
     const tar=join(temp,'reference.tar'),checkout=join(temp,'reference');
     mkdirSync(checkout);
-    const referenceCommit=archiveReference(tar);
+    const referenceCommit=archiveReference(tar,requestedReference);
     execFileSync('tar',['-xf',tar,'-C',checkout],{stdio:'inherit',timeout:120_000});
     rmSync(tar);
     const root=join(checkout,'ui');
@@ -68,8 +68,8 @@ async function settledScreenshot(page,output,fullPage) {
   writeFileSync(output,prior);
   throw Error('Unstable screenshot within one build: '+output);
 }
-export async function captureVisual(browser, dist, screenName, width, theme, language, output) {
-  const screen=visualScreens[screenName];
+export async function captureVisual(browser, dist, screenName, width, theme, language, output, scenario=visualScreens[screenName]) {
+  const screen=scenario;
   const ro=language==='ro';
   const context=await browser.newContext({viewport:{width,height:width===1920?1080:844},deviceScaleFactor:1,
     isMobile:width===390,hasTouch:width===390,locale:ro?'ro-RO':'en-GB',
@@ -104,6 +104,24 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
     if(screenName==='reports-empty') await expect(page.getByRole('heading',{name:ro?'Nu sunt deconturi de afișat.':'No reports to display.',exact:true})).toBeVisible();
     if(screenName==='reports-error') await expect(page.getByRole('heading',{name:ro?'Datele nu sunt disponibile încă':'Workspace data is not available yet',exact:true})).toBeVisible();
 
+    if(screen.action==='menu'||screen.action==='menu-search'){
+      const nav=page.locator('#primary-navigation');
+      if(width===390){
+        const opener=page.getByRole('button',{name:ro?'Deschide meniul':'Open menu',exact:true});
+        await expect(opener).toBeVisible();
+        await opener.click();
+        await expect(opener).toHaveAttribute('aria-expanded','true');
+      }
+      await expect(nav).toBeVisible();
+      if(screen.action==='menu-search'){
+        const search=nav.getByRole('searchbox');
+        await expect(search).toBeVisible();
+        await search.fill(ro?'structura organizationala':'organization structure');
+        const result=nav.locator('[data-nav-id="assignments"]:visible');
+        await expect(result).toHaveCount(1);
+        await expect(result).toBeVisible();
+      }
+    }
     if(screen.action==='edit'||screen.action==='ocr'){
       const vatResponse=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/vat-validation');
       const rulesResponse=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/rules');
@@ -171,16 +189,31 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
     });
     // Preserve the actual interaction viewport for overlays/focus/hover.
     // Regular page captures start at the top and include full content.
-    const interaction=['notifications','approval','preview','focus','pointer'].includes(screen.action);
+    const interaction=['notifications','approval','preview','focus','pointer','menu','menu-search'].includes(screen.action);
     if(!interaction) await page.evaluate(()=>window.scrollTo(0,0));
     const state=await page.locator('html').evaluate(el=>{
       const main=document.querySelector('#lm-main-content');
       const workspace=main?.parentElement;
       const box=main?.getBoundingClientRect(),parent=workspace?.getBoundingClientRect();
+      const primary=document.querySelector('#primary-navigation');
+      const ids=nodes=>Array.from(nodes).map(node=>node.getAttribute('data-nav-id')).filter(Boolean);
+      const primaryIds=ids(primary?.querySelectorAll('[data-nav-id]')||[]);
+      const hubIds=ids(document.querySelectorAll('.lm-workspace-context [data-nav-id],.lm-admin-directory [data-nav-id]'));
+      const crumb=document.querySelector('.lm-breadcrumb-trail [aria-current="page"]');
+      const visibleTargets=Array.from(document.querySelectorAll(
+        '#primary-navigation [data-nav-id],.lm-workspace-context [data-nav-id],.lm-admin-directory [data-nav-id],.lm-breadcrumb-trail a'
+      )).filter(node=>{
+        const style=getComputedStyle(node),rect=node.getBoundingClientRect();
+        return style.visibility==='visible'&&rect.width>0&&rect.height>0;
+      }).map(node=>({id:node.getAttribute('data-nav-id')||node.getAttribute('href'),
+        width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height}));
       return {theme:el.dataset.theme,language:el.lang,scrollWidth:document.documentElement.scrollWidth,
         viewport:[innerWidth,innerHeight],mainWidth:box?.width??null,workspaceWidth:parent?.width??null,
         centerError:box&&parent?Math.abs((box.left-parent.left)-(parent.right-box.right)):null,
-        mainMaxWidth:main?getComputedStyle(main).maxWidth:null};
+        mainMaxWidth:main?getComputedStyle(main).maxWidth:null,primaryIds,hubIds,
+        breadcrumbCurrent:crumb?.textContent?.trim()??null,
+        hubGroups:Array.from(document.querySelectorAll('.lm-hub-section')).map(group=>group.getAttribute('aria-label')),
+        visibleTargets};
     });
     if(state.theme!==theme||state.language!==language) throw Error('Wrong visual theme or language: '+JSON.stringify(state));
     if(state.scrollWidth>width+2)throw Error('Horizontal page overflow: '+JSON.stringify(state));

@@ -1,0 +1,41 @@
+# UI refresh — Pasul 3B: navigare simplificată (DRAFT)
+
+**Stare:** candidat de implementare separat; nu este o acceptare a etapei. Referință fixă pentru navigare: `6e79298ed7466b3c40769052c429d50726d5dc0a` (PR #72, meniul vechi). Nu se face merge în main.
+
+## Product/UX Lead
+
+Problema: rolurile Finance și Admin au multe destinații individuale în rail. Soluția: hub-uri pe rute existente, fără rută nouă, fără eliminarea unei acțiuni. Finance folosește /finance cu grupurile Activități, Furnizori, Carduri, Contabilitate, Status. Administrare folosește /administration cu Persoane, Date și reguli, Financiar și ERP, Sistem, Monitorizare și control. Auditor fără Finance/Admin folosește /finance-overview (Status și audit), cu link către /audit. Rolurile mixte folosesc Finance pentru status/audit dacă este permis; Admin păstrează și propriile linkuri de monitorizare. Scurtăturile existente rămân neschimbate.
+
+| Profil | Înainte | După | Reducere |
+|---|---:|---:|---:|
+| Employee | 4 | 4 | 0% |
+| Manager | 5 | 5 | 0% |
+| Finance | 10 | 5 | 50% |
+| Admin | 17 | 5 | 70,59% |
+| Auditor | 6 | 5 | 16,67% |
+| Total cinci profiluri | 42 | 24 | 42,86% |
+| Finance + Admin | 21 | 6 | 71,43% |
+
+Măsurare efectuată pe funcția pură, nu pe browser. Măsurarea DOM este obligatorie în CI. Destinațiile comune: Overview, Deconturi, Raportare, Profil; Manager are Aprobări suplimentar. Cerința de 2–3 intrări suplimentare Manager nu poate fi atinsă fără duplicate sau o destinație nouă; păstrăm singura destinație exclusivă existentă (Aprobări), fără a inventa rute/acțiuni. Reducerea de 40% se aplică agregat celor cinci profiluri, nu individual Employee/Manager/Auditor.
+
+Clickuri: destinație directă 1; destinație din hub 2 de la meniul deschis (față de 1 pentru vechea intrare directă, respectiv maximum 2 pentru destinațiile dedicate). Deschiderea rail-ului mobil se numără separat, ca în contractul #72. Căutarea continuă să deschidă destinația reală printr-un click după filtrare. Nu se introduc pași intermediari pentru a ajunge la pagini; secțiunile nu sunt acordeoane ascunse.
+
+## Design System / Frontend
+
+- Catalog complet, funcție pură buildNavigation, rute de hub existente, filtrare exclusiv prin canVisit. Etichetele noi sunt perechi RO/EN în i18n.mjs; etichetele vechi rămân aliasuri de căutare (inclusiv diacritice normalizate).
+- data-nav-id rămâne pe destinațiile vizibile din sidebar și pe linkurile din hub-uri. Nu duplicăm intrările ascuns doar pentru teste. Aria-current distinge pagina exactă și hub-ul activ. Linkurile folosesc routePath și handlerul P existent, inclusiv modifier-click.
+- Breadcrumb semantic, cu link spre hub și pagină curentă; titlul browserului și eticheta paginii folosesc același catalog. Titlurile H1 funcționale existente rămân. Pentru decont, browser title generic (fără date din decont), breadcrumb poate păstra numărul deja vizibil.
+- 44px touch, focus-visible, reduced motion, forced colors, reflow. Fără hex-uri noi și fără schimbare de formular, editor OCR, date sau permisiuni.
+
+## Regression Guardian
+
+- PR #72 rămâne nemodificat: cele patru teste revizuite în pregătire, contractul browser, fixture-ul de permisiuni și helperul openPage sunt păstrate caracter cu caracter. Nu se rescriu teste după noul meniu ca să treacă. Nu sunt atinse routes.mjs, backend, API, decimal, OCR, migrații, ciorne, workflow-uri, protecția branch-urilor sau producția.
+- Verificare izolată efectuată pe modelul nou: 128 combinații de roluri, 3968 verificări de rute statice, 2336 destinații autorizate verificate, 1616 legături din hub, 6288 segmente breadcrumb verificate. Toate au trecut; nu reprezintă execuția completă npm test/build/Playwright.
+- Test unitar nou pentru reducere, acces în maximum două clickuri, căutare, scurtături, rute și firul de navigare. Testele originale 3A sunt refolosite nemodificate pe candidat.
+- Matricea existentă de 256 perechi Pasul 2 rămâne activă, cu referința ei și aprobările neschimbate. O matrice suplimentară de 72 perechi (9 scenarii × 1920×1080/390×844 × light/dark × RO/EN) folosește separat arhiva exactă #72. Jurnale API exacte, dimensiuni, SHA256, DOM și ținte tactile. Orice diferență vizuală neaprobată rămâne eșec; nicio aprobare automată. Artefacte în browser-results, raport stage3-hubs-results.json.
+- Scope suplimentar exact față de commitul pregătitor, fără slăbirea testului scope activ. Allowlist etapă 3B distinct. Aprobările și referința vizuală din Pasul 2 nu sunt mutate.
+- Confirmarea formală „payload-uri API identice, rute identice, permisiuni identice” rămâne condiționată de testele și artefactele reale. Nu declarăm încă acceptarea.
+
+## Release / blocaje
+
+La începutul implementării, #70 avea trei browser-workflows eșuate (2–182 pixeli, inclusiv OCR), #71 și #72 aveau verificări în curs. La cererea de finalizare, pregătim candidatul 3B pe un branch derivat, **fără a modifica #72**: dovada pe meniul vechi trebuie obținută în acel PR înainte de acceptarea 3B. Nicio schimbare de prag, niciun merge automat. CI verde pentru pașii 1/2/3A, review vizual individual pentru 2 și 3B și toate testele candidatului verde sunt porți obligatorii. Pasul 4 rămâne blocat până la acceptarea Pasului 3.
