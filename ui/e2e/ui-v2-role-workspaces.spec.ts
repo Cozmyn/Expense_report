@@ -105,14 +105,26 @@ test('authorized navigation search, reversible desktop rail and mobile navigatio
   expect(calls.every(call => ['GET /api/me','GET /api/reports','GET /api/masters','GET /api/notices'].includes(call))).toBe(true);
 });
 
-for (const roles of [['Employee'], ['Employee','Manager'], ['Finance'], ['Admin'], ['Auditor']]) {
-  test('quick access preserves role scope: ' + roles.join('+'), async ({ page }) => {
+for (const roles of [['Employee'], ['Employee','Manager'], ['Employee','OcrTrainer'], ['Finance'], ['Admin'], ['Auditor']]) {
+  test('quick access preserves role scope: ' + roles.join('+'), async ({ page }, info) => {
     await fixture(page, roles);
     await page.goto('/dashboard');
     const quick = page.locator('.lm-workspace-shortcuts');
     const expected = roles.includes('Finance') ? ['finance','finance-overview','audit','posting']
       : roles.includes('Admin') ? ['finance-overview','jobs','audit','users']
       : roles.includes('Auditor') ? ['finance-overview','audit'] : [];
+    await expect(page.locator('#primary-navigation')).toBeAttached();
+    const width = info.project.name === 'mobile' ? 390 : 1440;
+    await page.setViewportSize({ width, height: 900 });
+    const capture = async (label: string) => {
+      for (const scheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 2);
+        await page.screenshot({path: info.outputPath(`${label}-${scheme}.png`), fullPage: true, animations: 'disabled'});
+      }
+      await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    };
     if (!expected.length) {
       await expect(quick).toHaveCount(0);
       if (roles.length === 1) {
@@ -122,9 +134,13 @@ for (const roles of [['Employee'], ['Employee','Manager'], ['Finance'], ['Admin'
     } else {
       await expect(quick.locator('[data-shortcut-id]')).toHaveCount(expected.length);
       expect(await quick.locator('[data-shortcut-id]').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-shortcut-id')))).toEqual(expected);
+    }
+    await capture('role-'+roles.join('-')+'-dashboard');
+    if (expected.length) {
       await quick.locator('[data-shortcut-id="finance-overview"]').click();
       await expect(page).toHaveURL(/\/finance-overview$/);
       await expect(page.getByRole('heading', { name: 'Finance — Status live' })).toBeVisible();
+      await capture('role-'+roles.join('-')+'-finance-overview');
     }
   });
 }
