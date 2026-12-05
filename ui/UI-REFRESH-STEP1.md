@@ -26,3 +26,9 @@
 - `npm test --prefix ui`, `npm run build --prefix ui` și `npm run test:e2e --prefix ui` trebuie să fie verzi pe head exact. Matricea rulează în proiectele Playwright existente, fără omiterea sau relaxarea testelor vechi.
 - Blocaj anterior: validarea Chromium locală nu a fost disponibilă; rezultatele vizuale și API sunt încă de verificat pe candidatul revizuit în GitHub Actions. Rulările mai vechi nu certifică noul head.
 - PR-ul rămâne draft. Pașii 2–5 sunt blocați până la confirmarea etapei curente. Niciun merge automat.
+
+## Revalidare după aprobarea de review — 05d443d
+- Ambele rulări CI: backend/frontend SQLite și PostgreSQL, containere, migrări și controale offline verzi. Browser: 141/142 (PR) și 138/142 (push). Toate testele funcționale existente au trecut; eșecurile sunt exclusiv comparațiile vizuale noi.
+- Eșecuri: detail 1440 dark RO (3 pixeli), modal Manager 1024 light RO (7), login-focus 1440 dark EN (13), login-focus 390 light RO (9) și login-focus 390 dark RO (13). Artefactul PR arată 13 pixeli în marginea antialiasată a câmpului Worker, diferențe de maximum 1 unitate pe canal RGB; cauza exactă trebuie confirmată, nu se consideră egalitate.
+- Remediere: așteptare animații/tranziții finite și două frame-uri; fiecare versiune trebuie să producă independent două capturi consecutive identice înainte de comparație. Nu se reîncearcă perechea după diferență, nu se aplică mască, nu se schimbă pragul de 0 pixeli. Noua rulare este obligatorie.
+- Pasul 2 este aprobat de utilizator pentru pregătire, dar acceptarea lui depinde de închiderea acestei porți CI. Niciun merge automat.

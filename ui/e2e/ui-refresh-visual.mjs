@@ -40,6 +40,34 @@ const readyImage=async locator=>{
   await expect(locator.first()).toBeVisible();
   await expect.poll(()=>locator.first().evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
 };
+// Compare only settled renders. This is deliberately not a cross-version
+// retry or a tolerance: each build independently has to produce two
+// consecutive byte-identical PNGs, including its focus outline.
+async function settledScreenshot(page,output,fullPage) {
+  const waitForPaint=()=>page.evaluate(async()=>{
+    // Drain finite Web Animations / transitions after the interaction.
+    // Infinite loading animations are handled by Playwright's screenshot
+    // animation option; all readiness assertions have already completed.
+    const finite=document.getAnimations().filter(a=>a.playState!=='finished'&&
+      a.playState!=='idle'&&Number.isFinite(a.effect?.getComputedTiming().endTime));
+    await Promise.allSettled(finite.map(a=>a.finished));
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
+  const options={fullPage,animations:'disabled',caret:'hide',scale:'css'};
+  await waitForPaint();
+  let prior=await page.screenshot(options);
+  for(let attempt=0;attempt<5;attempt++){
+    await waitForPaint();
+    const next=await page.screenshot(options);
+    if(prior.equals(next)){
+      writeFileSync(output,next);
+      return next;
+    }
+    prior=next;
+  }
+  writeFileSync(output,prior);
+  throw Error('Unstable screenshot within one build: '+output);
+}
 export async function captureVisual(browser, dist, screenName, width, theme, language, output) {
   const screen=visualScreens[screenName];
   const ro=language==='ro';
@@ -149,7 +177,7 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
     if(state.theme!==theme||state.language!==language) throw Error('Wrong visual theme or language: '+JSON.stringify(state));
     if(state.scrollWidth>width+2)throw Error('Horizontal page overflow: '+JSON.stringify(state));
     const path=new URL(page.url()).pathname;
-    const buffer=await page.screenshot({path:output,fullPage:!interaction,animations:'disabled',caret:'hide',scale:'css'});
+    const buffer=await settledScreenshot(page,output,!interaction);
     // Keep method, complete relative URL (including query), and original body.
     // Sort only parallel request ordering; counts and payload bytes stay exact.
     const calls=journal.map(x=>JSON.stringify(x)).sort();

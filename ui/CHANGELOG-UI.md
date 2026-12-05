@@ -15,3 +15,5 @@
 - Preferințe de densitate sincronizate între dispozitive (în acest proiect densitatea va fi locală, conform cerinței).
 - Indicatori și sumarizări server-side pentru volume mari, dacă se dovedește necesar după măsurarea performanței.
 - Extensii ale confirmării OCR sau modificări ale contractului de propuneri: în afara modernizării UI.
+
+- Remediere QA Pasul 1: stabilizare independentă a capturilor după focus/tranziții; 0 pixeli rămâne pragul strict. Rulările 05d443d au 141/142 și 138/142 teste Playwright, cu diferențe de rasterizare de 3–13 pixeli în testele noi. Revalidare necesară.
