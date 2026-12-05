@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Download, RefreshCw, Search, ArrowUpRight, ListTodo, ClipboardCheck, FileSpreadsheet, Wallet, CheckCircle2, Clock3, Archive, ChevronDown, X, type LucideIcon } from 'lucide-react';
+import { Download, RefreshCw, Search, ArrowUpRight, ListTodo, ClipboardCheck, FileSpreadsheet, Wallet, CheckCircle2, Clock3, Archive, ChevronDown, PencilLine, X, type LucideIcon } from 'lucide-react';
 import { api } from './api';
 import { Field } from './Fields';
 import { ReimbursementWorkspace } from './ReimbursementWorkspace';
@@ -219,24 +219,27 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
         description={t('Modifică filtrele sau alege altă listă Finance.','Change the filters or choose another Finance worklist.')}/>}
       {rows===null&&loading&&<div className="lm-finance-loading" aria-hidden="true"><div/><div/><div/></div>}
       {!!shown.length&&<div className="table-wrap finance-focus-table" role="region" aria-label={name(view)} tabIndex={0}><table className="finance-ledger finance-ledger-compact">
-        <thead><tr><th>{t('Decont / angajat','Report / employee')}</th><th>{t('Stare și următorul pas','Status & next step')}</th><th>{view==='archive'?t('Închis / actualizat','Closed / updated'):view==='payment'?t('Postat la','Posted on'):t('Actualizat','Updated')}</th>
+        <thead><tr><th>{t('Decont / angajat','Report / employee')}</th><th>{t('Stare','Status')}</th><th>{view==='archive'?t('Închis / actualizat','Closed / updated'):view==='payment'?t('Postat la','Posted on'):t('Actualizat','Updated')}</th>
           <th className="right">{view==='payment'?t('Rambursare RON','Reimbursement RON'):t('Total RON','Total RON')}</th><th>{t('Acțiuni','Actions')}</th></tr></thead>
         <tbody>{shown.map(r=><Fragment key={r.id}><tr>
           <td>{view==='erp'&&r.state==='READY_FOR_ERP'&&r.canExport===true&&<label className="master-history-toggle"><input type="checkbox" checked={erpSelection.includes(r.id)} disabled={erpBusy} onChange={e=>ErpSelection(old=>e.target.checked?[...old,r.id]:old.filter(id=>id!==r.id))} aria-label={t('Selectează decontul ','Select report ')+r.number}/></label>}<button className="report-link" type="button" onClick={()=>openRow(r)}><strong>{r.number}</strong><small>{r.purpose||t('Decont fără titlu','Untitled report')}</small></button><small>{r.employeeName||'—'}{r.employeeWorker?' · '+r.employeeWorker:''}</small></td>
-          <td><span className={'badge '+String(r.state).toLowerCase()}>{financeStateLabel(r.state,t)}</span>{r.paymentState&&<small>{paymentStateLabel(r.paymentState,t)}</small>}{view==='erp'&&r.state==='READY_FOR_ERP'&&!r.canExport&&<small>{t('Necesită alt operator Finance sau verificarea exportului existent.','Requires another Finance operator or review of an existing export.')}</small>}<small className="finance-row-next">{r.paymentState?paymentNextStep(r.paymentState,t):financeNextStep(r.state,t)}</small></td>
+          <td><span className={'badge '+String(r.state).toLowerCase()}>{financeStateLabel(r.state,t)}</span>{r.paymentState&&<small className="lm-cell-line" title={paymentStateLabel(r.paymentState,t)}>{paymentStateLabel(r.paymentState,t)}</small>}{view==='erp'&&r.state==='READY_FOR_ERP'&&!r.canExport&&<small className="lm-cell-line" title={t('Necesită alt operator Finance sau verificarea exportului existent.','Requires another Finance operator or review of an existing export.')}>{t('Verificare ERP','ERP review')}</small>}</td>
           <td>{date(view==='archive'?r.closedAt||r.updated:view==='payment'?r.postedAt:r.updated)}</td>
           <td className="right amount">{amount(view==='payment'?r.personal:r.total)}{view!=='payment'&&<small>{paymentType(r)}</small>}</td>
-          <td><div className="finance-row-actions">
-            <button className="secondary" type="button" onClick={()=>openRow(r)} aria-label={t('Deschide decontul ','Open report ')+r.number}>{t('Deschide','Open')} <ArrowUpRight size={14} aria-hidden="true"/></button>
-            {r.canEdit&&<button type="button" className="text-button finance-ledger-edit" aria-label={t('Editează decontul ','Edit report ')+r.number} onClick={()=>edit(r.id)}>{t('Editează','Edit')}</button>}
-            <button type="button" className="text-button lm-finance-detail-toggle" aria-expanded={detail===r.id}
+          <td><div className="finance-row-actions lm-icon-actions">
+            <button className="icon" type="button" title={t('Deschide','Open')} onClick={()=>openRow(r)} aria-label={t('Deschide decontul ','Open report ')+r.number}><ArrowUpRight size={19} aria-hidden="true"/></button>
+            {r.canEdit&&<button type="button" className="icon" title={t('Editează','Edit')} aria-label={t('Editează decontul ','Edit report ')+r.number} onClick={()=>edit(r.id)}><PencilLine size={18} aria-hidden="true"/></button>}
+            <button type="button" className="icon lm-finance-detail-toggle" title={detail===r.id?t('Ascunde detaliile','Hide details'):t('Detalii','Details')} aria-label={detail===r.id?t('Ascunde detaliile','Hide details'):t('Detalii','Details')} aria-expanded={detail===r.id}
               aria-controls={detail===r.id?'finance-row-detail-'+r.id:undefined}
-              onClick={()=>Detail(detail===r.id?null:r.id)}>{detail===r.id?t('Ascunde detaliile','Hide details'):t('Detalii','Details')} <ChevronDown size={16} aria-hidden="true"/></button>
+              onClick={()=>Detail(detail===r.id?null:r.id)}><ChevronDown size={18} aria-hidden="true"/></button>
           </div></td>
         </tr>
         {detail===r.id&&<tr className="lm-finance-expanded-row"><td colSpan={5}>
           <div className="finance-row-detail" id={'finance-row-detail-'+r.id}>
             <dl className="lm-finance-detail-grid">
+              <div><dt>{t('Scop','Purpose')}</dt><dd>{r.purpose||'—'}</dd></div>
+              <div><dt>{t('Următorul pas','Next step')}</dt><dd>{r.paymentState?paymentNextStep(r.paymentState,t):financeNextStep(r.state,t)}</dd></div>
+              {view==='erp'&&r.state==='READY_FOR_ERP'&&!r.canExport&&<div><dt>ERP</dt><dd>{t('Necesită alt operator Finance sau verificarea exportului existent.','Requires another Finance operator or review of an existing export.')}</dd></div>}
               <div><dt>{t('Centru de cost','Cost centre')}</dt><dd>{r.costCenter||'—'}</dd></div>
               <div><dt>{t('Bonuri','Receipts')}</dt><dd>{r.receipts??0}</dd></div>
               <div><dt>{t('Personal','Personal')}</dt><dd>{amount(r.personal)}</dd></div>

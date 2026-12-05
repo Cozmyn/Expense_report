@@ -72,7 +72,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
     const Icon = { draft: PencilLine, clock: Clock, alert: AlertCircle, send: Send, check: CheckCircle2, receipt: Receipt }[icon];
     return friendly ? <span className="report-title-content">
       <span className="report-status-icon" data-tone={tone}><Icon size={20} aria-hidden="true" /></span>
-      <span>{title(r)}</span>
+      <span className="lm-cell-line" title={title(r)}>{title(r)}</span>
     </span> : title(r);
   };
   // Personal lists do not repeat the employee or manager on every row.
@@ -165,7 +165,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
               <TableHead>{t('Stare', 'Status')}</TableHead>
               <TableHead aria-sort={order === 'newest' ? 'descending' : order === 'oldest' ? 'ascending' : undefined}>{t('Actualizat', 'Updated')}</TableHead>
               <TableHead className="right" aria-sort={order === 'amount-high' ? 'descending' : order === 'amount-low' ? 'ascending' : undefined}>{t('Total', 'Total')}</TableHead>
-              <TableHead aria-label={t('Acțiuni', 'Actions')} />
+              <TableHead>{t('Acțiuni','Actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -189,7 +189,7 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
                   {money(r.total)} <small>RON</small>
                 </TableCell>
                 <TableCell>
-                  {simplified ? <Button type="button" variant="outline" className="secondary report-list-open" onClick={()=>open(r.id)} aria-label={t('Deschide decontul cu numărul ', 'Open report number ') + r.number}>{t('Deschide','Open')} <ArrowUpRight size={16} aria-hidden="true"/></Button> : reviewAction ? <Button type="button" variant="outline" className="secondary" onClick={()=>open(r.id)} aria-label={t('Verifică decontul ','Review report ')+r.number}>{t('Verifică','Review')} <ArrowUpRight size={16}/></Button> : <Tooltip>
+                  {simplified ? <Button type="button" variant="ghost" size="icon" className="icon" title={t('Deschide','Open')} onClick={()=>open(r.id)} aria-label={t('Deschide decontul cu numărul ', 'Open report number ') + r.number}><ArrowUpRight size={19} aria-hidden="true"/></Button> : reviewAction ? <Button type="button" variant="ghost" size="icon" className="icon" title={t('Verifică','Review')} onClick={()=>open(r.id)} aria-label={t('Verifică decontul ','Review report ')+r.number}><ArrowUpRight size={19}/></Button> : <Tooltip>
                     <TooltipTrigger asChild>
                       <Button variant="ghost" size="icon"
                         className="icon"

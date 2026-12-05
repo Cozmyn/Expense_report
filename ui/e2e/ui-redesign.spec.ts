@@ -21,6 +21,12 @@ test('final login design reflows from 320 to 1920 pixels and supports enlarged t
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 2);
     expect(await submit.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const photo=page.locator('.lm-auth-photo');
+  await expect(photo).toBeVisible();
+  await expect.poll(()=>photo.evaluate((el:HTMLImageElement)=>el.complete && el.naturalWidth===800)).toBe(true);
+  await expect(page.locator('.lm-auth-landscape,.lm-auth-story-art,.lm-auth-story-steps')).toHaveCount(0);
+  await page.screenshot({path:test.info().outputPath('login-ai-photo.png'),fullPage:true});
   await page.setViewportSize({ width: 640, height: 900 });
   const initialSize = await username.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });

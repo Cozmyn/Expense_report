@@ -1,3 +1,4 @@
+import { useResponsiveTables } from './useResponsiveTables';
 import { NativeSelect } from './components/ui/select';
 import { Textarea } from './components/ui/textarea';
 import { VehicleSettings, PostingPreview, PostingDashboard } from './PostingPanels';
@@ -72,6 +73,11 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  PencilLine,
+  Eye,
+  ScanLine,
+  Archive,
   Lock,
   FileText,
   Upload,
@@ -142,6 +148,7 @@ function App() {
     [notices, Notices] = useState<InboxNotice[]>([]),
     [showNotices, SN] = useState(false),
     [sessionExpired, SessionExpired] = useState(false);
+  useResponsiveTables(me?.id,loading,me?.changePassword);
   const [inboxStale, InboxStale] = useState(false);
   const [workspaceReady, WorkspaceReady] = useState(false);
   const [workspaceReadFailed, WorkspaceReadFailed] = useState(false);
@@ -1329,6 +1336,7 @@ function ReportDetail({
   const [externalChecked,ExternalChecked]=useState(false);
   const [splitRequest, SplitRequest] = useState<{fileId:string;groupId:string}|null>(null);
   const [financePreview, FinancePreview] = useState<Any|null>(null);
+  const [expenseDetailId, ExpenseDetailId] = useState<string|null>(null);
   const [routingDirty, RoutingDirty] = useState(false);
   const [financeIntake, FinanceIntake] = useState(false);
   const [draftResetOpen, DraftResetOpen] = useState(false);
@@ -1508,9 +1516,7 @@ function ReportDetail({
   };
   const paymentKinds = new Set(r.lines.map((l:Any) => l.data.payment + '|' + (l.data.cardId || '')));
   const mixedExpensePayments = paymentKinds.size > 1;
-  const hasProject = r.lines.some((l:Any) => !!l.data.project);
-  const showLineApprovers = approvalAssignments.length > 1 || r.lines.some((l:Any)=>!!l.approvalManagerId);
-  const expenseColumns = 14 + Number(mixedExpensePayments) + Number(hasProject) + Number(showLineApprovers);
+  const expenseColumns = 6;
   const commonPayment = !mixedExpensePayments && r.lines.length > 0
     ? expensePaymentLabel(r.lines[0].data) : null;
   const expenseDocumentLabel = (d: Any) => {
@@ -2057,27 +2063,16 @@ function ReportDetail({
                 ? detail.approvalRouting?.managerName || t('Neconfigurat','Not configured')
                 : detail.managerName || detail.approvalRouting?.managerName || t('Neconfigurat','Not configured')}</span>
             </div>}
-            {r.lines.length > 0 && !financeWorkspace && <p className="small muted expense-table-hint">{t('Derulează tabelul orizontal pentru toate coloanele. Deschide originalul sau editează bonul pentru detalii.', 'Scroll the table horizontally for every column. Open the original or edit the receipt for details.')}</p>}
+
             {r.lines.length > 0 && <div className="expense-table-scroll" role="region" aria-label={t('Tabel cheltuieli', 'Expense table')} tabIndex={0}>
             <table className="saved-expense-table">
               <thead><tr>
-                <th scope="col">#</th>
-                <th scope="col">{t('Data', 'Date')}</th>
-                <th scope="col">{t('Nr. document', 'Document no.')}</th>
-                <th scope="col">{t('Tip document', 'Document type')}</th>
-                <th scope="col">{t('Furnizor', 'Supplier')}</th>
-                <th scope="col">{t('CUI furnizor', 'Supplier tax ID')}</th>
-                <th scope="col">{t('Țară', 'Country')}</th>
-                <th scope="col">{t('CUI companie pe bon', 'Company ID on receipt')}</th>
-                <th scope="col">{t('Categorie', 'Category')}</th>
-                <th scope="col">{t('Descriere', 'Description')}</th>
-                <th scope="col">{t('Centru de cost', 'Cost centre')}</th>
-                {hasProject && <th scope="col">{t('Proiect', 'Project')}</th>}
-                {mixedExpensePayments && <th scope="col">{t('Plată', 'Payment')}</th>}
-                {showLineApprovers && <th scope="col">{t('Aprobator','Approver')}</th>}
-                <th scope="col" className="expense-number">{t('TVA document', 'Document VAT')}</th>
-                <th scope="col" className="expense-number">{t('Sumă', 'Amount')}</th>
-                <th scope="col">{t('Acțiuni', 'Actions')}</th>
+                <th scope="col">{t('Bon / dată','Receipt / date')}</th>
+                <th scope="col">{t('Furnizor / document','Supplier / document')}</th>
+                <th scope="col">{t('Alocare','Allocation')}</th>
+                <th scope="col" className="expense-number">{t('TVA','VAT')}</th>
+                <th scope="col" className="expense-number">{t('Sumă','Amount')}</th>
+                <th scope="col">{t('Acțiuni','Actions')}</th>
               </tr></thead>
               <tbody>
             {r.lines.map((l: Any) => {
@@ -2102,20 +2097,9 @@ function ReportDetail({
               const date = displayDate(d.date,t);
               return <React.Fragment key={l.id}>
               <tr className="saved-expense-row" data-expense-id={l.id}>
-                <td>{l.position}</td>
-                <td className="expense-date">{date}</td>
-                <td className="expense-document-ref" title={d.invoice || ''}>{d.invoice || '—'}</td>
-                <td>{expenseDocumentLabel(d)}</td>
-                <td className="expense-supplier" title={supplier}>{supplier}</td>
-                <td>{d.cui || '—'}</td>
-                <td>{d.country === 'ZZ' ? t('Străinătate','Abroad') : d.country || '—'}</td>
-                <td>{d.country !== 'RO' || companyPrinted == null ? '—' : companyPrinted ? t('Da','Yes') : t('Nu','No')}</td>
-                <td className="expense-category" title={category ? label(category) : d.category || ''}>{category ? label(category) : d.category || '—'}</td>
-                <td className="expense-description" title={d.description || ''}>{d.description || '—'}</td>
-                <td>{d.costCenter || '—'}</td>
-                {hasProject && <td title={d.project || ''}>{d.project || '—'}</td>}
-                {mixedExpensePayments && <td>{expensePaymentLabel(d)}</td>}
-                {showLineApprovers && <td>{approvalAssignments.find(a=>a.managerId===(l.approvalManagerId || r.managerId))?.managerName || '—'}</td>}
+                <td className="expense-date"><strong>#{l.position} · {date}</strong><small className="lm-cell-line" title={d.invoice || expenseDocumentLabel(d)}>{d.invoice || expenseDocumentLabel(d)}</small></td>
+                <td className="expense-supplier"><strong className="lm-cell-line" title={supplier}>{supplier}</strong><small className="lm-cell-line" title={d.description || ''}>{d.description || expenseDocumentLabel(d)}</small></td>
+                <td className="expense-category"><strong className="lm-cell-line" title={category ? label(category) : d.category || ''}>{category ? label(category) : d.category || '—'}</strong><small className="lm-cell-line" title={d.costCenter || ''}>{d.costCenter || '—'}</small></td>
                 <td className="expense-number">{printedVat}</td>
                 <td className="expense-number"><strong>{formatOriginal(d.amount,t('ro-RO','en-GB'))} {d.currency}</strong>
                   {showFinancials && d.currency !== 'RON' && <small>{finalRon != null
@@ -2124,34 +2108,51 @@ function ReportDetail({
                   {showFinancials && d.currency === 'RON' && finalRon != null && compare(String(finalRon), String(d.amount)) !== 0 &&
                     <small>{t('Final', 'Final')}: {money(finalRon)} RON</small>}
                 </td>
-                <td><div className="expense-row-actions">
-                  {(auditFinance || decision) && !editing && originals.some((o:Any)=>o.scan==='Clean') && <button type="button" className="secondary"
+                <td><div className="expense-row-actions lm-icon-actions">
+                  {(auditFinance || decision) && !editing && originals.some((o:Any)=>o.scan==='Clean') && <button type="button" className="icon"
+                    title={t('Previzualizează','Preview')} aria-label={t('Previzualizează','Preview')}
                     aria-expanded={financePreview?.id===l.id}
                     aria-controls={financePreview?.id===l.id?'finance-inline-preview':undefined}
-                    onClick={()=>FinancePreview(financePreview?.id===l.id?null:{...l,originals:originals.filter((o:Any)=>o.scan==='Clean')})}>
-                    {t('Previzualizează','Preview')}</button>}
-                  {!financeWorkspace && originals.filter((o: Any) => o.scan === 'Clean').map((o: Any, index: number) =>
-                    <a key={o.id} href={o.url} target="_blank" rel="noreferrer" className="secondary"
-                      title={o.name}>{t('Original', 'Original')}{originals.filter((x:Any)=>x.scan==='Clean').length > 1 ? ' ' + (index + 1) : ''}</a>)}
-                  {!originals.some((o: Any) => o.scan === 'Clean') && <span className="small error">{t('Lipsește originalul', 'Missing original')}</span>}
-                  {editable && headerReady && <>
-                    <button className="secondary" disabled={busy || !!editing} onClick={() => { HeaderEditing(false); FinancePreview(null); Editing(l); }}>
-                      {t('Editează', 'Edit')}
-                    </button>
-                    {manualOcrOriginal && <button className="secondary" disabled={busy || !!editing || reason.trim().length < 3}
-                      onClick={async () => {
-                        const prepared = await change(`/reports/${r.id}/lines/${l.id}/ocr-prepare`, {...version, documentId: manualOcrOriginal.id});
-                        if (prepared) { HeaderEditing(false); FinancePreview(null); Editing(l); }
-                      }}>{t('Activează OCR', 'Enable OCR')}</button>}
-                    <button className="icon danger" title={t('Arhivează', 'Archive')} aria-label={t('Arhivează', 'Archive')} disabled={busy || !!editing}
-                      onClick={() => { if (window.confirm(t('Arhivezi această cheltuială?', 'Archive this expense?')))
-                        change(`/reports/${r.id}/lines/${l.id}/archive`, version); }}>
-                      <X size={15} aria-hidden="true"/>
-                    </button>
-                  </>}
+                    onClick={()=>FinancePreview(financePreview?.id===l.id?null:{...l,originals:originals.filter((o:Any)=>o.scan==='Clean')})}><Eye size={19} aria-hidden="true"/></button>}
+                  {!financeWorkspace && !(auditFinance || decision) && originals.some((o:Any)=>o.scan==='Clean') && <a href={originals.find((o:Any)=>o.scan==='Clean')!.url} target="_blank" rel="noreferrer" className="icon lm-table-icon-link"
+                    title={t('Original','Original')} aria-label={t('Original','Original')}><FileText size={19} aria-hidden="true"/></a>}
+                  {!originals.some((o: Any) => o.scan === 'Clean') && <span className="error lm-table-missing" title={t('Lipsește originalul','Missing original')} aria-label={t('Lipsește originalul','Missing original')}><AlertCircle size={18}/></span>}
+                  {editable && headerReady && <button type="button" className="icon" title={t('Editează','Edit')} aria-label={t('Editează','Edit')} disabled={busy || !!editing} onClick={() => { HeaderEditing(false); FinancePreview(null); Editing(l); }}><PencilLine size={18} aria-hidden="true"/></button>}
+                  <button type="button" className="icon" title={t('Detalii bon','Receipt details')} aria-label={t('Detalii bon','Receipt details')} aria-expanded={expenseDetailId===l.id} aria-controls={expenseDetailId===l.id?'receipt-details-'+l.id:undefined}
+                    onClick={()=>ExpenseDetailId(expenseDetailId===l.id?null:l.id)}><ChevronDown size={18} aria-hidden="true"/></button>
                 </div></td>
               </tr>
-              {financeReview && !editing && financeWorkspace && <tr className="expense-finance-row finance-compact-exception"><td colSpan={expenseColumns}>
+              {expenseDetailId===l.id && <tr className="lm-receipt-expanded-row"><td colSpan={expenseColumns}>
+                <div className="lm-receipt-expanded" id={'receipt-details-'+l.id}>
+                  <dl className="lm-table-details">
+                    {[
+                      [t('Nr. document','Document no.'),d.invoice || '—'],
+                      [t('Tip document','Document type'),expenseDocumentLabel(d)],
+                      [t('Furnizor','Supplier'),supplier],
+                      [t('CUI furnizor','Supplier tax ID'),d.cui || '—'],
+                      [t('Țară','Country'),d.country==='ZZ'?t('Străinătate','Abroad'):d.country || '—'],
+                      [t('CUI companie pe bon','Company ID on receipt'),d.country !== 'RO' || companyPrinted == null ? '—' : companyPrinted ? t('Da','Yes') : t('Nu','No')],
+                      [t('Categorie','Category'),category ? label(category) : d.category || '—'],
+                      [t('Centru de cost','Cost centre'),d.costCenter || '—'],
+                      [t('Proiect','Project'),d.project || '—'],
+                      [t('Plată','Payment'),expensePaymentLabel(d)],
+                      [t('Aprobator','Approver'),approvalAssignments.find(a=>a.managerId===(l.approvalManagerId || r.managerId))?.managerName || detail.managerName || '—'],
+                      [t('TVA document','Document VAT'),printedVat],
+                      [t('Descriere','Description'),d.description || '—'],
+                    ].map(([label,value])=><div key={label} className={label===t('Descriere','Description')?'lm-table-detail-wide':undefined}><dt>{label}</dt><dd>{value}</dd></div>)}
+                  </dl>
+                  <div className="actions lm-detail-actions">
+                    {originals.filter((o:Any)=>o.scan==='Clean').map((o:Any,index:number)=><a key={o.id} href={o.url} target="_blank" rel="noreferrer" className="secondary" title={o.name}><FileText size={16}/>{t('Original','Original')} {index+1}</a>)}
+                    {editable && headerReady && <>
+                      {manualOcrOriginal && <button className="secondary" disabled={busy || !!editing || reason.trim().length<3}
+                        onClick={async()=>{const prepared=await change(`/reports/${r.id}/lines/${l.id}/ocr-prepare`,{...version,documentId:manualOcrOriginal.id});if(prepared){HeaderEditing(false);FinancePreview(null);Editing(l);}}}><ScanLine size={16}/>{t('Activează OCR','Enable OCR')}</button>}
+                      <button className="secondary danger" title={t('Arhivează','Archive')} aria-label={t('Arhivează','Archive')} disabled={busy || !!editing}
+                        onClick={()=>{if(window.confirm(t('Arhivezi această cheltuială?','Archive this expense?'))) change(`/reports/${r.id}/lines/${l.id}/archive`,version);}}><Archive size={16}/>{t('Arhivează','Archive')}</button>
+                    </>}
+                  </div>
+                </div>
+              </td></tr>}
+              {expenseDetailId===l.id && financeReview && !editing && financeWorkspace && <tr className="expense-finance-row finance-compact-exception"><td colSpan={expenseColumns}>
                 <NativeSelect aria-label={t('Excepții bon ','Receipt exceptions ')+l.position} value="" disabled={busy || reason.trim().length<3}
                   onChange={e=>{const kind=e.target.value;if(kind && window.confirm(t('Confirmi această excepție pentru bon?','Confirm this receipt exception?'))) change(`/finance/reports/${r.id}/lines/${l.id}/disposition`,{...version,kind});}}>
                   <option value="">{t('Excepții Finance','Finance exceptions')}</option>
@@ -2160,7 +2161,7 @@ function ReportDetail({
                   <option value="duplicateAllowed">{t('Justifică duplicatul','Resolve duplicate')}</option>
                   {l.data.payment==='CompanyCard' && <option value="cardOverride">{t('Excepție reconciliere','Reconciliation exception')}</option>}
                 </NativeSelect></td></tr>}
-              {financeReview && !financeWorkspace && !editing && <tr className="expense-finance-row"><td colSpan={expenseColumns}>
+              {expenseDetailId===l.id && financeReview && !financeWorkspace && !editing && <tr className="expense-finance-row"><td colSpan={expenseColumns}>
                 <div className="saved-expense-finance-actions">
                   {financeReview && !editing && (
                     <>

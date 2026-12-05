@@ -589,10 +589,14 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await readableFont(page.locator('.expense-total-top > strong'),28);
   await expect.poll(async()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width+2);
   await expect(savedRows.first()).toContainText('Mixed-rate synthetic receipt');
-  for (const name of ['Data','Nr. document','Tip document','Furnizor','CUI furnizor','Țară','CUI companie pe bon','Categorie','Descriere','Centru de cost','TVA document','Sumă','Acțiuni'])
-    await expect(page.locator('.saved-expense-table').getByRole('columnheader',{name,exact:true})).toBeVisible();
+  for (const name of ['Bon / dată','Furnizor / document','Alocare','TVA','Sumă','Acțiuni'])
+    await expect(page.locator('.saved-expense-table').getByRole('columnheader',{name,exact:true})).toHaveCount(1);
   await expect(savedRows.first()).toContainText('B-' + suffix);
-  await expect(savedRows.first()).toContainText('18546294');
+  await savedRows.first().getByRole('button',{name:'Detalii bon',exact:true}).click();
+  await expect(page.locator('.lm-receipt-expanded')).toContainText('18546294');
+  await expect(page.locator('.lm-receipt-expanded')).toContainText('Mixed-rate synthetic receipt');
+  await savedRows.first().getByRole('button',{name:'Detalii bon',exact:true}).click();
+  expect(await page.locator('.expense-table-scroll').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(2);
   await expect(savedRows.first()).toContainText(cc);
   await expect(savedRows.first()).toContainText(cat);
   await expect(page.locator('.expense-table-context')).toContainText('Plată personală');
