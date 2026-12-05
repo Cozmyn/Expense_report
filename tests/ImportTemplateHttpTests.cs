@@ -36,7 +36,7 @@ public class ImportTemplateHttpTests
         foreach (var (url, expected) in new[]
         {
             ("/api/admin/employee-import/template/managers", "approvalMode"),
-            ("/api/admin/cost-center-owners/template", "managerUsername"),
+            ("/api/admin/cost-center-owners/template", "managerWorker"),
             ("/api/configuration/import/template/costCenters", "erpCode"),
             ("/api/configuration/import/template/cards", "lastFour"),
         })
@@ -126,7 +126,7 @@ public class ImportTemplateHttpTests
             form.Add(new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)),"file","employees.csv");
             return await admin.PostAsync("/api/admin/employee-import/preview",form);
         }
-        var result=await Preview("username,name,email,active\r\nsynthetic-inactive,Synthetic Inactive,synthetic-inactive@example.invalid, FALSE \r\n");
+        var result=await Preview("worker,name,email,active\r\nsynthetic-inactive,Synthetic Inactive,synthetic-inactive@example.invalid, FALSE \r\n");
         Assert.Equal(HttpStatusCode.OK,result.StatusCode);
         var body=await result.Content.ReadFromJsonAsync<JsonElement>();
         Assert.False(body.GetProperty("rows")[0].GetProperty("active").GetBoolean());

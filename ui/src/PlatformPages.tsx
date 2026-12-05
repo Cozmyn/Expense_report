@@ -88,8 +88,8 @@ function CostCenterOwnerImport({ t, run, refresh }: Any) {
     <section data-ui-workflow="owner-import" className="cost-centre-owner-import" aria-label={t('Import responsabil manager', 'Manager owner import')}>
       <h3>{t('Importă responsabilii centrelor de cost', 'Import cost-centre owners')}</h3>
       <p className="small muted">{t(
-        'Folosește coduri de centre de cost existente și username-uri de manageri activi. Importul este verificat integral înainte de confirmare.',
-        'Use existing cost centre codes and active manager usernames. The entire import is validated before confirmation.'
+        'Folosește coduri de centre de cost existente și coduri Worker ale managerilor activi. Importul este verificat integral înainte de confirmare.',
+        'Use existing cost centre codes and active manager Worker codes. The entire import is validated before confirmation.'
       )}</p>
       <a className="text-button" href="/api/admin/cost-center-owners/template">
         {t('Descarcă exemplul CSV cu antet', 'Download sample CSV with headers')}

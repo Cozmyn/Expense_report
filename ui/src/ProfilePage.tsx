@@ -12,7 +12,6 @@ import { PageHeader } from './components/layout/PageHeader';
 type Profile = {
   id: string;
   name: string;
-  userName: string;
   email: string;
   worker: string;
   roles: string[];
@@ -22,7 +21,6 @@ const copy = {
   ro: {
     title: 'Profilul meu',
     name: 'Nume',
-    username: 'Cod Worker',
     email: 'Email',
     worker: 'Cod Worker',
     roles: 'Roluri',
@@ -40,7 +38,6 @@ const copy = {
   en: {
     title: 'My profile',
     name: 'Name',
-    username: 'Worker code',
     email: 'Email',
     worker: 'Worker code',
     roles: 'Roles',

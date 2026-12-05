@@ -15,7 +15,7 @@ public static class MasterDataImports
         ["costCenters"] = ["erpCode"],
         ["projects"] = ["erpCode"],
         ["expenseTypes"] = ["ocrKeywords"],
-        ["cards"] = ["lastFour", "issuer", "currency", "ownerUsername"],
+        ["cards"] = ["lastFour", "issuer", "currency", "ownerWorker"],
         ["vat"] = ["rate", "salesTaxGroup", "itemTaxGroup", "deductible50Code", "nonDeductible50Code"],
         ["fx"] = ["ronRate"],
         ["accounting"] = ["mainAccount", "localAccount", "subAccount", "vehicle", "repair"],
@@ -137,7 +137,7 @@ public static class MasterDataImports
         {
             var value = get(key).Trim();
             if (value == "") continue;
-            if (kind == "cards" && key == "ownerUsername")
+            if (kind == "cards" && key == "ownerWorker")
             {
                 var normalized = value.ToUpperInvariant();
                 var owner = await db.Users.SingleOrDefaultAsync(u => u.NormalizedUserName == normalized);
@@ -232,7 +232,8 @@ public static class MasterDataImports
             Guard.Require(rows.Count <= 10001 && rows.All(r => r.Length <= 40), "rows",
                 "Fișierul poate avea maximum 10.000 rânduri și 40 coloane.",
                 "The file may contain up to 10,000 rows and 40 columns.");
-            var headers = rows[0].Select(h => h.Trim()).ToArray();
+            var headers = rows[0].Select(h => kind == "cards" && h.Trim().Equals("ownerUsername", StringComparison.OrdinalIgnoreCase)
+                ? "ownerWorker" : h.Trim()).ToArray();
             Guard.Require(headers.Where(h => h != "").Distinct(StringComparer.OrdinalIgnoreCase).Count() ==
                 headers.Count(h => h != ""), "headers",
                 "Există anteturi duplicate. Folosește șablonul descărcat.",

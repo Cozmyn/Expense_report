@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Decont;
 
 public record EmployeeRow(
-    string Username,
+    string? Username,
     string Name,
     string Email,
     string Worker,
@@ -23,19 +23,20 @@ public static class EmployeeImports
 {
     public static async Task Validate(EmployeeRow row, UserManager<User> users, List<EmployeeRow> prior, Db? db = null)
     {
-        Guard.Require(row.Username is { Length: >= 3 and <= 100 }
-            && !string.IsNullOrWhiteSpace(row.Username) && row.Username==row.Username.Trim(),
-            "user_identifier", "Cod Worker / utilizator: introdu un cod de 3–100 caractere, fără spații la extremități.",
-            "Worker code / username: enter a code of 3–100 characters without leading or trailing spaces.");
-        Guard.Require(string.Equals(row.Username, row.Worker, StringComparison.Ordinal),
-            "user_identifier", "Cod Worker / utilizator: cele două valori din fișier trebuie să coincidă.",
-            "Worker code / username: both values in the file must match.");
+        Guard.Require(row.Worker is { Length: >= 1 and <= 100 }
+            && row.Worker == row.Worker.Trim()
+            && row.Worker.All(c => char.IsAsciiLetterOrDigit(c) || "._@+-".Contains(c)),
+            "user_identifier", "Cod Worker: introdu un cod valid, fără spații.",
+            "Worker code: enter a valid code without spaces.");
+        Guard.Require(string.IsNullOrWhiteSpace(row.Username) || string.Equals(row.Username, row.Worker, StringComparison.Ordinal),
+            "user_identifier", "Codul Worker trebuie să fie singurul identificator.",
+            "The Worker code must be the only identifier.");
         Guard.Require(!string.IsNullOrWhiteSpace(row.Name), "user_name", "Nume complet: completează numele.", "Full name: enter the name.");
         Guard.Require(System.Net.Mail.MailAddress.TryCreate(row.Email, out _),
             "user_email", "E-mail: introdu o adresă validă.", "Email: enter a valid address.");
-        Guard.Require(await users.FindByNameAsync(row.Username) == null
-            && !prior.Any(r=>r.Username.Equals(row.Username, StringComparison.OrdinalIgnoreCase)),
-            "user_identifier", "Cod Worker / utilizator: codul există deja.", "Worker code / username: this code already exists.");
+        Guard.Require(await users.FindByNameAsync(row.Worker) == null
+            && !prior.Any(r=>r.Worker.Equals(row.Worker, StringComparison.OrdinalIgnoreCase)),
+            "user_identifier", "Cod Worker: codul există deja.", "Worker code: this code already exists.");
         Guard.Require(await users.FindByEmailAsync(row.Email) == null
             && !prior.Any(r=>r.Email.Equals(row.Email,StringComparison.OrdinalIgnoreCase)),
             "user_email", "E-mail: adresa există deja.", "Email: this address already exists.");
@@ -58,7 +59,7 @@ public static class EmployeeImports
         if (row.ApprovalMode == "Fixed")
         {
             Guard.Require(!string.IsNullOrWhiteSpace(row.FixedApproverUsername)
-                && !row.FixedApproverUsername.Equals(row.Username, StringComparison.OrdinalIgnoreCase),
+                && !row.FixedApproverUsername.Equals(row.Worker, StringComparison.OrdinalIgnoreCase),
                 "fixed_approver", "Excepția necesită un alt utilizator, manager activ.",
                 "Fixed approval requires a different active Manager.");
             var fixedManager = await users.FindByNameAsync(row.FixedApproverUsername!);
@@ -98,10 +99,13 @@ public static class EmployeeImports
                     "Fișierul trebuie să conțină între 1 și 10.000 de înregistrări și cel mult 40 de coloane.",
                     "The file must contain 1 to 10,000 records and at most 40 columns.");
                 var headers=rows[0].Select(h=>h.Trim()).ToArray();
-                var allowed=new[]{"username","name","email","worker","managerUsername","active","costCenter","role","approvalMode","fixedApproverUsername"};
+                var allowed=new[]{"worker","name","email","managerWorker","active","costCenter","role","approvalMode","fixedApproverWorker","username","managerUsername","fixedApproverUsername"};
                 Guard.Require(headers.Where(h=>h!="").Distinct(StringComparer.OrdinalIgnoreCase).Count()==headers.Count(h=>h!="")&&
                     headers.All(h=>h==""||allowed.Contains(h,StringComparer.OrdinalIgnoreCase))&&
-                    new[]{"username","name","email"}.All(h=>headers.Contains(h,StringComparer.OrdinalIgnoreCase)),
+                    new[]{"name","email"}.All(h=>headers.Contains(h,StringComparer.OrdinalIgnoreCase)) &&
+                    (headers.Contains("worker",StringComparer.OrdinalIgnoreCase) || headers.Contains("username",StringComparer.OrdinalIgnoreCase)) &&
+                    !(headers.Contains("managerWorker",StringComparer.OrdinalIgnoreCase) && headers.Contains("managerUsername",StringComparer.OrdinalIgnoreCase)) &&
+                    !(headers.Contains("fixedApproverWorker",StringComparer.OrdinalIgnoreCase) && headers.Contains("fixedApproverUsername",StringComparer.OrdinalIgnoreCase)),
                     "headers","Anteturi lipsă, duplicate sau neacceptate. Folosește șablonul de import angajați.",
                     "Missing, duplicate or unsupported headers. Use the employee import template.");
                 List<EmployeeRow> valid = [];
@@ -127,12 +131,12 @@ public static class EmployeeImports
                             Get("name"),
                             Get("email"),
                             Get("worker", Get("username")),
-                            Get("managerUsername"),
+                            Get("managerWorker", Get("managerUsername")),
                             activeText is "true" or "da" or "yes" or "1",
                             Get("costCenter"),
                             Get("role", "Employee"),
                             Get("approvalMode", "CostCenter"),
-                            Get("fixedApproverUsername")
+                            Get("fixedApproverWorker", Get("fixedApproverUsername"))
                         );
                         await Validate(row, users, valid, db);
                         valid.Add(row);
@@ -190,7 +194,7 @@ public static class EmployeeImports
                                 : null;
                             var user = new User
                             {
-                                UserName = row.Username,
+                                UserName = row.Worker,
                                 Name = row.Name,
                                 Email = row.Email,
                                 Worker = row.Worker,
@@ -218,7 +222,6 @@ public static class EmployeeImports
                                 "EmployeeImported",
                                 after: new
                                 {
-                                    row.Username,
                                     row.Name,
                                     row.Worker,
                                     row.CostCenter,
@@ -229,7 +232,7 @@ public static class EmployeeImports
                                 },
                                 reason: input.Reason
                             );
-                            created.Add(new { row.Username, user.Id });
+                            created.Add(new { row.Worker, user.Id });
                         }
                         svc.Log(c.User, null, "Employees", "EmployeeBatchImported",
                             after: new { count = input.Rows.Count }, reason: input.Reason);

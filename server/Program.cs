@@ -512,7 +512,7 @@ app.MapPost(
         {
             var code = (i.Worker ?? i.Username ?? "").Trim();
             var user = string.IsNullOrEmpty(code) ? null : await users.FindByNameAsync(code);
-            if (i.Worker != null && user != null &&
+            if (user != null &&
                 !string.Equals(user.Worker, code, StringComparison.OrdinalIgnoreCase))
                 user = null;
             var result =

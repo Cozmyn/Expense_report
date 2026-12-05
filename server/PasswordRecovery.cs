@@ -18,7 +18,7 @@ public static class PasswordRecovery
                         && !string.IsNullOrWhiteSpace(config["Application:BaseUrl"]);
                     var code = (i.Worker ?? i.Username ?? "").Trim();
                     var user = code.Length == 0 ? null : await users.FindByNameAsync(code);
-                    if (i.Worker != null && user != null &&
+                    if (user != null &&
                         !string.Equals(user.Worker, code, StringComparison.OrdinalIgnoreCase))
                         user = null;
                     if (

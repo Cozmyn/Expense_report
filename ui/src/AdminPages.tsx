@@ -486,7 +486,6 @@ export function UsersPage({ t, run }: Any) {
   const [users, U] = useState<Any[]>([]),
     [costCentres, CC] = useState<Any[]>([]),
     [form, F] = useState<Any>({
-      username: '',
       name: '',
       email: '',
       worker: '',
@@ -509,10 +508,10 @@ export function UsersPage({ t, run }: Any) {
     [saving,Saving]=useState(false),
     [saved,Saved]=useState(false),
     [userPage,UserPage]=useState(0);
-  const blankUser=()=>({username:'',name:'',email:'',worker:'',costCenter:'',managerId:'',approvalMode:'CostCenter',fixedApproverId:'',active:true,roles:['Employee'],password:'',reason:''});
+  const blankUser=()=>({name:'',email:'',worker:'',costCenter:'',managerId:'',approvalMode:'CostCenter',fixedApproverId:'',active:true,roles:['Employee'],password:'',reason:''});
   const clearPrivate=()=>{ResetPassword('');ResetReason('');UnlockReason('');};
   const startNew=()=>{I('');F(blankUser());clearPrivate();Saved(false);EditorOpen(true);};
-  const selectUser=(user:Any)=>{I(user.id);F({...user,username:user.worker,password:'',reason:''});clearPrivate();Saved(false);EditorOpen(true);};
+  const selectUser=(user:Any)=>{I(user.id);F({...user,password:'',reason:''});clearPrivate();Saved(false);EditorOpen(true);};
   const closeEditor=()=>{I('');F(blankUser());clearPrivate();Saved(false);EditorOpen(false);};
   const [readState,ReadState]=useState<'loading'|'ready'|'failed'>('loading');
   const lock=useRef(false);
@@ -538,10 +537,10 @@ export function UsersPage({ t, run }: Any) {
   useEffect(() => {
     run(load);
   }, []);
-  const set=(k:string,v:any)=>F(old=>({...old,[k]:v,...(k==='username'&&!id?{worker:v}:{})}));
+  const set=(k:string,v:any)=>F(old=>({...old,[k]:v}));
   const errorsFor=(error:unknown,root:HTMLElement|null)=>{
     if(!(error instanceof LocalizedRequestError))return;
-    const keys:Record<string,string>={user_identifier:'username',user_name:'name',user_email:'email',password:'password',role:'roles',reason:'reason',cost_center:'costCenter',manager:'managerId',fixed_approver:'fixedApproverId',approval_mode:'approvalMode',self:'active'};
+    const keys:Record<string,string>={user_identifier:'worker',user_name:'name',user_email:'email',password:'password',role:'roles',reason:'reason',cost_center:'costCenter',manager:'managerId',fixed_approver:'fixedApproverId',approval_mode:'approvalMode',self:'active'};
     const key=keys[error.code||''];
     if(key)validateFields(root,[{key,message:localizeRequestError(error,t)}]);
   };
@@ -549,9 +548,9 @@ export function UsersPage({ t, run }: Any) {
     event.preventDefault();
     if(lock.current||saving||readState!=='ready')return;
     const root=event.currentTarget;
-    const code=String(form.username||'').trim();
+    const code=String(form.worker||'').trim();
     if(!validateFields(root,[
-      {key:'username',message:!id&&(!code||!/^[a-zA-Z0-9._@+-]+$/.test(code))?t('Cod Worker: introdu un cod valid, fără spații.','Worker code: enter a valid code without spaces.'):''},
+      {key:'worker',message:!id&&(!code||!/^[a-zA-Z0-9._@+-]+$/.test(code))?t('Cod Worker: introdu un cod valid, fără spații.','Worker code: enter a valid code without spaces.'):''},
       {key:'name',message:!String(form.name||'').trim()?t('Nume complet: introdu numele.','Full name: enter the name.'):''},
       {key:'email',message:!String(form.email||'').trim()?t('E-mail: introdu adresa.','Email: enter the address.'):''},
       {key:'fixedApproverId',message:form.approvalMode==='Fixed'&&!form.fixedApproverId?t('Aprobator fix: selectează un manager activ.','Fixed approver: select an active manager.'):''},
@@ -563,18 +562,20 @@ export function UsersPage({ t, run }: Any) {
     run(async()=>{
       try{
         const result=await api('/admin/users'+(id?'/'+id:''),id?'PUT':'POST',{
-          ...form,username:undefined,worker:id?form.worker:code,name:form.name.trim(),email:form.email.trim(),managerId:form.managerId||null
+          worker:code,name:form.name.trim(),email:form.email.trim(),managerId:form.managerId||null,
+          costCenter:form.costCenter||null,active:form.active,roles:form.roles,password:form.password||null,
+          reason:form.reason||null,approvalMode:form.approvalMode,fixedApproverId:form.fixedApproverId||null
         });
-        I(result.id);F(old=>({...old,username:code,worker:id?old.worker:code,password:'',reason:''}));clearPrivate();Saved(true);
+        I(result.id);F(old=>({...old,worker:code,password:'',reason:''}));clearPrivate();Saved(true);
         const fresh=await load();
         const user=fresh.find((row:Any)=>row.id===result.id);
-        if(user)F({...user,username:user.worker,password:'',reason:''});
+        if(user)F({...user,password:'',reason:''});
       }catch(error){errorsFor(error,root);throw error;}
       finally{lock.current=false;Saving(false);}
     });
   };
   const visibleUsers = users.filter((user) => {
-    return workspaceTextMatches([user.userName,user.name,user.email,user.worker,user.costCenter],userSearch) &&
+    return workspaceTextMatches([user.name,user.email,user.worker,user.costCenter],userSearch) &&
       (!userRole || user.roles?.includes(userRole)) &&
       (userActivity === 'all' || (userActivity === 'active' ? user.active : !user.active));
   });
@@ -670,18 +671,17 @@ export function UsersPage({ t, run }: Any) {
           <fieldset disabled={saving||readState!=='ready'} className="account-fields">
           <div className="form-grid">
             {[
-              ['username', t('Cod Worker', 'Worker code')],
+              ['worker', t('Cod Worker', 'Worker code')],
               ['name', t('Nume complet', 'Full name')],
               ['email', 'E-mail'],
             ].map(([k, n]) => (
-              <Field name={n} key={k} validationKey={k}
-                note={undefined}>
+              <Field name={n} key={k} validationKey={k}>
                 <input
                   required
                   value={form[k] || ''}
                   type={k === 'email' ? 'email' : 'text'}
-                  readOnly={k === 'username' && !!id}
-                  autoComplete={k==='email'?'email':k==='username'?'username':'name'}
+                  readOnly={k === 'worker' && !!id}
+                  autoComplete={k==='email'?'email':k==='worker'?'username':'name'}
                   onChange={(e) => set(k, e.target.value)}
                 />
               </Field>
@@ -759,7 +759,6 @@ export function UsersPage({ t, run }: Any) {
               </select>
             </Field>
           </div>
-          {id&&form.worker!==form.username&&<p className="issue warning">{t('Cont existent: codul Worker istoric este ','Existing account: the historical Worker code is ')}<strong>{form.worker||'—'}</strong>. {t('Nu îl modificăm automat, pentru a păstra legăturile contabile.','It is not changed automatically, to preserve accounting links.')}</p>}
           <Field validationKey="roles" name={t('Roluri','Roles')}><div className="role-picker" role="group" aria-label={t('Roluri','Roles')}>
             {['Employee', 'Manager', 'Finance', 'Admin', 'Auditor', 'FinanceReopen', 'OcrTrainer'].map((role) => (
               <label key={role}>
@@ -808,7 +807,7 @@ export function UsersPage({ t, run }: Any) {
               const root=event.currentTarget;
               if(!validateFields(root,[{key:'password',message:passwordProblems(resetPassword,t)},{key:'reason',message:resetReason.trim().length<3?t('Motivul resetării: minimum 3 caractere.','Reset reason: at least 3 characters.'):''}]))return;
               if (!window.confirm(t('Resetezi parola pentru ', 'Reset password for ') +
-                (users.find((user) => user.id === id)?.name || form.username) + '?')) return;
+                (users.find((user) => user.id === id)?.name || form.worker) + '?')) return;
               lock.current=true;Saving(true);
               run(async () => {
                 try{

@@ -185,16 +185,16 @@ public static class DemoData
 
         async Task<User> EnsureUser(string name, string role, string worker, string center, string? manager = null)
         {
-            var existingUser = await users.FindByNameAsync(name);
+            var existingUser = await users.FindByNameAsync(worker);
             if (existingUser != null)
             {
                 if (!existingUser.Active || !await users.IsInRoleAsync(existingUser, role))
-                    throw new InvalidOperationException("Existing demo username conflicts with another account: " + name);
+                    throw new InvalidOperationException("Existing demo Worker code conflicts with another account: " + worker);
                 return existingUser;
             }
             var user = new User
             {
-                UserName = name, Email = name + "@demo.invalid", Name = "DEMO " + role,
+                UserName = worker, Email = name + "@demo.invalid", Name = "DEMO " + role,
                 Worker = worker, CostCenter = center, ManagerId = manager, ChangePassword = true,
             };
             var result = await users.CreateAsync(user, password);
