@@ -1,0 +1,46 @@
+/* Final experience: original local artwork, quiet contextual guidance,
+   compact hierarchy and accessible focus. Never theme original evidence. */
+.lm-workspace-art { display:block; width:150px; height:auto; flex:none; max-width:100%; pointer-events:none; }
+.lm-page-header-art { display:none; }
+@media(min-width:1200px){
+  .lm-main .lm-page-heading > .lm-page-header-art { display:block; width:clamp(90px,10vw,148px); max-width:18%; margin-inline:auto 6px; align-self:center; }
+  .lm-main .lm-page-heading > div:first-child { flex:1 1 200px; min-width:0; }
+}
+.lm-page-guide { border:1px solid var(--lm-border); border-radius:var(--lm-control-radius); background:var(--lm-surface); color:var(--lm-text); margin:0 0 12px; min-width:0; }
+.lm-page-guide > summary { cursor:pointer; display:flex; align-items:center; gap:9px; min-height:44px; padding:8px 12px; font-size:var(--font-secondary); font-weight:650; color:var(--lm-brand-ink); list-style:none; }
+.lm-page-guide > summary::-webkit-details-marker { display:none; }
+.lm-page-guide > summary > svg { flex:none; }
+.lm-page-guide > summary > span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.lm-page-guide-chevron { transition:transform var(--lm-ui-fast); color:var(--lm-muted); }
+.lm-page-guide[open] > summary { border-bottom:1px solid var(--lm-border); }
+.lm-page-guide[open] .lm-page-guide-chevron { transform:rotate(180deg); }
+.lm-page-guide-content { display:flex; align-items:center; gap:clamp(12px,2vw,24px); padding:14px; min-width:0; }
+.lm-page-guide-content > .lm-workspace-art { width:clamp(100px,13vw,164px); }
+.lm-page-guide-copy { flex:1; min-width:0; }
+.lm-page-guide-goal { margin:0 0 7px; color:var(--lm-text); font-weight:650; }
+.lm-page-guide ol { margin:0; padding-inline-start:24px; display:grid; gap:5px; font-size:var(--font-secondary); color:var(--lm-muted); }
+.lm-page-guide li::marker { color:var(--lm-brand-ink); font-weight:700; }
+.lm-page-guide-note { display:flex; align-items:flex-start; gap:7px; margin:9px 0 0; color:var(--lm-info); font-size:var(--font-secondary); }
+.lm-page-guide-note svg { flex:none; margin-top:1px; }
+.lm-page-guide summary:focus-visible { outline:3px solid var(--lm-focus); outline-offset:3px; border-radius:var(--lm-control-radius); }
+.lm-auth-story-art { margin-top:clamp(14px,3vh,36px); width:min(100%,240px); }
+.lm-auth-story-art .lm-workspace-art { width:100%; }
+.lm-auth-story-steps { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
+.lm-auth-story-steps span { display:inline-flex; align-items:center; gap:8px; padding:8px 10px; border-radius:9px; color:var(--lm-text); background:var(--lm-surface); font-size:var(--font-secondary); font-weight:650; }
+.lm-auth-story-steps svg { color:var(--lm-success); flex:none; }
+.lm-workspace-destination[href="/users"] .lm-workspace-destination-icon,
+.lm-workspace-destination[href="/cost-centre-owners"] .lm-workspace-destination-icon,
+.lm-workspace-destination[href="/delegations"] .lm-workspace-destination-icon { background:var(--lm-review-surface); color:var(--lm-review); }
+.lm-workspace-destination[href="/jobs"] .lm-workspace-destination-icon,
+.lm-workspace-destination[href="/notification-rules"] .lm-workspace-destination-icon { background:var(--lm-warning-surface); color:var(--lm-warning); }
+.lm-workspace-destination[href="/settings"] .lm-workspace-destination-icon,
+.lm-workspace-destination[href="/imports"] .lm-workspace-destination-icon,
+.lm-workspace-destination[href="/employee-import"] .lm-workspace-destination-icon { background:var(--lm-accent-surface); color:var(--lm-brand-ink); }
+@media(max-width:600px){
+  .lm-page-guide-content { flex-direction:column; align-items:flex-start; gap:8px; padding:12px; }
+  .lm-page-guide-content > .lm-workspace-art { width:100px; }
+  .lm-page-guide > summary { padding-inline:10px; }
+}
+@media(prefers-reduced-motion:reduce){.lm-page-guide-chevron{transition:none;}}
+@media(forced-colors:active){.lm-page-guide{border-color:CanvasText;}.lm-page-guide > summary{color:LinkText;}}
+@media print{.lm-page-guide,.lm-page-header-art{display:none!important;}}

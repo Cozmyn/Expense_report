@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { WorkspaceArtwork } from '../ui/WorkspaceArtwork';
+import { FileCheck2, ClipboardCheck, WalletCards } from 'lucide-react';
 
 export function AuthLayout({ children, t }: {
   children: ReactNode;
@@ -25,6 +27,12 @@ export function AuthLayout({ children, t }: {
           <div className="lm-auth-mark"><span className="brand-symbol">d.</span><span>decont</span></div>
           <div className="lm-auth-story-label">{t('Spațiu de lucru', 'Workspace')}</div>
           <p>{t('Deconturi de cheltuieli', 'Expense reports')}</p>
+          <div className="lm-auth-story-art"><WorkspaceArtwork kind="receipt"/></div>
+          <div className="lm-auth-story-steps">
+            <span><FileCheck2 size={20}/>{t('Documente verificate','Reviewed documents')}</span>
+            <span><ClipboardCheck size={20}/>{t('Aprobări clare','Clear approvals')}</span>
+            <span><WalletCards size={20}/>{t('Urmărire financiară','Financial tracking')}</span>
+          </div>
         </div>
       </div>
       {children}

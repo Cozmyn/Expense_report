@@ -39,7 +39,9 @@ import { NotificationCenter, type InboxNotice } from './components/layout/Notifi
 import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPanel';
 import { Breadcrumbs } from './components/layout/Breadcrumbs';
 import { AdministrationDirectory, FinanceSettingsDirectory, WorkspaceContextNav } from './components/layout/WorkspaceDirectory';
-import { workspaceParent, workspaceEntry } from './workspaceCatalog.mjs';
+import { workspaceParent, workspaceEntry, workspaceEntries } from './workspaceCatalog.mjs';
+import { WorkspaceGuide } from './components/layout/WorkspaceGuide';
+import { WorkspaceArtwork } from './components/ui/WorkspaceArtwork';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
 import { LegalCenterPage, LegalFooter, isLegalPath } from './LegalCenter';
@@ -99,6 +101,7 @@ import './styles/role-workspaces-v2.css';
 import './styles/smart-data-v2.css';
 import './styles/receipt-workbench-v2.css';
 import './styles/operations-workspaces-v2.css';
+import './styles/final-experience-v2.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
@@ -611,7 +614,12 @@ function App() {
   // they cannot create a route or add authority. Short menus need no filter.
   const navSearchEnabled = nav.length >= 7;
   const isNavigationMatch = ([id, , label]: any) => !navSearchEnabled || navigationMatches(String(id), String(label), navigationQuery);
-  const matchingNavigationCount = nav.filter(isNavigationMatch).length;
+  // Child destinations are searchable without permanently lengthening the rail.
+  const childMatches = navigationQuery.trim() ? workspaceEntries.filter(entry=>
+    entry.parent!==entry.id && canVisit({page:entry.id},me.roles) &&
+    navigationMatches(entry.id,entry.label.join(' '),navigationQuery)
+  ) : [];
+  const matchingNavigationCount = nav.filter(isNavigationMatch).length+childMatches.length;
   const quickLinks = workspaceShortcutIds(nav.map(([id]) => String(id))).flatMap(id => {
     const item = nav.find(([key]) => key === id);
     if (!item) return [];
@@ -714,6 +722,15 @@ function App() {
               </div>
             );
           })}
+          {!!childMatches.length&&<div className="nav-group">
+            <span className="nav-caption">{t('Pagini dedicate','Focused pages')}</span>
+            {childMatches.map(entry=><button type="button" key={entry.id} data-nav-id={entry.id} title={t(...entry.label)}
+              className={page===entry.id?'active':''} aria-current={page===entry.id?'page':undefined}
+              onClick={()=>P(entry.id)}>
+              <span className="lm-nav-icon" aria-hidden="true"><LayoutIcon name={entry.id} fallback={ArrowUpRight}/></span>
+              <span className="lm-nav-label">{t(...entry.label)}</span>
+            </button>)}
+          </div>}
         </nav>
 
         <div className="user">
@@ -866,6 +883,7 @@ function App() {
             </Alert>
           )}
           {page !== 'forbidden' && page !== 'not-found' && <WorkspaceContextNav t={t} roles={me.roles} page={page} onNavigate={P}/>}
+          {!sessionExpired&&page!=='detail'&&<WorkspaceGuide key={page} page={page} t={t}/>}
           {page === 'administration' && <AdministrationDirectory t={t} roles={me.roles} onNavigate={P}/>}
           {page === 'posting' && role('Finance') && (
             <PostingDashboard t={t} run={run} open={open} />
@@ -891,6 +909,7 @@ function App() {
                   <h1>{t('Privire de ansamblu', 'Overview')}</h1>
                   <p>{overviewDescription}</p>
                 </div>
+                <WorkspaceArtwork kind="overview" className="lm-page-header-art"/>
                 {role('Employee') && (
                   <button
                     className="primary"
@@ -1032,6 +1051,7 @@ function App() {
                             'Find and track available reports. Open a report for details.')}
                   </p>
                 </div>
+                <WorkspaceArtwork kind={page==='approvals'?'approval':page==='finance'?'finance':'receipt'} className="lm-page-header-art"/>
                 {role('Employee') && page === 'reports' && (
                   <button
                     className="primary"
@@ -1616,6 +1636,7 @@ function ReportDetail({
           )}
         </div>}
       </PageHeader>
+      {!editing&&!headerSetup&&<WorkspaceGuide key={r.id+':'+tab} page="detail" t={t}/>}
       {financeWorkspace && !editing && <section className="report-next-step finance-current-step" aria-label={t('Stare și următorul pas','Status and next step')}>
         <div>
           <strong>{financeStateLabel(r.state,t)}</strong>
