@@ -24,9 +24,12 @@ for(const screen of Object.keys(visualScreens)){
       expect(b.calls,key+' API method, URL, body and multiplicity').toEqual(a.calls);
       const approvedSize=dimensionPolicy(key);
       if(policy.stage===1){
-        expect(diff.before,key+' reference dimensions').toEqual(diff.after);
-        expect(diff.changed,key+' zero changed RGBA pixels').toBe(0);
-        expect(diff.ratio,key+' exact zero ratio').toBe(0);
+        // Soft assertions still fail this test; they retain evidence for all
+        // remaining theme/language/viewport cases instead of truncating it.
+        // Route and API assertions above remain hard gates.
+        expect.soft(diff.before,key+' reference dimensions').toEqual(diff.after);
+        expect.soft(diff.changed,key+' zero changed RGBA pixels').toBe(0);
+        expect.soft(diff.ratio,key+' exact zero ratio').toBe(0);
       }else{
         if(approvedSize){
           expect(diff.before,key+' reviewed reference dimensions').toEqual(approvedSize.before);

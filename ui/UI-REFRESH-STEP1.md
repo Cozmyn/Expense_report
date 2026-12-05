@@ -32,3 +32,21 @@
 - Eșecuri: detail 1440 dark RO (3 pixeli), modal Manager 1024 light RO (7), login-focus 1440 dark EN (13), login-focus 390 light RO (9) și login-focus 390 dark RO (13). Artefactul PR arată 13 pixeli în marginea antialiasată a câmpului Worker, diferențe de maximum 1 unitate pe canal RGB; cauza exactă trebuie confirmată, nu se consideră egalitate.
 - Remediere: așteptare animații/tranziții finite și două frame-uri; fiecare versiune trebuie să producă independent două capturi consecutive identice înainte de comparație. Nu se reîncearcă perechea după diferență, nu se aplică mască, nu se schimbă pragul de 0 pixeli. Noua rulare este obligatorie.
 - Pasul 2 este aprobat de utilizator pentru pregătire, dar acceptarea lui depinde de închiderea acestei porți CI. Niciun merge automat.
+
+## Stabilizare — verificare artefact CI pentru 8d4a722
+- [PR run 47566106959](https://github.com/Cozmyn/Expense_report/actions/runs/47566106959): 140/142 Playwright, 2 esecuri login-focus (13 si 9 pixeli).
+- [Push run 47566207332](https://github.com/Cozmyn/Expense_report/actions/runs/47566207332): 138/142 Playwright. Analiza offline a PNG-urilor originale din browser-results (artifact 15953111946) a gasit **156/180 perechi**: 152 exact identice, 4 diferite, 24 necapturate din cauza opririi la prima asertiune vizuala.
+- Cele 156 jurnale capturate in ambele build-uri au aceleasi rute si aceleasi cereri API (metoda, URL, corp, multiplicitate), fara pageErrors sau unexpected. Nu este dovada pentru perechile lipsa si nu certifica singura permisiunile.
+
+| Captura | Pixeli diferiti | Delta maxima RGBA | Dimensiuni |
+|---|---:|---:|---|
+| receipt-ocr-1440-light-en | 182 | 2 | 1440 x 4910, identice |
+| detail-1440-light-ro | 39 | 1 | 1440 x 2744, identice |
+| login-focus-1440-dark-en | 13 | 1 | 1440 x 844, identice |
+| approval-modal-1440-light-ro | 2 | 1 | 1440 x 844, identice |
+
+- Diferenta OCR este concentrata pe marginile rotunjite ale randurilor (x=729..1022, y=1260..1707); nu s-a observat deplasarea formularului. Compatibil cu rasterizarea; cauza exacta nu este demonstrata. Nu se aproba diferentele.
+- Modificare de diagnostic: asertiunile vizuale Stage 1 raman exact zero si dimensiuni identice, dar sunt soft pentru a colecta restul cazurilor; orice asertiune soft ratata lasa testul rosu. Ruta/API raman hard. Raportul diferentelor include bounding box, delta maxima si numarul pixelilor pe magnitudini; fisierele .paint.json captureaza proprietati CSS efective si geometria controalelor pentru ambele build-uri, dupa captura. Fara masca, toleranta, retry selectiv sau schimbare a fixture-ului.
+- Nu s-a putut rula local build-ul complet (acces Git/DNS indisponibil; browserul local blocheaza navigarea). Noua rulare CI este obligatorie; acesta este un commit de diagnostic, nu o remediere demonstrata a rasterizarii.
+- #71: 116/148 Playwright in run 47567611853; detaliu la 1920 light RO masoara 1650 px fata de maximul 1440.5 px; celelalte diferente vizuale neaprobate raman blocante. #72/#73: browser in curs la verificare. Cifrele meniului raman estimari pana la raportul DOM efectiv.
+- **STOP:** Pasul 1 neacceptat. Nu se actualizeaza referintele pasilor dependenti, nu se deschide Pasul 4 si nu se face merge.
