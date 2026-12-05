@@ -4,7 +4,7 @@ import { displayDateTime, displayDate, uiLabel } from './i18n.mjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { useVerifiedRead } from './useVerifiedRead';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { formatMoney, formatOriginal, parseFinancialJson } from './decimal.mjs';
 import DocumentViewer from './DocumentViewer';
 type Any = Record<string, any>;
@@ -51,6 +51,7 @@ export function VehicleSettings({ t, run, refresh }: Any) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if(!validateFields(e.currentTarget,[{key:'reason',message:reason.trim().length<3?t('Motiv schimbare procent: introdu minimum 3 caractere.','Percentage change reason: enter at least 3 characters.'):''}]))return;
           run(()=>gate.write(async () => {
             await api('/finance/vehicle-deductibility', 'POST', {
               percentage,
@@ -119,10 +120,10 @@ export function VehicleSettings({ t, run, refresh }: Any) {
             </div>
           </>
         )}
-        <Field name={t('Motiv schimbare procent', 'Percentage change reason')}>
+        <Field validationKey="reason" name={t('Motiv schimbare procent', 'Percentage change reason')}>
           <input required minLength={3} value={reason} onChange={(e) => R(e.target.value)} />
         </Field>
-        <button className="primary" disabled={gate.blocked||!data||reason.trim().length<3}>
+        <button className="primary" disabled={gate.blocked||!data}>
           {t('Salvează procentul auto', 'Save vehicle percentage')}
         </button>
       </form>

@@ -4,7 +4,7 @@ import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListCo
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 import { displayDate, displayDateTime } from './i18n.mjs';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 
 type Any = Record<string, any>;
 
@@ -26,7 +26,8 @@ function VendorResolutionEditor({ vendor, t, run, onCommitted, onClose, disabled
   const resolve=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
     const cleanAccount=account.trim(),cleanReason=reason.trim();
-    if(disabled||locked.current||!cleanAccount||cleanReason.length<3)return;
+    if(disabled||locked.current)return;
+    if(!validateFields(event.currentTarget,[{key:'account',message:!cleanAccount?t('Cont furnizor ERP: introdu contul.','ERP vendor account: enter the account.'):''},{key:'reason',message:cleanReason.trim().length<3?t('Motiv: introdu minimum 3 caractere.','Reason: enter at least 3 characters.'):''}]))return;
     const question=t('Asociezi contul ERP ','Assign ERP account ')+cleanAccount+t(' furnizorului ',' to supplier ')+vendor.supplier+' (CUI '+vendor.cui+')?';
     if(!window.confirm(question))return;
     locked.current=true;Saving(true);onSaving(true);
@@ -49,13 +50,13 @@ function VendorResolutionEditor({ vendor, t, run, onCommitted, onClose, disabled
     </div>
     <form data-ui-workflow="finance-inline" className="finance-inline-editor" onSubmit={resolve}>
       <div className="form-grid">
-        <Field name={t('Cont furnizor ERP','ERP vendor account')}><input required autoComplete="off" disabled={saving||disabled} value={account} onChange={e=>Account(e.target.value)}/></Field>
+        <Field validationKey="account" name={t('Cont furnizor ERP','ERP vendor account')}><input required autoComplete="off" disabled={saving||disabled} value={account} onChange={e=>Account(e.target.value)}/></Field>
         <Field name={t('Valabil din (implicit: data primului bon)','Effective from (default: first receipt date)')}><input type="date" disabled={saving||disabled} value={from} onChange={e=>From(e.target.value)}/></Field>
-        <Field name={t('Motiv','Reason')}><input required minLength={3} disabled={saving||disabled} value={reason} onChange={e=>Reason(e.target.value)}/></Field>
+        <Field validationKey="reason" name={t('Motiv','Reason')}><input required minLength={3} disabled={saving||disabled} value={reason} onChange={e=>Reason(e.target.value)}/></Field>
       </div>
       <p className="small muted">{t('Se va modifica doar acest furnizor. Verifică numele, contul și data de valabilitate.','Only this supplier will change. Verify the name, account and effective date.')}</p>
       <div className="actions">
-        <button className="primary" type="submit" disabled={saving||disabled||!account.trim()||reason.trim().length<3}>{saving?t('Se salvează…','Saving…'):t('Asociază contul acestui furnizor','Assign this supplier account')}</button>
+        <button className="primary" type="submit" disabled={saving||disabled}>{saving?t('Se salvează…','Saving…'):t('Asociază contul acestui furnizor','Assign this supplier account')}</button>
         <button className="secondary" type="button" disabled={saving} onClick={close}>{t('Anulează','Cancel')}</button>
       </div>
     </form>
@@ -112,20 +113,20 @@ export function FinanceQueue({t,run}:Any){
     <div className="page-heading"><div><span className="eyebrow">{t('FINANCE · DATE DE FURNIZOR','FINANCE · SUPPLIER DATA')}</span>
       <h1>{t('Furnizori și conturi ERP','Suppliers & ERP accounts')}</h1>
       <p>{t('Rezolvă solicitările individuale și consultă conturile ERP versionate, fără să părăsești aria Finance.','Resolve individual requests and inspect versioned ERP accounts within Finance.')}</p></div>
-      <button type="button" className="secondary" disabled={loading||saving} onClick={()=>void load()}><RefreshCw size={18} aria-hidden="true"/>{t('Actualizează furnizorii','Refresh suppliers')}</button>
+      {(!selected||failed)&&<button type="button" className="secondary" disabled={loading||saving} onClick={()=>void load()}><RefreshCw size={18} aria-hidden="true"/>{t('Actualizează furnizorii','Refresh suppliers')}</button>}
     </div>
-    <div className="lm-operation-metrics" aria-label={t('Situație furnizori','Supplier summary')}>
+    {!selected&&<div className="lm-operation-metrics" aria-label={t('Situație furnizori','Supplier summary')}>
       <button type="button" className="lm-operation-metric" aria-pressed={view==='pending'} disabled={!!selected||saving} onClick={()=>changeView('pending')}>
         <span className="lm-operation-metric-icon" data-tone="warning"><Clock3 size={22} aria-hidden="true"/></span><span><strong>{snapshot?pending.length:'—'}</strong><small>{t('Solicitări în așteptare','Pending requests')}</small></span>
       </button>
       <button type="button" className="lm-operation-metric" aria-pressed={view==='history'} disabled={!!selected||saving} onClick={()=>changeView('history')}>
         <span className="lm-operation-metric-icon"><Store size={22} aria-hidden="true"/></span><span><strong>{snapshot?history.length:'—'}</strong><small>{t('Înregistrări conturi ERP','ERP account records')}</small></span>
       </button>
-    </div>
+    </div>}
     {feedback&&<p className="success" role="status"><CheckCircle2 size={18} aria-hidden="true"/>{feedback}</p>}
     {failed&&<p role="alert" className="issue warning">{t('Datele furnizorilor nu au putut fi actualizate. Lista existentă poate fi depășită; asocierile sunt blocate până la o citire reușită.','Supplier data could not be refreshed. Existing results may be stale; assignments are blocked until a successful read.')}</p>}
     {selected&&<VendorResolutionEditor key={selected.id} vendor={selected} t={t} run={run} onClose={close} disabled={loading||failed} onCommitted={committed} onSaving={Saving}/>}
-    <section className="panel lm-data-view lm-supplier-list" ref={section} tabIndex={-1} aria-label={view==='pending'?t('Solicitări furnizori','Supplier requests'):t('Istoric conturi furnizori ERP','Supplier ERP account history')}>
+    {!selected&&<section className="panel lm-data-view lm-supplier-list" ref={section} tabIndex={-1} aria-label={view==='pending'?t('Solicitări furnizori','Supplier requests'):t('Istoric conturi furnizori ERP','Supplier ERP account history')}>
       <div className="section-heading"><div><h2>{view==='pending'?t('Furnizori de completat','Suppliers to resolve'):t('Istoric conturi furnizori ERP','Supplier ERP account history')}</h2>
         <p className="small muted">{snapshot?t('Ultima citire reușită: ','Last successful read: ')+displayDateTime(snapshot.readAt,t):t('Datele vor apărea după prima citire.','Data will appear after the first read.')}</p></div></div>
       <WorkspaceSearch t={t} label={view==='pending'?t('Caută furnizor, CUI sau dată','Search supplier, tax ID or date'):t('Caută CUI, cont sau dată','Search tax ID, account or date')} value={query} onChange={v=>{Query(v);Page(0);}} disabled={saving}/>
@@ -133,14 +134,14 @@ export function FinanceQueue({t,run}:Any){
       {snapshot&&<>
         {result.rows.length>0?<div className="table-wrap" role="region" tabIndex={0} aria-label={view==='pending'?t('Lista solicitărilor','Request list'):t('Tabel conturi ERP','ERP account table')}>
           <table className="lm-operation-table"><thead><tr>{(view==='pending'?[t('Furnizor','Supplier'),'CUI',t('Data documentului','Document date'),t('Acțiune','Action')]:['CUI',t('Cont ERP','ERP account'),t('Valabil din','Effective from'),t('Valabil până la','Effective to')]).map((label,i)=><th key={i} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{result.rows.map(row=>view==='pending'?<tr key={row.id} data-selected={selected?.id===row.id?'true':undefined}>
+          <tbody>{result.rows.map(row=>view==='pending'?<tr key={row.id}>
             <td><strong>{row.supplier}</strong></td><td>{row.cui}</td><td>{row.documentDate?displayDate(row.documentDate,t):'—'}</td>
             <td><button type="button" className="secondary" disabled={!editable||!!selected} onClick={event=>{openButton.current=event.currentTarget;Feedback('');Selected(row);}}>{t('Asociază cont ERP','Assign ERP account')}</button></td>
           </tr>:<tr key={row.id}><td>{row.cui}</td><td className="lm-numeric-value">{row.account}</td><td>{row.from?displayDate(row.from,t):'—'}</td><td>{row.to?displayDate(row.to,t):t('Fără termen','Open-ended')}</td></tr>)}</tbody></table>
         </div>:<p className="muted">{query?t('Niciun rezultat pentru căutarea curentă.','No results for the current search.'):view==='pending'?t('Nicio solicitare în așteptare.','No pending requests.'):t('Nu există înregistrări de conturi ERP.','No ERP account records.')}</p>}
         <WorkspacePager t={t} window={result} label={view==='pending'?t('solicitări','requests'):t('înregistrări','records')} onPage={Page} disabled={saving}/>
       </>}
-    </section>
+    </section>}
   </div>;
 }
 

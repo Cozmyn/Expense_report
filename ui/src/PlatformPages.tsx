@@ -3,7 +3,7 @@ import { formatMoney, parseFinancialJson, compare, sum } from './decimal.mjs';
 import { stateText } from './ReportDisplay';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { DataTable } from './components/ui/DataTable';
 import { reportPage } from './reportView.mjs';
 import { reportingGroupTotals, reportingGroupRows } from './reportingView.mjs';
@@ -117,19 +117,21 @@ function CostCenterOwnerImport({ t, run, refresh }: Any) {
                 <tr key={r.costCenterCode}><td>{r.costCenterCode}</td><td>{r.managerUsername}</td></tr>)}</tbody>
             </table>
           </div>
-          <Field name={t('Motiv import', 'Import reason')}>
+          <Field validationKey="importReason" name={t('Motiv import', 'Import reason')}>
             <input value={reason} onChange={(e) => Reason(e.target.value)} minLength={3} />
           </Field>
           <button className="primary" type="button"
-            disabled={!preview.count || preview.errors.length !== 0 || reason.trim().length < 3}
-            onClick={() => run(async () => {
+            disabled={!preview.count || preview.errors.length !== 0}
+            onClick={e => {
+              if(!validateFields(e.currentTarget.closest('section'),[{key:'importReason',message:reason.trim().length<3?t('Motiv import: introdu minimum 3 caractere.','Import reason: enter at least 3 characters.'):''}]))return;
+              run(async () => {
               await api('/admin/cost-center-owners/import/confirm', 'POST', {
                 rows: preview.rows, reason,
               });
               Preview(null);
               Reason('');
               await refresh();
-            })}>
+            });}}>
             {t('Confirmă importul responsabililor', 'Confirm owner import')}
           </button>
         </>
@@ -219,7 +221,13 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if(locked||!form.userId||!form.managerId||form.userId===form.managerId||form.reason.trim().length<3||(form.to&&form.to<form.from))return;
+          if(locked)return;
+          if(!validateFields(e.currentTarget,[
+            {key:'userId',message:!form.userId?t('Angajat: selectează angajatul.','Employee: select the employee.'):''},
+            {key:'managerId',message:!form.managerId||form.userId===form.managerId?t('Manager: selectează un manager diferit de angajat.','Manager: select a manager different from the employee.'):''},
+            {key:'to',message:form.to&&form.to<form.from?t('Valabil până la: data nu poate preceda începutul.','Effective to: cannot precede the start date.'):''},
+            {key:'reason',message:form.reason.trim().length<3?t('Motiv: introdu minimum 3 caractere.','Reason: enter at least 3 characters.'):''}
+          ]))return;
           run(async () => {
             await api('/admin/assignments', 'POST', { ...form, to: form.to || null });
             await load();
@@ -229,7 +237,7 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
         <fieldset disabled={locked} className="lm-operation-fieldset">
         <div className="form-grid">
           {['userId', 'managerId'].map((k) => (
-            <Field key={k} name={k === 'userId' ? t('Angajat', 'Employee') : t('Manager organizațional', 'Organisational manager')}>
+            <Field key={k} validationKey={k} name={k === 'userId' ? t('Angajat', 'Employee') : t('Manager organizațional', 'Organisational manager')}>
               <select
                 required
                 value={form[k]}
@@ -247,20 +255,7 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
             </Field>
           ))}
           {['organizationCode', 'from', 'to', 'reason'].map((k) => (
-            <Field
-              key={k}
-              name={t(
-                (
-                  {
-                    organizationCode: 'Cod organizație (opțional)',
-                    from: 'Valabil din',
-                    to: 'Valabil până la (opțional)',
-                    reason: 'Motiv',
-                  } as Any
-                )[k],
-                k,
-              )}
-            >
+            <Field key={k} validationKey={k} name={({organizationCode:t('Cod organizație (opțional)','Organisation code (optional)'),from:t('Valabil din','Effective from'),to:t('Valabil până la (opțional)','Effective to (optional)'),reason:t('Motiv','Reason')} as Any)[k]}>
               <input
                 type={['from', 'to'].includes(k) ? 'date' : 'text'}
                 required={['from', 'reason'].includes(k)}
@@ -281,7 +276,7 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
             </select>
           </Field>
         </div>
-        <button className="primary" disabled={locked||!form.userId||!form.managerId||form.reason.trim().length<3||!!(form.to&&form.to<form.from)}>{t('Creează alocarea', 'Create assignment')}</button>
+        <button className="primary" disabled={locked}>{t('Creează alocarea', 'Create assignment')}</button>
         </fieldset>
       </form>
       </>}
@@ -296,7 +291,7 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
           'Every cost centre requires an active Manager owner. Record a reason when assigning one; pending approvals are rerouted when ownership changes.'
         )}</p>
         {listControls}
-        <Field name={t('Motivul modificării responsabilului', 'Reason for changing owner')}>
+        <Field validationKey="ownerReason" name={t('Motivul modificării responsabilului', 'Reason for changing owner')}>
           <input type="text" value={ownerReason} required disabled={locked}
             onChange={(e) => OwnerReason(e.target.value)} />
         </Field>
@@ -312,7 +307,7 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
                   <span className="lm-operation-status" data-tone={hasOwner(centre)?'success':'warning'}>{hasOwner(centre)?t('Manager activ','Active manager'):t('Responsabil de verificat','Owner needs review')}</span>
                   {chosenOwners[centre.code]!=null&&chosenOwners[centre.code]!==saved?.managerId&&<small>{t('Modificare nesalvată','Unsaved change')}</small>}
                 </div>
-                <Field name={t('Manager responsabil', 'Responsible manager')}>
+                <Field validationKey={'owner:'+centre.code} name={t('Manager responsabil', 'Responsible manager')}>
                   <select value={selected} disabled={locked}
                     aria-label={t('Manager pentru ', 'Manager for ') + centre.code}
                     onChange={(e) => ChooseOwners((old) => ({ ...old, [centre.code]: e.target.value }))}>
@@ -322,8 +317,12 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
                   </select>
                 </Field>
                 <button type="button" className="secondary"
-                  disabled={locked||!selected || !userById.get(selected)?.active || !userById.get(selected)?.roles?.includes('Manager') || ownerReason.trim().length < 3 || selected === saved?.managerId}
-                  onClick={() => {
+                  disabled={locked}
+                  onClick={e => {
+                    if(!validateFields(e.currentTarget.closest('.cost-centre-ownership'),[
+                      {key:'owner:'+centre.code,message:!selected||!userById.get(selected)?.active||!userById.get(selected)?.roles?.includes('Manager')?t('Manager responsabil: selectează un manager activ.','Responsible manager: select an active manager.'):selected===saved?.managerId?t('Manager responsabil: alege alt manager pentru a modifica responsabilitatea.','Responsible manager: choose a different manager to change ownership.'):''},
+                      {key:'ownerReason',message:ownerReason.trim().length<3?t('Motivul modificării responsabilului: introdu minimum 3 caractere.','Reason for changing owner: enter at least 3 characters.'):''}
+                    ]))return;
                     if(!window.confirm(t('Schimbi responsabilul pentru ','Change approval owner for ')+centre.code+' → '+userById.get(selected)?.name+'? '+t('Aprobările în așteptare pot fi rerutate.','Pending approvals may be rerouted.')))return;
                     run(async () => {
                     await api('/admin/cost-center-owners/' + encodeURIComponent(centre.code), 'PUT', {
@@ -356,10 +355,10 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
       <h2>{t('Istoricul alocărilor','Assignment history')}</h2>
       {listControls}
       <div className="form-grid">
-      <Field name={t('Data închiderii unei alocări', 'Assignment end date')}>
+      <Field validationKey="end" name={t('Data închiderii unei alocări', 'Assignment end date')}>
         <input type="date" value={end} disabled={locked} onChange={(e) => E(e.target.value)} />
       </Field>
-      <Field name={t('Motivul închiderii alocării','Assignment closure reason')}>
+      <Field validationKey="endReason" name={t('Motivul închiderii alocării','Assignment closure reason')}>
         <input value={endReason} disabled={locked} onChange={e=>EndReason(e.target.value)} minLength={3}/>
       </Field>
       </div>
@@ -375,8 +374,12 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
           </span>
           <button
             className="secondary"
-            disabled={locked||endReason.trim().length<3||!end||end<a.from||!!(a.to&&end>=a.to)}
-            onClick={() => {
+            disabled={locked}
+            onClick={e => {
+              if(!validateFields(e.currentTarget.closest('section'),[
+                {key:'end',message:!end?t('Data închiderii: completează data.','Assignment end date: enter the date.'):end<a.from||!!(a.to&&end>=a.to)?t('Data închiderii: alege o dată din perioada alocării, înainte de închiderea existentă.','Assignment end date: choose a date within the assignment period, before its existing end.'):''},
+                {key:'endReason',message:endReason.trim().length<3?t('Motivul închiderii alocării: introdu minimum 3 caractere.','Assignment closure reason: enter at least 3 characters.'):''}
+              ]))return;
               if(!window.confirm(t('Închizi perioada alocării pentru ','Close assignment period for ')+(userById.get(a.userId)?.name||a.userId)+' · '+displayDate(end,t)+'?'))return;
               run(async () => {
                 await api('/admin/assignments/' + a.id + '/retire', 'POST', {

@@ -38,7 +38,10 @@ test('native form semantics and receipt readiness are retained by the visual ada
   assert.doesNotMatch(facts, /<(?:input|select|textarea|Field)\b/i);
   assert.match(read('src/OcrTextPicker.tsx'), /<Input type="search"/);
   assert.match(read('src/Fields.tsx'), /React\.cloneElement/);
-  assert.match(read('src/Fields.tsx'), /'aria-describedby': note \? id \+ '-note' : undefined/);
+  const fields=read('src/Fields.tsx');
+  assert.match(fields, /const described=\[control\?\.props\['aria-describedby'\],note\?id\+'-note':null,message\?id\+'-error':null\]/);
+  assert.match(fields, /'aria-describedby':described/);
+  assert.match(fields, /role="alert"/);
   assert.match(read('src/components/ui/select.tsx'), /<select ref=\{ref\}/);
   assert.match(read('src/components/ui/input.tsx'), /forwardRef<HTMLInputElement,/);
   assert.match(read('src/components/ui/textarea.tsx'), /forwardRef<HTMLTextAreaElement,/);

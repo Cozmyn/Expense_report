@@ -1,9 +1,10 @@
 import { displayDate, displayDateTime, eventTitle } from './i18n.mjs';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, ArrowUpRight, Upload, Download, Building2, FolderOpen, ReceiptText, CreditCard, Percent, ArrowLeftRight, Calculator, Store, ListChecks, Settings2, Globe2, FileText, Network, ShieldCheck, Bell, type LucideIcon } from 'lucide-react';
-import { api } from './api';
+import { api, LocalizedRequestError, localizeRequestError } from './api';
+import { passwordProblems } from './formValidation.mjs';
 import { useVerifiedRead } from './useVerifiedRead';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { roleLabel } from './UiLabels';
 import { money } from './ReportDisplay';
 import { minimum, compare, masterJson } from './decimal.mjs';
@@ -249,25 +250,14 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
           await refresh();
         }}
       />:<>
-      <div className="master-kind-grid" aria-label={t('Tipuri de nomenclatoare','Master data types')}>
+      {!editorOpen&&<div className="master-kind-grid" aria-label={t('Tipuri de nomenclatoare','Master data types')}>
         {Object.entries(visibleKinds).map(([k,n])=>{const Icon=icons[k];return <button type="button" key={k} className={'master-kind-card '+(kind===k?'is-current':'')} aria-pressed={kind===k} onClick={()=>resetEditor(k)}>
           <span className="master-kind-icon" aria-hidden="true"><Icon size={18}/></span><span>{t(...n)}</span><strong>{gate.state==='ready'?rows.filter(m=>m.kind===k&&active(m)).length:'—'}</strong>
         </button>;})}
-      </div>
+      </div>}
       <section className="panel master-data-panel master-compact lm-data-view">
         <div className="master-data-editor">
-        <Field name={t('Nomenclator', 'Master type')}>
-          <select
-            value={kind}
-            onChange={(e) => resetEditor(e.target.value)}
-          >
-            {Object.entries(visibleKinds).map(([k, n]) => (
-              <option key={k} value={k}>
-                {t(...n)}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <h2>{t(...visibleKinds[kind])}</h2>
         {['policies', 'notificationRules'].includes(kind) && (
           <p className="receipt-hint">
             {kind === 'policies'
@@ -281,13 +271,13 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
                 )}
           </p>
         )}
-        <button type="button" className="secondary" disabled={gate.blocked} aria-expanded={editorOpen} onClick={()=>EditorOpen(!editorOpen)}><Plus size={16}/>{editorOpen?t('Ascunde formularul','Hide form'):t('Adaugă versiune','Add version')}</button>
+        <button type="button" className="secondary" disabled={gate.saving||(!editorOpen&&gate.blocked)} aria-expanded={editorOpen} onClick={()=>EditorOpen(!editorOpen)}>{!editorOpen&&<Plus size={16}/>} {editorOpen?t('Înapoi la înregistrări','Back to records'):t('Adaugă versiune','Add version')}</button>
         <div hidden={!editorOpen}>
         {priorVersion&&!priorVersion.to&&<p className="issue warning" role="status">{t('Versiunea precedentă nu are dată de sfârșit. Închide perioada existentă înainte de a salva una nouă.','The preceding version has no end date. Close its effective period before saving a new one.')}</p>}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if(form.to&&form.to<form.from)return;
+            if(!validateFields(e.currentTarget,[{key:'to',message:form.to&&form.to<form.from?t('Valabil până la: data nu poate preceda data de început.','Effective to: date cannot precede the start date.'):''},{key:'reason',message:form.reason.trim().length<3?t('Motivul modificării: minimum 3 caractere.','Reason for change: at least 3 characters.'):''}]))return;
             run(()=>gate.write(async () => {
               const data = { ...values };
               if (kind === 'notificationRules' && form.code !== 'reminders') {
@@ -323,7 +313,7 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
               ['from', t('Valabil din', 'Effective from')],
               ['to', t('Valabil până la (opțional)', 'Effective to (optional)')],
             ].map(([key, name]) => (
-              <Field key={key} name={name}>
+              <Field key={key} validationKey={key} name={name}>
                 {kind === 'notificationRules' && key === 'code' ? <select required value={form.code} onChange={e=>{
                   const code=e.target.value;
                   const event=notificationEvents[code];
@@ -337,6 +327,7 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
                   type={['from', 'to'].includes(key) ? 'date' : 'text'}
                   value={form[key]}
                   required={key !== 'to'}
+                  min={key==='to'?form.from:undefined}
                   onChange={(e) => set(key, e.target.value)}
                 />}
               </Field>
@@ -428,7 +419,7 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
               </Field>
             ))}
           </div>
-          <Field name={t('Motivul modificării', 'Reason for change')}>
+          <Field validationKey="reason" name={t('Motivul modificării', 'Reason for change')}>
             <input
               required
               minLength={3}
@@ -436,14 +427,14 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
               onChange={(e) => set('reason', e.target.value)}
             />
           </Field>
-          <button className="primary" disabled={gate.blocked||form.reason.trim().length<3||Boolean(form.to&&form.to<form.from)}>
+          <button className="primary" disabled={gate.blocked}>
             <Plus size={16} />
             {t('Creează versiune', 'Create version')}
           </button>
         </form>
         </div>
         </div>
-        <div className="queue">
+        {!editorOpen&&<div className="queue">
           <h2>{t("Înregistrări existente", "Existing records")}</h2>
           <Field name={t('Caută după cod sau denumire','Search by code or name')}><input type="search" value={query} onChange={e=>{Query(e.target.value);RecordPage(0);}}/></Field>
           <label className="master-history-toggle"><input type="checkbox" checked={showHistory} onChange={e=>{ShowHistory(e.target.checked);RecordPage(0);}}/>{t('Include versiunile istorice și viitoare','Include historical and future versions')}</label>
@@ -486,7 +477,7 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
             ))}
           {gate.state==='ready'&&!records.total&&<p className="muted">{t('Nicio înregistrare în această selecție.','No records in this selection.')}</p>}
           <WorkspacePager t={t} window={records} label={t('versiuni','versions')} onPage={RecordPage}/>
-        </div>
+        </div>}
       </section></>}
     </>
   );
@@ -519,11 +510,18 @@ export function UsersPage({ t, run }: Any) {
     [saved,Saved]=useState(false),
     [userPage,UserPage]=useState(0);
   const blankUser=()=>({username:'',name:'',email:'',worker:'',costCenter:'',managerId:'',approvalMode:'CostCenter',fixedApproverId:'',active:true,roles:['Employee'],password:'',reason:''});
-  const clearPrivate=()=>{ResetPassword('');ResetReason('');};
+  const clearPrivate=()=>{ResetPassword('');ResetReason('');UnlockReason('');};
   const startNew=()=>{I('');F(blankUser());clearPrivate();Saved(false);EditorOpen(true);};
-  const selectUser=(user:Any)=>{I(user.id);F({...user,username:user.userName,password:'',reason:''});clearPrivate();Saved(false);EditorOpen(true);};
+  const selectUser=(user:Any)=>{I(user.id);F({...user,username:user.worker,password:'',reason:''});clearPrivate();Saved(false);EditorOpen(true);};
   const closeEditor=()=>{I('');F(blankUser());clearPrivate();Saved(false);EditorOpen(false);};
   const [readState,ReadState]=useState<'loading'|'ready'|'failed'>('loading');
+  const lock=useRef(false);
+  const userForm=useRef<HTMLFormElement>(null);
+  const unlockForm=useRef<HTMLFormElement>(null);
+  const resetForm=useRef<HTMLFormElement>(null);
+  const headingRef=useRef<HTMLHeadingElement>(null);
+  const [unlockReason,UnlockReason]=useState('');
+  useEffect(()=>{if(editorOpen){headingRef.current?.focus({preventScroll:true});headingRef.current?.scrollIntoView({block:'start',behavior:'instant'});}},[editorOpen,id]);
   const load = async () => {
     ReadState('loading');
     try{
@@ -540,7 +538,41 @@ export function UsersPage({ t, run }: Any) {
   useEffect(() => {
     run(load);
   }, []);
-  const set = (k: string, v: any) => F({ ...form, [k]: v });
+  const set=(k:string,v:any)=>F(old=>({...old,[k]:v,...(k==='username'&&!id?{worker:v}:{})}));
+  const errorsFor=(error:unknown,root:HTMLElement|null)=>{
+    if(!(error instanceof LocalizedRequestError))return;
+    const keys:Record<string,string>={user_identifier:'username',user_name:'name',user_email:'email',password:'password',role:'roles',reason:'reason',cost_center:'costCenter',manager:'managerId',fixed_approver:'fixedApproverId',approval_mode:'approvalMode',self:'active'};
+    const key=keys[error.code||''];
+    if(key)validateFields(root,[{key,message:localizeRequestError(error,t)}]);
+  };
+  const submitAccount=(event:React.FormEvent<HTMLFormElement>)=>{
+    event.preventDefault();
+    if(lock.current||saving||readState!=='ready')return;
+    const root=event.currentTarget;
+    const code=String(form.username||'').trim();
+    if(!validateFields(root,[
+      {key:'username',message:!id&&(!code||!/^[a-zA-Z0-9._@+-]+$/.test(code))?t('Cod Worker: introdu un cod valid, fără spații.','Worker code: enter a valid code without spaces.'):''},
+      {key:'name',message:!String(form.name||'').trim()?t('Nume complet: introdu numele.','Full name: enter the name.'):''},
+      {key:'email',message:!String(form.email||'').trim()?t('E-mail: introdu adresa.','Email: enter the address.'):''},
+      {key:'fixedApproverId',message:form.approvalMode==='Fixed'&&!form.fixedApproverId?t('Aprobator fix: selectează un manager activ.','Fixed approver: select an active manager.'):''},
+      {key:'password',message:!id?passwordProblems(form.password||'',t):''},
+      {key:'reason',message:id&&String(form.reason||'').trim().length<3?t('Motiv: introdu minimum 3 caractere.','Reason: enter at least 3 characters.'):''},
+      {key:'roles',message:!form.roles.length?t('Roluri: selectează cel puțin un rol.','Roles: select at least one role.'):''},
+    ]))return;
+    lock.current=true;Saving(true);Saved(false);
+    run(async()=>{
+      try{
+        const result=await api('/admin/users'+(id?'/'+id:''),id?'PUT':'POST',{
+          ...form,username:undefined,worker:id?form.worker:code,name:form.name.trim(),email:form.email.trim(),managerId:form.managerId||null
+        });
+        I(result.id);F(old=>({...old,username:code,worker:id?old.worker:code,password:'',reason:''}));clearPrivate();Saved(true);
+        const fresh=await load();
+        const user=fresh.find((row:Any)=>row.id===result.id);
+        if(user)F({...user,username:user.worker,password:'',reason:''});
+      }catch(error){errorsFor(error,root);throw error;}
+      finally{lock.current=false;Saving(false);}
+    });
+  };
   const visibleUsers = users.filter((user) => {
     return workspaceTextMatches([user.userName,user.name,user.email,user.worker,user.costCenter],userSearch) &&
       (!userRole || user.roles?.includes(userRole)) &&
@@ -567,10 +599,10 @@ export function UsersPage({ t, run }: Any) {
       </div>
       {readState==='loading'&&<p role="status">{t('Se încarcă utilizatorii…','Loading users…')}</p>}
       {readState==='failed'&&<p className="issue warning" role="alert">{t('Utilizatorii nu au putut fi verificați. Modificările sunt blocate.','Users could not be verified. Changes are blocked.')}</p>}
-      <div className="actions"><button type="button" className="secondary" disabled={saving||readState==='loading'} onClick={()=>run(load)}>{t('Actualizează utilizatorii','Refresh users')}</button></div>
+      {(!editorOpen||readState==='failed')&&<div className="actions"><button type="button" className="secondary" disabled={saving||readState==='loading'} onClick={()=>run(load)}>{t('Actualizează utilizatorii','Refresh users')}</button></div>}
       {/* Employee imports are now a separate Admin destination. */}
       <section className={'panel admin-users-layout lm-data-view '+(editorOpen?'has-editor':'')}>
-        <div className="admin-users-list">
+        {!editorOpen&&<div className="admin-users-list">
         <section className="admin-user-search" aria-label={t('Căutare utilizatori', 'User search')}>
           <div className="section-heading"><h2>{t('Găsește un utilizator', 'Find a user')}</h2><button type="button" className="primary" disabled={saving||readState!=='ready'} onClick={startNew}><Plus size={16} aria-hidden="true"/>{t('Cont nou','New account')}</button></div>
           <div className="form-grid">
@@ -617,7 +649,7 @@ export function UsersPage({ t, run }: Any) {
                   {u.name} <span className="user-activity" data-active={u.active}>{u.active?t('Activ','Active'):t('Dezactivat','Disabled')}</span>
                 </strong>
                 <small>
-                  {u.userName} · {u.email} · {t('Centru de cost', 'Cost centre')}: {u.costCenter || '—'} · {u.approvalMode === 'Fixed'
+                  {u.worker || '—'} · {u.email} · {t('Centru de cost', 'Cost centre')}: {u.costCenter || '—'} · {u.approvalMode === 'Fixed'
                     ? t('Aprobator fix', 'Fixed approver') + ': ' + (users.find((m) => m.id === u.fixedApproverId)?.name || '—')
                     : t('Aprobare după centru', 'Cost-centre approval')}
                 </small>
@@ -629,48 +661,32 @@ export function UsersPage({ t, run }: Any) {
           {readState==='ready'&&!shown.length&&<p className="muted">{t('Nu există utilizatori pentru filtrele selectate.','No users match the selected filters.')}</p>}
         </div>
         {visibleUsers.length>pageSize&&<div className="actions finance-pagination"><button type="button" className="secondary" disabled={currentPage===0} onClick={()=>UserPage(currentPage-1)}>{t('Anterior','Previous')}</button><span>{currentPage*pageSize+1}–{Math.min(visibleUsers.length,(currentPage+1)*pageSize)} / {visibleUsers.length}</span><button type="button" className="secondary" disabled={(currentPage+1)*pageSize>=visibleUsers.length} onClick={()=>UserPage(currentPage+1)}>{t('Următor','Next')}</button></div>}
-      </div>
+      </div>}
         {editorOpen&&<div className="admin-users-editor">
-        <div className="section-heading"><h2>{id ? t('Editează contul', 'Edit account') : t('Creează un cont', 'Create an account')}</h2>
-          <button type="button" className="text-button" disabled={saving} onClick={closeEditor}>{t('Închide editorul','Close editor')}</button></div>
+        <div className="section-heading"><h2 ref={headingRef} tabIndex={-1}>{id ? t('Editează contul', 'Edit account') : t('Creează un cont', 'Create an account')}</h2>
+          <button type="button" className="secondary" disabled={saving} onClick={closeEditor}>{t('Înapoi la utilizatori','Back to users')}</button></div>
         {saved&&<p role="status" className="success">{t('Contul a fost salvat.','Account saved.')}</p>}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if(saving||readState!=='ready'||!form.roles.length)return;
-            Saving(true);Saved(false);
-            run(async () => {
-              try{
-                const result=await api('/admin/users' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', {
-                  ...form,managerId: form.managerId || null,
-                });
-                I(result.id);F(old=>({...old,password:'',reason:''}));clearPrivate();Saved(true);
-                const fresh=await load();
-                const user=fresh.find((row:Any)=>row.id===result.id);
-                if(user)F({...user,username:user.userName,password:'',reason:''});
-              }finally{Saving(false);}
-            });
-          }}
-        >
+        <form ref={userForm} onSubmit={submitAccount}>
           <fieldset disabled={saving||readState!=='ready'} className="account-fields">
           <div className="form-grid">
             {[
-              ['username', t('Utilizator', 'Username')],
+              ['username', t('Cod Worker', 'Worker code')],
               ['name', t('Nume complet', 'Full name')],
-              ['email', 'Email'],
-              ['worker', t('Cod Worker', 'Worker code')],
+              ['email', 'E-mail'],
             ].map(([k, n]) => (
-              <Field name={n} key={k}>
+              <Field name={n} key={k} validationKey={k}
+                note={undefined}>
                 <input
                   required
                   value={form[k] || ''}
                   type={k === 'email' ? 'email' : 'text'}
-                  disabled={k === 'username' && !!id}
+                  readOnly={k === 'username' && !!id}
+                  autoComplete={k==='email'?'email':k==='username'?'username':'name'}
                   onChange={(e) => set(k, e.target.value)}
                 />
               </Field>
             ))}
-            <Field name={t('Centru de cost implicit al angajatului', 'Employee default cost centre')}
+            <Field validationKey="costCenter" name={t('Centru de cost implicit al angajatului', 'Employee default cost centre')}
               note={t('Se precompletează în antet și în fiecare bon nou; fiecare câmp poate fi modificat independent.',
                       'Prefilled in the report header and each new receipt; both can be changed independently.')}>
               <select value={form.costCenter || ''} onChange={(e) => set('costCenter', e.target.value)}>
@@ -680,7 +696,7 @@ export function UsersPage({ t, run }: Any) {
                 ))}
               </select>
             </Field>
-            <Field name={t('Manager organizațional (nu stabilește aprobatorul)', 'Organisational manager (not the approver)')}
+            <Field validationKey="managerId" name={t('Manager organizațional', 'Organisational manager')}
               note={t('Aprobarea este rutată exclusiv după centrele de cost ale bonurilor.',
                       'Approval is routed exclusively from receipt cost centre ownership.')}>
               <select
@@ -697,7 +713,7 @@ export function UsersPage({ t, run }: Any) {
                   ))}
               </select>
             </Field>
-            <Field name={t('Regula de aprobare', 'Approval rule')}
+            <Field validationKey="approvalMode" name={t('Regula de aprobare', 'Approval rule')}
               note={t('Implicit, aprobatorul este managerul centrului cu suma cea mai mare. Doar excepțiile nominalizate folosesc un manager fix.',
                       'Normally approval follows the highest-total cost centre. A named fixed manager is an explicit exception.')}>
               <select value={form.approvalMode || 'CostCenter'}
@@ -707,7 +723,7 @@ export function UsersPage({ t, run }: Any) {
               </select>
             </Field>
             {form.approvalMode === 'Fixed' && (
-              <Field name={t('Aprobator fix', 'Fixed approver')}
+              <Field validationKey="fixedApproverId" name={t('Aprobator fix', 'Fixed approver')}
                 note={t('Managerul trebuie să fie activ și diferit de angajat.',
                         'The manager must be active and must not be the employee.')}>
                 <select required value={form.fixedApproverId || ''}
@@ -719,20 +735,21 @@ export function UsersPage({ t, run }: Any) {
               </Field>
             )}
             {!id && (
-              <Field name={t('Parolă temporară', 'Temporary password')}>
-                <input type="password" minLength={12} autoComplete="new-password"
+              <Field validationKey="password" name={t('Parolă temporară', 'Temporary password')} note={t('Minimum 8 caractere: literă mare, literă mică, cifră și simbol.','At least 8 characters: uppercase, lowercase, digit and symbol.')}>
+                <input type="password" minLength={8} autoComplete="new-password"
                   required value={form.password}
                   onChange={(e) => set('password', e.target.value)} />
               </Field>
             )}
-            <Field name={t('Motiv', 'Reason')}>
+            <Field validationKey="reason" name={t('Motiv', 'Reason')}>
               <input
                 value={form.reason || ''}
+                minLength={id?3:undefined}
                 required={!!id}
                 onChange={(e) => set('reason', e.target.value)}
               />
             </Field>
-            <Field name={t('Acces', 'Access')}>
+            <Field validationKey="active" name={t('Acces', 'Access')}>
               <select
                 value={String(form.active)}
                 onChange={(e) => set('active', e.target.value === 'true')}
@@ -742,7 +759,8 @@ export function UsersPage({ t, run }: Any) {
               </select>
             </Field>
           </div>
-          <div className="role-picker">
+          {id&&form.worker!==form.username&&<p className="issue warning">{t('Cont existent: codul Worker istoric este ','Existing account: the historical Worker code is ')}<strong>{form.worker||'—'}</strong>. {t('Nu îl modificăm automat, pentru a păstra legăturile contabile.','It is not changed automatically, to preserve accounting links.')}</p>}
+          <Field validationKey="roles" name={t('Roluri','Roles')}><div className="role-picker" role="group" aria-label={t('Roluri','Roles')}>
             {['Employee', 'Manager', 'Finance', 'Admin', 'Auditor', 'FinanceReopen', 'OcrTrainer'].map((role) => (
               <label key={role}>
                 <input
@@ -760,52 +778,59 @@ export function UsersPage({ t, run }: Any) {
                 {role === 'OcrTrainer' ? t('OCR Trainer – acces avansat OCR', 'OCR Trainer – advanced OCR access') : roleLabel(role,t)}
               </label>
             ))}
-          </div>
+          </div></Field>
           <p className="small muted">{t('OCR Trainer este opțional și implicit dezactivat. Permite lucrul cu textul OCR și învățarea numai pe deconturile proprii editabile. Nu acordă drepturi Finance sau acces la alte deconturi.', 'OCR Trainer is optional and disabled by default. It enables OCR text tools and learning only on the user’s own editable reports. It does not grant Finance or access to other reports.')}</p>
           <div className="actions">
-            <button className="primary" disabled={readState!=='ready'||saving||!form.roles.length||(!!id&&form.reason.trim().length<3)}>{saving?t('Se salvează…','Saving…'):t('Salvează contul','Save account')}</button>
+            <button className="primary" disabled={readState!=='ready'||saving}>{saving?t('Se salvează…','Saving…'):t('Salvează contul','Save account')}</button>
           </div>
           </fieldset>
         </form>
         {id && (
           <details className="admin-password-reset" onToggle={e=>{if(!e.currentTarget.open)clearPrivate();}}>
             <summary>{t('Securitate și recuperarea accesului','Security and account recovery')}</summary>
-            {locked&&<div className="workflow-next-card">
+            {locked&&<form ref={unlockForm} className="workflow-next-card" onSubmit={event=>{
+              event.preventDefault();if(lock.current||saving||readState!=='ready')return;
+              if(!validateFields(event.currentTarget,[{key:'reason',message:unlockReason.trim().length<3?t('Motivul deblocării: minimum 3 caractere.','Unlock reason: at least 3 characters.'):''}]))return;
+              lock.current=true;Saving(true);run(async()=>{try{await api('/admin/users/'+id+'/unlock','POST',{reason:unlockReason.trim()});UnlockReason('');await load();}finally{lock.current=false;Saving(false);}});
+            }}>
               <p>{t('Contul este blocat.','Account is locked.')}</p>
-              <button type="button" className="secondary" disabled={readState!=='ready'||saving||form.reason.trim().length<3} onClick={()=>{Saving(true);run(async()=>{try{await api('/admin/users/'+id+'/unlock','POST',{reason:form.reason.trim()});await load();}finally{Saving(false);}});}}>{t('Deblochează contul','Unlock account')}</button>
-            </div>}
+              <Field validationKey="reason" name={t('Motivul deblocării','Unlock reason')}><input required minLength={3} value={unlockReason} onChange={event=>UnlockReason(event.target.value)}/></Field>
+              <button type="submit" className="secondary" disabled={readState!=='ready'||saving}>{t('Deblochează contul','Unlock account')}</button>
+            </form>}
             <h3>{t('Resetare parolă – acțiune separată', 'Password reset – separate action')}</h3>
             <p className="small muted">
               {t('Resetarea afectează doar utilizatorul selectat și nu modifică celelalte date ale contului.',
                 'Reset affects only the selected user and does not modify other account fields.')}
             </p>
-            <form onSubmit={(event) => {
+            <form ref={resetForm} onSubmit={(event) => {
               event.preventDefault();
-              if (saving||readState!=='ready'||resetPassword.length < 12 || resetReason.trim().length < 3) return;
+              if (lock.current||saving||readState!=='ready') return;
+              const root=event.currentTarget;
+              if(!validateFields(root,[{key:'password',message:passwordProblems(resetPassword,t)},{key:'reason',message:resetReason.trim().length<3?t('Motivul resetării: minimum 3 caractere.','Reset reason: at least 3 characters.'):''}]))return;
               if (!window.confirm(t('Resetezi parola pentru ', 'Reset password for ') +
                 (users.find((user) => user.id === id)?.name || form.username) + '?')) return;
-              Saving(true);
+              lock.current=true;Saving(true);
               run(async () => {
                 try{
                   await api('/admin/users/' + id + '/reset', 'POST', {
                     password: resetPassword,reason: resetReason.trim(),
                   });
                   clearPrivate();await load();
-                }finally{Saving(false);}
+                }catch(error){errorsFor(error,root);throw error;}finally{lock.current=false;Saving(false);}
               });
             }}>
               <div className="form-grid">
-                <Field name={t('Parolă temporară nouă', 'New temporary password')}>
-                  <input type="password" autoComplete="new-password" required minLength={12}
+                <Field validationKey="password" name={t('Parolă temporară nouă', 'New temporary password')} note={t('Minimum 8 caractere: literă mare, literă mică, cifră și simbol.','At least 8 characters: uppercase, lowercase, digit and symbol.')}>
+                  <input type="password" autoComplete="new-password" required minLength={8}
                     value={resetPassword} onChange={(event) => ResetPassword(event.target.value)} />
                 </Field>
-                <Field name={t('Motivul resetării', 'Reset reason')}>
+                <Field validationKey="reason" name={t('Motivul resetării', 'Reset reason')}>
                   <input required minLength={3} value={resetReason}
                     onChange={(event) => ResetReason(event.target.value)} />
                 </Field>
               </div>
               <button type="submit" className="secondary"
-                disabled={readState!=='ready'||saving||resetPassword.length < 12 || resetReason.trim().length < 3}>
+                disabled={readState!=='ready'||saving}>
                 {t('Confirmă resetarea parolei', 'Confirm password reset')}
               </button>
             </form>
@@ -1029,7 +1054,8 @@ export function DelegationPage({ t, run, busy=false }: Any) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if(busy||gate.blocked||!valid)return;
+          if(busy||gate.blocked)return;
+          if(!validateFields(e.currentTarget,[{key:'managerId',message:!form.managerId?t('Manager: selectează managerul.','Manager: select a manager.'):''},{key:'delegateId',message:!form.delegateId||form.managerId===form.delegateId?t('Delegat: selectează un alt manager activ.','Delegate: select a different active manager.'):''},{key:'from',message:!form.from?t('Din: introdu data de început.','From: enter a start date.'):''},{key:'to',message:!form.to||form.to<form.from?t('Până la: introdu o dată egală sau ulterioară datei de început.','To: enter a date on or after the start date.'):''}])||!valid)return;
           run(()=>gate.write(async () => {
             await api('/admin/delegations', 'POST', form);
             F(old=>({...old,delegateId:''}));
@@ -1039,7 +1065,7 @@ export function DelegationPage({ t, run, busy=false }: Any) {
       >
         <div className="form-grid">
           {(['managerId', 'delegateId'] as const).map((k) => (
-            <Field key={k} name={k === 'managerId' ? 'Manager' : t('Delegat', 'Delegate')}>
+            <Field key={k} validationKey={k} name={k === 'managerId' ? 'Manager' : t('Delegat', 'Delegate')}>
               <select
                 required
                 value={form[k]}
@@ -1057,7 +1083,7 @@ export function DelegationPage({ t, run, busy=false }: Any) {
             </Field>
           ))}
           {(['from', 'to'] as const).map((k) => (
-            <Field key={k} name={k === 'from' ? t('Din', 'From') : t('Până la', 'To')}>
+            <Field key={k} validationKey={k} name={k === 'from' ? t('Din', 'From') : t('Până la', 'To')}>
               <input
                 type="date"
                 required
@@ -1068,7 +1094,7 @@ export function DelegationPage({ t, run, busy=false }: Any) {
             </Field>
           ))}
         </div>
-        <button className="primary" disabled={busy||gate.blocked||!valid}>{t('Creează delegare', 'Create delegation')}</button>
+        <button className="primary" disabled={busy||gate.blocked}>{t('Creează delegare', 'Create delegation')}</button>
       </form>
       <h2>{t('Delegări înregistrate','Recorded delegations')}</h2>
       <div className="actions lm-operation-scopes" role="group" aria-label={t('Perioada delegării','Delegation period')}>

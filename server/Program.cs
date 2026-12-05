@@ -87,7 +87,7 @@ builder.Services.AddDbContext<Db>(o =>
 builder
     .Services.AddIdentity<User, IdentityRole>(o =>
     {
-        o.Password.RequiredLength = 12;
+        o.Password.RequiredLength = 8;
         o.Lockout.MaxFailedAccessAttempts = 5;
         o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         o.User.RequireUniqueEmail = true;
@@ -272,6 +272,7 @@ if (args.Contains("--init") || args.Contains("--bootstrap") || args.Contains("--
         var user = new User
         {
             UserName = name,
+            Worker = name,
             Name = "Administrator",
             Email = builder.Configuration["Bootstrap:Email"],
         };
@@ -509,7 +510,11 @@ app.MapPost(
         "/api/auth/login",
         async (Login i, UserManager<User> users, SignInManager<User> sign, Db db) =>
         {
-            var user = await users.FindByNameAsync(i.Username);
+            var code = (i.Worker ?? i.Username ?? "").Trim();
+            var user = string.IsNullOrEmpty(code) ? null : await users.FindByNameAsync(code);
+            if (i.Worker != null && user != null &&
+                !string.Equals(user.Worker, code, StringComparison.OrdinalIgnoreCase))
+                user = null;
             var result =
                 user != null && await PlatformFeatures.Active(db, user, DateOnly.FromDateTime(DateTime.UtcNow))
                     ? await sign.PasswordSignInAsync(user, i.Password, false, true)
@@ -561,12 +566,7 @@ app.MapPost(
         {
             var u = await users.FindByIdAsync(Reports.Actor(c.User));
             var result = await users.ChangePasswordAsync(u!, i.Current, i.New);
-            Guard.Require(
-                result.Succeeded,
-                "password",
-                "Parola nu respectă politica sau parola actuală este incorectă.",
-                "Password policy failed or current password is incorrect."
-            );
+            AccountValidation.RequireIdentity(result);
             u!.ChangePassword = false;
             await users.UpdateAsync(u);
             reports.Log(c.User, null, "Authentication", "PasswordChanged");
@@ -620,7 +620,7 @@ app.UseStaticFiles();
 app.MapFallbackToFile("index.html");
 app.Run();
 
-public record Login(string Username, string Password);
+public record Login(string? Username, string Password, string? Worker = null);
 
 public record PasswordChange(string Current, string New);
 

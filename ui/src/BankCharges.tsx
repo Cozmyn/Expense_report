@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { add, sub, formatMoney } from './decimal.mjs';
 type Any = Record<string, any>;
 export default function BankCharges({ t, run, masters, refresh }: Any) {
@@ -70,13 +70,21 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
       await load();await refresh();
     });}finally{locked.current=false;Saving(false);}
   };
-  const save=()=>{
-    if(blocked||!report||report.id!==form.reportId||!tx||!form.evidenceId||form.reason.trim().length<3||undoTarget)return;
+  const save=(event:React.MouseEvent<HTMLButtonElement>)=>{
+    if(blocked||undoTarget)return;
+    if(!validateFields(event.currentTarget.closest('fieldset'),[
+      {key:'tx',message:!tx?t('Tranzacție de clasificat: selectează tranzacția.','Transaction to classify: select a transaction.'):''},
+      {key:'reportId',message:!report||report.id!==form.reportId?t('Decont pentru costuri: selectează un decont și așteaptă încărcarea lui.','Report for charges: select a report and wait for it to load.'):''},
+      {key:'evidenceId',message:!form.evidenceId?t('Extras justificativ: selectează documentul scanat și verificat.','Supporting statement: select the scanned and checked document.'):''},
+      {key:'principalRon',message:form.principalRon===''?t('Principal RON: introdu suma principală.','Principal RON: enter the principal amount.'):''},
+      {key:'reason',message:form.reason.trim().length<3?t('Motiv clasificare: introdu minimum 3 caractere.','Classification reason: enter at least 3 characters.'):''}
+    ])||!report||report.id!==form.reportId||!tx||!form.evidenceId)return;
     void execute(()=>api('/finance/transactions/'+tx+'/treatment','POST',{...form,reason:form.reason.trim(),version:report.version}),
       resetSelection,t('Clasificarea a fost salvată.','Classification saved.'));
   };
-  const undo=()=>{
-    if(!undoTarget||undoReason.trim().length<3)return;
+  const undo=(event:React.MouseEvent<HTMLButtonElement>)=>{
+    if(!undoTarget||blocked)return;
+    if(!validateFields(event.currentTarget.closest('section'),[{key:'undoReason',message:undoReason.trim().length<3?t('Motiv anulare clasificare: introdu minimum 3 caractere.','Classification reversal reason: enter at least 3 characters.'):''}]))return;
     const h=undoTarget;
     void execute(async()=>{
       const current=(await api('/reports/'+h.reportId)).report;
@@ -99,7 +107,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
       <fieldset className="lm-operation-fieldset" disabled={blocked||!!undoTarget}>
       <WorkspaceSearch t={t} label={t('Caută tranzacție, comerciant sau sumă','Search transaction, merchant or amount')} value={transactionQuery} onChange={TransactionQuery} disabled={blocked||!!undoTarget}/>
       <div className="form-grid">
-        <Field name={t('Tranzacție de clasificat', 'Transaction to classify')}>
+        <Field validationKey="tx" name={t('Tranzacție de clasificat', 'Transaction to classify')}>
           <select
             value={tx}
             onChange={(e) => {
@@ -125,7 +133,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
             ))}
           </select>
         </Field>
-        <Field name={t('Decont pentru costuri', 'Report for charges')}>
+        <Field validationKey="reportId" name={t('Decont pentru costuri', 'Report for charges')}>
           <select
             value={form.reportId}
             onChange={(e) => {
@@ -158,7 +166,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
           ['feeRon', t('Comision RON', 'Fee RON')],
           ['markupRon', t('Adaos FX RON', 'FX markup RON')],
         ].map(([key, name]) => (
-          <Field name={name} key={key}>
+          <Field validationKey={key} name={name} key={key}>
             <input
               type="number"
               step="0.01"
@@ -167,7 +175,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
             />
           </Field>
         ))}
-        <Field name={t('Extras justificativ', 'Supporting statement')}>
+        <Field validationKey="evidenceId" name={t('Extras justificativ', 'Supporting statement')}>
           <select value={form.evidenceId} onChange={(e) => set('evidenceId', e.target.value)}>
             <option value="">{t('Selectează fișierul scanat', 'Select scanned file')}</option>
             {[
@@ -206,7 +214,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
               ))}
           </select>
         </Field>
-        <Field name={t('Motiv clasificare', 'Classification reason')}>
+        <Field validationKey="reason" name={t('Motiv clasificare', 'Classification reason')}>
           <input value={form.reason} onChange={(e) => set('reason', e.target.value)} />
         </Field>
       </div>
@@ -225,7 +233,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
         </button>
         <button
           className="primary"
-          disabled={blocked||!!undoTarget||!tx||!report||report.id!==form.reportId||!form.evidenceId||form.reason.trim().length<3}
+          disabled={blocked||!!undoTarget}
           onClick={save}
         >
           {t('Confirmă clasificarea', 'Confirm classification')}
@@ -243,8 +251,8 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
       {undoTarget&&<section className="lm-final-confirm" aria-label={t('Anularea clasificării selectate','Undo selected classification')}>
         <h3>{t('Confirmă anularea','Confirm reversal')}</h3>
         <p><strong>{transactions.find(x=>x.id===undoTarget.transactionId)?.reference||undoTarget.transactionId}</strong> · {formatMoney(undoTarget.principalRon,t('ro-RO','en-GB'))} RON</p>
-        <Field name={t('Motiv anulare clasificare','Classification reversal reason')}><input value={undoReason} disabled={blocked} onChange={e=>UndoReason(e.target.value)}/></Field>
-        <div className="actions"><button type="button" className="secondary danger" disabled={blocked||undoReason.trim().length<3} onClick={undo}>{t('Confirmă anularea clasificării','Confirm undo classification')}</button>
+        <Field validationKey="undoReason" name={t('Motiv anulare clasificare','Classification reversal reason')}><input value={undoReason} disabled={blocked} onChange={e=>UndoReason(e.target.value)}/></Field>
+        <div className="actions"><button type="button" className="secondary danger" disabled={blocked} onClick={undo}>{t('Confirmă anularea clasificării','Confirm undo classification')}</button>
           <button type="button" className="secondary" disabled={saving} onClick={()=>{UndoTarget(null);UndoReason('');}}>{t('Anulează','Cancel')}</button></div>
       </section>}
       {historyWindow.rows.map((h) => (

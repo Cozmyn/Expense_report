@@ -24,17 +24,18 @@ async function openNavigation(page:Page){
   if(await menu.isVisible())await menu.click();
   return page.getByRole('navigation',{name:'Navigare principală',exact:true});
 }
-test('Operational pages omit guidance in both languages and remain responsive; dedicated routes are searchable',async({page},info)=>{
+test('Page guides and header artwork are absent; navigation remains bilingual, responsive and read-only',async({page},info)=>{
   const {calls,unexpected}=await fixture(page,['Admin'],async(route,path)=>{
     if(path==='/api/finance/currency-policies'){await route.fulfill({json:[]});return true;}
     return false;
   });
   await page.goto('/administration');
-  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
+  const guide=page.locator('details[data-guide-page="administration"]');
+  await expect(guide).toHaveCount(0);
+  await expect(page.locator('.lm-page-header-art')).toHaveCount(0);
   await page.screenshot({path:info.outputPath('step6-guide-light-ro.png'),fullPage:true});
   await page.getByRole('button',{name:'Schimbă limba în engleză',exact:true}).click();
-  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
-  await expect(guide).toHaveAttribute('open','');
+  await expect(guide).toHaveCount(0);
   await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await page.screenshot({path:info.outputPath('step6-guide-dark-en.png'),fullPage:true});
@@ -44,7 +45,7 @@ test('Operational pages omit guidance in both languages and remain responsive; d
   await nav.getByRole('searchbox',{name:'Caută în meniu'}).fill('monede si cursuri');
   await nav.locator('[data-nav-id="finance-currency"]').click();
   await expect(page).toHaveURL(/\/finance-currency$/);
-  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
+  await expect(page.locator('details[data-guide-page="finance-currency"]')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Administrare monede și rotunjire',exact:true})).toBeVisible();
   expect(calls.every(call=>call.startsWith('GET '))).toBe(true);
   expect(unexpected).toEqual([]);
@@ -62,7 +63,7 @@ test('Initial read failure does not display an empty workspace; retry restores t
   unavailable=false;
   await page.getByRole('button',{name:'Reîncearcă încărcarea datelor',exact:true}).click();
   await expect(page.getByRole('button',{name:'Decont nou',exact:true})).toBeEnabled();
-  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
+  await expect(page.locator('details[data-guide-page="reports"]')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Datele nu sunt disponibile încă',exact:true})).toHaveCount(0);
   expect(unexpected).toEqual([]);
 });
@@ -157,5 +158,63 @@ test('Admin user read failures lock account edits, and retry is available',async
   unavailable=false;
   await page.getByRole('button',{name:'Actualizează utilizatorii',exact:true}).click();
   await expect(page.getByRole('button',{name:'Cont nou',exact:true})).toBeEnabled();
+  expect(unexpected).toEqual([]);
+});
+
+test('Manual account editor has no unrelated list and validates missing fields before posting',async({page},info)=>{
+  const accounts:any[]=[{id:'old-account',userName:'historic',worker:'OLD',name:'Existing synthetic user',email:'old@example.invalid',active:true,roles:['Employee'],approvalMode:'CostCenter'}];
+  const mutations:any[]=[];
+  const {unexpected}=await fixture(page,['Admin'],async(route,path)=>{
+    if(path==='/api/configuration/masters'){await route.fulfill({json:[]});return true;}
+    if(path==='/api/admin/users'){
+      if(route.request().method()==='GET'){await route.fulfill({json:accounts});return true;}
+      const body=route.request().postDataJSON();mutations.push(body);
+      if(body.username==='historic'){await route.fulfill({status:422,json:{code:'user_identifier',ro:'Cod Worker / utilizator: există deja un cont cu acest cod.',en:'Worker code / username: an account already uses this code.'}});return true;}
+      accounts.push({...body,id:'new-account',userName:body.username});await route.fulfill({json:{id:'new-account'}});return true;
+    }
+    return false;
+  });
+  await page.goto('/users');
+  await expect(page.getByText('Existing synthetic user',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Cont nou',exact:true}).click();
+  const editor=page.locator('.admin-users-editor');
+  await expect(page.locator('.admin-users-list')).toHaveCount(0);
+  await expect(page.getByText('Existing synthetic user',{exact:true})).toHaveCount(0);
+  const save=editor.getByRole('button',{name:'Salvează contul',exact:true});
+  await expect(save).toBeEnabled();
+  await save.click();
+  const code=editor.getByLabel('Cod Worker / utilizator',{exact:true});
+  await expect(code).toHaveAttribute('aria-invalid','true');
+  await expect(editor.locator('[data-validation-key="username"] .lm-field-error')).toContainText('Cod Worker / utilizator');
+  await expect(editor.getByLabel('Nume complet',{exact:true})).toHaveAttribute('aria-invalid','true');
+  expect(mutations).toHaveLength(0);
+  await code.fill('historic');
+  await editor.getByLabel('Nume complet',{exact:true}).fill('Synthetic new account');
+  await editor.getByLabel('E-mail',{exact:true}).fill('new@example.invalid');
+  const password=editor.getByLabel('Parolă temporară',{exact:true});
+  await expect(password).toHaveAttribute('minlength','8');
+  await password.fill('Aa1!abc');
+  await save.click();
+  await expect(password).toHaveAttribute('aria-invalid','true');
+  expect(mutations).toHaveLength(0);
+  await password.fill('Aa1!abcd');
+  await save.click();
+  await expect(editor.locator('[data-validation-key="username"] .lm-field-error')).toContainText('există deja');
+  expect(mutations).toHaveLength(1);
+  await code.fill('WORKER123');
+  await save.click();
+  await expect(editor.getByText('Contul a fost salvat.',{exact:true})).toBeVisible();
+  expect(mutations).toHaveLength(2);
+  expect(mutations[1].username).toBe('WORKER123');
+  expect(mutations[1].worker).toBe('WORKER123');
+  await page.screenshot({path:info.outputPath('focused-account-editor.png'),fullPage:true});
+  await editor.getByRole('button',{name:'Înapoi la utilizatori',exact:true}).click();
+  await expect(page.locator('.admin-users-list')).toBeVisible();
+  await expect(page.getByText('Existing synthetic user',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Schimbă limba în engleză',exact:true}).click();
+  await page.getByRole('button',{name:'New account',exact:true}).click();
+  await editor.getByRole('button',{name:'Save account',exact:true}).click();
+  await expect(editor.locator('[data-validation-key="username"] .lm-field-error')).toContainText('Worker code / username: complete this field.');
+  expect(mutations).toHaveLength(2);
   expect(unexpected).toEqual([]);
 });

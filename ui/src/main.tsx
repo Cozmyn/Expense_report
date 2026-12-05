@@ -25,7 +25,8 @@ import CapturePanel, { prepareReceipt } from './CapturePanel';
 import ReceiptAuditReview from './ReceiptAuditReview';
 import FinanceOriginalPreview from './FinanceOriginalPreview';
 import ExpenseModal from './ReceiptModal';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
+import { passwordProblems } from './formValidation.mjs';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { Card } from './components/ui/card';
@@ -101,6 +102,7 @@ import './styles/smart-data-v2.css';
 import './styles/receipt-workbench-v2.css';
 import './styles/operations-workspaces-v2.css';
 import './styles/final-experience-v2.css';
+import './styles/focused-forms.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
@@ -519,7 +521,7 @@ function App() {
             onSubmit={(e) => {
               e.preventDefault();
               run(async () => {
-                await api('/auth/login', 'POST', { username, password });
+                await api('/auth/login', 'POST', { worker: username.trim(), password });
                 const u = await api('/me');
                 const previous = resumeAfterLogin.current;
                 resumeAfterLogin.current = null;
@@ -590,6 +592,7 @@ function App() {
           className="panel password"
           onSubmit={(e) => {
             e.preventDefault();
+            if(!validateFields(e.currentTarget,[{key:'password',message:passwordProblems(newPassword,t)}]))return;
             run(async () => {
               await api('/auth/change-password', 'POST', { current: password, new: newPassword });
               M(await api('/me'));
@@ -602,8 +605,8 @@ function App() {
           <h2>{t('Alege o parolă nouă', 'Choose a new password')}</h2>
           <p>
             {t(
-              'Minimum 12 caractere, cu majuscule, minuscule, cifre și simboluri.',
-              'At least 12 characters, with uppercase, lowercase, numbers and symbols.',
+              'Minimum 8 caractere, cu majuscule, minuscule, cifre și simboluri.',
+              'At least 8 characters, with uppercase, lowercase, numbers and symbols.',
             )}
           </p>
           <Field name={t('Parola temporară', 'Temporary password')}>
@@ -615,11 +618,11 @@ function App() {
               required
             />
           </Field>
-          <Field name={t('Parola nouă', 'New password')}>
+          <Field validationKey="password" name={t('Parola nouă', 'New password')}>
             <input
               type="password"
               autoComplete="new-password"
-              minLength={12}
+              minLength={8}
               value={newPassword}
               onChange={(e) => NP(e.target.value)}
               required

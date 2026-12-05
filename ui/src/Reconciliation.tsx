@@ -3,7 +3,7 @@ import { minimum, compare, negate, sub, sum, formatMoney } from './decimal.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { Upload, CheckCircle2, AlertCircle, RefreshCw, Wallet, FileSpreadsheet, ArrowUpRight } from 'lucide-react';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { ImportProgress } from './ImportProgress';
 
 type Any = Record<string, any>;
@@ -129,23 +129,30 @@ export default function Reconciliation({t,masters,label,run,open}:Any){
     if(candidates.length===1&&compare(candidates[0].amount,transaction.remaining)===0)selectReceipt(candidates[0].id,transaction);
     requestAnimationFrame(()=>allocationRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'}));
   };
-  const confirmAllocation=()=>execute(async()=>{
-    if(!selected||!activeTransaction||!valid)return;
+  const confirmAllocation=(event:React.MouseEvent<HTMLButtonElement>)=>{
+    if(busy||failed)return;
+    if(!validateFields(event.currentTarget.closest('section'),[
+      {key:'receipt',message:!selected?t('Bon eligibil: selectează bonul.','Eligible receipt: select a receipt.'):''},
+      {key:'amount',message:selected&&!valid?t('Sumă alocată în moneda originală: introdu o sumă nenulă, cu același semn și care nu depășește soldul bonului sau al tranzacției.','Amount allocated in original currency: enter a nonzero amount with the same sign that does not exceed the receipt or transaction balance.'):''}
+    ])||!selected||!activeTransaction||!valid)return;
+    return execute(async()=>{
     const detail=await api('/reports/'+selected.reportId);
     await api('/finance/matches','POST',{reportId:selected.reportId,version:detail.report.version,lineId:selected.id,transactionId:activeTransaction.id,amount:amountValue});
     Tx('');Line('');A('');await load();
-  });
+  });};
   const autoMatch=()=>execute(async()=>{
     ReviewMessage(null);
     const result=await api('/finance/transactions/auto-match','POST',{cardId:filterCard||null});
     ReviewMessage(result.matched);await load();
   });
-  const undoMatch=(m:Any)=>execute(async()=>{
-    if(!m.reportId||!m.canUndo||undoReason.trim().length<3)return;
+  const undoMatch=(event:React.MouseEvent<HTMLButtonElement>,m:Any)=>{
+    if(!m.reportId||!m.canUndo||busy||failed)return;
+    if(!validateFields(event.currentTarget.closest('.statement-allocation'),[{key:'undoReason',message:undoReason.trim().length<3?t('Motiv anulare: introdu minimum 3 caractere.','Undo reason: enter at least 3 characters.'):''}]))return;
+    return execute(async()=>{
     const detail=await api('/reports/'+m.reportId);
     await api('/finance/matches/'+m.id+'/undo','POST',{version:detail.report.version,reason:undoReason.trim()});
     Undo('');UndoReason('');await load();
-  });
+  });};
   const fieldLabel=(key:string)=>({
     reference:t('Referință unică a tranzacției','Unique transaction reference'),
     date:t('Data tranzacției / contabilizării','Transaction / booking date'),
@@ -242,7 +249,7 @@ export default function Reconciliation({t,masters,label,run,open}:Any){
             <td>{r.allocations.map((m:Any)=><div className="statement-allocation" key={m.id}>
               <button type="button" className="text-button" disabled={!m.reportId} onClick={()=>open(m.reportId)}>{m.reportNumber||t('Decont','Report')} {m.position?'/ '+m.position:''}<ArrowUpRight size={14}/></button><small>{ron(m.ron)}</small>
               {m.canUndo&&<button type="button" className="text-button" disabled={busy||failed} onClick={()=>{Undo(undo===m.id?'':m.id);UndoReason('');}}>{t('Anulează asocierea','Undo match')}</button>}
-              {undo===m.id&&<><Field name={t('Motiv anulare','Undo reason')}><input value={undoReason} disabled={busy} onChange={e=>UndoReason(e.target.value)}/></Field><button type="button" className="secondary danger" disabled={busy||undoReason.trim().length<3} onClick={()=>undoMatch(m)}>{t('Confirmă anularea','Confirm undo')}</button></>}
+              {undo===m.id&&<><Field validationKey="undoReason" name={t('Motiv anulare','Undo reason')}><input value={undoReason} disabled={busy} onChange={e=>UndoReason(e.target.value)}/></Field><button type="button" className="secondary danger" disabled={busy||failed} onClick={e=>undoMatch(e,m)}>{t('Confirmă anularea','Confirm undo')}</button></>}
             </div>)}
             {r.status!=='matched'&&<button type="button" className="secondary" disabled={busy||failed} onClick={()=>review(r)}>{t('Verifică asocierea','Review match')}</button>}</td>
           </tr>)}
@@ -256,10 +263,10 @@ export default function Reconciliation({t,masters,label,run,open}:Any){
         {!!candidateList.length&&<div className="statement-candidates"><strong>{t('Bonuri sugerate','Suggested receipts')}</strong>{candidateList.map((c:Any)=>{const l=compatible.find(x=>x.id===c.id);return <button type="button" key={c.id} className={'secondary '+(line===c.id?'is-current':'')} onClick={()=>{selectReceipt(c.id);amountRef.current?.focus();}} disabled={busy}>
           <span>{l?.reportNumber} · {l?.data.supplier||l?.data.description} · {l?.data.date}</span><strong>{original(c.amount,activeTransaction.currency)}</strong>
         </button>;})}</div>}
-        <Field name={t('Bon eligibil','Eligible receipt')}><select value={line} disabled={busy} onChange={e=>selectReceipt(e.target.value)}><option value="">{t('Alege bonul','Choose receipt')}</option>{compatible.map(l=><option key={l.id} value={l.id}>{l.reportNumber} · {l.position}. {l.data.supplier||l.data.description} · {original(l.remaining,l.data.currency)} · {l.data.date}</option>)}</select></Field>
-        <Field name={t('Sumă alocată în moneda originală','Amount allocated in original currency')}><input ref={amountRef} value={amount} inputMode="decimal" disabled={busy} onChange={e=>A(e.target.value)} aria-invalid={!!amount&&!valid}/></Field>
+        <Field validationKey="receipt" name={t('Bon eligibil','Eligible receipt')}><select value={line} disabled={busy} onChange={e=>selectReceipt(e.target.value)}><option value="">{t('Alege bonul','Choose receipt')}</option>{compatible.map(l=><option key={l.id} value={l.id}>{l.reportNumber} · {l.position}. {l.data.supplier||l.data.description} · {original(l.remaining,l.data.currency)} · {l.data.date}</option>)}</select></Field>
+        <Field validationKey="amount" name={t('Sumă alocată în moneda originală','Amount allocated in original currency')}><input ref={amountRef} value={amount} inputMode="decimal" disabled={busy} onChange={e=>A(e.target.value)}/></Field>
         <p className="small muted">{t('Suma RON este preluată proporțional din extras; o asociere completă folosește exact principalul bancar.','RON is allocated proportionally from the statement; a complete allocation uses the exact bank principal.')}</p>
-        <button type="button" className="primary" disabled={!valid||busy||failed} onClick={confirmAllocation}>{t('Confirmă alocarea','Confirm allocation')}</button>
+        <button type="button" className="primary" disabled={busy||failed} onClick={confirmAllocation}>{t('Confirmă alocarea','Confirm allocation')}</button>
       </section>}
     </section>
     <details className="panel" onToggle={()=>ReceiptPage(0)}><summary><strong>{t('Bonuri fără asociere completă','Receipts not fully matched')} ({waitingReceipts.length})</strong></summary>

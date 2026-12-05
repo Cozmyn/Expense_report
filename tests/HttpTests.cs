@@ -184,6 +184,32 @@ public class HttpTests
         Assert.Equal(1, (await alice.GetFromJsonAsync<JsonElement>("/api/reports")).GetArrayLength());
     }
 
+    [Theory]
+    [InlineData(null, "Lant00001")]
+    [InlineData("Lant00001", "Lant00002")]
+    [InlineData("Lant99999", "Lant100000")]
+    public void ReportNumbersUseConsecutiveLantFormat(string? last, string expected)
+        => Assert.Equal(expected, Reports.NextReportNumber(last));
+
+    [Fact]
+    public async Task ReportNumbersAreGlobalAndIdempotentAcrossEmployees()
+    {
+        await using var factory = new Factory();
+        await factory.Seed();
+        using var alice = await Login(factory, "alice");
+        using var bob = await Login(factory, "bob");
+        alice.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        bob.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var first = await alice.PostAsJsonAsync("/api/reports", new { purpose = "First" });
+        var second = await bob.PostAsJsonAsync("/api/reports", new { purpose = "Second" });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal("Lant00001", (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetString());
+        Assert.Equal("Lant00002", (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetString());
+        var replay = await alice.PostAsJsonAsync("/api/reports", new { purpose = "First" });
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await replay.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task ReportHeaderRequiresPurposePaymentAndCostCentreBeforeConfirmationOrSubmission()
     {

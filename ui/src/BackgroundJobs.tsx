@@ -2,7 +2,7 @@ import { displayDateTime, uiLabel } from './i18n.mjs';
 import { useState } from 'react';
 import { useStatusRead } from './useStatusRead';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 
@@ -152,7 +152,7 @@ export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
       </div>
       <WorkspaceSearch t={t} value={query} onChange={(v:string)=>{Query(v);Page(0);}} label={t('Caută tip sau stare','Search type or status')}/>
       {jobs.data&&rows.length>0&&window.total===0&&<p className="muted">{t('Nicio operațiune nu corespunde filtrelor.','No operations match the filters.')}</p>}
-      {rows.some(j=>j.state==='Failed') && <Field name={t('Motiv pentru reîncercare', 'Retry reason')}>
+      {rows.some(j=>j.state==='Failed') && <Field validationKey="reason" name={t('Motiv pentru reîncercare', 'Retry reason')}>
         <input value={reason} onChange={(e) => Reason(e.target.value)} />
       </Field>}
       {window.rows.map((j) => (
@@ -170,13 +170,14 @@ export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
           {j.state === 'Failed' && (
             <button
               className="secondary"
-              disabled={busy || !statusEnabled || jobs.failed || reason.trim().length < 3}
-              onClick={() =>
+              disabled={busy || !statusEnabled || jobs.failed}
+              onClick={e=>{
+                if(!validateFields(e.currentTarget.closest('section'),[{key:'reason',message:reason.trim().length<3?t('Motiv pentru reîncercare: introdu minimum 3 caractere.','Retry reason: enter at least 3 characters.'):''}]))return;
                 run(async () => {
                   await api('/admin/jobs/' + j.id + '/retry', 'POST', { reason });
                   // Returning from the explicit mutation resumes live reads.
-                })
-              }
+                });
+              }}
             >
               {t('Reîncearcă', 'Retry')}
             </button>

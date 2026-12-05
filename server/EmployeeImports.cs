@@ -23,26 +23,22 @@ public static class EmployeeImports
 {
     public static async Task Validate(EmployeeRow row, UserManager<User> users, List<EmployeeRow> prior, Db? db = null)
     {
-        Guard.Require(
-            row.Username.Length is >= 3 and <= 100
-                && !string.IsNullOrWhiteSpace(row.Name)
-                && !string.IsNullOrWhiteSpace(row.Worker)
-                && System.Net.Mail.MailAddress.TryCreate(row.Email, out _),
-            "user",
-            "Utilizator, nume, Worker sau email invalid.",
-            "Invalid username, name, Worker or email."
-        );
-        Guard.Require(
-            await users.FindByNameAsync(row.Username) == null
-                && await users.FindByEmailAsync(row.Email) == null
-                && !prior.Any(r =>
-                    r.Username.Equals(row.Username, StringComparison.OrdinalIgnoreCase)
-                    || r.Email.Equals(row.Email, StringComparison.OrdinalIgnoreCase)
-                ),
-            "duplicate",
-            "Utilizator sau email duplicat.",
-            "Duplicate username or email."
-        );
+        Guard.Require(row.Username is { Length: >= 3 and <= 100 }
+            && !string.IsNullOrWhiteSpace(row.Username) && row.Username==row.Username.Trim(),
+            "user_identifier", "Cod Worker / utilizator: introdu un cod de 3–100 caractere, fără spații la extremități.",
+            "Worker code / username: enter a code of 3–100 characters without leading or trailing spaces.");
+        Guard.Require(string.Equals(row.Username, row.Worker, StringComparison.Ordinal),
+            "user_identifier", "Cod Worker / utilizator: cele două valori din fișier trebuie să coincidă.",
+            "Worker code / username: both values in the file must match.");
+        Guard.Require(!string.IsNullOrWhiteSpace(row.Name), "user_name", "Nume complet: completează numele.", "Full name: enter the name.");
+        Guard.Require(System.Net.Mail.MailAddress.TryCreate(row.Email, out _),
+            "user_email", "E-mail: introdu o adresă validă.", "Email: enter a valid address.");
+        Guard.Require(await users.FindByNameAsync(row.Username) == null
+            && !prior.Any(r=>r.Username.Equals(row.Username, StringComparison.OrdinalIgnoreCase)),
+            "user_identifier", "Cod Worker / utilizator: codul există deja.", "Worker code / username: this code already exists.");
+        Guard.Require(await users.FindByEmailAsync(row.Email) == null
+            && !prior.Any(r=>r.Email.Equals(row.Email,StringComparison.OrdinalIgnoreCase)),
+            "user_email", "E-mail: adresa există deja.", "Email: this address already exists.");
         if (!string.IsNullOrWhiteSpace(row.CostCenter) && db != null)
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -105,7 +101,7 @@ public static class EmployeeImports
                 var allowed=new[]{"username","name","email","worker","managerUsername","active","costCenter","role","approvalMode","fixedApproverUsername"};
                 Guard.Require(headers.Where(h=>h!="").Distinct(StringComparer.OrdinalIgnoreCase).Count()==headers.Count(h=>h!="")&&
                     headers.All(h=>h==""||allowed.Contains(h,StringComparer.OrdinalIgnoreCase))&&
-                    new[]{"username","name","email","worker"}.All(h=>headers.Contains(h,StringComparer.OrdinalIgnoreCase)),
+                    new[]{"username","name","email"}.All(h=>headers.Contains(h,StringComparer.OrdinalIgnoreCase)),
                     "headers","Anteturi lipsă, duplicate sau neacceptate. Folosește șablonul de import angajați.",
                     "Missing, duplicate or unsupported headers. Use the employee import template.");
                 List<EmployeeRow> valid = [];
@@ -130,7 +126,7 @@ public static class EmployeeImports
                             Get("username"),
                             Get("name"),
                             Get("email"),
-                            Get("worker"),
+                            Get("worker", Get("username")),
                             Get("managerUsername"),
                             activeText is "true" or "da" or "yes" or "1",
                             Get("costCenter"),
@@ -207,12 +203,7 @@ public static class EmployeeImports
                             };
                             var password = input.TemporaryPassword;
                             var result = await users.CreateAsync(user, password);
-                            Guard.Require(
-                                result.Succeeded,
-                                "identity",
-                                "Importul nu respectă politica conturilor.",
-                                "Import violates account policy."
-                            );
+                            AccountValidation.RequireIdentity(result, "temporary_password");
                             result = await users.AddToRoleAsync(user, row.Role);
                             Guard.Require(
                                 result.Succeeded,
