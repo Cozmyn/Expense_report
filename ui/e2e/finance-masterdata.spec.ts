@@ -42,6 +42,7 @@ test('Finance payment and ERP controls and manual master administration are equi
   };
   await page.goto('/finance');
   await expect(page.getByRole('heading',{name:'Deconturi active',exact:true})).toBeVisible();
+  await expect.poll(()=>page.locator('.finance-focus-table').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(2);
   await page.getByRole('button',{name:/^ERP de procesat/}).click();
   await page.getByRole('button',{name:'Selectează toate eligibilele',exact:true}).click();
   await expect(page.getByRole('checkbox',{name:'Selectează decontul TEST-1',exact:true})).toBeChecked();

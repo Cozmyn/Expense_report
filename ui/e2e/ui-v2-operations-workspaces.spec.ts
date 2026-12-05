@@ -117,6 +117,7 @@ test('Audit pagination does not change the applied export query; unapplied edits
   await page.goto('/audit');
   const table=page.getByRole('region',{name:'Rezultate audit',exact:true});
   await expect(table.locator('tbody tr')).toHaveCount(25);
+  await expect.poll(()=>table.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(2);
   await page.getByRole('button',{name:'Pagina următoare',exact:true}).click();
   await expect(table.locator('tbody tr')).toHaveCount(25);
   await page.getByRole('button',{name:'Pagina următoare',exact:true}).click();

@@ -67,7 +67,8 @@ test('large scoped report list: views, exact order, pagination, search, empty st
   await expect(table).toBeVisible();
   await density.selectOption('compact');
   await expect(table).toHaveClass(/lm-data-table-compact/);
-  if (mobile) expect(await table.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+  await expect.poll(()=>table.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(2);
+  if(mobile)await expect(table.locator('table')).toHaveAttribute('data-fit-layout','stacked');
   await size.selectOption('25');
   await expect(result).toHaveText('1–25 din 63 deconturi');
   await list.getByRole('button',{name:'Următor',exact:true}).click();
@@ -180,6 +181,7 @@ test('Finance details and active filters preserve cross-page ERP eligibility and
   await page.locator('[data-worklist="erp"]').click();
   const table=page.locator('.finance-focus-table');
   await expect(table.locator('tbody tr')).toHaveCount(30);
+  await expect.poll(()=>table.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(2);
   await page.getByRole('button',{name:'Selectează toate eligibilele',exact:true}).click();
   const selection=page.locator('.finance-payment-editor p').first();
   await expect(selection).toContainText('34');

@@ -34,12 +34,14 @@ test('Romanian and English share report rows, approvals, notifications, reportin
     await page.getByRole('button',{name:to==='en'?'Schimbă limba în engleză':'Switch language to Romanian',exact:true}).click();
     await expect(page.locator('html')).toHaveAttribute('lang',to);
   };
+  const expectFit=async()=>await expect.poll(()=>page.locator('.lm-main table:visible').evaluateAll(tables=>tables.every(table=>table.scrollWidth<=table.clientWidth+2&&table.parentElement!.scrollWidth<=table.parentElement!.clientWidth+2))).toBe(true);
   const kpi=(title:string)=>page.locator('.lm-kpi').filter({has:page.getByText(title,{exact:true})}).locator(':scope > strong');
   await page.goto('/dashboard');
   await expect(page.getByRole('heading',{name:'Privire de ansamblu',exact:true})).toBeVisible();
   await expect(kpi('Valoare totală')).toHaveText('1.468,66 RON');
   const dataRows=page.locator('tbody tr');
   await expect(dataRows).toHaveCount(2);
+  await expectFit();
   await change('en');
   await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
   await expect(kpi('Total reports')).toHaveText('2');
@@ -55,6 +57,7 @@ test('Romanian and English share report rows, approvals, notifications, reportin
   await page.goto('/approvals');
   await expect(page.getByRole('region',{name:'Reports to approve'}).locator('tbody tr')).toHaveCount(1);
   await expect(page.getByRole('region',{name:'My expense reports'}).locator('tbody tr')).toHaveCount(1);
+  await expectFit();
   await change('ro');
   await expect(page.getByRole('region',{name:'Deconturi de aprobat'}).locator('tbody tr')).toHaveCount(1);
   await change('en');
@@ -66,11 +69,13 @@ test('Romanian and English share report rows, approvals, notifications, reportin
   await expect(page.getByLabel('Group by',{exact:true}).locator('option[value="state"]')).toHaveText('Status');
   await expect(page.getByRole('cell',{name:'Manager review',exact:true})).toBeVisible();
   await expect(page.getByRole('cell',{name:'1,468.66',exact:true})).toBeVisible();
+  await expectFit();
   await page.goto('/audit');
   await expect(page.getByRole('heading',{name:'Audit log'})).toBeVisible();
   await expect(page.getByLabel('Entity / reason',{exact:true})).toBeVisible();
   await expect(page.getByLabel('Name or username',{exact:true})).toBeVisible();
   await expect(page.getByRole('cell',{name:'Legal notice acknowledged',exact:true})).toBeVisible();
+  await expectFit();
   await expect(page.getByText('Audit code: LegalNoticeAcknowledged',{exact:true})).not.toBeVisible();
   await page.getByText('Audit details',{exact:true}).click();
   await expect(page.getByText('Audit code: LegalNoticeAcknowledged',{exact:true})).toBeVisible();

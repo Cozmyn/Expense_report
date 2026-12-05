@@ -9,6 +9,7 @@ test('report tables fit their workspace and keep status and total readable on mo
     return route.fulfill({json:[]});
   });
   await page.goto('/reports');
+  await expect(page.getByRole('region',{name:'Lista deconturilor'})).toBeVisible();
   for(const width of [1440,1024,760,390,320]){
     await page.setViewportSize({width,height:900});
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+2);
