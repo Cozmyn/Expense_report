@@ -8,6 +8,12 @@
   margin-inline:auto;
   padding-inline:clamp(12px,2vw,24px);
 }
+.lm-shell .lm-workspace > .lm-main:has(.report-detail.has-receipt-editor, .manual-entry-workspace, .unified-ocr-editor) {
+  /* Preserve all available working width when reviewing original evidence.
+     Do not alter the OCR columns, geometry, viewer or editor state. */
+  max-width:none;
+  padding-inline:clamp(16px,2vw,28px);
+}
 .lm-workspace > .legal-footer {
   box-sizing:border-box;
   width:calc(100% - 48px);
@@ -102,6 +108,52 @@
   border-block-end:1px solid var(--lm-border);
   background:transparent;
 }
+/* Flatten the surrounding list surfaces, not individual report cards or
+   status/selection boundaries. The same content and actions stay in place. */
+.lm-main :is(.dashboard-reports,.reports-page-list) {
+  background:transparent;
+  border:0;
+  border-block-start:1px solid var(--lm-border);
+  border-radius:0;
+  box-shadow:none;
+  padding:var(--lm-ui-space-4) 0;
+}
+.lm-main :is(.dashboard-reports,.reports-page-list) .section-heading {
+  gap:var(--lm-ui-space-2) var(--lm-ui-space-4);
+  margin-block-end:var(--lm-ui-space-3);
+}
+.lm-main .dashboard-reports .section-heading h2 {
+  font-size:var(--lm-font-h2);
+  line-height:1.25;
+  font-weight:650;
+}
+.lm-main :is(.dashboard-reports,.reports-page-list) .list-toolbar {
+  margin-block-end:var(--lm-ui-space-3);
+}
+.lm-main .report-detail:not(.has-receipt-editor) > .report-metadata {
+  background:transparent;
+  border:0;
+  border-block-end:1px solid var(--lm-border);
+  border-radius:0;
+  box-shadow:none;
+  padding:var(--lm-ui-space-3) 0;
+  margin-block:var(--lm-ui-space-3);
+}
+.lm-main .report-detail:not(.has-receipt-editor) .report-fact dt {
+  font-size:var(--lm-font-secondary);
+  line-height:1.3;
+}
+.lm-main .report-detail:not(.has-receipt-editor) .report-fact dd {
+  font-size:var(--lm-font-ui);
+  line-height:1.35;
+}
+.lm-main .report-detail:not(.has-receipt-editor) > .expense-detail-grid > .expense-table-panel {
+  box-shadow:none;
+}
+.lm-main .report-detail:not(.has-receipt-editor) .expense-table-heading h2 {
+  font-size:var(--lm-font-h2);
+  line-height:1.25;
+}
 .lm-main .finance-focus-workspace {
   padding:var(--lm-ui-space-4);
 }
@@ -134,15 +186,14 @@
 /* Do not compact touch/stacked layouts. A table row's height is a
    minimum target; long/zoomed text and controls may grow naturally. */
 @media (min-width:761px) and (hover:hover) and (pointer:fine) {
-  .lm-shell[data-table-density] .lm-main [data-ui-scroll-region=true] {
+  /* No vertical scroll box in either mode. The existing topbar is
+     relative, so sticky table headers use the viewport once it scrolls out. */
+  .lm-shell[data-table-density=compact] .lm-main [data-ui-scroll-region=true] {
     --lm-operational-table-overflow:auto;
-    max-block-size:min(62dvh,38rem);
     min-width:0;
     max-width:100%;
-    scroll-padding-block-start:3rem;
-    scrollbar-gutter:stable;
   }
-  .lm-shell[data-table-density] .lm-main [data-ui-scroll-region=true] > table[data-fit-layout=table] thead th {
+  .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] thead th {
     position:sticky;
     inset-block-start:0;
     z-index:2;
@@ -193,7 +244,7 @@
   }
   .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] .audit-change-details > summary {
     padding:2px 6px;
-    min-height:0;
+    min-height:32px;
     line-height:1.2;
   }
   .lm-shell[data-table-density=compact] .lm-main :is(.user-account-row,.master-record-row,.finance-queue-compact > .row-button) {
@@ -209,7 +260,8 @@
   }
 }
 @media (max-width:760px), (pointer:coarse) {
-  .lm-shell .lm-workspace > .lm-main {padding-inline:12px;}
+  .lm-shell .lm-workspace > .lm-main,
+  .lm-shell .lm-workspace > .lm-main:has(.report-detail.has-receipt-editor, .manual-entry-workspace, .unified-ocr-editor) {padding-inline:12px;}
   .lm-workspace > .legal-footer {width:calc(100% - 24px);}
   .lm-main .finance-focus-workspace {padding:var(--lm-ui-space-3);}
   .lm-shell[data-table-density] .lm-main table :is(td,th) :is(button,a.icon),

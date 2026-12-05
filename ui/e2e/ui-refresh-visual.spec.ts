@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { buildVisualPair, captureVisual, comparePixels } from './ui-refresh-visual.mjs';
 import { visualScreens } from './ui-refresh-demo.mjs';
 import { policy, visualLimit, dimensionPolicy } from './ui-refresh-git.mjs';
@@ -10,7 +12,8 @@ test.afterAll(() => builds?.cleanup());
 
 for(const screen of Object.keys(visualScreens)){
   test('ui-refresh visual regression: '+screen,async({browser},info)=>{
-    const widths=info.project.name==='mobile'?[390]:[1440,1024];
+    const widths=info.project.name==='mobile'?[390]:policy.stage===2?[1920,1440,1024]:[1440,1024];
+    const candidateCommit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
     const results=[];
     for(const width of widths) for(const theme of ['light','dark']) for(const language of ['ro','en']){
       const key=[screen,width,theme,language].join('-');
@@ -18,10 +21,23 @@ for(const screen of Object.keys(visualScreens)){
       const b=await captureVisual(browser,builds.after,screen,width,theme,language,info.outputPath(key+'-after.png'));
       const diff=await comparePixels(browser,a.buffer,b.buffer);
       const limit=visualLimit(key);
-      results.push({key,limit,...diff});
-      writeFileSync(info.outputPath('visual-results.json'),JSON.stringify({stage:policy.stage,referenceCommit:builds.referenceCommit,results},null,2));
+      const sha256=(buffer:Buffer)=>createHash('sha256').update(buffer).digest('hex');
+      results.push({key,limit,...diff,beforeSha256:sha256(a.buffer),afterSha256:sha256(b.buffer),
+        beforeLayout:a.state,afterLayout:b.state});
+      writeFileSync(info.outputPath('visual-results.json'),JSON.stringify({stage:policy.stage,referenceCommit:builds.referenceCommit,candidateCommit,results},null,2));
       expect(b.path,key+' route').toBe(a.path);
       expect(b.calls,key+' API method, URL, body and multiplicity').toEqual(a.calls);
+      if(policy.stage===2&&width===1920&&b.state.mainWidth!==null){
+        const editor=['receipt','receipt-ocr'].includes(screen);
+        if(editor){
+          expect(b.state.mainMaxWidth,key+' editor must not be capped').toBe('none');
+          expect(Math.abs(b.state.mainWidth-b.state.workspaceWidth),key+' editor uses available workspace').toBeLessThanOrEqual(2);
+          expect(b.state.mainWidth,key+' wide editor uses more than 1440px').toBeGreaterThan(1440);
+        }else{
+          expect(b.state.mainWidth,key+' reading workspace max width').toBeLessThanOrEqual(1440.5);
+          expect(b.state.centerError,key+' centered workspace').toBeLessThanOrEqual(2);
+        }
+      }
       const approvedSize=dimensionPolicy(key);
       if(policy.stage===1){
         expect(diff.before,key+' reference dimensions').toEqual(diff.after);

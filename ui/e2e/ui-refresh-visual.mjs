@@ -71,7 +71,7 @@ async function settledScreenshot(page,output,fullPage) {
 export async function captureVisual(browser, dist, screenName, width, theme, language, output) {
   const screen=visualScreens[screenName];
   const ro=language==='ro';
-  const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,
+  const context=await browser.newContext({viewport:{width,height:width===1920?1080:844},deviceScaleFactor:1,
     isMobile:width===390,hasTouch:width===390,locale:ro?'ro-RO':'en-GB',
     timezoneId:'UTC',colorScheme:theme,reducedMotion:'reduce',serviceWorkers:'block'});
   const journal=[],unexpected=[],pageErrors=[];
@@ -173,7 +173,15 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
     // Regular page captures start at the top and include full content.
     const interaction=['notifications','approval','preview','focus','pointer'].includes(screen.action);
     if(!interaction) await page.evaluate(()=>window.scrollTo(0,0));
-    const state=await page.locator('html').evaluate(el=>({theme:el.dataset.theme,language:el.lang,scrollWidth:document.documentElement.scrollWidth}));
+    const state=await page.locator('html').evaluate(el=>{
+      const main=document.querySelector('#lm-main-content');
+      const workspace=main?.parentElement;
+      const box=main?.getBoundingClientRect(),parent=workspace?.getBoundingClientRect();
+      return {theme:el.dataset.theme,language:el.lang,scrollWidth:document.documentElement.scrollWidth,
+        viewport:[innerWidth,innerHeight],mainWidth:box?.width??null,workspaceWidth:parent?.width??null,
+        centerError:box&&parent?Math.abs((box.left-parent.left)-(parent.right-box.right)):null,
+        mainMaxWidth:main?getComputedStyle(main).maxWidth:null};
+    });
     if(state.theme!==theme||state.language!==language) throw Error('Wrong visual theme or language: '+JSON.stringify(state));
     if(state.scrollWidth>width+2)throw Error('Horizontal page overflow: '+JSON.stringify(state));
     const path=new URL(page.url()).pathname;
@@ -183,7 +191,7 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
     const calls=journal.map(x=>JSON.stringify(x)).sort();
     writeFileSync(output.replace(/\.png$/,'.json'),JSON.stringify({path,state,calls: calls.map(x=>JSON.parse(x)),pageErrors,unexpected},null,2));
     if(pageErrors.length||unexpected.length)throw Error(JSON.stringify({pageErrors,unexpected}));
-    return {buffer,calls,path};
+    return {buffer,calls,path,state};
   }finally{await context.close();}
 }
 export async function comparePixels(browser,before,after) {

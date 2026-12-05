@@ -6,7 +6,8 @@ const administrationPages=new Set(administrationGroups.flatMap(group=>group.ids)
 export function supportsTableDensity(page,roles) {
   return canVisit({page},roles) &&
     ((roles.includes('Finance')&&financeWorkspaceIds.includes(page))||
-     (roles.includes('Admin')&&administrationPages.has(page)));
+     (roles.includes('Admin')&&administrationPages.has(page))||
+     (roles.includes('Auditor')&&['audit','finance-overview'].includes(page)));
 }
 export const tableDensityKey=userId=>'decont.table-density.'+encodeURIComponent(userId);
 export function readTableDensity(storage,userId) {

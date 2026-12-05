@@ -52,3 +52,11 @@ Criterii obligatorii de închidere:
 
 ## Validare
 Matricea Playwright compară originalul înghețat și candidatul în același browser, cu exact zero pixeli RGBA diferiți și dimensiuni identice și jurnale API identice. `UI-REFRESH-STEP1.md` descrie protocolul. Testele existente rămân neschimbate; raportarea finală a rezultatelor se face numai după CI pe commitul exact.
+
+## Pasul 2 — densitate și ținte de interacțiune
+
+- **Comfort**: densitatea rândurilor și derularea paginii rămân cele existente; nu introducem un plafon vertical, scroll în scroll sau tab stop nou. Comutatorul este disponibil utilizatorilor Finance, Admin și Auditor exclusiv pe paginile operaționale deja permise de `canVisit`.
+- **Compact desktop cu mouse**: rând nominal de 36 px (înălțime minimă, nu limită). Acțiunile icon-only au 32 × 32 px și focus vizibil; 32 px este o alegere explicită pentru pointer fin, peste minimul de 24 CSS px din WCAG 2.2 AA SC 2.5.8. Nu revendicăm conformitate până la QA. Textul și controalele cresc natural când conținutul se împachetează, inclusiv la 200%; nu tăiem textul ca să atingem densitatea.
+- **Touch/coarse și stacked**: păstrăm țintele de minimum 44 × 44 px și aspectul normal, inclusiv la lățimi mici. Comutatorul însuși are minimum 44 px în toate modurile. Nu schimbăm focus-visible, reduced motion sau culorile de stare.
+- Tabelele compacte lungi folosesc scroll-ul paginii și antet sticky la viewport; fallback de scroll orizontal focusabil numai când există overflow real, fără plafon vertical. Dacă un tabel necesită fallback orizontal, antetul poate fi limitat la containerul de scroll: se preferă reflow-ul stacked deja existent.
+- Conținutul de lectură are max-width 1440 px, dar editorul activ de bon și workspace-ul manual/OCR păstrează lățimea disponibilă pentru document. Nicio schimbare de geometrie.

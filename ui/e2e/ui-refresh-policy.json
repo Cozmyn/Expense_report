@@ -3,10 +3,13 @@
   "referenceCommit": "8d4a722b6e00fa749a0fcfa2492feb2ac11e6bc5",
   "allowedChanges": [
     "ui/CHANGELOG-UI.md",
+    "ui/DESIGN-TOKENS.md",
     "ui/UI-REFRESH-STEP2.md",
     "ui/e2e/ui-refresh-demo.mjs",
     "ui/e2e/ui-refresh-policy.json",
+    "ui/e2e/ui-refresh-review.mjs",
     "ui/e2e/ui-refresh-stage2.spec.ts",
+    "ui/e2e/ui-refresh-visual.mjs",
     "ui/e2e/ui-refresh-visual.spec.ts",
     "ui/src/components/layout/AppLayout.tsx",
     "ui/src/i18n.mjs",

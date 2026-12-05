@@ -29,12 +29,16 @@ test('density preference is presentation only and never widens canVisit',()=>{
   for(const roles of [['Employee'],['Employee','Manager'],['Finance'],['Admin'],['Auditor'],['Finance','Admin']]){
     for(const page of pages){
       if(supportsTableDensity(page,roles))assert.equal(canVisit({page},roles),true);
-      if(!roles.some(r=>r==='Finance'||r==='Admin'))assert.equal(supportsTableDensity(page,roles),false);
+      if(!roles.some(r=>r==='Finance'||r==='Admin'||r==='Auditor'))assert.equal(supportsTableDensity(page,roles),false);
     }
   }
   assert.equal(supportsTableDensity('finance',['Finance']),true);
   assert.equal(supportsTableDensity('users',['Admin']),true);
   assert.equal(supportsTableDensity('audit',['Admin']),true);
+  assert.equal(supportsTableDensity('audit',['Auditor']),true);
+  assert.equal(supportsTableDensity('finance-overview',['Auditor']),true);
+  for(const page of ['finance','users','posting','detail','reports','settings'])
+    assert.equal(supportsTableDensity(page,['Auditor']),false);
   assert.equal(supportsTableDensity('detail',['Finance']),false);
   assert.equal(supportsTableDensity('finance',['Admin']),false);
 });

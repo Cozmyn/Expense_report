@@ -103,6 +103,7 @@ export const visualScreens = {
   receipt:{path:detailPath,selector:'.saved-expense-row',user:employee,rows:[row],detail,action:'edit'},
   finance:{path:'/finance',selector:'.finance-focus-tab',user:finance},
   admin:{path:'/users',selector:'.admin-users-list',user:admin},
+  'auditor-audit':{path:'/audit',selector:'.lm-data-view table tbody tr',user:auditor,auditRows:auditDensityRows(1)},
   'receipt-ocr':{path:detailPath,selector:'.saved-expense-row',user:ocrUser,rows:[row],detail:ocrDetail,action:'ocr'},
   notifications:{...reports,notices,action:'notifications'},
   'approval-modal':{path:detailPath,selector:'#manager-decision',user:manager,rows:[managerRow],detail:managerDetail,action:'approval'},

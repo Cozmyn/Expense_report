@@ -43,21 +43,20 @@ export function useResponsiveTables(userId: string|undefined, loading:boolean, c
       frame=0;
       const parents=new Set<Element>();
       const scrollRegions=new Set<HTMLElement>();
-      const operational=!!root.closest('[data-table-density]')&&fineDesktop.matches;
+      const operational=!!root.closest('[data-table-density="compact"]')&&fineDesktop.matches;
       root.querySelectorAll<HTMLTableElement>('table').forEach(table=>{
         const wrapper=table.parentElement;
         if(!wrapper)return;
         parents.add(wrapper);
         const headers=Array.from(table.tHead?.rows[table.tHead.rows.length-1]?.cells||[]);
         const columns=headers.reduce((n,cell)=>n+cell.colSpan,0);
-        // Use the border-box width minus borders for operational scroll
-        // regions: a scrollbar appearing must not oscillate the stack decision.
+        // Keep the existing responsive stack threshold. Add a focusable
+        // horizontal region only when compact mode actually overflows.
         const scrollCandidate=operational&&wrapper.matches('.table-wrap,[data-slot=table-container],.finance-ledger-scroll,.finance-focus-table');
-        const style=scrollCandidate?getComputedStyle(wrapper):null;
-        const width=style?wrapper.getBoundingClientRect().width-(parseFloat(style.borderLeftWidth)||0)-(parseFloat(style.borderRightWidth)||0):wrapper.clientWidth;
+        const width=wrapper.clientWidth;
         const stacked=columns>=3 && width>0 && (width<520 || (columns>=6 && width/columns<86));
         table.dataset.fitLayout=stacked?'stacked':'table';
-        if(scrollCandidate&&!stacked&&columns>=2)
+        if(scrollCandidate&&!stacked&&columns>=2&&wrapper.scrollWidth>wrapper.clientWidth+1)
           scrollRegions.add(wrapper);
         if(!table.hasAttribute('role'))table.setAttribute('role','table');
         const labels=headers.flatMap(cell=>Array(cell.colSpan).fill(cell.textContent?.trim()||cell.getAttribute('aria-label')||''));
@@ -83,6 +82,8 @@ export function useResponsiveTables(userId: string|undefined, loading:boolean, c
     function schedule(){if(!frame)frame=requestAnimationFrame(apply);}
     const mutations=new MutationObserver(schedule);
     mutations.observe(root,{childList:true,subtree:true,characterData:true});
+    const shell=root.closest('.lm-shell');
+    if(shell)mutations.observe(shell,{attributes:true,attributeFilter:['data-table-density']});
     resize.observe(root);
     fineDesktop.addEventListener('change',schedule);
     schedule();
