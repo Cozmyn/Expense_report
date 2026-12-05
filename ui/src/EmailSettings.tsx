@@ -4,7 +4,7 @@ import { workspacePageWindow } from './workspaceCatalog.mjs';
 import { Mail, ShieldCheck, Send } from 'lucide-react';
 import { useStatusRead } from './useStatusRead';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { displayDateTime } from './i18n.mjs';
 type Any=Record<string,any>;
 
@@ -17,8 +17,9 @@ export default function EmailSettings({t,run,statusEnabled = true}: Any) {
   const live = useStatusRead<Any>('admin-email',
     signal=>api('/admin/email','GET',undefined,{signal}),5000,statusEnabled&&!busy);
   const data = live.data;
-  const action = (test: 'test-connection'|'test-message') => {
-    if(command.current||live.failed||!data?.configured||reason.trim().length<3)return;
+  const action = (root:HTMLElement|null,test: 'test-connection'|'test-message') => {
+    if(command.current||live.failed||!data?.configured||(test==='test-message'&&!data.testRecipient))return;
+    if(!validateFields(root,[{key:'reason',message:reason.trim().length<3?t('Motiv test: introdu minimum 3 caractere.','Test reason: enter at least 3 characters.'):''}]))return;
     command.current=true;Busy(true); Result(null);
     run(async()=>{
       try {
@@ -57,11 +58,11 @@ export default function EmailSettings({t,run,statusEnabled = true}: Any) {
         <p className="small muted"><ShieldCheck size={16} aria-hidden="true"/> {t(
           'Setările de conectare sunt gestionate securizat în configurația instalării (.env în Docker local): SMTP_HOST, SMTP_PORT, SMTP_FROM, SMTP_USERNAME, SMTP_PASSWORD și APPLICATION_BASE_URL. Parola nu este afișată în aplicație. După modificarea configurației, repornește serviciul.',
           'Connection settings are managed securely in the deployment configuration (.env for local Docker): SMTP_HOST, SMTP_PORT, SMTP_FROM, SMTP_USERNAME, SMTP_PASSWORD and APPLICATION_BASE_URL. The password is never displayed in the application. Restart the service after configuration changes.')}</p>
-        <Field name={t('Motiv test','Test reason')}><input value={reason} onChange={e=>Reason(e.target.value)}/></Field>
+        <Field validationKey="reason" name={t('Motiv test','Test reason')}><input value={reason} onChange={e=>Reason(e.target.value)}/></Field>
         <p className="small muted">{t('Mesajul de test va fi trimis doar la adresa contului tău:','The test message will only be sent to your account address:')} <strong>{data.testRecipient||'—'}</strong></p>
         <div className="actions">
-          <button type="button" className="secondary" disabled={busy||live.failed||!data.configured||reason.trim().length<3} onClick={()=>action('test-connection')}>{t('Testează conexiunea','Test connection')}</button>
-          <button type="button" className="primary" disabled={busy||live.failed||!data.configured||!data.testRecipient||reason.trim().length<3} onClick={()=>action('test-message')}><Send size={16}/> {t('Trimite e-mail de test','Send test email')}</button>
+          <button type="button" className="secondary" disabled={busy||live.failed||!data.configured} onClick={e=>action(e.currentTarget.closest('section'),'test-connection')}>{t('Testează conexiunea','Test connection')}</button>
+          <button type="button" className="primary" disabled={busy||live.failed||!data.configured||!data.testRecipient} onClick={e=>action(e.currentTarget.closest('section'),'test-message')}><Send size={16}/> {t('Trimite e-mail de test','Send test email')}</button>
         </div>
         {busy&&<p role="status">{t('Se execută verificarea…','Checking…')}</p>}
         {result&&<p role="status" className={result==='failed'?'issue warning':'small'}>{result==='connected'

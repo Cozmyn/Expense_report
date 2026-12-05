@@ -5,7 +5,7 @@ test.describe('Wave 1 accessibility and narrow viewport smoke checks', () => {
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Autentificare' })).toBeVisible();
-    const username = page.getByLabel('Utilizator', { exact: true });
+    const username = page.getByLabel('Cod Worker', { exact: true });
     const password = page.getByLabel('Parolă', { exact: true });
     expect(await username.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
     expect(await password.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
@@ -25,7 +25,7 @@ test.describe('Wave 1 accessibility and narrow viewport smoke checks', () => {
     await expect(page.getByRole('heading', { name: 'Autentificare' })).toBeVisible();
     const username = 'locale-fixture';
     const password = 'Synthetic-password-1!';
-    await page.getByLabel('Utilizator', { exact: true }).fill(username);
+    await page.getByLabel('Cod Worker', { exact: true }).fill(username);
     await page.getByLabel('Parolă', { exact: true }).fill(password);
     const language = page.getByRole('button', { name: 'Schimbă limba în engleză', exact: true });
     await expect(language).toBeVisible();
@@ -33,11 +33,11 @@ test.describe('Wave 1 accessibility and narrow viewport smoke checks', () => {
     const heading = page.getByRole('heading', { name: 'Sign in', exact:true });
     await expect(heading).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page.getByLabel('Username', { exact: true })).toHaveValue(username);
+    await expect(page.getByLabel('Worker code', { exact: true })).toHaveValue(username);
     await expect(page.getByLabel('Password', { exact: true })).toHaveValue(password);
     await page.getByRole('button', { name: 'Switch language to Romanian', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Autentificare', exact: true })).toBeVisible();
-    await expect(page.getByLabel('Utilizator', { exact: true })).toHaveValue(username);
+    await expect(page.getByLabel('Cod Worker', { exact: true })).toHaveValue(username);
     await expect(page.getByLabel('Parolă', { exact: true })).toHaveValue(password);
     await language.click();
     await expect(heading).toBeVisible();

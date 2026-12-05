@@ -109,6 +109,16 @@ public class Reports(Db db, Posting? posting = null)
         }
     }
 
+    public static string NextReportNumber(string? last)
+    {
+        long sequence = 0;
+        if (last != null && (!last.StartsWith("Lant", StringComparison.Ordinal)
+            || !long.TryParse(last.AsSpan(4), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out sequence) || sequence < 1))
+            throw new InvalidOperationException("Invalid stored report sequence.");
+        return "Lant" + checked(sequence + 1).ToString("D5", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     public async Task<Report> Create(ClaimsPrincipal u, string purpose)
     {
         Guard.Require(
@@ -123,8 +133,18 @@ public class Reports(Db db, Posting? posting = null)
         var assignment = await db.Assignments.SingleOrDefaultAsync(a =>
             a.UserId == user.Id && a.Active && a.From <= day && (a.To == null || a.To >= day)
         );
+        // Report creation is inside Api.Atomic's serializable transaction.
+        // The unique Number index prevents a concurrent allocation from committing
+        // twice; the losing transaction is rolled back and may retry its same key.
+        var last = await db.Reports.AsNoTracking()
+            .Where(x => x.Number.StartsWith("Lant"))
+            .OrderByDescending(x => x.Number.Length)
+            .ThenByDescending(x => x.Number)
+            .Select(x => x.Number)
+            .FirstOrDefaultAsync();
         var r = new Report
         {
+            Number = NextReportNumber(last),
             EmployeeId = user.Id,
             EmployeeName = user.Name,
             EmployeeWorker = user.Worker,
@@ -738,8 +758,12 @@ public class Reports(Db db, Posting? posting = null)
             }
             else if (action == "return")
             {
+                Guard.Require(r.EmployeeId!=Actor(u),"self_approval",
+                    "Un alt operator Finance trebuie să returneze decontul propriu.","Another Finance operator must return your own report.",403);
+                Guard.Require(!await db.Batches.AnyAsync(b=>b.ReportId==r.Id && (b.State=="Exported" || b.State=="Posted")),
+                    "batch","Există un export activ.","There is an active export.",409);
                 Guard.Require(
-                    States.FinanceEdit(r.State),
+                    States.FinanceEdit(r.State) || r.State is States.Manager or States.Reapproval,
                     "state",
                     "Decontul nu este în verificare.",
                     "Report is not in review."

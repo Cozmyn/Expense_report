@@ -67,7 +67,8 @@ test('large scoped report list: views, exact order, pagination, search, empty st
   await expect(table).toBeVisible();
   await density.selectOption('compact');
   await expect(table).toHaveClass(/lm-data-table-compact/);
-  if (mobile) expect(await table.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+  await expect.poll(()=>table.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(2);
+  if(mobile)await expect(table.locator('table')).toHaveAttribute('data-fit-layout','stacked');
   await size.selectOption('25');
   await expect(result).toHaveText('1–25 din 63 deconturi');
   await list.getByRole('button',{name:'Următor',exact:true}).click();
@@ -157,7 +158,7 @@ test('Auditor live overview chart drill-down never alters global KPI or adds wri
   expect(unexpected).toEqual([]);
 });
 
-test('Finance details and active filters preserve cross-page ERP eligibility and selection',async({page})=>{
+test('Finance details and active filters preserve cross-page ERP eligibility and selection',async({page},info)=>{
   const financeRows=Array.from({length:35},(_,i)=>report(i+1,{
     state:'READY_FOR_ERP',canExport:i!==34,canEdit:i<2,version:3,employeeId:i<20?ownId:otherId,
     employeeName:i<20?'Employee A':'Employee B',employeeWorker:'WORKER',costCenter:'CC-123',
@@ -165,9 +166,25 @@ test('Finance details and active filters preserve cross-page ERP eligibility and
   }));
   const unexpected=await fixture(page,['Finance'],[],{'/api/finance/workspace':financeRows});
   await page.goto('/finance');
+  await expect(page.locator('.finance-focus-tab')).toHaveCount(7);
+  await expect(page.locator('.finance-focus-tab .workflow-icon svg')).toHaveCount(7);
+  await expect(page.getByText('Prioritizează activitățile curente;', {exact:false})).toHaveCount(0);
+  await expect(page.locator('.lm-page-guide')).toHaveCount(0);
+  const tile = page.locator('.finance-focus-tab').first();
+  expect(await tile.evaluate(el=>el.getBoundingClientRect().height)).toBeLessThan(110);
+  expect(await tile.locator('svg').evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(24);
+  await info.attach('compact-finance-light-'+info.project.name,{body:await page.locator('.finance-focus-heading, .finance-focus-nav').first().screenshot({animations:'disabled'}),contentType:'image/png'});
+  await page.screenshot({path:info.outputPath('compact-finance-light.png'),fullPage:true});
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+  await page.screenshot({path:info.outputPath('compact-finance-dark.png'),fullPage:true});
+  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
   await page.locator('[data-worklist="erp"]').click();
+  await expect(page.getByRole('link',{name:'Exemplu XLSX de test',exact:true})).toHaveAttribute('href','/api/finance/erp/example.xlsx');
+  await expect(page.getByRole('button',{name:'De exportat · 35',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Exportate · nepostate · 0',exact:true})).toBeVisible();
   const table=page.locator('.finance-focus-table');
   await expect(table.locator('tbody tr')).toHaveCount(30);
+  await expect.poll(()=>table.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(2);
   await page.getByRole('button',{name:'Selectează toate eligibilele',exact:true}).click();
   const selection=page.locator('.finance-payment-editor p').first();
   await expect(selection).toContainText('34');
@@ -194,6 +211,41 @@ test('Finance details and active filters preserve cross-page ERP eligibility and
   await expect(page.locator('.finance-extra-filters > summary')).toBeFocused();
   await expect(table.locator('tbody tr')).toHaveCount(30);
   expect(unexpected).toEqual([]);
+});
+
+test('ERP selection produces exactly one downloadable workbook',async({page},info)=>{
+  let rows=[report(91,{state:'READY_FOR_ERP',canExport:true,version:2,employeeId:otherId,payments:['Personal']}),
+    report(92,{state:'READY_FOR_ERP',canExport:true,version:3,employeeId:otherId,payments:['Personal']})];
+  await fixture(page,['Finance'],[],{'/api/finance/workspace':rows});
+  await page.route('**/api/auth/csrf',route=>route.fulfill({json:{token:'synthetic-csrf-token'}}));
+  await page.route('**/api/finance/workspace',route=>route.fulfill({json:rows}));
+  let submitted=0;
+  const batchId='99999999-aaaa-4bbb-8ccc-111111111111';
+  await page.route('**/api/finance/exports/selected',async route=>{
+    const body=route.request().postDataJSON();
+    expect(body.items).toHaveLength(2);
+    expect(body.items.map((x:any)=>x.id).sort()).toEqual(rows.map(x=>x.id).sort());
+    expect(body.confirmed).toBe(true);
+    submitted++;
+    rows=rows.map(r=>({...r,state:'ERP_EXPORTED',canExport:false,erpBatchId:batchId,erpCombined:true}));
+    await route.fulfill({json:{count:2,batchId,fileName:'Import-Lant00091-C1-2deconturi.xlsx',results:[]}});
+  });
+  await page.goto('/finance');
+  await page.locator('[data-worklist="erp"]').click();
+  const generate=page.getByRole('button',{name:'Generează Excel ERP',exact:true});
+  await expect(generate).toBeDisabled();
+  await page.getByRole('button',{name:'Selectează toate eligibilele',exact:true}).click();
+  await expect(generate).toBeEnabled();
+  page.once('dialog',dialog=>dialog.accept());
+  await generate.click();
+  const download=page.getByRole('link',{name:'Descarcă Excel ERP',exact:true});
+  await expect(download).toHaveCount(1);
+  await expect(download).toHaveAttribute('href','/api/batches/'+batchId+'/xlsx');
+  await expect(download).toHaveAttribute('download',/\.xlsx$/);
+  await expect(generate).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Exportate · nepostate · 2',exact:true})).toBeVisible();
+  expect(submitted).toBe(1);
+  await page.screenshot({path:info.outputPath('erp-combined-download.png'),fullPage:true});
 });
 
 test('reporting group drill-down narrows details but CSV retains full filtered scope',async({page})=>{

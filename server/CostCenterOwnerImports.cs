@@ -23,10 +23,10 @@ public static class CostCenterOwnerImports
         {
             var (rows, hash) = await SpreadsheetImports.Upload(c);
             Guard.Require(rows.Count > 1, "rows", "Fișierul este gol.", "Empty file.");
-            Guard.Require(rows[0].Contains("costCenterCode") && rows[0].Contains("managerUsername"),
+            Guard.Require(rows[0].Contains("costCenterCode") && (rows[0].Contains("managerWorker") ^ rows[0].Contains("managerUsername")),
                 "headers",
-                "Lipsesc coloanele costCenterCode și managerUsername.",
-                "Missing costCenterCode and managerUsername columns.");
+                "Lipsesc coloanele costCenterCode și managerWorker.",
+                "Missing costCenterCode and managerWorker columns.");
             var entries = new List<CostCenterOwnerImportRow>();
             var errors = new List<object>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -37,7 +37,7 @@ public static class CostCenterOwnerImports
                     var index = Array.IndexOf(rows[0], k);
                     return index >= 0 && index < rows[n].Length ? rows[n][index].Trim() : "";
                 }
-                var entry = new CostCenterOwnerImportRow(Get("costCenterCode"), Get("managerUsername"));
+                var entry = new CostCenterOwnerImportRow(Get("costCenterCode"), Get(rows[0].Contains("managerWorker") ? "managerWorker" : "managerUsername"));
                 try
                 {
                     Guard.Require(seen.Add(entry.CostCenterCode), "duplicate",

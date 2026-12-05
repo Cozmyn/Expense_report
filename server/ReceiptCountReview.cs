@@ -48,6 +48,20 @@ public static class ReceiptCountReview
         return true;
     }
 
+    // An explicitly confirmed one-page, one-candidate receipt can keep
+    // editable suggestions even if paper boundaries were uncertain. This is
+    // NOT a reliable geometric assignment and must never train a template.
+    internal static bool CanRetainSingleSuggestion(OcrResult extraction, DocumentReview review, List<DocumentGroup> groups)
+        => review.PageCount == 1 && extraction.Pages.Count == 1
+            && extraction.Pages[0].Error == null && !string.IsNullOrWhiteSpace(extraction.Pages[0].Text)
+            && extraction.Candidates.Count == 1 && groups.Count == 1
+            && extraction.Pages[0].DetectedRegions is not { Count: > 1 }
+            && !extraction.Candidates[0].Warnings.Any(w => w.StartsWith("MULTIPLE_SECTIONS_SINGLE:"))
+            && groups[0].ExpenseId == null && groups[0].State == "ReviewRequired"
+            && groups[0].CorrectedExpense == null
+            && OcrReviews.Regions(groups[0]).All(r => r.Page == extraction.Pages[0].Number)
+            && !Serialization.Read<List<string>>(groups[0].Warnings).Any(w => w.StartsWith("MULTIPLE_SECTIONS_SINGLE:"));
+
     public static void Map(RouteGroupBuilder api)
     {
         api.MapPost("/reports/{id:guid}/documents/{document:guid}/receipt-count",
@@ -78,6 +92,19 @@ public static class ReceiptCountReview
                     var before = active.Select(g => new { g.Id, g.State }).ToList();
                     var keep = ValidCount(previous, groups) == input.Count ||
                         (previous == null && Reliable(extraction, review!, active, input.Count));
+                    if (!keep && previous == null && input.Count == 1 && CanRetainSingleSuggestion(extraction, review!, active))
+                    {
+                        // Same group, same suggestions and human selections.
+                        // Whole-document scope avoids claiming precise receipt
+                        // geometry; all financial validation still happens on save.
+                        var group = active[0];
+                        group.SourceKey = SlotPrefix + Guid.NewGuid().ToString("N") + ":01";
+                        group.Regions = Serialization.Write(new[] { new SourceRegion(1) });
+                        var warnings = Serialization.Read<List<string>>(group.Warnings);
+                        warnings.Add("Numărul de bonuri a fost confirmat manual. Verifică toate valorile propuse pe original. / Receipt count was confirmed manually. Check every suggested value against the original.");
+                        group.Warnings = Serialization.Write(warnings.Distinct().ToList());
+                        keep = true;
+                    }
                     if (!keep)
                     {
                         var pending = active.Where(g => !retained.Contains(g)).ToList();

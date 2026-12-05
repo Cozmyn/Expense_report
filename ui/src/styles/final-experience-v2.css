@@ -76,3 +76,38 @@
 .lm-final-confirm h3,.lm-final-confirm h4 { margin:0 0 6px; }
 .lm-final-confirm p { overflow-wrap:anywhere; }
 @media(max-width:600px){.lm-final-section-heading > .lm-workspace-art{width:80px;}.lm-template-row{align-items:flex-start;}.lm-final-lookup{align-items:stretch;}}
+
+/* Compact operational hierarchy. */
+.lm-main .lm-page-heading { margin-bottom: 10px; padding-block: 0; gap: 8px 14px; align-items: center; }
+.lm-main .lm-page-heading h1 { margin: 0; font-size: clamp(1.35rem, 2.2vw, 1.8rem); line-height: 1.2; }
+.lm-main .lm-page-heading .eyebrow { font-size: .75rem; letter-spacing: .02em; }
+.dashboard-overview-grid { grid-template-columns: minmax(0, 1fr); }
+.lm-main [data-ui-section="report-facts"].report-metadata { padding: 8px 12px; margin-block: 8px; }
+.report-facts-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lm-main .report-metadata .report-facts-grid { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; }
+.lm-main .report-metadata .report-fact { position: relative; display: grid; grid-template-columns: minmax(0,1fr); row-gap: 2px; align-items: center; min-width: 0; margin: 0; padding: 0 0 0 40px; background: transparent; border: 0; }
+.lm-main .report-metadata .report-fact .report-fact-icon { position: absolute; inset-inline-start: 0; top: 50%; transform: translateY(-50%); box-sizing: content-box; padding: 5px; background: var(--lm-accent-surface); color: var(--lm-brand-ink); border-radius: 8px; }
+.lm-main .report-metadata .report-fact dt { margin: 0; font-size: .75rem; font-weight: 500; line-height: 1.2; color: var(--lm-muted); }
+.lm-main .report-metadata .report-fact dd { margin: 0; font-size: .875rem; line-height: 1.25; font-weight: 650; color: var(--lm-text); overflow-wrap: anywhere; }
+.lm-main .report-workspace-tabs { margin-block: 10px; gap: 5px; padding: 4px; background: var(--lm-surface-subtle); border-radius: 9px; flex-wrap: wrap; }
+.lm-main .report-workspace-tabs button { min-height: 40px; padding: 6px 12px; border-radius: 6px; font-size: .875rem; }
+.lm-main .finance-focus-workspace { padding: 12px; }
+.lm-main .finance-focus-heading { align-items: center; gap: 8px; flex-wrap: wrap; }
+.lm-main .finance-focus-heading > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; }
+.lm-main .finance-focus-heading h2, .lm-main .finance-focus-heading p { margin: 0; }
+.lm-main .finance-focus-heading h2 { font-size: 1.1rem; }
+.lm-main .finance-focus-heading p { font-size: .75rem; }
+.lm-main .finance-focus-nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px),1fr)); gap: 6px; margin: 10px 0; }
+.lm-main .finance-focus-tab { display: grid; grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; justify-content: stretch; gap: 2px 8px; min-height: 60px; padding: 7px 8px; background: var(--lm-surface); border: 1px solid var(--lm-border); border-radius: 8px; }
+.lm-main .finance-focus-tab .workflow-icon { grid-row: 1 / 3; grid-column: 1; width: 36px; height: 36px; }
+.lm-main .finance-focus-tab .finance-tab-label { grid-column: 2; display: block; font-size: .75rem; font-weight: 600; line-height: 1.15; }
+.lm-main .finance-focus-tab strong { grid-column: 2; font-size: 1.18rem; line-height: 1.15; }
+.lm-main .finance-focus-tab small { grid-column: 2; font-size: .72rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.lm-main .finance-focus-tab.is-current { outline: none; border-color: var(--lm-brand-ink); background: var(--lm-accent-surface); box-shadow: inset 0 -3px 0 var(--lm-brand-ink); }
+.lm-main .finance-focus-tab:focus-visible { outline: 3px solid var(--lm-focus); outline-offset: 2px; }
+.lm-main .finance-focus-content > .section-heading { margin-block: 8px; gap: 8px; }
+@media(max-width: 1050px) { .lm-main .report-metadata .report-facts-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media(max-width: 540px) { .lm-main .finance-focus-nav { grid-template-columns: repeat(2,minmax(0,1fr)); } .lm-main .report-metadata .report-facts-grid { gap: 8px; } .lm-main .report-metadata .report-fact { padding-inline-start: 33px; } .lm-main .report-metadata .report-fact .report-fact-icon { width: 18px; height: 18px; } }
+@media(forced-colors:active) { .lm-main .finance-focus-tab.is-current { border: 2px solid Highlight; } }
+
+.lm-main .expense-detail-grid[hidden] { display: none !important; }

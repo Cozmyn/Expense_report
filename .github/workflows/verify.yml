@@ -46,8 +46,8 @@ jobs:
         run: npm run test:e2e --prefix ui -- --list
       - name: Backend tests
         env:
-          OCR_QUALITY_OUTPUT: tests/TestResults/ocr-quality.json
-          ERP_REFERENCE_OUTPUT: tests/TestResults/erp-reference
+          OCR_QUALITY_OUTPUT: ${{ github.workspace }}/tests/TestResults/ocr-quality.json
+          ERP_REFERENCE_OUTPUT: ${{ github.workspace }}/tests/TestResults/erp-reference
           TEST_POSTGRES: ${{ matrix.database == 'postgres' && 'Host=localhost;Database=postgres;Username=postgres;Password=ci-test-only' || '' }}
         run: dotnet test tests/Decont.Tests.csproj --configuration Release --logger "trx;LogFileName=backend.trx"
       - name: Export EF schema DDL for reviewed baseline and drift checks

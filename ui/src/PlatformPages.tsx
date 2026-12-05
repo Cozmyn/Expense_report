@@ -3,7 +3,7 @@ import { formatMoney, parseFinancialJson, compare, sum } from './decimal.mjs';
 import { stateText } from './ReportDisplay';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { DataTable } from './components/ui/DataTable';
 import { reportPage } from './reportView.mjs';
 import { reportingGroupTotals, reportingGroupRows } from './reportingView.mjs';
@@ -88,8 +88,8 @@ function CostCenterOwnerImport({ t, run, refresh }: Any) {
     <section data-ui-workflow="owner-import" className="cost-centre-owner-import" aria-label={t('Import responsabil manager', 'Manager owner import')}>
       <h3>{t('Importă responsabilii centrelor de cost', 'Import cost-centre owners')}</h3>
       <p className="small muted">{t(
-        'Folosește coduri de centre de cost existente și username-uri de manageri activi. Importul este verificat integral înainte de confirmare.',
-        'Use existing cost centre codes and active manager usernames. The entire import is validated before confirmation.'
+        'Folosește coduri de centre de cost existente și coduri Worker ale managerilor activi. Importul este verificat integral înainte de confirmare.',
+        'Use existing cost centre codes and active manager Worker codes. The entire import is validated before confirmation.'
       )}</p>
       <a className="text-button" href="/api/admin/cost-center-owners/template">
         {t('Descarcă exemplul CSV cu antet', 'Download sample CSV with headers')}
@@ -117,19 +117,21 @@ function CostCenterOwnerImport({ t, run, refresh }: Any) {
                 <tr key={r.costCenterCode}><td>{r.costCenterCode}</td><td>{r.managerUsername}</td></tr>)}</tbody>
             </table>
           </div>
-          <Field name={t('Motiv import', 'Import reason')}>
+          <Field validationKey="importReason" name={t('Motiv import', 'Import reason')}>
             <input value={reason} onChange={(e) => Reason(e.target.value)} minLength={3} />
           </Field>
           <button className="primary" type="button"
-            disabled={!preview.count || preview.errors.length !== 0 || reason.trim().length < 3}
-            onClick={() => run(async () => {
+            disabled={!preview.count || preview.errors.length !== 0}
+            onClick={e => {
+              if(!validateFields(e.currentTarget.closest('section'),[{key:'importReason',message:reason.trim().length<3?t('Motiv import: introdu minimum 3 caractere.','Import reason: enter at least 3 characters.'):''}]))return;
+              run(async () => {
               await api('/admin/cost-center-owners/import/confirm', 'POST', {
                 rows: preview.rows, reason,
               });
               Preview(null);
               Reason('');
               await refresh();
-            })}>
+            });}}>
             {t('Confirmă importul responsabililor', 'Confirm owner import')}
           </button>
         </>
@@ -219,7 +221,13 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if(locked||!form.userId||!form.managerId||form.userId===form.managerId||form.reason.trim().length<3||(form.to&&form.to<form.from))return;
+          if(locked)return;
+          if(!validateFields(e.currentTarget,[
+            {key:'userId',message:!form.userId?t('Angajat: selectează angajatul.','Employee: select the employee.'):''},
+            {key:'managerId',message:!form.managerId||form.userId===form.managerId?t('Manager: selectează un manager diferit de angajat.','Manager: select a manager different from the employee.'):''},
+            {key:'to',message:form.to&&form.to<form.from?t('Valabil până la: data nu poate preceda începutul.','Effective to: cannot precede the start date.'):''},
+            {key:'reason',message:form.reason.trim().length<3?t('Motiv: introdu minimum 3 caractere.','Reason: enter at least 3 characters.'):''}
+          ]))return;
           run(async () => {
             await api('/admin/assignments', 'POST', { ...form, to: form.to || null });
             await load();
@@ -229,7 +237,7 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
         <fieldset disabled={locked} className="lm-operation-fieldset">
         <div className="form-grid">
           {['userId', 'managerId'].map((k) => (
-            <Field key={k} name={k === 'userId' ? t('Angajat', 'Employee') : t('Manager organizațional', 'Organisational manager')}>
+            <Field key={k} validationKey={k} name={k === 'userId' ? t('Angajat', 'Employee') : t('Manager organizațional', 'Organisational manager')}>
               <select
                 required
                 value={form[k]}
@@ -247,20 +255,7 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
             </Field>
           ))}
           {['organizationCode', 'from', 'to', 'reason'].map((k) => (
-            <Field
-              key={k}
-              name={t(
-                (
-                  {
-                    organizationCode: 'Cod organizație (opțional)',
-                    from: 'Valabil din',
-                    to: 'Valabil până la (opțional)',
-                    reason: 'Motiv',
-                  } as Any
-                )[k],
-                k,
-              )}
-            >
+            <Field key={k} validationKey={k} name={({organizationCode:t('Cod organizație (opțional)','Organisation code (optional)'),from:t('Valabil din','Effective from'),to:t('Valabil până la (opțional)','Effective to (optional)'),reason:t('Motiv','Reason')} as Any)[k]}>
               <input
                 type={['from', 'to'].includes(k) ? 'date' : 'text'}
                 required={['from', 'reason'].includes(k)}
@@ -281,7 +276,7 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
             </select>
           </Field>
         </div>
-        <button className="primary" disabled={locked||!form.userId||!form.managerId||form.reason.trim().length<3||!!(form.to&&form.to<form.from)}>{t('Creează alocarea', 'Create assignment')}</button>
+        <button className="primary" disabled={locked}>{t('Creează alocarea', 'Create assignment')}</button>
         </fieldset>
       </form>
       </>}
@@ -296,7 +291,7 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
           'Every cost centre requires an active Manager owner. Record a reason when assigning one; pending approvals are rerouted when ownership changes.'
         )}</p>
         {listControls}
-        <Field name={t('Motivul modificării responsabilului', 'Reason for changing owner')}>
+        <Field validationKey="ownerReason" name={t('Motivul modificării responsabilului', 'Reason for changing owner')}>
           <input type="text" value={ownerReason} required disabled={locked}
             onChange={(e) => OwnerReason(e.target.value)} />
         </Field>
@@ -312,7 +307,7 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
                   <span className="lm-operation-status" data-tone={hasOwner(centre)?'success':'warning'}>{hasOwner(centre)?t('Manager activ','Active manager'):t('Responsabil de verificat','Owner needs review')}</span>
                   {chosenOwners[centre.code]!=null&&chosenOwners[centre.code]!==saved?.managerId&&<small>{t('Modificare nesalvată','Unsaved change')}</small>}
                 </div>
-                <Field name={t('Manager responsabil', 'Responsible manager')}>
+                <Field validationKey={'owner:'+centre.code} name={t('Manager responsabil', 'Responsible manager')}>
                   <select value={selected} disabled={locked}
                     aria-label={t('Manager pentru ', 'Manager for ') + centre.code}
                     onChange={(e) => ChooseOwners((old) => ({ ...old, [centre.code]: e.target.value }))}>
@@ -322,8 +317,12 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
                   </select>
                 </Field>
                 <button type="button" className="secondary"
-                  disabled={locked||!selected || !userById.get(selected)?.active || !userById.get(selected)?.roles?.includes('Manager') || ownerReason.trim().length < 3 || selected === saved?.managerId}
-                  onClick={() => {
+                  disabled={locked}
+                  onClick={e => {
+                    if(!validateFields(e.currentTarget.closest('.cost-centre-ownership'),[
+                      {key:'owner:'+centre.code,message:!selected||!userById.get(selected)?.active||!userById.get(selected)?.roles?.includes('Manager')?t('Manager responsabil: selectează un manager activ.','Responsible manager: select an active manager.'):selected===saved?.managerId?t('Manager responsabil: alege alt manager pentru a modifica responsabilitatea.','Responsible manager: choose a different manager to change ownership.'):''},
+                      {key:'ownerReason',message:ownerReason.trim().length<3?t('Motivul modificării responsabilului: introdu minimum 3 caractere.','Reason for changing owner: enter at least 3 characters.'):''}
+                    ]))return;
                     if(!window.confirm(t('Schimbi responsabilul pentru ','Change approval owner for ')+centre.code+' → '+userById.get(selected)?.name+'? '+t('Aprobările în așteptare pot fi rerutate.','Pending approvals may be rerouted.')))return;
                     run(async () => {
                     await api('/admin/cost-center-owners/' + encodeURIComponent(centre.code), 'PUT', {
@@ -356,10 +355,10 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
       <h2>{t('Istoricul alocărilor','Assignment history')}</h2>
       {listControls}
       <div className="form-grid">
-      <Field name={t('Data închiderii unei alocări', 'Assignment end date')}>
+      <Field validationKey="end" name={t('Data închiderii unei alocări', 'Assignment end date')}>
         <input type="date" value={end} disabled={locked} onChange={(e) => E(e.target.value)} />
       </Field>
-      <Field name={t('Motivul închiderii alocării','Assignment closure reason')}>
+      <Field validationKey="endReason" name={t('Motivul închiderii alocării','Assignment closure reason')}>
         <input value={endReason} disabled={locked} onChange={e=>EndReason(e.target.value)} minLength={3}/>
       </Field>
       </div>
@@ -375,8 +374,12 @@ export function Assignments({ t, run, section = 'organization', busy = false }: 
           </span>
           <button
             className="secondary"
-            disabled={locked||endReason.trim().length<3||!end||end<a.from||!!(a.to&&end>=a.to)}
-            onClick={() => {
+            disabled={locked}
+            onClick={e => {
+              if(!validateFields(e.currentTarget.closest('section'),[
+                {key:'end',message:!end?t('Data închiderii: completează data.','Assignment end date: enter the date.'):end<a.from||!!(a.to&&end>=a.to)?t('Data închiderii: alege o dată din perioada alocării, înainte de închiderea existentă.','Assignment end date: choose a date within the assignment period, before its existing end.'):''},
+                {key:'endReason',message:endReason.trim().length<3?t('Motivul închiderii alocării: introdu minimum 3 caractere.','Assignment closure reason: enter at least 3 characters.'):''}
+              ]))return;
               if(!window.confirm(t('Închizi perioada alocării pentru ','Close assignment period for ')+(userById.get(a.userId)?.name||a.userId)+' · '+displayDate(end,t)+'?'))return;
               run(async () => {
                 await api('/admin/assignments/' + a.id + '/retire', 'POST', {
@@ -884,13 +887,20 @@ export function FinanceDashboard({ t, run, openQueue }: Any) {
   </section>;
 }
 
-export function FinanceRouting({ report, t, run, refresh, reason, onDirty }: Any) {
+export function FinanceRouting({ report, t, run, refresh, reason, onReasonChange, onDirty }: Any) {
   const [users,U]=useState<Any[]>([]);
+  const [directoryState,DirectoryState]=useState<'loading'|'ready'|'failed'>('loading');
+  const [saving,Saving]=useState(false);
   const [employee,E]=useState(report.employeeId);
   const [manager,M]=useState(report.approvalOverrideManagerId||'');
   const initialLines=()=>Object.fromEntries(report.lines.map((l:Any)=>[l.id,l.approvalManagerId||'']));
   const [lineManagers,LM]=useState<Record<string,string>>(initialLines);
-  useEffect(()=>{run(async()=>U(await api('/directory')));},[]);
+  const loadDirectory=()=>run(async()=>{
+    DirectoryState('loading');
+    try{U(await api('/directory'));DirectoryState('ready');}
+    catch(error){DirectoryState('failed');throw error;}
+  });
+  useEffect(()=>{void loadDirectory();},[]);
   useEffect(()=>{E(report.employeeId);M(report.approvalOverrideManagerId||'');LM(initialLines());},[report.id,report.version]);
   const dirty=employee!==report.employeeId||manager!==(report.approvalOverrideManagerId||'')
     ||report.lines.some((l:Any)=>(lineManagers[l.id]||'')!==(l.approvalManagerId||''));
@@ -904,12 +914,14 @@ export function FinanceRouting({ report, t, run, refresh, reason, onDirty }: Any
   </>;
   return <section data-ui-workflow="finance-routing" className="finance-routing-editor">
     <h3>{t('Angajat și aprobatori','Employee and approvers')}</h3>
+    {directoryState==='loading'&&<small role="status">{t('Se încarcă aprobatorii…','Loading approvers…')}</small>}
+    {directoryState==='failed'&&<div role="alert" className="issue warning">{t('Lista aprobatorilor nu este disponibilă.','Approver directory is unavailable.')} <button type="button" className="secondary" onClick={()=>void loadDirectory()}>{t('Reîncearcă','Retry')}</button></div>}
     <div className="form-grid">
-      <Field name={t('Angajat','Employee')}><select value={employee} onChange={e=>E(e.target.value)}>
+      <Field name={t('Angajat','Employee')}><select disabled={saving||directoryState!=='ready'} value={employee} onChange={e=>E(e.target.value)}>
         {!users.some(u=>u.id===employee)&&<option value={employee}>{report.employeeName||employee}</option>}
         {users.filter(u=>u.roles.includes('Employee')).map(u=><option key={u.id} value={u.id}>{u.name} · {u.worker}</option>)}
       </select></Field>
-      <Field name={t('Aprobator implicit','Default approver')}><select value={manager} onChange={e=>M(e.target.value)}>
+      <Field name={t('Aprobator implicit','Default approver')}><select disabled={saving||directoryState!=='ready'} value={manager} onChange={e=>M(e.target.value)}>
         <option value="">{t('Automat conform regulilor existente','Automatic using existing rules')}</option>{choices(manager)}
       </select></Field>
     </div>
@@ -917,16 +929,17 @@ export function FinanceRouting({ report, t, run, refresh, reason, onDirty }: Any
       <thead><tr><th>{t('Bon','Receipt')}</th><th>{t('Descriere','Description')}</th><th>{t('Sumă','Amount')}</th><th>{t('Aprobator','Approver')}</th></tr></thead>
       <tbody>{report.lines.map((l:Any)=><tr key={l.id}>
         <td>{l.position}</td><td>{l.data.supplier||l.data.description}</td><td>{formatMoney(l.data.amount,t('ro-RO','en-GB'))} {l.data.currency}</td>
-        <td><select aria-label={t('Aprobator bon','Receipt approver')+' '+l.position} value={lineManagers[l.id]||''}
+        <td><select aria-label={t('Aprobator bon','Receipt approver')+' '+l.position} value={lineManagers[l.id]||''} disabled={saving||directoryState!=='ready'}
           onChange={e=>LM(old=>({...old,[l.id]:e.target.value}))}>
           <option value="">{t('Aprobator implicit','Default approver')}</option>{choices(lineManagers[l.id]||'')}
         </select></td>
       </tr>)}</tbody></table></div>}
 
-    <button className="primary" disabled={!dirty||reason.trim().length<3}
-      onClick={()=>run(async()=>{await api('/finance/reports/'+report.id+'/approval-plan','POST',{
+    {onReasonChange&&<Field name={t('Motiv / comentariu obligatoriu','Required reason / comment')}><input value={reason} required minLength={3} onChange={e=>onReasonChange(e.target.value)} placeholder={t('Minimum 3 caractere','At least 3 characters')}/></Field>}
+    <button type="button" className="primary" disabled={!dirty||reason.trim().length<3||saving||directoryState!=='ready'}
+      onClick={()=>run(async()=>{Saving(true);try{await api('/finance/reports/'+report.id+'/approval-plan','POST',{
         version:report.version,employeeId:employee,managerId:manager||null,
-        lines:report.lines.map((l:Any)=>({lineId:l.id,managerId:lineManagers[l.id]||null})),reason,
-      });await refresh();})}>{t('Salvează angajatul și aprobatorii','Save employee and approvers')}</button>
+        lines:report.lines.map((l:Any)=>({lineId:l.id,managerId:lineManagers[l.id]||null})),reason:reason.trim(),
+      });await refresh();}finally{Saving(false);}})}>{t('Salvează angajatul și aprobatorii','Save employee and approvers')}</button>
   </section>;
 }

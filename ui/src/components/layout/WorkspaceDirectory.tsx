@@ -1,7 +1,6 @@
 import { useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ArrowUpRight, ArrowLeft, ArrowLeftRight, Building2, FileText, WalletCards, ChartNoAxesCombined, ShieldCheck, Settings, Users, Upload, Network, Clock, Database, ListChecks, Mail, Bell, Activity, ScanLine, Car, Percent, Store, Search, X, type LucideIcon } from 'lucide-react';
 import { Input } from '../ui/input';
-import { WorkspaceArtwork } from '../ui/WorkspaceArtwork';
 import { routePath } from '../../routes.mjs';
 import { accessibleWorkspaceEntries, administrationGroups, financeSettingsIds, relatedWorkspaceEntries, workspaceMatches, type WorkspaceEntry } from '../../workspaceCatalog.mjs';
 type Translate=(ro:string,en:string)=>string;
@@ -53,9 +52,8 @@ export function AdministrationDirectory({t,roles,onNavigate}:Omit<Navigation,'pa
       <div>
         <span className="eyebrow">{t('ADMINISTRARE · CENTRU DE LUCRU','ADMINISTRATION · WORK CENTRE')}</span>
         <h1>{t('Centru de administrare','Administration centre')}</h1>
-        <p>{t('Alege activitatea pe care vrei să o gestionezi. Configurația, accesul și monitorizarea au pagini distincte.','Choose the task you want to manage. Configuration, access and monitoring have separate pages.')}</p>
+        
       </div>
-      <WorkspaceArtwork kind="admin" className="lm-admin-directory-illustration"/>
     </div>
     <div className="lm-directory-search">
       <label htmlFor={id}>{t('Caută o activitate de administrare','Find an administration task')}</label>

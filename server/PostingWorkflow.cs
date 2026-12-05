@@ -63,7 +63,8 @@ public static class PostingWorkflow
         Reports svc,
         Posting engine,
         IStore store,
-        HttpContext c
+        HttpContext c,
+        List<Batch>? combined = null
     )
     {
         // Retry after a lost response may use a new HTTP key, but never creates a second batch.
@@ -167,10 +168,14 @@ public static class PostingWorkflow
             ),
         };
         batch.FileName = Documents.Filename(batch, report, masters);
-        var bytes = Documents.Workbook(result.Rows);
-        batch.Key = "batches/" + batch.Id + ".xlsx";
-        batch.FileHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
-        await store.Put(batch.Key, bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        if (combined == null)
+        {
+            var bytes = Documents.Workbook(result.Rows);
+            batch.Key = "batches/" + batch.Id + ".xlsx";
+            batch.FileHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+            await store.Put(batch.Key, bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        }
+        else combined.Add(batch);
         db.Batches.Add(batch);
         var calculations = result.Lines.Where(x => x.CalculationId != null).Select(x => x.CalculationId).ToList();
         var components = await db
@@ -206,6 +211,29 @@ public static class PostingWorkflow
         return new { batchId = batch.Id, report = Api.View(report) };
     }
 
+    // Shared draft evaluation: the on-screen preview and the read-only test
+    // workbook use the same validated posting engine. Neither creates a batch.
+    public static async Task<(List<Problem> Issues, PostingResult? Result)> BuildPreview(
+        Report report, Db db, Reports svc, Posting engine)
+    {
+        var issues = await svc.Validate(report, true);
+        issues.AddRange(await FinancialCalculations.ExportProblems(db, report));
+        PostingResult? result = null;
+        if (!issues.Any(x => x.Blocking))
+        {
+            try
+            {
+                result = engine.Build(report, (await db.Users.FindAsync(report.EmployeeId))!,
+                    await db.Masters.ToListAsync(), await db.SupplierAccounts.ToListAsync());
+            }
+            catch (DomainException e)
+            {
+                issues.Add(new(e.Code, e.Message, e.En, e.LineId));
+            }
+        }
+        return (issues, result);
+    }
+
     public static async Task<object> Preview(Guid id, Db db, Reports svc, Posting engine, HttpContext c)
     {
         var r = await svc.Get(id, c.User);
@@ -226,32 +254,37 @@ public static class PostingWorkflow
                 fingerprint = active.PostingFingerprint,
                 frozen = true,
                 batchId = active.Id,
+                combined=Documents.IsCombined(active.Key),
+                fileName=active.FileName,
+                downloadAvailable=!Documents.IsCombined(active.Key)||!await db.Batches.AnyAsync(b=>b.Key==active.Key&&(b.State=="Voided"||b.State=="Reversed")),
+                canExport = false,
+                exportIssues = Array.Empty<Problem>(),
             };
         }
-        var issues = await svc.Validate(r, true);
-        issues.AddRange(await FinancialCalculations.ExportProblems(db, r));
-        PostingResult? result = null;
-        if (!issues.Any(x => x.Blocking))
-        {
-            try
-            {
-                result = engine.Build(
-                    r,
-                    (await db.Users.FindAsync(r.EmployeeId))!,
-                    await db.Masters.ToListAsync(),
-                    await db.SupplierAccounts.ToListAsync()
-                );
-            }
-            catch (DomainException e)
-            {
-                issues.Add(new(e.Code, e.Message, e.En, e.LineId));
-            }
-        }
+        var (issues, result) = await BuildPreview(r, db, svc, engine);
         var reviews = await db
             .PostingReviews.Where(x => x.ReportId == id && x.Revision == r.Revision)
             .OrderByDescending(x => x.At)
             .Take(25)
             .ToListAsync();
+        List<Problem> exportIssues = [];
+        if (r.State == States.Ready && c.User.IsInRole("Finance"))
+        {
+            if (r.EmployeeId == Reports.Actor(c.User))
+                exportIssues.Add(new("self_export", "Un alt operator Finance trebuie să exporte decontul propriu.",
+                    "Another Finance operator must export your own report."));
+            if (!await FinanceApprovalPlan.AllApproved(db, r)
+                || !await db.Reviews.AnyAsync(x => x.ReportId == id && x.Revision == r.Revision))
+                exportIssues.Add(new("review", "Lipsește aprobarea sau verificarea Finance pentru revizia curentă.",
+                    "Current revision approval or Finance review is missing."));
+            if (result != null && (reviews.FirstOrDefault()?.Action != "ACCEPT"
+                || reviews.FirstOrDefault()?.Fingerprint != result.Fingerprint))
+                exportIssues.Add(new("posting_review", "Confirmă din nou previzualizarea contabilă.",
+                    "Accept the posting preview again."));
+            var production = c.RequestServices.GetRequiredService<IWebHostEnvironment>().IsProduction();
+            exportIssues.AddRange(FinanceAcceptance.MasterProblems(await db.Masters.ToListAsync(), production));
+            exportIssues.AddRange(await FinanceAcceptance.ReleaseProblems(db, production));
+        }
         return new
         {
             headers = Posting.Headers,
@@ -263,6 +296,9 @@ public static class PostingWorkflow
             fingerprint = result?.Fingerprint,
             reviews,
             frozen = false,
+            exportIssues,
+            canExport = c.User.IsInRole("Finance") && r.State == States.Ready && result != null
+                && result.Rows.Count > 0 && !issues.Any(x => x.Blocking) && !exportIssues.Any(x => x.Blocking),
         };
     }
 
@@ -405,6 +441,9 @@ public static class PostingWorkflow
         var total = await query.CountAsync();
         var page = int.TryParse(c.Request.Query["page"], out var parsed) ? Math.Clamp(parsed, 1, 10000) : 1;
         var batches = await query.OrderByDescending(b => b.At).Skip((page - 1) * 25).Take(25).ToListAsync();
+        var sharedKeys=batches.Where(b=>Documents.IsCombined(b.Key)).Select(b=>b.Key).Distinct().ToList();
+        var invalidKeys=(await db.Batches.Where(b=>sharedKeys.Contains(b.Key)&&(b.State=="Voided"||b.State=="Reversed"))
+            .Select(b=>b.Key).Distinct().ToListAsync()).ToHashSet();
         var summaries = db.PostingLines.Where(l =>
             l.ExpenseSummary && query.Any(b => b.Id == l.BatchId && b.State != "Voided" && b.State != "Reversed")
         );
@@ -449,6 +488,10 @@ public static class PostingWorkflow
                 b.State,
                 b.Reference,
                 b.At,
+                b.PostedAt,
+                b.FileName,
+                combined = Documents.IsCombined(b.Key),
+                downloadAvailable=!invalidKeys.Contains(b.Key),
                 b.Hash,
                 b.FileHash,
                 b.PostingFingerprint,

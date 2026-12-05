@@ -107,7 +107,12 @@ public static class PaddleOcrClient
                 ));
             }
         }
-        var text = string.Join("\n", lines.Select(w => w.Text));
+        // Paddle can return the label and amount in different boxes on the
+        // same printed row. Reconstruct physical reading order before parsing,
+        // keeping token order aligned with the geometry used by evidence.
+        var layout = DocumentSegmentation.Layout(words);
+        var text = layout.Text;
+        words = layout.Words;
         Guard.Require(
             text.Length <= 200000,
             "ocr_text_limit",

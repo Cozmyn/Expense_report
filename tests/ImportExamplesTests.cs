@@ -6,11 +6,11 @@ namespace Decont.Tests;
 public class ImportExamplesTests
 {
     [Theory]
-    [InlineData("employees", "approvalMode", "fixedApproverUsername")]
-    [InlineData("managers", "role", "username")]
+    [InlineData("employees", "approvalMode", "fixedApproverWorker")]
+    [InlineData("managers", "role", "worker")]
     [InlineData("costCenters", "erpCode", "from")]
-    [InlineData("cards", "lastFour", "ownerUsername")]
-    [InlineData("cost-center-owners", "managerUsername", "costCenterCode")]
+    [InlineData("cards", "lastFour", "ownerWorker")]
+    [InlineData("cost-center-owners", "managerWorker", "costCenterCode")]
     [InlineData("bank-statement", "settledRon", "reference")]
     [InlineData("generic", "json", "code")]
     public void DownloadableTemplatesProvideRequiredHeadersAndRealExampleRows(
@@ -47,7 +47,7 @@ public class ImportExamplesTests
     {
         var (headers, rows) = ImportExamples.For("employees");
         var mode = Array.IndexOf(headers, "approvalMode");
-        var fixedName = Array.IndexOf(headers, "fixedApproverUsername");
+        var fixedName = Array.IndexOf(headers, "fixedApproverWorker");
         var role = Array.IndexOf(headers, "role");
         Assert.Contains(rows, r => r[mode] == "Fixed" && r[fixedName].Length > 0);
         Assert.Contains(rows, r => r[mode] == "CostCenter" && r[fixedName] == "");

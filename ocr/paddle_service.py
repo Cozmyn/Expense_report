@@ -402,8 +402,14 @@ class Handler(BaseHTTPRequestHandler):
                 "engine": MODEL_NAME, "width": size[0], "height": size[1],
                 "words": words, "panels": panels, "boundaryReview": boundary_review,
             })
-        except Exception:
-            # Fail closed without returning source image, raw text or stack traces.
+        except (BrokenPipeError, ConnectionResetError):
+            # The caller timed out or disconnected; never write a second response.
+            print(json.dumps({"event":"ocr_client_disconnected"}), flush=True)
+        except Exception as error:
+            # Emit only a bounded exception category, never its message or
+            # stack trace, filename, recognized text or document bytes.
+            print(json.dumps({"event":"ocr_recognition_failed",
+                              "kind":type(error).__name__}), flush=True)
             self.respond(422, {"error": "Image recognition failed"})
 
 

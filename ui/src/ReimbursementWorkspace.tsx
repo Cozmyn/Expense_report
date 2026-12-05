@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Banknote, ListChecks, ShieldCheck } from 'lucide-react';
 import { api, localizeRequestError } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { displayDateTime } from './i18n.mjs';
 import { formatMoney, sum } from './decimal.mjs';
 import { financeCsvCell, paymentStateLabel, paymentNextStep } from './financeWorklist.mjs';
@@ -136,13 +136,17 @@ export function ReimbursementWorkspace({t,open,onChanged}:{t:T,open:(id:string)=
     saveFile(new Blob([csv],{type:'text/csv;charset=utf-8'}),'reimbursements-review.csv');
   };
   const renderAction=(context:string)=>action&&<form id="payment-action-editor" className="finance-payment-editor" onSubmit={e=>{e.preventDefault();const current=action;
+          if(!validateFields(e.currentTarget,[
+            {key:'actionReason',message:actionReason.trim().length<3?t('Motiv / observație: introdu minimum 3 caractere.','Reason / note: enter at least 3 characters.'):''},
+            {key:'reference',message:current.reference&&ref.trim().length<3?t('Referință reală din ING / extras: introdu minimum 3 caractere.','Actual ING / statement reference: enter at least 3 characters.'):''}
+          ])||(current.check&&!external))return;
           void execute(()=>api(root+current.path,'POST',{reason:actionReason.trim(),reference:ref.trim()||null,checkedExternalStatus:external}),
             ['Starea a fost actualizată.','Status updated.'],closeAction);}}>
           <h4>{t(...action.title)} · {context}</h4>
-          {action.reference&&<Field name={t('Referință reală din ING / extras','Actual ING / statement reference')}><input required minLength={3} maxLength={120} value={ref} disabled={busy} onChange={e=>Reference(e.target.value)}/></Field>}
-          <Field name={t('Motiv / observație','Reason / note')}><input required minLength={3} value={actionReason} disabled={busy} onChange={e=>ActionReason(e.target.value)}/></Field>
+          {action.reference&&<Field validationKey="reference" name={t('Referință reală din ING / extras','Actual ING / statement reference')}><input required minLength={3} maxLength={120} value={ref} disabled={busy} onChange={e=>Reference(e.target.value)}/></Field>}
+          <Field validationKey="actionReason" name={t('Motiv / observație','Reason / note')}><input required minLength={3} value={actionReason} disabled={busy} onChange={e=>ActionReason(e.target.value)}/></Field>
           {action.check&&<label className="finance-payment-check"><input type="checkbox" checked={external} disabled={busy} onChange={e=>External(e.target.checked)}/>{action.path.endsWith('-retry')?t('Documentul bancar confirmă definitiv neexecutarea sau restituirea integrală. Am verificat că suma nu a fost plătită.','The bank document definitively confirms non-execution or a full return. I verified that the amount has not been paid.'):t('Am verificat independent lotul și, după caz, rezultatul real din ING. Nu voi iniția o plată duplicată.','I independently checked the lot and, where applicable, the actual ING outcome. I will not initiate a duplicate payment.')}</label>}
-          <div className="actions"><button type="submit" className="primary" disabled={busy||actionReason.trim().length<3||(action.reference&&ref.trim().length<3)||(action.check&&!external)}>{t('Confirmă operațiunea','Confirm operation')}</button><button type="button" className="secondary" disabled={busy} onClick={closeAction}>{t('Renunță','Cancel')}</button></div>
+          <div className="actions"><button type="submit" className="primary" disabled={busy||(action.check&&!external)}>{t('Confirmă operațiunea','Confirm operation')}</button><button type="button" className="secondary" disabled={busy} onClick={closeAction}>{t('Renunță','Cancel')}</button></div>
         </form>;
   return <section className="finance-payment-workspace" aria-label={t('Rambursări angajați','Employee reimbursements')}>
     <div className="section-heading">
@@ -157,14 +161,14 @@ export function ReimbursementWorkspace({t,open,onChanged}:{t:T,open:(id:string)=
     {busy&&<p role="status">{t('Operațiune în curs…','Operation in progress…')}</p>}
     {!data&&!error&&<p role="status">{t('Se încarcă rambursările…','Loading reimbursements…')}</p>}
     {data&&<>
-      <nav className="finance-payment-tabs" aria-label={t('Etapele rambursărilor','Reimbursement stages')}>
+      {!editor&&<nav className="finance-payment-tabs" aria-label={t('Etapele rambursărilor','Reimbursement stages')}>
         <button type="button" className="secondary" aria-pressed={tab==='prepare'} disabled={busy} onClick={()=>changeTab('prepare')}><Banknote size={18} aria-hidden="true"/>{t('De pregătit','To prepare')} ({candidates.length})</button>
         <button type="button" className="secondary" aria-pressed={tab==='lots'} disabled={busy} onClick={()=>changeTab('lots')}><ListChecks size={18} aria-hidden="true"/>{t('Loturi și confirmări','Lots & confirmations')} ({lots.filter(l=>l.items.some((p:Any)=>!terminal(p.state))).length})</button>
         <button type="button" className="secondary" aria-pressed={tab==='accounts'} disabled={busy} onClick={()=>changeTab('accounts')}><ShieldCheck size={18} aria-hidden="true"/>{t('Conturi bancare','Bank accounts')}</button>
-      </nav>
-      <Field name={tab==='accounts'?t('Caută angajat','Search employee'):t('Caută decont, angajat sau referință','Search report, employee or reference')}>
+      </nav>}
+      {!editor&&<Field name={tab==='accounts'?t('Caută angajat','Search employee'):t('Caută decont, angajat sau referință','Search report, employee or reference')}>
         <input value={q} disabled={busy} onChange={e=>{Q(e.target.value);Page(0);}} />
-      </Field>
+      </Field>}
       {tab==='prepare'&&<>
         <div className="finance-payment-kpis">
           <span><strong>{candidateRows.length}</strong> {t('de verificat','to review')}</span>
@@ -190,32 +194,37 @@ export function ReimbursementWorkspace({t,open,onChanged}:{t:T,open:(id:string)=
         {selection.length>0&&<div className="finance-payment-editor">
           <strong>{t('Pregătire lot','Prepare lot')} · {selection.length} · {money(sum(selection.map(r=>r.amount)),t)}</strong>
           <label className="finance-payment-check"><input type="checkbox" checked={checked} disabled={busy} onChange={e=>Checked(e.target.checked)}/>{t('Am verificat că deconturile selectate nu au fost plătite anterior, inclusiv în afara aplicației.','I checked that the selected reports have not already been paid, including outside this application.')}</label>
-          <Field name={t('Motiv / observație','Reason / note')}><input value={reason} disabled={busy} onChange={e=>Reason(e.target.value)} minLength={3}/></Field>
-          <button type="button" className="primary" disabled={busy||!checked||reason.trim().length<3}
-            onClick={()=>void execute(()=>api(root+'/prepare','POST',{reportIds:selection.map(r=>r.reportId),checkedPriorPayments:checked,reason:reason.trim()}),
-              ['Lot pregătit. Așteaptă verificarea independentă.','Lot prepared. Awaiting independent verification.'],()=>{Selected([]);Checked(false);Reason('');Tab('lots');Q('');Page(0);History(false);})}>{t('Pregătește lotul de rambursare','Prepare reimbursement lot')}</button>
+          <Field validationKey="reason" name={t('Motiv / observație','Reason / note')}><input value={reason} disabled={busy} onChange={e=>Reason(e.target.value)} minLength={3}/></Field>
+          <button type="button" className="primary" disabled={busy||!checked}
+            onClick={e=>{if(!checked||!validateFields(e.currentTarget.closest('.finance-payment-editor'),[{key:'reason',message:reason.trim().length<3?t('Motiv / observație: introdu minimum 3 caractere.','Reason / note: enter at least 3 characters.'):''}]))return;void execute(()=>api(root+'/prepare','POST',{reportIds:selection.map(r=>r.reportId),checkedPriorPayments:checked,reason:reason.trim()}),
+              ['Lot pregătit. Așteaptă verificarea independentă.','Lot prepared. Awaiting independent verification.'],()=>{Selected([]);Checked(false);Reason('');Tab('lots');Q('');Page(0);History(false);});}}>{t('Pregătește lotul de rambursare','Prepare reimbursement lot')}</button>
         </div>}
       </>}
       {tab==='accounts'&&<>
         <p className="small muted">{t('Numai Finance poate configura conturile. Alt utilizator Finance trebuie să confirme IBAN-ul și titularul pe baza documentului bancar. În liste se afișează numai ultimele patru caractere.','Only Finance can configure accounts. Another Finance user must verify the IBAN and beneficiary against the bank document. Lists show only the last four characters.')}</p>
-        <div className="finance-payment-list">{shown.map(a=><div className="finance-payment-row" key={a.userId}>
+        {!editor&&<div className="finance-payment-list">{shown.map(a=><div className="finance-payment-row" key={a.userId}>
           <div><strong>{a.employee}</strong><small>{a.worker||'—'} · {masked(a.lastFour)}</small><small>{a.verified?t('Cont verificat','Verified account'):a.version?t('De verificat independent','Independent verification required'):t('Cont neconfigurat','Account not configured')}</small></div>
           <div className="actions">
             {a.canEdit&&<button type="button" className="secondary" disabled={busy} onClick={()=>{clearPrivate();Editor({account:a,verify:false});}}>{a.version?t('Schimbă contul','Change account'):t('Adaugă cont','Add account')}</button>}
             {a.canVerify&&<button type="button" className="secondary" disabled={busy} onClick={()=>{clearPrivate();Editor({account:a,verify:true});}}>{t('Verifică independent','Verify independently')}</button>}
           </div>
-        </div>)}</div>
-        {!shown.length&&<p className="muted">{t('Nu există angajați în selecție.','No employees in this selection.')}</p>}
+        </div>)}</div>}
+        {!editor&&!shown.length&&<p className="muted">{t('Nu există angajați în selecție.','No employees in this selection.')}</p>}
         {editor&&<form id="bank-account-editor" className="finance-payment-editor" onSubmit={e=>{e.preventDefault();const current=editor;
+          if(!validateFields(e.currentTarget,[
+            {key:'beneficiary',message:!beneficiary.trim()?t('Titular cont: introdu numele titularului.','Account holder: enter the account holder name.'):''},
+            {key:'iban',message:!iban.trim()?t('IBAN: introdu contul bancar.','IBAN: enter the bank account.'):''},
+            {key:'accountReason',message:accountReason.trim().length<3?t('Motiv / document verificat: introdu minimum 3 caractere.','Reason / document checked: enter at least 3 characters.'):''}
+          ]))return;
           void execute(()=>api(root+'/accounts/'+encodeURIComponent(current.account.userId)+(current.verify?'/verify':''),'POST',
             {...(current.verify?{version:current.account.version}:{}),iban,beneficiary,reason:accountReason.trim()}),
             current.verify?['Contul a fost verificat.','Account verified.']:['Cont salvat. Necesită verificare independentă.','Account saved. Independent verification required.'],clearPrivate);}}>
           <h4>{editor.verify?t('Confirmă datele bancare','Confirm bank details'):t('Configurează contul bancar','Configure bank account')} · {editor.account.employee}</h4>
           <p className="small muted">{editor.verify?t('Reintrodu datele din documentul original, nu dintr-un mesaj neverificat.','Re-enter details from the original document, not an unverified message.'):t('Salvarea unei modificări invalidează verificarea anterioară.','Saving a change invalidates previous verification.')}</p>
-          <div className="form-grid"><Field name={t('Titular cont','Account holder')}><input required autoComplete="off" disabled={busy} value={beneficiary} onChange={e=>Beneficiary(e.target.value)} maxLength={70}/></Field>
-          <Field name="IBAN"><input required autoComplete="off" spellCheck={false} disabled={busy} value={iban} onChange={e=>Iban(e.target.value)} maxLength={40}/></Field>
-          <Field name={t('Motiv / document verificat','Reason / document checked')}><input required minLength={3} disabled={busy} value={accountReason} onChange={e=>AccountReason(e.target.value)}/></Field></div>
-          <div className="actions"><button type="submit" className="primary" disabled={busy||!iban.trim()||!beneficiary.trim()||accountReason.trim().length<3}>{editor.verify?t('Confirmă verificarea','Confirm verification'):t('Salvează contul','Save account')}</button><button type="button" className="secondary" disabled={busy} onClick={clearPrivate}>{t('Anulează','Cancel')}</button></div>
+          <div className="form-grid"><Field validationKey="beneficiary" name={t('Titular cont','Account holder')}><input required autoComplete="off" disabled={busy} value={beneficiary} onChange={e=>Beneficiary(e.target.value)} maxLength={70}/></Field>
+          <Field validationKey="iban" name="IBAN"><input required autoComplete="off" spellCheck={false} disabled={busy} value={iban} onChange={e=>Iban(e.target.value)} maxLength={40}/></Field>
+          <Field validationKey="accountReason" name={t('Motiv / document verificat','Reason / document checked')}><input required minLength={3} disabled={busy} value={accountReason} onChange={e=>AccountReason(e.target.value)}/></Field></div>
+          <div className="actions"><button type="submit" className="primary" disabled={busy}>{editor.verify?t('Confirmă verificarea','Confirm verification'):t('Salvează contul','Save account')}</button><button type="button" className="secondary" disabled={busy} onClick={clearPrivate}>{t('Anulează','Cancel')}</button></div>
         </form>}
       </>}
       {tab==='lots'&&<>
@@ -257,7 +266,7 @@ export function ReimbursementWorkspace({t,open,onChanged}:{t:T,open:(id:string)=
         {!shown.length&&<p className="muted">{t('Nu există loturi în această selecție.','No lots in this selection.')}</p>}
 
       </>}
-      <Pager page={currentPage} count={rows.length} set={Page} t={t}/>
+      {!editor&&<Pager page={currentPage} count={rows.length} set={Page} t={t}/>} 
     </>}
   </section>;
 }

@@ -2,7 +2,7 @@ namespace Decont;
 
 public sealed class Posting
 {
-    public const string EngineVersion = "workbook-posting/2-owner-2026-11-06";
+    public const string EngineVersion = "workbook-posting/3-receipt-date-2026-12-05";
 
     public static string FormatDocumentDate(string isoDate, string? format)
     {
@@ -244,7 +244,6 @@ public sealed class Posting
                     foreach (
                         var pair in new[]
                         {
-                            (0, "exportDate"),
                             (3, "businessUnit"),
                             (5, "objective"),
                             (6, "site"),
@@ -259,6 +258,7 @@ public sealed class Posting
                             .Replace("{{documentDate}}", exportDocumentDate)
                             .Replace("{{invoice}}", d.Invoice)
                             .Replace("{{reportNumber}}", report.Number);
+                    r[0] = exportDocumentDate;
                     r[1] = type;
                     r[2] = account;
                     r[4] = type == "Vendor" ? "" : cc;

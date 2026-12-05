@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { ImportProgress } from './ImportProgress';
 import { financeCsvCell } from './financeWorklist.mjs';
 import { displayDate, displayDateTime, importErrorMessage } from './i18n.mjs';
@@ -164,11 +164,12 @@ export function ConfigurationImport({ kind, kinds, onKindChange, t, run, refresh
       {preview.errors.length === 0 && preview.created === 0
         ? <p role="status" className="small muted">{t('Toate datele sunt deja înregistrate. Poți confirma verificarea pentru istoric; nu se va rescrie nicio înregistrare.', 'All data is already recorded. You may confirm the check for history; no record will be rewritten.')}</p>
         : null}
-      <Field name={t('Motiv import', 'Import reason')}>
+      <Field validationKey="reason" name={t('Motiv import', 'Import reason')}>
         <input minLength={3} value={reason} disabled={busy} placeholder={t('Ex.: adăugare centre noi', 'E.g. add new cost centres')} onChange={e => R(e.target.value)} />
       </Field>
-      <button type="button" className="primary" disabled={busy || preview.errors.length > 0 || !preview.count || reason.trim().length < 3}
-        onClick={() => {
+      <button type="button" className="primary" disabled={busy || preview.errors.length > 0 || !preview.count}
+        onClick={e => {
+          if(!validateFields(e.currentTarget.closest('section'),[{key:'reason',message:reason.trim().length<3?t('Motiv import: introdu minimum 3 caractere.','Import reason: enter at least 3 characters.'):''}]))return;
           Busy(true); Phase('confirming');
           run(async () => {
             try {

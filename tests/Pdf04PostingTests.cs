@@ -463,6 +463,93 @@ public class Pdf04PostingTests
     }
 
     [Fact]
+    public async Task TestWorkbookIsReadOnlyAndMatchesOfficialCombinedExport()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (id, version) = await Ready(f);
+        var finance = await Login(f, "finance");
+        var preview = await finance.GetFromJsonAsync<JsonElement>($"/api/reports/{id}/erp-preview");
+        Assert.True(preview.GetProperty("canExport").GetBoolean());
+        var fingerprint = preview.GetProperty("fingerprint").GetString();
+        var testPath = $"/api/reports/{id}/erp-preview/xlsx?version={version}&fingerprint={fingerprint}";
+        var testResponse = await finance.GetAsync(testPath);
+        Assert.Equal(HttpStatusCode.OK, testResponse.StatusCode);
+        Assert.Contains("TEST-NEIMPORTA-", testResponse.Content.Headers.ContentDisposition!.ToString());
+        var testBytes = await testResponse.Content.ReadAsByteArrayAsync();
+        using var testBook = new XLWorkbook(new MemoryStream(testBytes));
+        var testSheet = testBook.Worksheet("Import");
+        Assert.Equal(24, testSheet.LastColumnUsed()!.ColumnNumber());
+        Assert.Equal(100m, testSheet.Cell(2, 14).GetValue<decimal>());
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            Assert.Empty(await db.Batches.ToListAsync());
+            Assert.Empty(await db.PostingLines.ToListAsync());
+            var unchanged = await db.Reports.SingleAsync(r => r.Id == id);
+            Assert.Equal(version, unchanged.Version);
+            Assert.Equal(States.Ready, unchanged.State);
+        }
+        var employee = await Login(f, "alice");
+        Assert.Equal(HttpStatusCode.Forbidden, (await employee.GetAsync(testPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await employee.GetAsync("/api/finance/erp/example.xlsx")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await finance.GetAsync(testPath.Replace(fingerprint!, "stale"))).StatusCode);
+        var demo = await finance.GetByteArrayAsync("/api/finance/erp/example.xlsx");
+        using var demoBook = new XLWorkbook(new MemoryStream(demo));
+        Assert.Equal("TEST-GL", demoBook.Worksheet("Import").Cell(2, 3).GetString());
+        var export = await Send(finance, "/api/finance/exports/selected", new ErpExportSelection([new(id, version)], true));
+        var batch = export.GetProperty("results")[0].GetProperty("batchId").GetGuid();
+        var official = await finance.GetByteArrayAsync($"/api/batches/{batch}/xlsx");
+        using var officialBook = new XLWorkbook(new MemoryStream(official));
+        for (int row = 1; row <= testSheet.LastRowUsed()!.RowNumber(); row++)
+        for (int col = 1; col <= 24; col++)
+            Assert.Equal(testSheet.Cell(row, col).Value, officialBook.Worksheet("Import").Cell(row, col).Value);
+        var worklist = await finance.GetFromJsonAsync<JsonElement>("/api/finance/workspace");
+        var item = worklist.EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == id);
+        Assert.Equal("Exported", item.GetProperty("erpState").GetString());
+        Assert.Equal(batch, item.GetProperty("erpBatchId").GetGuid());
+        Assert.False(item.GetProperty("canExport").GetBoolean());
+        Assert.True(item.GetProperty("erpCombined").GetBoolean());
+        Assert.Equal(official, await finance.GetByteArrayAsync($"/api/batches/{batch}/xlsx"));
+        using var finalScope = f.Services.CreateScope();
+        var finalDb = finalScope.ServiceProvider.GetRequiredService<Db>();
+        Assert.Single(await finalDb.Batches.ToListAsync());
+        Assert.Equal(States.Exported, (await finalDb.Reports.SingleAsync(r => r.Id == id)).State);
+    }
+
+    [Fact]
+    public async Task MultipleReportsShareOneWorkbookWithOneHeaderAndTheirOwnReceiptDates()
+    {
+        await using var f=new Factory();
+        await f.Seed();
+        var (first,v1)=await Ready(f);
+        var (second,v2)=await Ready(f,Data() with { Date="2026-02-03", Invoice="PDF04-2" },false);
+        var finance=await Login(f,"finance");
+        var result=await Send(finance,"/api/finance/exports/selected",new ErpExportSelection([new(first,v1),new(second,v2)],true));
+        Assert.Equal(2,result.GetProperty("count").GetInt32());
+        var ids=result.GetProperty("results").EnumerateArray().Select(x=>x.GetProperty("batchId").GetGuid()).ToList();
+        var bytes=await finance.GetByteArrayAsync($"/api/batches/{ids[0]}/xlsx");
+        Assert.Equal(bytes,await finance.GetByteArrayAsync($"/api/batches/{ids[1]}/xlsx"));
+        using var book=new XLWorkbook(new MemoryStream(bytes));
+        Assert.Single(book.Worksheets);
+        var sheet=book.Worksheet("Import");
+        Assert.Equal(7,sheet.LastRowUsed()!.RowNumber());
+        Assert.Equal(24,sheet.LastColumnUsed()!.ColumnNumber());
+        Assert.Equal("Date",sheet.Cell(1,1).GetString());
+        for(var row=2;row<=4;row++)Assert.Equal("2026-01-01",sheet.Cell(row,1).GetString());
+        for(var row=5;row<=7;row++)Assert.Equal("2026-02-03",sheet.Cell(row,1).GetString());
+        using var scope=f.Services.CreateScope();
+        var db=scope.ServiceProvider.GetRequiredService<Db>();
+        var batches=await db.Batches.ToListAsync();
+        Assert.Equal(2,batches.Count);
+        Assert.Single(batches.Select(x=>x.Key).Distinct());
+        Assert.All(batches,x=>Assert.Equal("Exported",x.State));
+        Assert.Single(batches.Select(x=>x.FileHash).Distinct());
+        Assert.All(batches,x=>Assert.Equal(3,Serialization.Read<List<string[]>>(x.Rows).Count));
+    }
+
+    [Fact]
     public async Task AuditorCanSeeOriginalButCannotDownloadAnyAccountingExcel()
     {
         await using var f = new Factory();
@@ -474,6 +561,7 @@ public class Pdf04PostingTests
             var auditor = new User
             {
                 UserName = "auditor",
+                Worker = "auditor",
                 Name = "Auditor",
                 Email = "auditor@example.invalid",
                 ChangePassword = false,
@@ -492,6 +580,7 @@ public class Pdf04PostingTests
             (await audit.GetAsync($"/api/reports/{id}/accounting-details")).StatusCode
         );
         Assert.Equal(HttpStatusCode.OK, (await audit.GetAsync($"/api/reports/{id}/erp-preview")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await audit.GetAsync($"/api/reports/{id}/erp-preview/xlsx?version={version}&fingerprint=test")).StatusCode);
         Guid evidence;
         using (var scope = f.Services.CreateScope())
             evidence = (await scope.ServiceProvider.GetRequiredService<Db>().Evidence.SingleAsync()).Id;
@@ -715,7 +804,7 @@ public class Pdf04PostingTests
     }
 
     [Fact]
-    public void ConfiguredDatesAndCurrencyAreValidatedWithoutChangingTheirText()
+    public void EveryRowUsesReceiptDateAndConfiguredDateFormat()
     {
         var masters = Masters();
         var settings = masters.Single(m => m.Kind == "erpSettings");
@@ -723,7 +812,8 @@ public class Pdf04PostingTests
             .Parse(settings.Json)
             .RootElement.EnumerateObject()
             .ToDictionary(p => p.Name, p => p.Value.Clone());
-        data["exportDate"] = JsonSerializer.SerializeToElement("01.01.2026");
+        data["exportDate"] = JsonSerializer.SerializeToElement("2020-02-01");
+        data["exportDateFormat"] = JsonSerializer.SerializeToElement("dd.MM.yyyy");
         data["exportCurrency"] = JsonSerializer.SerializeToElement("RON");
         settings.Json = Serialization.Write(data);
         var rows = new Posting().Build(Report(), new() { Worker = "employee" }, masters).Rows;
@@ -735,15 +825,15 @@ public class Pdf04PostingTests
                 Assert.Equal("RON", r[15]);
             }
         );
-        data["exportDate"] = JsonSerializer.SerializeToElement("2026-02-30");
+        data["exportDateFormat"] = JsonSerializer.SerializeToElement("INVALID");
         settings.Json = Serialization.Write(data);
         Assert.Equal(
-            "posting_date",
+            "posting_date_format",
             Assert
                 .Throws<DomainException>(() => new Posting().Build(Report(), new() { Worker = "employee" }, masters))
                 .Code
         );
-        data["exportDate"] = JsonSerializer.SerializeToElement("");
+        data["exportDateFormat"] = JsonSerializer.SerializeToElement("");
         data["exportCurrency"] = JsonSerializer.SerializeToElement("INVALID");
         settings.Json = Serialization.Write(data);
         Assert.Equal(
@@ -773,15 +863,14 @@ public class Pdf04PostingTests
         );
     }
 
-    static async Task<(Guid, long)> Ready(Factory f)
+    static async Task<(Guid, long)> Ready(Factory f, ExpenseData? expense=null, bool addMasters=true)
     {
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<Db>();
-        var masters = Masters();
-        db.Masters.AddRange(masters);
+        if(addMasters) db.Masters.AddRange(Masters());
         var employee = await db.Users.SingleAsync(u => u.UserName == "alice");
         var manager = await db.Users.SingleAsync(u => u.UserName == "manager");
-        var r = Report();
+        var r = Report(expense);
         r.EmployeeId = employee.Id;
         r.ManagerId = manager.Id;
         r.DepartmentCode = "DEPT";
@@ -792,6 +881,8 @@ public class Pdf04PostingTests
         var bytes = Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a16kAAAAASUVORK5CYII="
         );
+        if(!addMasters) bytes=[..bytes,(byte)42];
+        var sourceKey="pdf04-test-source-"+r.Id;
         r.Lines[0]
             .Evidence.Add(
                 new()
@@ -800,7 +891,7 @@ public class Pdf04PostingTests
                     Mime = "image/png",
                     Scan = "Clean",
                     Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
-                    Key = "pdf04-test-source",
+                    Key = sourceKey,
                     Size = bytes.Length,
                 }
             );
@@ -815,7 +906,7 @@ public class Pdf04PostingTests
             }
         );
         await db.SaveChangesAsync();
-        await scope.ServiceProvider.GetRequiredService<IStore>().Put("pdf04-test-source", bytes, "image/png");
+        await scope.ServiceProvider.GetRequiredService<IStore>().Put(sourceKey, bytes, "image/png");
         await new Reports(db).Action(r, Finance(), "complete", "Synthetic Finance review");
         await db.SaveChangesAsync();
         return (r.Id, r.Version);

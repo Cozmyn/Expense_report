@@ -15,7 +15,7 @@ test('styled password recovery preserves native validation, request payload and 
   await page.goto('/');
   const recovery = page.locator('[data-ui-workflow="password-recovery"]');
   await recovery.getByRole('button', { name: 'Ai uitat parola?', exact: true }).click();
-  const username = recovery.getByLabel('Utilizator', { exact: true });
+  const username = recovery.getByLabel('Cod Worker', { exact: true });
   const submit = recovery.getByRole('button', { name: 'Solicită linkul de resetare', exact: true });
   await expect(username).toHaveAttribute('data-slot', 'input');
   await expect(submit).toHaveAttribute('data-slot', 'button');
@@ -27,7 +27,7 @@ test('styled password recovery preserves native validation, request payload and 
   await username.fill('workflow-fixture');
   await submit.click();
   await expect(recovery.getByRole('status')).toHaveText('Cerere de test primită.');
-  expect(requests).toEqual([{ method: 'POST', body: { username: 'workflow-fixture' } }]);
+  expect(requests).toEqual([{ method: 'POST', body: { worker: 'workflow-fixture' } }]);
   await page.getByTestId('theme-mode').click();
   await page.getByTestId('theme-mode').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

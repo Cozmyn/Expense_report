@@ -1,0 +1,92 @@
+/* Local photo, compact popup, and text-number controls. */
+@media(min-width:1000px){
+  .lm-auth .lm-auth-story {background:#162b37;display:block;}
+  .lm-auth-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%;z-index:-2}
+  .lm-auth-story:after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(8,20,29,.68) 0%,transparent 34%,transparent 51%,rgba(8,20,29,.83) 100%);pointer-events:none}
+  .lm-auth .lm-auth-story-content{display:flex;flex-direction:column;justify-content:space-between;min-height:100%;gap:24px;padding:clamp(22px,3vw,48px)}
+  .lm-auth .lm-auth-story-label{margin:0;color:#e5e9ec;font-size:.9rem;font-weight:600;letter-spacing:.04em}
+  .lm-auth .lm-auth-story-content p{font-size:clamp(1.9rem,3vw,3rem);margin:8px 0;color:#fff;max-width:14em}
+  .lm-auth-photo-caption>span{display:block;color:#f1f4f6;font-size:1rem}
+  .lm-auth .lm-auth-mark .brand-symbol{background:#f7fafb;color:#162b37}
+}
+.lm-currency-picker{display:flex;gap:4px;align-items:center;min-width:0;width:100%}
+.lm-currency-trigger{flex:1;min-width:0;width:100%;min-height:44px}
+.lm-currency-clear{flex:none}
+.lm-currency-popup{min-width:var(--radix-select-trigger-width);max-height:var(--radix-select-content-available-height);overflow:hidden;background:var(--lm-surface);color:var(--lm-text)}
+.lm-currency-popup [data-radix-select-viewport]{max-height:min(200px,calc(var(--radix-select-content-available-height) - 48px));padding:0!important;overflow-y:auto!important;scrollbar-width:thin}
+.lm-currency-popup [data-slot=select-item]{height:40px;min-height:40px;padding-block:0;line-height:1.2}
+.lm-currency-picker [aria-invalid=true]{border:2px solid var(--lm-danger);background:var(--lm-danger-surface)}
+input[data-numeric-text=true]{font-variant-numeric:tabular-nums}
+
+/* Native table semantics remain. Every operational table fits its own panel,
+   not the viewport including the sidebar. Narrow panels use labelled rows. */
+.lm-main :is(.table-wrap,.expense-table-scroll,.finance-focus-table,[data-slot=table-container],.finance-ledger-scroll){width:100%;max-width:100%;min-width:0;margin-inline:auto;overflow:visible!important}
+.lm-main table{width:100%!important;max-width:100%;min-width:0!important;table-layout:fixed;border-collapse:separate;border-spacing:0;margin-inline:auto}
+.lm-main table :is(th,td){min-width:0;max-width:none;white-space:normal!important;overflow-wrap:anywhere;vertical-align:middle;padding:8px 10px!important;font-variant-numeric:tabular-nums;line-height:1.35;border-bottom:1px solid var(--lm-border)}
+.lm-main table thead th{color:var(--lm-muted);background:var(--lm-surface-subtle);font-size:var(--font-secondary);font-weight:700;text-align:start}
+.lm-main table thead th:first-child{border-top-left-radius:9px}
+.lm-main table thead th:last-child{border-top-right-radius:9px}
+.lm-main table tbody tr:nth-child(even){background:var(--lm-surface-subtle)}
+.lm-main table tbody tr:hover{background:var(--lm-accent-surface)}
+.lm-main table :is(th,td):is(.right,.amount,.expense-number){text-align:end}
+.lm-main table :is(td,th)>:is(input,select,button,a){min-width:0;max-width:100%;box-sizing:border-box}
+.lm-main table :is(td,th) :is(.actions,.finance-row-actions,.expense-row-actions){display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.lm-main table button:not(.icon):not(.report-link){max-width:100%;white-space:normal;overflow-wrap:anywhere;min-width:0}
+.lm-main table .lm-cell-line,.lm-main .finance-ledger .report-link small{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.lm-main table .lm-icon-actions{display:flex;justify-content:center;align-items:center;gap:3px;flex-wrap:wrap}
+.lm-main table .lm-icon-actions :is(button,a.icon),.lm-main .report-list-table td:last-child>.icon{width:36px;min-width:36px;height:36px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid var(--lm-border);border-radius:8px;background:var(--lm-surface);color:var(--lm-brand-ink)}
+.lm-main table .lm-icon-actions :is(button,a.icon):hover{background:var(--lm-accent-surface)}
+.lm-main table .lm-icon-actions button[aria-expanded=true]{background:var(--lm-accent-surface);border-color:var(--lm-brand-ink)}
+.lm-main table .lm-icon-actions button[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.lm-main .saved-expense-table :is(th,td){position:static!important;box-shadow:none!important}
+.lm-main .saved-expense-table thead th:nth-child(1){width:18%}
+.lm-main .saved-expense-table thead th:nth-child(2){width:24%}
+.lm-main .saved-expense-table thead th:nth-child(3){width:19%}
+.lm-main .saved-expense-table thead th:nth-child(4){width:11%}
+.lm-main .saved-expense-table thead th:nth-child(5){width:15%}
+.lm-main .saved-expense-table thead th:nth-child(6){width:13%}
+.lm-main .saved-expense-table .expense-supplier,.lm-main .saved-expense-table .expense-category,.lm-main .saved-expense-table td:nth-child(3){max-width:none;overflow:visible}
+.lm-main .report-detail>.expense-detail-grid{grid-template-columns:minmax(0,1fr)}
+.lm-main .saved-expense-table .expense-number strong{display:block;font-variant-numeric:tabular-nums}
+.lm-main .lm-table-missing{display:inline-flex;align-items:center}
+.lm-main .lm-receipt-expanded{padding:10px 4px}
+.lm-main .lm-table-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:10px 16px;margin:0}
+.lm-main .lm-table-details div{min-width:0}
+.lm-main .lm-table-details dt{color:var(--lm-muted);font-size:var(--font-secondary)}
+.lm-main .lm-table-details dd{margin:2px 0 0;overflow-wrap:anywhere;font-weight:600}
+.lm-main .lm-table-detail-wide{grid-column:1/-1}
+.lm-main .lm-detail-actions{margin-top:12px}
+.lm-main .finance-ledger-compact thead th:nth-child(1){width:31%}
+.lm-main .finance-ledger-compact thead th:nth-child(2){width:22%}
+.lm-main .finance-ledger-compact thead th:nth-child(3){width:16%}
+.lm-main .finance-ledger-compact thead th:nth-child(4){width:17%}
+.lm-main .finance-ledger-compact thead th:nth-child(5){width:14%}
+.lm-main .finance-ledger-compact .report-link{min-width:0;max-width:100%;overflow:hidden}
+.lm-main .report-list-table table th:nth-child(5){width:10%}
+.lm-main .report-list-table table td:last-child{text-align:center}
+.lm-main .report-list-table .report-role-note{line-height:1.25;font-size:var(--font-secondary)}
+.lm-main .report-list-table .report-list-identity{gap:2px 6px}
+.lm-main table[data-fit-layout=stacked]{display:block;border:0}
+.lm-main table[data-fit-layout=stacked] thead{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.lm-main table[data-fit-layout=stacked] :is(tbody,tfoot){display:block;width:100%}
+.lm-main table[data-fit-layout=stacked] :is(tbody,tfoot)>tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border:1px solid var(--lm-border);border-radius:10px;margin-block:7px;overflow:visible;background:var(--lm-surface)}
+.lm-main table[data-fit-layout=stacked] :is(td,th){display:block;width:auto!important;min-width:0;border:0;padding:7px 9px!important;white-space:normal}
+/* Column headers already provide the accessible label. Keep the visual label decorative. */
+.lm-main table[data-fit-layout=stacked] td[data-column-label]:not([colspan])::before{content:attr(data-column-label);content:attr(data-column-label) / "";display:block;color:var(--lm-muted);font-size:.77rem;font-weight:650;margin-bottom:3px}
+.lm-main table[data-fit-layout=stacked] :is(td,th)[colspan],.lm-main table[data-fit-layout=stacked] .lm-table-detail-wide{grid-column:1/-1}
+.lm-main table[data-fit-layout=stacked] :is(td,th):is(.right,.amount,.expense-number){text-align:start}
+.lm-main table[data-fit-layout=stacked] td:first-child:not([colspan]){grid-column:1/-1;background:var(--lm-surface-subtle);border-radius:10px 10px 0 0}
+.lm-main table[data-fit-layout=stacked] .lm-icon-actions{justify-content:flex-start}
+.lm-main table[data-fit-layout=stacked] .lm-icon-actions :is(button,a.icon){width:44px;min-width:44px;height:44px;min-height:44px}
+.lm-main table[data-fit-layout=stacked] .lm-cell-line{white-space:normal;overflow-wrap:anywhere}
+.lm-main table[data-fit-layout=stacked] tfoot tr{grid-template-columns:minmax(0,1fr) auto}
+.lm-main table[data-fit-layout=stacked] tfoot td:empty{display:none}
+.lm-main table[data-fit-layout=stacked] tfoot th[colspan]{grid-column:auto}
+@media(min-width:1200px){
+  .lm-main .saved-expense-table .expense-row-actions{flex-wrap:nowrap}
+}
+
+.lm-main table :is(td,th) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0!important;max-width:100%;width:100%;box-sizing:border-box}
+.lm-main table td :is(.badge,.user-activity,.statement-status){min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.lm-main table .expense-date>strong{display:block}
+.lm-main table .lm-icon-actions button[aria-controls=finance-inline-preview] svg:last-child{transform:none}

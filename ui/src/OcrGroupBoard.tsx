@@ -1,3 +1,5 @@
+import { NumericInput } from './components/ui/NumericInput';
+import { numericTextError } from './numericText.mjs';
 import { uiLabel } from './i18n.mjs';
 import { FileText } from 'lucide-react';
 import DocumentViewer from './DocumentViewer';
@@ -46,7 +48,7 @@ export default function OcrGroupBoard({
     [regions, Regions] = useState<Region[]>([]),
     [drawIndex, DrawIndex] = useState<number | null>(null),
      [existing, X] = useState<Any>({}),
-    [visibleCounts, VisibleCounts] = useState<Record<number, number>>({});
+    [visibleCounts, VisibleCounts] = useState<Record<number, string | number>>({});
   const [splitGroup, SplitGroup] = useState<Any | null>(null);
   const [splitRegions, SplitRegions] = useState<Region[]>([]);
   const [splitTarget, SplitTarget] = useState('');
@@ -198,11 +200,11 @@ export default function OcrGroupBoard({
           <p>{t('Confirmă numărul de bonuri vizibile pe pagina', 'Confirm the number of receipts visible on page')} {page}.</p>
           <a className="secondary" href={'/api/report-attachments/' + file.id + (file.mime === 'application/pdf' ? '#page=' + page : '')} target="_blank" rel="noreferrer">{t('Vezi originalul', 'View original')}</a>
           <label className="field">{t('Număr de bonuri vizibile', 'Visible receipt count')}
-            <input type="number" min="0" max="50" value={visibleCounts[page] === -1 ? '' : visibleCounts[page] ?? ''} onChange={e => VisibleCounts(previous => ({...previous, [page]: e.target.value === '' ? -1 : Number(e.target.value)}))}/>
+            <NumericInput min="0" max="50" required value={visibleCounts[page] ?? ''} onChange={e => VisibleCounts(previous => ({...previous, [page]: e.target.value}))}/>
           </label>
-          <button type="button" className="secondary" disabled={disabled || changing || !Number.isInteger(visibleCounts[page]) || visibleCounts[page] < 0}
+          <button type="button" className="secondary" disabled={disabled || changing || numericTextError(visibleCounts[page],{min:0,max:50,step:1,required:true})!==null}
             onClick={() => perform(async () => {
-              await api(base + '/pages/' + page + '/coverage', 'POST', {version: report.version, page, visibleReceipts: visibleCounts[page]});
+              await api(base + '/pages/' + page + '/coverage', 'POST', {version: report.version, page, visibleReceipts: Number(visibleCounts[page])});
               await refresh();
             })}>{t('Confirm că toate bonurile sunt acoperite', 'Confirm all receipts are covered')}</button>
         </div>;
@@ -266,7 +268,7 @@ export default function OcrGroupBoard({
     splitRegions.slice(i+1).some(q=>splitOverlaps(r,q)) || otherRegions.some(q=>splitOverlaps(r,q)));
   const splitLimit = Math.max(0, 50 - groups.filter((g:Any)=>g.state==='Verified').length);
   const targetCount = Number(splitTarget);
-  const targetValid = Number.isInteger(targetCount) && targetCount >= 1 && targetCount <= splitLimit;
+  const targetValid = numericTextError(splitTarget,{min:1,max:splitLimit,step:1,required:true})===null;
   const splitReady = targetValid && splitRegions.length === targetCount && !splitConflict && splitEditIndex === null;
   const saveManualSplit = () => {
     if (!splitGroup || !splitReady || !multipleMode) return;
@@ -376,7 +378,7 @@ export default function OcrGroupBoard({
           <h4>{t('Selectează manual bonurile', 'Select receipts manually')}</h4>
           <label className="split-receipt-count">
             {otherRegions.length ? t('Câte bonuri rămase vrei să delimitezi?', 'How many remaining receipts will you select?') : t('Câte bonuri sunt în document?', 'How many receipts are in the document?')}
-            <input type="number" min={1} max={splitLimit} step={1} value={splitTarget} onChange={e => SplitTarget(e.target.value)}/>
+            <NumericInput min={1} max={splitLimit} step={1} required value={splitTarget} onChange={e => SplitTarget(e.target.value)}/>
           </label>
           <p className="small">{t('Trage pe imagine câte un dreptunghi pentru fiecare bon, fără suprapuneri. Bonurile deja salvate nu se modifică.', 'Draw one rectangle around each receipt without overlapping. Previously saved receipts are not changed.')}</p>
           <p className="small" role="status">{splitEditIndex !== null
@@ -517,15 +519,15 @@ export default function OcrGroupBoard({
                 <div className="simple-row" key={page}>
                   <label>
                     {t('Bonuri vizibile pe pagina', 'Visible receipts on page')} {page}
-                    <input type="number" min={0} max={100} step={1} value={current}
-                      onChange={(event) => VisibleCounts(old => ({ ...old, [page]: Number(event.target.value) }))}/>
+                    <NumericInput min={0} max={100} step={1} required value={current}
+                      onChange={(event) => VisibleCounts(old => ({ ...old, [page]: event.target.value }))}/>
                   </label>
                   <span className="small">{expected} {t('grupuri atribuite', 'assigned groups')}</span>
                   <button type="button" className="secondary"
-                    disabled={changing || stale || !ready || !Number.isInteger(current) || current !== expected}
+                    disabled={changing || stale || !ready || numericTextError(current,{min:0,max:100,step:1,required:true})!==null || Number(current) !== expected}
                     onClick={() => perform(async () => {
                       await api(base + '/pages/' + page + '/coverage', 'POST', {
-                        version: report.version, page, visibleReceipts: current
+                        version: report.version, page, visibleReceipts: Number(current)
                       });
                       await refresh();
                     })}>
@@ -535,7 +537,7 @@ export default function OcrGroupBoard({
                     'Verifică bonurile sau clasifică pagina ca justificativă înainte de confirmare.',
                     'Verify receipts or mark the page supporting before confirming.'
                   )}</span>}
-                  {ready && current !== expected && <span className="issue warning">{t(
+                  {ready && Number(current) !== expected && <span className="issue warning">{t(
                     'Număr diferit: delimitează bonurile lipsă sau corectează numărătoarea.',
                     'Counts differ: split missing receipts or correct the count.'
                   )}</span>}
@@ -944,12 +946,12 @@ export default function OcrGroupBoard({
                       }[key],
                     )}
                   >
-                    <input
-                      type="number"
+                    <NumericInput
                       min={key === 'page' ? 1 : 0}
                       max={key === 'page' ? review.pageCount : 100}
                       step={key === 'page' ? 1 : 0.1}
-                      value={key === 'page' ? r[key] : r[key] * 100}
+                      value={key === 'page' ? r[key] : Math.round(r[key] * 1000) / 10}
+                      commitOnBlur required
                       onChange={(e) =>
                         Regions((old) =>
                           old.map((v, n) =>
@@ -984,27 +986,27 @@ export default function OcrGroupBoard({
                 <button
                   className="primary"
                   disabled={reason.trim().length < 3 || !regions.length || regions.length > 6}
-                  onClick={() => command('reread', { groups: [regionGroup.id], regions })}
+                  onClick={e=>{if(!e.currentTarget.closest('section')?.querySelector('input[data-numeric-text]:invalid')) command('reread', { groups: [regionGroup.id], regions });}}
                 >
                   {t('Salvează delimitarea și recitește OCR', 'Save boundaries and re-read OCR')}
                 </button>
                 <button
                   className="secondary"
                   disabled={reason.trim().length < 3 || !regions.length}
-                  onClick={() => command('regions', { groups: [regionGroup.id], regions })}
+                  onClick={e=>{if(!e.currentTarget.closest('section')?.querySelector('input[data-numeric-text]:invalid')) command('regions', { groups: [regionGroup.id], regions });}}
                 >
                   {t('Salvează delimitarea', 'Save boundaries')}
                 </button>
               </>}
               {regionGroup.id === 'new-region' && <button className="primary"
                 disabled={reason.trim().length < 3 || !regions.length || regions.length > 6}
-                onClick={() => command('add-reread', {groups:[],regions})}>
+                onClick={e=>{if(!e.currentTarget.closest('section')?.querySelector('input[data-numeric-text]:invalid')) command('add-reread', {groups:[],regions});}}>
                 {t('Creează bonul și recitește OCR', 'Create receipt and re-read OCR')}
               </button>}
               <button
                 className="secondary"
                 disabled={reason.trim().length < 3 || regions.length === 0}
-                onClick={() => command('add', { groups: [], regions })}
+                onClick={e=>{if(!e.currentTarget.closest('section')?.querySelector('input[data-numeric-text]:invalid')) command('add', { groups: [], regions });}}
               >
                 {t('Creează un bon separat din regiune', 'Create separate receipt group from region')}
               </button>

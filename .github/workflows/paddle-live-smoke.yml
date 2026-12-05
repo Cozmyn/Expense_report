@@ -6,6 +6,12 @@ on:
     paths:
       - "ocr/**"
       - ".github/workflows/paddle-live-smoke.yml"
+  pull_request:
+    paths:
+      - "ocr/**"
+      - "server/PaddleOcrClient.cs"
+      - "server/DocumentExtraction.cs"
+      - ".github/workflows/paddle-live-smoke.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,6 +41,15 @@ jobs:
                           (460, "TOTAL 123,45 RON")]:
               draw.text((70, y), line, font=font, fill="black")
           image.save("/tmp/synthetic-receipt.png")
+          # Real OCR, on a receipt-shaped photo with a contrasting background.
+          photo = Image.new("RGB", (1100, 1550), (185, 190, 195))
+          sheet = ImageDraw.Draw(photo)
+          sheet.rectangle((175, 45, 925, 1495), fill="white")
+          small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 46)
+          for y, line in [(125,"MAGAZIN TEST"),(300,"BON FISCAL"),(470,"BON NR 65432"),
+                          (650,"01.12.2026"),(1100,"TOTAL"),(1100,"321,50 RON")]:
+              sheet.text((560 if line=="321,50 RON" else 235,y),line,font=small,fill="black")
+          photo.save("/tmp/synthetic-single-photo.png")
           PY
           for i in $(seq 1 90); do
             if curl --silent --fail --max-time 3 http://127.0.0.1:8751/health > /tmp/ocr-health.json; then
@@ -63,6 +78,27 @@ jobs:
           assert any("TOTAL" in s.upper() for s in texts), "Total label not recognized"
           assert all(0 <= w["x"] <= 1 and 0 <= w["y"] <= 1 for w in data["words"])
           print("Live model loaded and recognized synthetic receipt with", len(texts), "text blocks")
+          PY
+      - name: Verify ordinary counted intake and explicit single-region OCR
+        run: |
+          for mode in counted single; do
+            headers=()
+            if [ "$mode" = single ]; then headers+=(--header "X-OCR-Single-Region: 1"); fi
+            curl --fail --show-error --max-time 120 \
+              --header "Content-Type: application/octet-stream" "${headers[@]}" \
+              --data-binary @/tmp/synthetic-single-photo.png \
+              http://127.0.0.1:8751/ocr > "/tmp/ocr-single-$mode.json"
+          done
+          python3 - <<'PY'
+          import json,re
+          for mode in ("counted","single"):
+              data=json.load(open("/tmp/ocr-single-"+mode+".json"))
+              text=" ".join(w["text"] for w in data["words"]).upper()
+              assert "TOTAL" in text, mode + ": total label unreadable"
+              assert re.search(r"321[.,]50",text), mode + ": total value unreadable"
+              assert "BON" in text and "FISCAL" in text, mode + ": receipt identity unreadable"
+              assert len(data["panels"]) == 0, mode + ": single receipt incorrectly split"
+              print(mode,"recognized one receipt and printed amount")
           PY
       - name: Show startup diagnostics if smoke fails
         if: failure()

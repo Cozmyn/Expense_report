@@ -1,3 +1,4 @@
+import { NumericInput } from './components/ui/NumericInput';
 import { displayDateTime } from './i18n.mjs';
 import { NativeSelect } from './components/ui/select';
 import { WalletCards } from 'lucide-react';
@@ -8,7 +9,7 @@ import { api } from './api';
 import { useVerifiedRead } from './useVerifiedRead';
 import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 type Any = Record<string, any>;
 export default function FinancialWorkspace({
   report,
@@ -218,8 +219,7 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
                       : t('Sumă propusă RON', 'Proposed RON amount')
                   }
                 >
-                  <input
-                    type="number"
+                  <NumericInput
                     step="any"
                     required
                     value={value}
@@ -323,6 +323,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if(!validateFields(e.currentTarget,[{key:'reason',message:form.reason.trim().length<3?t('Motiv: introdu minimum 3 caractere.','Reason: enter at least 3 characters.'):''}]))return;
           run(()=>gate.write(async () => {
             await api('/finance/currency-policies', 'POST', {
               currency: form.currency,
@@ -361,8 +362,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Zecimale sume', 'Amount decimals')}>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               max="6"
               required
@@ -371,8 +371,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Zecimale curs', 'Rate decimals')}>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               max="12"
               required
@@ -387,9 +386,8 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             </NativeSelect>
           </Field>
           <Field name={t('Toleranță RON', 'RON tolerance')}>
-            <input
+            <NumericInput
               required
-              type="number"
               step="0.01"
               min="0"
               max="2"
@@ -398,15 +396,14 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Curs estimativ RON', 'Estimated RON rate')}>
-            <input
-              type="number"
+            <NumericInput
               step="any"
               min="0.000000000001"
               value={form.estimateRate}
               onChange={(e) => set('estimateRate', e.target.value)}
             />
           </Field>
-          <Field name={t('Motiv', 'Reason')}>
+          <Field validationKey="reason" name={t('Motiv', 'Reason')}>
             <input
               required
               minLength={3}
@@ -415,7 +412,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
         </div>
-        <button className="primary" disabled={gate.blocked||form.reason.trim().length<3}>{t('Salvează versiunea', 'Save version')}</button>
+        <button className="primary" disabled={gate.blocked}>{t('Salvează versiunea', 'Save version')}</button>
       </form>
       <h3>{t('Istoric versiuni','Version history')}</h3>
       <WorkspaceSearch t={t} label={t('Caută monedă sau motiv','Search currency or reason')} value={query} onChange={(v:string)=>{Query(v);Page(0);}}/>

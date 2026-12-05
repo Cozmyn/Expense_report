@@ -8,3 +8,6 @@
 - Documentele scanate Clean pot fi previzualizate din registrul cheltuielilor. Fișierele originale, deciziile și exporturile istorice nu sunt rescrise.
 - Din registrul Finance, numărul decontului deschide vizualizarea, iar Editează deschide `/finance/reports/{id}/edit`. Filele, reîncărcarea și revenirea păstrează contextul Finance chiar pentru propriile deconturi. Propriul decont poate fi modificat cu motiv în revizia de corecție și retrimis la aprobare; finalizarea verificării Finance și confirmarea contabilă necesită alt utilizator. Deconturile cu export activ sau postate nu pot fi editate direct: se folosește fluxul autorizat de anulare export/reversare ERP. Asocierile bancare trebuie desfăcute înainte de schimbarea angajatului, cardului sau bonului asociat.
 - Migrare: release 15 adaugă trei coloane nullable. Urmați procedura de backup, migrare și verificare din DEPLOYMENT.md.
+
+
+Finance may edit approvers directly on the Approvers tab, with a reason; saving opens a correction revision if needed. Exceptional approval is recorded as financeApprove against pending assigned approvers, with the actual Finance actor, current snapshot hash and mandatory reason. It never allows self-approval, bypasses document validation, or marks ERP posting or payment complete.

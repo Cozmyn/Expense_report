@@ -1,3 +1,5 @@
+import { numericTextError } from './numericText.mjs';
+import { NumericInput } from './components/ui/NumericInput';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Receipt } from 'lucide-react';
 import { api } from './api';
@@ -79,10 +81,19 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
   const detected = Number(summary.detected || 0);
   const readablePages = Number(summary.readablePages || 0);
   const failedPages = Number(summary.failedPages || 0);
+  const failureReasons = [...new Set((review?.pageStates || []).map((p:Any)=>p.failureReason).filter(Boolean))] as string[];
+  const failureLabels:Record<string,[string,string]> = {
+    OCR_TIMEOUT:['Motorul OCR a depășit timpul de citire.','OCR engine timed out.'],
+    OCR_IMAGE_TOO_LARGE:['Imaginea depășește limita motorului OCR.','Image exceeds the OCR engine limit.'],
+    OCR_SERVICE_UNAVAILABLE:['Serviciul OCR nu răspunde.','OCR service is not responding.'],
+    OCR_RECOGNITION_FAILED:['Motorul OCR nu a putut interpreta imaginea.','OCR engine could not interpret the image.'],
+    OCR_INVALID_RESPONSE:['Motorul OCR a returnat un rezultat nevalid.','OCR engine returned an invalid result.'],
+    OCR_EXTRACTION_FAILED:['Pregătirea sau citirea documentului a eșuat.','Document preparation or reading failed.'],
+  };
   const saved = Number(summary.saved || 0);
   const maximum = Math.max(0, Math.min(50, 50 - report.lines.length + saved));
   const minimum = Math.max(1, saved);
-  const valid = Number.isInteger(Number(count)) && Number(count) >= minimum && Number(count) <= maximum;
+  const valid = numericTextError(count,{min:minimum,max:maximum,step:1,required:true}) === null;
   const confirm = (value: number) => {
     if (locked || !authorized || value < minimum || value > maximum) return;
     perform(async () => {
@@ -109,7 +120,8 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
       {processing ? <p role="status">{t('Se recitește documentul…', 'Re-reading the document…')}</p> : <>
         {readablePages > 0 && <p className="small muted" role="status">{t('Text OCR disponibil pe', 'OCR text available on')} {readablePages}/{review.pageCount} {t('pagini.', 'pages.')} {advanced ? t('Îl poți folosi și după corectarea numărului.', 'You can use it even after correcting the count.') : t('Verifică valorile propuse în formular.', 'Check the proposed values in the form.')}</p>}
         {failedPages > 0 && <p className="small issue warning">{failedPages} {t('pagini nu au putut fi citite. Verifică originalul.', 'pages could not be read. Check the original.')}</p>}
-        {authorized && ocrState !== 'Failed' && (!readablePages || failedPages > 0) && <button type="button" className="secondary" disabled={locked}
+        {failureReasons.length > 0 && <p className="small issue warning" role="status">{failureReasons.map(code=>failureLabels[code]?t(...failureLabels[code]):t('Citire incompletă.','Incomplete reading.')).join(' ')}</p>}
+        {authorized && ocrState !== 'Failed' && (!detected || !readablePages || failedPages > 0) && <button type="button" className="secondary" disabled={locked}
           onClick={() => perform(async () => {
             await api(base + '/extract', 'POST', {version:review.version, reason:reason || undefined});
             await refresh(); Retry(n => n + 1);
@@ -132,7 +144,7 @@ export default function CountedReceiptIntake({ file, report, t, run, refresh, pr
       </div>}
       {adjusting && authorized && <div className="counted-receipt-number">
         <label className="field">{t('Numărul real de bonuri','Actual receipt count')}
-          <input type="number" min={minimum} max={maximum} step={1} value={count} disabled={locked}
+          <NumericInput min={minimum} max={maximum} step={1} value={count} disabled={locked}
             onChange={e => Count(e.target.value)} />
         </label>
         <p className="small muted">{advanced ? t('Dacă numărul diferă, completezi bonurile unul câte unul. Poți selecta valorile din textul OCR disponibil sau le poți scrie manual.',

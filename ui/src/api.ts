@@ -7,7 +7,7 @@ let token = '';
 const unresolvedMutations = new Map<string, { key: string; until: number }>();
 const mutationLifetimeMs = 24 * 60 * 60 * 1000;
 const operationPrefix = 'decont.operation.';
-export type ApiOptions = { operationId?: string; signal?: AbortSignal };
+export type ApiOptions = { operationId?: string; signal?: AbortSignal; responseType?: 'blob' };
 export function newOperationId(): string { return crypto.randomUUID(); }
 
 function persistedOperation(signature: string): { key: string; until: number } | null {
@@ -87,7 +87,7 @@ function handleExpiredSession(path: string, status: number): boolean {
   return expired;
 }
 export class LocalizedRequestError extends Error {
-  constructor(public readonly ro:string,public readonly en:string){super(translate(ro,en));this.name='LocalizedRequestError';}
+  constructor(public readonly ro:string,public readonly en:string,public readonly code?:string){super(translate(ro,en));this.name='LocalizedRequestError';}
 }
 export function localizeRequestError(error:unknown,t:(ro:string,en:string)=>string=translate):string{
   if(error instanceof LocalizedRequestError)return t(error.ro,error.en);
@@ -96,7 +96,8 @@ export function localizeRequestError(error:unknown,t:(ro:string,en:string)=>stri
   return requestErrorMessage(null,503,t);
 }
 function problemError(problem:unknown,status:number){
-  return new LocalizedRequestError(requestErrorMessage(problem,status,(ro)=>ro),requestErrorMessage(problem,status,(_ro,en)=>en));
+  const code=problem&&typeof problem==='object'&&'code' in problem&&typeof problem.code==='string'?problem.code:undefined;
+  return new LocalizedRequestError(requestErrorMessage(problem,status,(ro)=>ro),requestErrorMessage(problem,status,(_ro,en)=>en),code);
 }
 function expiredSessionError(){
   return new LocalizedRequestError('Sesiunea a expirat. Autentifică-te din nou.','Session expired. Sign in again.');
@@ -152,7 +153,7 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown,
     throw problemError(p,response.status);
   }
   let result:T;
-  try { result = response.status === 204 ? (undefined as T) : parseFinancialJson(await response.text()); }
+  try { result = response.status === 204 ? (undefined as T) : options.responseType==='blob' ? await response.blob() as T : parseFinancialJson(await response.text()); }
   catch { throw problemError(null,503); }
   if (operation?.signature) releaseOperation(operation.signature);
   if (['/auth/login', '/auth/logout', '/auth/change-password'].includes(path)) token = '';

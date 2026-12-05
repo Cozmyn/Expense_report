@@ -64,5 +64,5 @@ test('final polish preserves focus, reduced-motion and original document renderi
   assert.doesNotMatch(polish, /\.document-image-(?:stage|scroll)\s*\{/);
   assert.doesNotMatch(polish, /\bfont-size\s*:\s*(?:[0-9]|1[0-5])px\b/);
   assert.match(read('src/components/ui/button.tsx'), /data-variant=\{variant \?\? 'default'\}/);
-  assert.match(read('src/ReportList.tsx'), /<TableHead aria-label=\{t\('Acțiuni', 'Actions'\)\} \/>/);
+  assert.match(read('src/ReportList.tsx'), /<TableHead>\{t\('Acțiuni','Actions'\)\}<\/TableHead>/);
 });

@@ -20,7 +20,7 @@ test('workflow styling uses the shared theme and preserves original document geo
 test('native form semantics and receipt readiness are retained by the visual adapters', () => {
   const receipt = read('src/ReceiptModal.tsx');
   assert.match(receipt, /<Input\s+data-ocr-field="date"/);
-  assert.match(receipt, /<Input\s+data-ocr-field="amount"/);
+  assert.match(receipt, /<NumericInput\s+data-ocr-field="amount"/);
   assert.match(receipt, /<NativeSelect\s+data-ocr-field="category"/);
   assert.match(receipt, /data-save-ready=\{!finalBlocked && !draftError && !nativeError\}/);
   assert.match(receipt, /onInvalidCapture=\{/);
@@ -38,7 +38,10 @@ test('native form semantics and receipt readiness are retained by the visual ada
   assert.doesNotMatch(facts, /<(?:input|select|textarea|Field)\b/i);
   assert.match(read('src/OcrTextPicker.tsx'), /<Input type="search"/);
   assert.match(read('src/Fields.tsx'), /React\.cloneElement/);
-  assert.match(read('src/Fields.tsx'), /'aria-describedby': note \? id \+ '-note' : undefined/);
+  const fields=read('src/Fields.tsx');
+  assert.match(fields, /const described=\[control\?\.props\['aria-describedby'\],note\?id\+'-note':null,message\?id\+'-error':null\]/);
+  assert.match(fields, /'aria-describedby':described/);
+  assert.match(fields, /role="alert"/);
   assert.match(read('src/components/ui/select.tsx'), /<select ref=\{ref\}/);
   assert.match(read('src/components/ui/input.tsx'), /forwardRef<HTMLInputElement,/);
   assert.match(read('src/components/ui/textarea.tsx'), /forwardRef<HTMLTextAreaElement,/);
@@ -71,8 +74,8 @@ test('receipt fields visibly identify validation errors only after save is attem
 test('receipt currency dropdown is always available, independently of OCR permissions', () => {
   const receipt = read('src/ReceiptModal.tsx');
   const field = receipt.slice(receipt.indexOf('<Field name={t(\'Moneda bonului\''),receipt.indexOf("name={t('Total bon în moneda documentului'"));
-  assert.match(field, /<NativeSelect data-ocr-field="currency"/);
-  assert.match(field, /onChange=\{e => setManualCurrency\(e.target.value\)\}/);
+  assert.match(field, /<CurrencyPicker data-ocr-field="currency"/);
+  assert.match(field, /onValueChange=\{setManualCurrency\}/);
   assert.doesNotMatch(field, /canMapText|<input/);
   assert.match(receipt, /receiptCurrencyOptions\(masters, d.currency\)/);
 });

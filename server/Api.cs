@@ -227,7 +227,7 @@ public static class Api
                     .Select(d => d.ManagerId)
                     .ToListAsync();
                 var reportIds = rows.Select(r=>r.Id).ToList();
-                var approvals = (await db.Decisions.AsNoTracking().Where(d=>reportIds.Contains(d.ReportId) && d.Action == "approve").ToListAsync()).ToLookup(d=>d.ReportId);
+                var approvals = (await db.Decisions.AsNoTracking().Where(d=>reportIds.Contains(d.ReportId) && (d.Action == "approve" || d.Action == "financeApprove")).ToListAsync()).ToLookup(d=>d.ReportId);
                 return rows.OrderByDescending(r => r.Updated)
                     .Select(r =>
                     {

@@ -1,10 +1,11 @@
+import { NumericInput } from './components/ui/NumericInput';
 import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 import { displayDateTime, displayDate, uiLabel } from './i18n.mjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { useVerifiedRead } from './useVerifiedRead';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { formatMoney, formatOriginal, parseFinancialJson } from './decimal.mjs';
 import DocumentViewer from './DocumentViewer';
 type Any = Record<string, any>;
@@ -51,6 +52,7 @@ export function VehicleSettings({ t, run, refresh }: Any) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if(!validateFields(e.currentTarget,[{key:'reason',message:reason.trim().length<3?t('Motiv schimbare procent: introdu minimum 3 caractere.','Percentage change reason: enter at least 3 characters.'):''}]))return;
           run(()=>gate.write(async () => {
             await api('/finance/vehicle-deductibility', 'POST', {
               percentage,
@@ -66,8 +68,7 @@ export function VehicleSettings({ t, run, refresh }: Any) {
       >
         <div className="form-grid">
           <Field name={t('Procent deductibil auto', 'Vehicle deductible percentage')}>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               max="100"
               step="0.01"
@@ -119,10 +120,10 @@ export function VehicleSettings({ t, run, refresh }: Any) {
             </div>
           </>
         )}
-        <Field name={t('Motiv schimbare procent', 'Percentage change reason')}>
+        <Field validationKey="reason" name={t('Motiv schimbare procent', 'Percentage change reason')}>
           <input required minLength={3} value={reason} onChange={(e) => R(e.target.value)} />
         </Field>
-        <button className="primary" disabled={gate.blocked||!data||reason.trim().length<3}>
+        <button className="primary" disabled={gate.blocked||!data}>
           {t('Salvează procentul auto', 'Save vehicle percentage')}
         </button>
       </form>
@@ -242,7 +243,7 @@ function TraceLines({ lines, t, onSource }: Any) {
   );
 }
 
-export function PostingPreview({ report, detail, t, run, finance, refresh, busy, change }: Any) {
+export function PostingPreview({ report, detail, t, run, finance, canDownloadTest, canGenerateExport, refresh, busy, change }: Any) {
   const [data, D] = useState<Any | null>(null),
     [reason, R] = useState(''),
     [source, S] = useState<Any | null>(null);
@@ -290,21 +291,22 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
     <>
       <div className="section-heading posting-preview-heading">
         <h2>{t('Previzualizare ERP', 'ERP preview')}</h2>
-        <button className="secondary" onClick={() => run(load)}>
-          {t('Actualizează previzualizarea', 'Refresh preview')}
-        </button>
+        <div className="actions">
+          <button className="secondary" onClick={() => run(load)}>
+            {t('Actualizează previzualizarea', 'Refresh preview')}
+          </button>
+          {canDownloadTest&&data?.frozen&&data.batchId&&data.downloadAvailable!==false&&<a className="text-button" href={'/api/batches/'+data.batchId+'/xlsx'}>{data.combined?t('Descarcă Excel comun','Download shared Excel'):t('Descarcă exportul salvat','Download saved export')}</a>}
+          {canDownloadTest&&data&&!data.frozen&&data.rows?.length>0&&data.fingerprint&&!data.issues?.some((p:Any)=>p.blocking)&&['FINANCE_REVIEW','READY_FOR_ERP'].includes(report.state)&&
+            <a className="secondary text-button" title={t('Nu schimbă starea. Nu importa în ERP.','Does not change status. Do not import into ERP.')} href={'/api/reports/'+report.id+'/erp-preview/xlsx?'+new URLSearchParams({version:String(report.version),fingerprint:data.fingerprint})}>{t('Descarcă XLSX de test','Download test XLSX')}</a>}
+        </div>
       </div>
-      <p>
-        {t(
-          'Aceleași valori ca în fișierul Import (A:X), fără recalcularea TVA.', 'Same values as the Import file (A:X), without recalculating VAT.',
-        )}
-      </p>
       {!data ? (
         <p role="status">
           {t('Se verifică documentele și calculele…', 'Checking documents and calculations…')}
         </p>
       ) : (
         <>
+          {data.frozen && data.combined&&<small>{t('Rândurile acestui decont · Excel comun','Rows for this report · shared Excel')} · {data.fileName}</small>}
           {data.frozen && (
             <p className="issue ready">
               {t(
@@ -326,6 +328,14 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
               {t(p.ro, p.en)}
             </p>
           ))}
+          {canGenerateExport&&!data.frozen&&data.exportIssues?.map((p:Any,i:number)=><p key={'export-'+i} className={'issue '+(p.blocking?'blocking':'warning')}>{t(p.ro,p.en)}</p>)}
+          {canGenerateExport&&!data.frozen&&report.state==='READY_FOR_ERP'&&
+            <div className="actions">
+              <button type="button" className="primary" disabled={busy||data.canExport!==true} onClick={()=>{
+                if(window.confirm(t('Generezi exportul ERP oficial? Decontul va trece în starea Exportat, nepostat.','Generate the official ERP export? The report will become Exported, not posted.')))
+                  change('/finance/reports/'+report.id+'/export',{version:report.version,reason});
+              }}>{t('Generează export', 'Generate export')}</button>
+            </div>}
           {!data.rows.length && (
             <p>
               {t(
@@ -438,20 +448,7 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
                   >
                     {t('Respinge previzualizarea', 'Reject posting preview')}
                   </button>
-                  {report.state === 'READY_FOR_ERP' && (
-                    <button
-                      className="primary"
-                      disabled={busy || data.issues.some((p: Any) => p.blocking)}
-                      onClick={() =>
-                        change('/finance/reports/' + report.id + '/export', {
-                          version: report.version,
-                          reason,
-                        })
-                      }
-                    >
-                      {t('Generează export', 'Generate export')}
-                    </button>
-                  )}
+
                 </div>
               </section>
             )}
@@ -486,7 +483,7 @@ function PostingGroup({t,label,rows}:Any){
     <WorkspacePager t={t} window={result} label={t('grupuri','groups')} onPage={Page}/>
   </details>;
 }
-export function PostingDashboard({ t, run, open }: Any) {
+export function PostingDashboard({ t, run, open, openWorklist }: Any) {
   const [data, D] = useState<Any | null>(null),
     [filter, F] = useState({
       from: new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10),
@@ -521,13 +518,13 @@ export function PostingDashboard({ t, run, open }: Any) {
   }, []);
   return (
     <section className="panel lm-data-view">
-      <h1>{t('Situație contabilă', 'Accounting overview')}</h1>
-      <p>
-        {t(
-          'Totalurile pe departament, furnizor și categorie numără fiecare cheltuială o singură dată și exclud exporturile anulate sau reversate.',
-          'Department, vendor and category totals count each expense once and exclude voided or reversed batches.',
-        )}
-      </p>
+      <div className="section-heading">
+        <h1>{t('Situație contabilă', 'Accounting overview')}</h1>
+        <div className="actions">
+          <button type="button" className="primary" onClick={openWorklist}>{t('Deconturi pentru export ERP','Reports for ERP export')}</button>
+          <a className="text-button" href="/api/finance/erp/example.xlsx">{t('Exemplu XLSX de test','Test XLSX example')}</a>
+        </div>
+      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -556,7 +553,7 @@ export function PostingDashboard({ t, run, open }: Any) {
             <select value={filter.state} onChange={(e) => F({ ...filter, state: e.target.value })}>
               <option value="">{t('Toate', 'All')}</option>
               {[
-                ['Exported', t('Nepostat', 'Not posted')],
+                ['Exported', t('Exportat · nepostat', 'Exported · not posted')],
                 ['Posted', t('Postat', 'Posted')],
                 ['Voided', t('Anulat', 'Voided')],
                 ['Reversed', t('Reversat', 'Reversed')],
@@ -632,7 +629,7 @@ export function PostingDashboard({ t, run, open }: Any) {
                       </td>
                       <td>{displayDate(b.at,t)}</td>
                       <td>
-                        {uiLabel('status',b.state,t)}
+                        {b.state==='Exported'?t('Exportat · nepostat','Exported · not posted'):b.state==='Posted'?t('Postat în ERP','Posted in ERP'):uiLabel('status',b.state,t)}
                       </td>
                       <td>{b.reference || '—'}</td>
                       <td>
@@ -642,9 +639,10 @@ export function PostingDashboard({ t, run, open }: Any) {
                         >
                           {t('Vezi rândurile salvate', 'View saved lines')}
                         </button>
-                        <a className="text-button" href={'/api/batches/' + b.id + '/xlsx'}>
-                          {t('Descarcă XLSX', 'Download XLSX')}
-                        </a>
+                        {b.combined&&<small className="lm-cell-line" title={b.fileName}>{b.fileName}</small>}
+                        {b.downloadAvailable!==false&&<a className="text-button" href={'/api/batches/' + b.id + '/xlsx'}>
+                          {b.combined?t('Descarcă Excel comun','Download shared Excel'):t('Descarcă XLSX', 'Download XLSX')}
+                        </a>}
                       </td>
                     </tr>
                   );

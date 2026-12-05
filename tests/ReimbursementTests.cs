@@ -85,7 +85,7 @@ public class ReimbursementTests
             var users=scope.ServiceProvider.GetRequiredService<UserManager<User>>();
             var db=scope.ServiceProvider.GetRequiredService<Db>();
             employeeId=(await users.FindByNameAsync("alice"))!.Id;
-            var reviewer=new User{UserName="payment-reviewer",Name="Payment reviewer",Email="payment-reviewer@example.invalid",ChangePassword=false};
+            var reviewer=new User{UserName="payment-reviewer",Worker="payment-reviewer",Name="Payment reviewer",Email="payment-reviewer@example.invalid",ChangePassword=false};
             Assert.True((await users.CreateAsync(reviewer,"Valid-test-Password1!")).Succeeded);
             Assert.True((await users.AddToRoleAsync(reviewer,"Finance")).Succeeded);
             var report=new Report{EmployeeId=employeeId,EmployeeName="alice",State=States.Posted,Revision=1,Purpose="Synthetic mixed reimbursement"};

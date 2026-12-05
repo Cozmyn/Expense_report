@@ -51,7 +51,7 @@ test('Administration directory is searchable, bilingual, responsive and does not
   expect(unexpected).toEqual([]);
 });
 
-test('Supplier assignment stays pinned across filters and remains committed even if refresh fails',async({page},info)=>{
+test('Supplier editor is isolated from filters and remains committed even if refresh fails',async({page},info)=>{
   const vendors=Array.from({length:32},(_,i)=>({id:'vendor-'+i,supplier:i===0?'Ștefan furnizor':'Synthetic supplier '+String(i).padStart(2,'0'),cui:String(100000+i),documentDate:'2026-01-03',state:'Pending'}));
   const history=Array.from({length:30},(_,i)=>({id:'account-'+i,cui:String(200000+i),account:'ERP-'+i,from:'2025-01-01',to:null}));
   let committed=false,failRefresh=false;
@@ -80,16 +80,16 @@ test('Supplier assignment stays pinned across filters and remains committed even
   await expect(editor).toContainText('Ștefan furnizor');
   await editor.getByLabel('Cont furnizor ERP',{exact:true}).fill('ERP-SYNTHETIC');
   await editor.getByLabel('Motiv',{exact:true}).fill('Synthetic mapping verified');
-  await list.getByRole('searchbox').fill('Synthetic supplier 31');
-  await expect(list.locator('tbody tr')).toHaveCount(1);
+  await expect(list).toHaveCount(0);
   await expect(editor.getByLabel('Cont furnizor ERP',{exact:true})).toHaveValue('ERP-SYNTHETIC');
-  await expect(list.getByRole('button',{name:'Asociază cont ERP',exact:true})).toBeDisabled();
   await page.screenshot({path:info.outputPath('step5-supplier-editor.png'),fullPage:true});
   page.once('dialog',dialog=>dialog.accept());
   await editor.getByRole('button',{name:'Asociază contul acestui furnizor',exact:true}).click();
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole('alert')).toContainText('asocierile sunt blocate');
   expect(mutations).toEqual([{path:'/api/finance/vendors/vendor-0/resolve',body:{account:'ERP-SYNTHETIC',from:'2026-01-03',reason:'Synthetic mapping verified'}}]);
+  await expect(list.locator('tbody tr')).toHaveCount(0);
+  await list.getByRole('searchbox').fill('Synthetic supplier 31');
   await expect(list.getByRole('button',{name:'Asociază cont ERP',exact:true})).toBeDisabled();
   failRefresh=false;
   await page.getByRole('button',{name:'Actualizează furnizorii',exact:true}).click();
@@ -117,6 +117,7 @@ test('Audit pagination does not change the applied export query; unapplied edits
   await page.goto('/audit');
   const table=page.getByRole('region',{name:'Rezultate audit',exact:true});
   await expect(table.locator('tbody tr')).toHaveCount(25);
+  await expect.poll(()=>table.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(2);
   await page.getByRole('button',{name:'Pagina următoare',exact:true}).click();
   await expect(table.locator('tbody tr')).toHaveCount(25);
   await page.getByRole('button',{name:'Pagina următoare',exact:true}).click();

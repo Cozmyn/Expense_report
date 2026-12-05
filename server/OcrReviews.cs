@@ -182,7 +182,39 @@ public static class OcrReviews
                 }
             }
         }
-        else if (editable && !await db.DocumentEvents.AnyAsync(e => e.DocumentId == document && e.Type == ReceiptCountReview.EventType))
+        else if (editable)
+        {
+            // A successful retry must be able to populate a previously empty
+            // single-page review slot, including an explicitly confirmed single
+            // counted slot. Never overwrite any entered value, draft, verified
+            // receipt, multi-receipt grouping, or human source selection.
+            var existing = await db.DocumentGroups.Where(g => g.BundleId == document).ToListAsync();
+            var active = existing.Where(Active).ToList();
+            var receiptMode = await db.ReportAttachments.Where(a => a.Id == document).Select(a => a.ReceiptMode).SingleAsync();
+            var confirmation = await ReceiptCountReview.Latest(db, document);
+            var allowed = receiptMode == "Single" && confirmation == null
+                || receiptMode == ReceiptCountReview.Mode && ReceiptCountReview.ValidCount(confirmation, existing) == 1;
+            var candidate = suggested.Candidates.Count == 1 ? suggested.Candidates[0] : null;
+            if (allowed && review.PageCount == 1 && result.Pages.Count == 1 && result.Pages[0].Error == null
+                && !result.Pages[0].BoundaryReview && result.Pages[0].DetectedRegions is not { Count: > 1 }
+                && candidate != null && !candidate.Warnings.Any(w => w.StartsWith("BOUNDARY_REVIEW:") || w.StartsWith("MULTIPLE_SECTIONS_SINGLE:"))
+                && active.Count == 1 && active[0].State == "ReviewRequired" && active[0].ExpenseId == null
+                && active[0].CorrectedExpense == null && active[0].VerifiedAt == null
+                && Serialization.Read<Dictionary<string, OcrField>>(active[0].Fields).Count == 0
+                && Serialization.Read<List<OcrTax>>(active[0].Taxes).Count == 0
+                && Regions(active[0]).SequenceEqual(new[] { new SourceRegion(1) })
+                && (candidate.Regions ?? candidate.Pages.Select(p => new SourceRegion(p)).ToList()).SequenceEqual(new[] { new SourceRegion(1) })
+                && candidate.Fields.Values.Any(field => !string.IsNullOrWhiteSpace(field.Value)))
+            {
+                var group = active[0];
+                group.Fields = Serialization.Write(candidate.Fields);
+                group.Taxes = Serialization.Write(candidate.Taxes);
+                group.Warnings = Serialization.Write(candidate.Warnings.Append(
+                    "Propuneri din recitirea OCR: verifică toate valorile pe original. / Suggestions from OCR retry: check every value against the original.").Distinct().ToList());
+                if (reportEntity != null) Reports.Touch(reportEntity);
+            }
+        }
+        if (!created && editable && !await db.DocumentEvents.AnyAsync(e => e.DocumentId == document && e.Type == ReceiptCountReview.EventType))
         {
             // Preserve later OCR attempts for audit, without adding slots after count confirmation.
             var existing = (await db.DocumentGroups.Where(g => g.BundleId == document).ToListAsync())
@@ -370,7 +402,7 @@ public static class OcrReviews
             missingCoveragePages = missingCoverage,
             pageVisibleGroupCounts = Enumerable.Range(1, review.PageCount)
                 .ToDictionary(p => p, p => VisibleGroupsOnPage(groups, p)),
-            pageStates = source.Pages.Select(p => new { p.Number, p.Error, p.BoundaryReview }),
+            pageStates = source.Pages.Select(p => new { p.Number, p.Error, p.BoundaryReview, p.FailureReason }),
             tombstones = groups.Where(g => !Active(g)).Select(g => new { g.Id, g.State }),
             unassignedPages = Unassigned(review, groups),
             dispositions = Serialization.Read<List<PageDisposition>>(review.Dispositions),

@@ -544,13 +544,13 @@ public class ReceiptEntryAndTextLearningTests
         await DemoData.Seed(db, users, "Local-demo-Test1!");
         var masterCount = await db.Masters.CountAsync();
         var userCount = await db.Users.CountAsync();
-        var employee = (await users.FindByNameAsync("demo_employee"))!;
-        var manager = (await users.FindByNameAsync("demo_manager"))!;
+        var employee = (await users.FindByNameAsync("DEMO-E001"))!;
+        var manager = (await users.FindByNameAsync("DEMO-M001"))!;
         var hash = employee.PasswordHash;
         await DemoData.Seed(db, users, "Changed-demo-Test2!");
         Assert.Equal(masterCount, await db.Masters.CountAsync());
         Assert.Equal(userCount, await db.Users.CountAsync());
-        Assert.Equal(hash, (await users.FindByNameAsync("demo_employee"))!.PasswordHash);
+        Assert.Equal(hash, (await users.FindByNameAsync("DEMO-E001"))!.PasswordHash);
         Assert.True(await users.IsInRoleAsync(employee, "Employee"));
         Assert.True(await users.IsInRoleAsync(manager, "Manager"));
         Assert.True(Rules.ValidCui(DemoData.SupplierCui));

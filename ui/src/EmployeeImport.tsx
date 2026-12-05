@@ -5,7 +5,8 @@ import { Button } from './components/ui/button';
 import { Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
+import { passwordProblems } from './formValidation.mjs';
 import { ImportProgress } from './ImportProgress';
 export default function EmployeeImport({ t, run, refresh }: any) {
   const [preview,P]=useState<any>(null),[reason,R]=useState(''),[password,Pass]=useState('');
@@ -25,8 +26,9 @@ export default function EmployeeImport({ t, run, refresh }: any) {
       catch(e){Failed(true);throw e;}finally{finish();}
     });
   };
-  const confirm=()=>{
-    if(!preview?.count||preview.errors.length||password.length<12||reason.trim().length<3||!start())return;
+  const confirm=(event:React.MouseEvent<HTMLButtonElement>)=>{
+    if(!preview?.count||preview.errors.length)return;
+    if(!validateFields(event.currentTarget.closest('section'),[{key:'password',message:passwordProblems(password,t)},{key:'reason',message:reason.trim().length<3?t('Motiv import: minimum 3 caractere.','Import reason: at least 3 characters.'):''}])||!start())return;
     run(async()=>{
       try{
         const result=await api('/admin/employee-import/confirm','POST',{rows:preview.rows,reason:reason.trim(),temporaryPassword:password});
@@ -63,15 +65,15 @@ export default function EmployeeImport({ t, run, refresh }: any) {
       </div>
       {!!preview.errors.length&&<><p role="alert" className="issue blocking">{t('Corectează toate erorile înainte de confirmare.','Correct all errors before confirming.')}</p>
         {preview.errors.slice(errorPage*pageSize,(errorPage+1)*pageSize).map((e:any)=><p key={e.row} className="issue blocking">{t('Rând','Row')} {e.row}: {importErrorMessage(e,t)}</p>)}{pager(errorPage,preview.errors.length,ErrorPage)}</>}
-      <div className="table-wrap"><table><thead><tr>{[t('Utilizator','Username'),t('Nume','Name'),t('E-mail','Email'),t('Cod Worker','Worker code'),t('Rol','Role'),t('Centru de cost','Cost centre'),t('Mod aprobare','Approval mode'),t('Manager fix','Fixed approver'),t('Manager organizațional','Organisational manager'),t('Activ','Active')].map(v=><th key={v}>{v}</th>)}</tr></thead>
-        <tbody>{preview.rows.slice(page*pageSize,(page+1)*pageSize).map((r:any)=><tr key={r.username}><td>{r.username}</td><td>{r.name}</td><td>{r.email}</td><td>{r.worker}</td><td>{roleLabel(r.role||'Employee',t)}</td><td>{r.costCenter||'—'}</td><td>{uiLabel('approvalMode',r.approvalMode||'CostCenter',t)}</td><td>{r.fixedApproverUsername||'—'}</td><td>{r.managerUsername||'—'}</td><td>{r.active?t('Da','Yes'):t('Nu','No')}</td></tr>)}</tbody>
+      <div className="table-wrap"><table><thead><tr>{[t('Cod Worker','Worker code'),t('Nume','Name'),t('E-mail','Email'),t('Rol','Role'),t('Centru de cost','Cost centre'),t('Mod aprobare','Approval mode'),t('Manager fix','Fixed approver'),t('Manager organizațional','Organisational manager'),t('Activ','Active')].map(v=><th key={v}>{v}</th>)}</tr></thead>
+        <tbody>{preview.rows.slice(page*pageSize,(page+1)*pageSize).map((r:any)=><tr key={r.worker}><td>{r.worker}</td><td>{r.name}</td><td>{r.email}</td><td>{roleLabel(r.role||'Employee',t)}</td><td>{r.costCenter||'—'}</td><td>{uiLabel('approvalMode',r.approvalMode||'CostCenter',t)}</td><td>{r.fixedApproverUsername||'—'}</td><td>{r.managerUsername||'—'}</td><td>{r.active?t('Da','Yes'):t('Nu','No')}</td></tr>)}</tbody>
       </table></div>{pager(page,preview.rows.length,Page)}
       {preview.count>0&&!preview.errors.length&&<>
-        <Field name={t('Parolă temporară pentru conturile importate','Temporary password for imported accounts')} note={t('Schimbarea este obligatorie la prima autentificare. Comunică parola prin canalul intern autorizat.','Change is mandatory at first sign-in. Communicate through your authorized internal channel.')}>
-          <Input type="password" autoComplete="new-password" minLength={12} value={password} disabled={busy} onChange={e=>Pass(e.target.value)}/>
+        <Field validationKey="password" name={t('Parolă temporară pentru conturile importate','Temporary password for imported accounts')} note={t('Schimbarea este obligatorie la prima autentificare. Comunică parola prin canalul intern autorizat.','Change is mandatory at first sign-in. Communicate through your authorized internal channel.')}>
+          <Input type="password" autoComplete="new-password" minLength={8} value={password} disabled={busy} onChange={e=>Pass(e.target.value)}/>
         </Field>
-        <Field name={t('Motiv import','Import reason')}><Input minLength={3} value={reason} disabled={busy} onChange={e=>R(e.target.value)}/></Field>
-        <Button type="button" className="primary" disabled={busy||password.length<12||reason.trim().length<3} onClick={confirm}>{t('Confirmă importul','Confirm import')}</Button>
+        <Field validationKey="reason" name={t('Motiv import','Import reason')}><Input minLength={3} value={reason} disabled={busy} onChange={e=>R(e.target.value)}/></Field>
+        <Button type="button" className="primary" disabled={busy} onClick={confirm}>{t('Confirmă importul','Confirm import')}</Button>
       </>}
     </>}
     {receipt!==null&&<div role="status" className="success">{t('Import finalizat','Import completed')}: <strong>{receipt}</strong> {t('conturi create','accounts created')}</div>}

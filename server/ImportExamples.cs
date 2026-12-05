@@ -13,17 +13,17 @@ public static class ImportExamples
         new(StringComparer.OrdinalIgnoreCase)
         {
             ["employees"] = (
-                ["username", "name", "email", "worker", "managerUsername", "active",
-                 "costCenter", "role", "approvalMode", "fixedApproverUsername"],
-                [["ana.popescu", "Ana Popescu", "ana.popescu@example.invalid", "EMP001", "manager.existent",
+                ["worker", "name", "email", "managerWorker", "active",
+                 "costCenter", "role", "approvalMode", "fixedApproverWorker"],
+                [["EMP001", "Ana Popescu", "ana.popescu@example.invalid", "MGR001",
                   "true", "CC100", "Employee", "CostCenter", ""],
-                 ["director.example", "Director Exemplu", "director@example.invalid", "EMP002",
-                  "", "true", "CC200", "Employee", "Fixed", "manager.existent"]]
+                 ["EMP002", "Director Exemplu", "director@example.invalid",
+                  "", "true", "CC200", "Employee", "Fixed", "MGR001"]]
             ),
             ["managers"] = (
-                ["username", "name", "email", "worker", "managerUsername", "active",
-                 "costCenter", "role", "approvalMode", "fixedApproverUsername"],
-                [["manager.existent", "Manager Exemplu", "manager@example.invalid", "MGR001",
+                ["worker", "name", "email", "managerWorker", "active",
+                 "costCenter", "role", "approvalMode", "fixedApproverWorker"],
+                [["MGR001", "Manager Exemplu", "manager@example.invalid",
                   "", "true", "CC100", "Manager", "CostCenter", ""]]
             ),
             ["costCenters"] = (
@@ -33,13 +33,13 @@ public static class ImportExamples
             ),
             ["cards"] = (
                 ["code", "nameRo", "nameEn", "lastFour", "issuer", "currency",
-                 "ownerUsername", "from", "to", "active"],
+                 "ownerWorker", "from", "to", "active"],
                 [["CARD001", "Card companie exemplu", "Example company card", "4321",
-                  "Banca Exemplu", "RON", "ana.popescu", "2026-01-01", "", "true"]]
+                  "Banca Exemplu", "RON", "EMP001", "2026-01-01", "", "true"]]
             ),
             ["cost-center-owners"] = (
-                ["costCenterCode", "managerUsername"],
-                [["CC100", "manager.existent"], ["CC200", "manager.existent"]]
+                ["costCenterCode", "managerWorker"],
+                [["CC100", "MGR001"], ["CC200", "MGR001"]]
             ),
             ["projects"] = (
                 ["code", "nameRo", "nameEn", "from", "to", "active", "json"],

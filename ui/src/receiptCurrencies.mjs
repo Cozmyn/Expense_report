@@ -1,5 +1,5 @@
 // Present the same list to every receipt editor, independently of OCR tools.
-const frequent = ['RON', 'EUR', 'USD', 'GBP', 'CHF', 'HUF', 'PLN', 'CZK', 'BGN', 'MDL', 'SEK', 'DKK', 'NOK', 'CAD', 'AUD', 'JPY'];
+const frequent = ['RON', 'EUR', 'DKK', 'SEK', 'MDL', 'TRY', 'USD', 'GBP', 'CHF', 'HUF', 'PLN', 'CZK', 'BGN', 'NOK', 'CAD', 'AUD', 'JPY'];
 const valid = code => typeof code === 'string' && /^[A-Z]{3}$/.test(code);
 const standard = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('currency') : [];
 

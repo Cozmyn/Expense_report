@@ -184,6 +184,54 @@ public class HttpTests
         Assert.Equal(1, (await alice.GetFromJsonAsync<JsonElement>("/api/reports")).GetArrayLength());
     }
 
+    [Theory]
+    [InlineData(null, "Lant00001")]
+    [InlineData("Lant00001", "Lant00002")]
+    [InlineData("Lant99999", "Lant100000")]
+    public void ReportNumbersUseConsecutiveLantFormat(string? last, string expected)
+        => Assert.Equal(expected, Reports.NextReportNumber(last));
+
+    [Fact]
+    public async Task ReportNumbersAreGlobalAndIdempotentAcrossEmployees()
+    {
+        await using var factory = new Factory();
+        await factory.Seed();
+        using var alice = await Login(factory, "alice");
+        using var bob = await Login(factory, "bob");
+        alice.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        bob.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var first = await alice.PostAsJsonAsync("/api/reports", new { purpose = "First" });
+        var second = await bob.PostAsJsonAsync("/api/reports", new { purpose = "Second" });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal("Lant00001", (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetString());
+        Assert.Equal("Lant00002", (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetString());
+        var replay = await alice.PostAsJsonAsync("/api/reports", new { purpose = "First" });
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await replay.Content.ReadAsStringAsync());
+
+        // Both workers can request a number at once. If serialization rejects
+        // one request, retry that exact operation with its original key.
+        foreach (var client in new[] { alice, bob })
+        {
+            client.DefaultRequestHeaders.Remove("Idempotency-Key");
+            client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        }
+        var parallel = await Task.WhenAll(
+            alice.PostAsJsonAsync("/api/reports", new { purpose = "Third" }),
+            bob.PostAsJsonAsync("/api/reports", new { purpose = "Fourth" }));
+        if (parallel[0].StatusCode == HttpStatusCode.Conflict)
+            parallel[0] = await alice.PostAsJsonAsync("/api/reports", new { purpose = "Third" });
+        if (parallel[1].StatusCode == HttpStatusCode.Conflict)
+            parallel[1] = await bob.PostAsJsonAsync("/api/reports", new { purpose = "Fourth" });
+        var numbers = new List<string>();
+        foreach (var result in parallel)
+        {
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            numbers.Add((await result.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetString()!);
+        }
+        Assert.Equal(new[] { "Lant00003", "Lant00004" }, numbers.OrderBy(x => x));
+    }
+
     [Fact]
     public async Task ReportHeaderRequiresPurposePaymentAndCostCentreBeforeConfirmationOrSubmission()
     {
@@ -559,7 +607,7 @@ public class HttpTests
         client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
         var result = await client.PostAsJsonAsync(
             "/api/auth/login",
-            new { username, password = "Valid-test-Password1!" }
+            new { worker = username, password = "Valid-test-Password1!" }
         );
         Assert.Equal(HttpStatusCode.OK, result.StatusCode);
         csrf = await client.GetFromJsonAsync<JsonElement>("/api/auth/csrf");
