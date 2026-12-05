@@ -735,7 +735,7 @@ function App() {
             </p>}
           </div>}
           {navGroups.map((group) => {
-            const items = nav.filter(([id]) => group.ids.includes(id));
+            const items = nav.filter(([id]: any) => group.ids.includes(id));
             if (!items.length) return null;
             return (
               <div className="nav-group" key={group.title}>

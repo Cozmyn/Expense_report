@@ -241,6 +241,7 @@ export const vocabulary = {
       "Data unavailable"
     ]
   },
+  navigationSearchAliases:{'notification-rules':['notificări','notifications']},
   tableDensity:{compact:['Tabele compacte','Compact tables'],scroll:['Tabel cu derulare','Scrollable table']},
   status:{
     DRAFT:['Ciornă','Draft'], MANAGER_REVIEW:['La manager','Manager review'], REJECTED:['Respins','Rejected'],

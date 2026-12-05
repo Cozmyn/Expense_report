@@ -39,3 +39,7 @@ Clickuri: destinație directă 1; destinație din hub 2 de la meniul deschis (fa
 ## Release / blocaje
 
 La începutul implementării, #70 avea trei browser-workflows eșuate (2–182 pixeli, inclusiv OCR), #71 și #72 aveau verificări în curs. La cererea de finalizare, pregătim candidatul 3B pe un branch derivat, **fără a modifica #72**: dovada pe meniul vechi trebuie obținută în acel PR înainte de acceptarea 3B. Nicio schimbare de prag, niciun merge automat. CI verde pentru pașii 1/2/3A, review vizual individual pentru 2 și 3B și toate testele candidatului verde sunt porți obligatorii. Pasul 4 rămâne blocat până la acceptarea Pasului 3.
+
+## Primele rezultate CI și remediere
+
+Pe `5c49fc37955ff6ec2ac86e560edf4bf5d0807969`, joburile SQLite și PostgreSQL au raportat aceleași două eșecuri unitare: `layout slots are presentational and retain the original app-owned navigation` (regex-ul verifică adnotarea existentă a filtrului pe grup) și `hub groups retain all destinations, bilingual search aliases and exact role boundaries` (pluralul „notificări” nu includea regulile de notificare). Remediere: păstrăm filtrul real din App cu adnotarea originală și adăugăm aliasul bilingv „notificări / notifications” prin i18n. Niciun test nu este modificat. Revalidarea CI pe noul SHA este obligatorie.

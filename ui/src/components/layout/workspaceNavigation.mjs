@@ -201,7 +201,7 @@ export function buildNavigation(roles) {
   const allEntries = [
     ...legacyRoots.map(entry=>({...entry,searchLabel:[...entry.label,...hubLabel(entry)].join(' ')})),
     ...dedicated.map(entry=>({id:entry.id,icon:'ArrowUpRight',
-      label:workspaceDestinationLabel(entry),searchLabel:[...entry.label,...workspaceDestinationLabel(entry)].join(' ')})),
+      label:workspaceDestinationLabel(entry),searchLabel:[...entry.label,...workspaceDestinationLabel(entry),...(vocabulary.navigationSearchAliases[entry.id]||[])].join(' ')})),
   ];
   const roots = legacyRoots.filter(entry=>{
     const hub=workspaceHub(entry.id,roles);
