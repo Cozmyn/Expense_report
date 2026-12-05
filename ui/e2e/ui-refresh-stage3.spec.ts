@@ -19,6 +19,8 @@ const cases=[
   {id:'finance-menu',scenario:menu(financeUser),oldCount:10,newIds:['dashboard','reports','reporting','profile','finance']},
   {id:'admin-menu',scenario:menu(adminUser),oldCount:17,newIds:['dashboard','reports','reporting','profile','administration']},
   {id:'auditor-menu',scenario:menu(auditorUser),oldCount:6,newIds:['dashboard','reports','reporting','profile','finance-overview']},
+  {id:'combined-menu',scenario:menu({...adminUser,roles:['Finance','Admin']}),oldCount:21,
+    newIds:['dashboard','reports','reporting','profile','finance','administration']},
   {id:'admin-search',scenario:{...menu(adminUser),action:'menu-search'},oldCount:1,newIds:['assignments']},
   {id:'finance-hub',scenario:visualScreens.finance,oldCount:10,newIds:['dashboard','reports','reporting','profile','finance'],
     expectedHub:['finance','finance-suppliers','cards','card-exceptions','posting','finance-overview','audit'],groups:5},
@@ -62,13 +64,27 @@ test.describe('stage 3 independent navigation evidence',()=>{
         const diff=await comparePixels(browser,a.buffer,b.buffer);
         const approval=gate.approvedVisualChanges[key];
         const limit=approval?.maxChangedRatio??0;
+        const menuCase=item.id.endsWith('-menu')||item.id==='admin-search';
+        const menuMeasurement=menuCase?{
+          before:a.state.visiblePrimaryIds.length,after:b.state.visiblePrimaryIds.length,
+          reduction:a.state.visiblePrimaryIds.length
+            ?1-b.state.visiblePrimaryIds.length/a.state.visiblePrimaryIds.length:null,
+        }:null;
         results.push({key,limit,...diff,beforeSha256:sha256(a.buffer),afterSha256:sha256(b.buffer),
-          beforeState:a.state,afterState:b.state});
+          beforeState:a.state,afterState:b.state,menuMeasurement});
         writeFileSync(info.outputPath('stage3-hubs-results.json'),JSON.stringify({stage:3,referenceCommit:builds.referenceCommit,candidateCommit,results},null,2));
         expect(b.path,key+' exact route').toBe(a.path);
         expect(b.calls,key+' API method URL body and multiplicity').toEqual(a.calls);
         expect(a.state.primaryIds,key+' old visible menu contract').toHaveLength(item.oldCount);
         expect([...b.state.primaryIds].sort(),key+' actual rail destinations').toEqual([...item.newIds].sort());
+        if(menuCase){
+          expect([...a.state.visiblePrimaryIds].sort(),key+' no hidden reference rail entries').toEqual([...a.state.primaryIds].sort());
+          expect([...b.state.visiblePrimaryIds].sort(),key+' no hidden candidate rail entries').toEqual([...b.state.primaryIds].sort());
+          expect(menuMeasurement?.before,key+' displayed reference menu count').toBe(item.oldCount);
+          expect(menuMeasurement?.after,key+' displayed candidate menu count').toBe(item.newIds.length);
+          if(item.id==='combined-menu')
+            expect(menuMeasurement?.reduction,key+' measured combined role reduction').toBeGreaterThanOrEqual(.4);
+        }
         const allowed=expectedPages(item.scenario.user.roles);
         expect([...b.state.primaryIds,...b.state.hubIds].filter(id=>!allowed.includes(id))).toEqual([]);
         expect(b.state.breadcrumbCurrent,key+' semantic current-page breadcrumb').toBeTruthy();

@@ -197,7 +197,17 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
       const box=main?.getBoundingClientRect(),parent=workspace?.getBoundingClientRect();
       const primary=document.querySelector('#primary-navigation');
       const ids=nodes=>Array.from(nodes).map(node=>node.getAttribute('data-nav-id')).filter(Boolean);
-      const primaryIds=ids(primary?.querySelectorAll('[data-nav-id]')||[]);
+      const primaryNodes=Array.from(primary?.querySelectorAll('[data-nav-id]')||[]);
+      // Keep the full DOM registry for permission/duplicate checks, and
+      // separately count displayed controls when the menu is actually open.
+      // Scrolled entries still count; hidden or transparent entries do not.
+      const primaryIds=ids(primaryNodes);
+      const visiblePrimaryIds=ids(primaryNodes.filter(node=>{
+        const rect=node.getBoundingClientRect();
+        return rect.width>0&&rect.height>0&&node.checkVisibility({
+          checkOpacity:true,checkVisibilityCSS:true,
+        });
+      }));
       const hubIds=ids(document.querySelectorAll('.lm-workspace-context [data-nav-id],.lm-admin-directory [data-nav-id]'));
       const crumb=document.querySelector('.lm-breadcrumb-trail [aria-current="page"]');
       const visibleTargets=Array.from(document.querySelectorAll(
@@ -210,7 +220,7 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
       return {theme:el.dataset.theme,language:el.lang,scrollWidth:document.documentElement.scrollWidth,
         viewport:[innerWidth,innerHeight],mainWidth:box?.width??null,workspaceWidth:parent?.width??null,
         centerError:box&&parent?Math.abs((box.left-parent.left)-(parent.right-box.right)):null,
-        mainMaxWidth:main?getComputedStyle(main).maxWidth:null,primaryIds,hubIds,
+        mainMaxWidth:main?getComputedStyle(main).maxWidth:null,primaryIds,visiblePrimaryIds,hubIds,
         breadcrumbCurrent:crumb?.textContent?.trim()??null,
         hubGroups:Array.from(document.querySelectorAll('.lm-hub-section')).map(group=>group.getAttribute('aria-label')),
         visibleTargets};
