@@ -474,6 +474,7 @@ public class Pdf04PostingTests
             var auditor = new User
             {
                 UserName = "auditor",
+                Worker = "auditor",
                 Name = "Auditor",
                 Email = "auditor@example.invalid",
                 ChangePassword = false,

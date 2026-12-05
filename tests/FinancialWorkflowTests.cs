@@ -138,7 +138,7 @@ public class FinancialWorkflowTests
             var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<User>>();
             employeeId = (await users.FindByNameAsync("alice"))!.Id;
             managerId = (await users.FindByNameAsync("manager"))!.Id;
-            var other = new User { UserName = "secondmanager", Email = "secondmanager@example.invalid", Name = "Second manager", Worker = "M2", ChangePassword = false };
+            var other = new User { UserName = "secondmanager", Email = "secondmanager@example.invalid", Name = "Second manager", Worker = "secondmanager", ChangePassword = false };
             var created = await users.CreateAsync(other, "Valid-test-Password1!");
             Assert.True(created.Succeeded, string.Join(",", created.Errors.Select(e => e.Code)));
             Assert.True((await users.AddToRoleAsync(other, "Manager")).Succeeded);
