@@ -179,6 +179,9 @@ test('Finance details and active filters preserve cross-page ERP eligibility and
   await page.screenshot({path:info.outputPath('compact-finance-dark.png'),fullPage:true});
   await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
   await page.locator('[data-worklist="erp"]').click();
+  await expect(page.getByRole('link',{name:'Exemplu XLSX de test',exact:true})).toHaveAttribute('href','/api/finance/erp/example.xlsx');
+  await expect(page.getByRole('button',{name:'De exportat · 35',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Exportate · nepostate · 0',exact:true})).toBeVisible();
   const table=page.locator('.finance-focus-table');
   await expect(table.locator('tbody tr')).toHaveCount(30);
   await expect.poll(()=>table.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(2);

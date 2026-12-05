@@ -155,8 +155,8 @@ function ExportBatchRow({ batch, report, me, t, run, refresh, load }: Any) {
   const status = batch.state === 'Posted'
     ? t('Postat în ERP', 'Posted in ERP')
     : batch.state === 'Exported'
-      ? t('Export generat', 'Export generated')
-      : batch.state;
+      ? t('Exportat · nepostat', 'Exported · not posted')
+      : batch.state==='Voided'?t('Anulat','Voided'):batch.state==='Reversed'?t('Reversat','Reversed'):batch.state;
 
   const execute = async (action: string, body: Any, question: string) => {
     if (saving || !window.confirm(question)) return;
@@ -185,7 +185,7 @@ function ExportBatchRow({ batch, report, me, t, run, refresh, load }: Any) {
   return (
     <article className="batch">
       <strong>{t('Ciclul', 'Cycle')} {batch.cycle} · {status}</strong>
-      <small>{t('Identificator export: ', 'Export ID: ')}{batch.id}</small>
+      <small>{batch.at?displayDateTime(batch.at,t):''}{batch.reference?' · '+batch.reference:''}</small>
       <a className="text-button" href={'/api/batches/' + batch.id + '/xlsx'}>
         <Download size={15} aria-hidden="true" />
         {t('Descarcă XLSX', 'Download XLSX')}

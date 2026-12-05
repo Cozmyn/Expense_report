@@ -987,7 +987,7 @@ function App() {
           {page !== 'forbidden' && page !== 'not-found' && <WorkspaceContextNav t={t} roles={me.roles} page={page} onNavigate={P}/>}
           {page === 'administration' && <AdministrationDirectory t={t} roles={me.roles} onNavigate={P}/>}
           {page === 'posting' && role('Finance') && (
-            <PostingDashboard t={t} run={run} open={open} />
+            <PostingDashboard t={t} run={run} open={(id:string)=>openFinance(id,false,'erp')} openWorklist={()=>{FinanceQueueView('erp');P('finance');}} />
           )}
           {page === 'finance-settings' && role('Admin') && <FinanceSettingsDirectory t={t} roles={me.roles} onNavigate={P}/>}
           {page === 'finance-currency' && role('Admin') && <>
@@ -1166,7 +1166,7 @@ function App() {
                   <FinanceWorklist key={me.id} t={t} open={(id:string,tab:AppRoute['tab'])=>openFinance(id,false,tab)}
                     edit={(id:string)=>openFinance(id,true)} masters={masters} label={label}
                     view={financeQueueView} onView={FinanceQueueView}
-                    openOverview={()=>P('finance-overview')} />
+                    openOverview={()=>P('finance-overview')} openHistory={()=>P('posting')} />
                   {/* Supplier operations have a separate permission-gated destination. */}
                 </>
               )}
@@ -2370,6 +2370,8 @@ function ReportDetail({
             t={t}
             run={run}
             finance={finance && !selfFinance && financeContextEdit}
+            canDownloadTest={finance}
+            canGenerateExport={finance && !selfFinance && !own}
             refresh={refresh}
             busy={busy}
             change={change}

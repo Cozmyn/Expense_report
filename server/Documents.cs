@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decont;
 
+public record ErpArchiveRequest(Guid[] BatchIds);
+
 public static class Documents
 {
     private const long MaximumPackBytes = 128L * 1024 * 1024;
@@ -64,6 +66,85 @@ public static class Documents
                     await PostingWorkflow.Preview(id, db, svc, posting, c)
             )
             .RequireAuthorization(p => p.RequireRole("Finance", "Auditor"));
+        api.MapGet("/finance/erp/example.xlsx", () => Results.File(
+                ErpExampleWorkbook(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "TEST-NEIMPORTA-ERP-exemplu.xlsx"))
+            .RequireAuthorization(p => p.RequireRole("Finance"));
+        api.MapGet("/reports/{id:guid}/erp-preview/xlsx",
+            async (Guid id, long version, string fingerprint, Db db, Reports svc, Posting engine, HttpContext c) =>
+            {
+                var report = await svc.Get(id, c.User);
+                Guard.Require(report.State is States.Finance or States.Ready && report.Version == version,
+                    "posting_stale", "Reîncarcă previzualizarea Finance înainte de test.", "Reload the Finance preview before testing.", 409);
+                Guard.Require(!await db.Batches.AnyAsync(b => b.ReportId == id && (b.State == "Exported" || b.State == "Posted")),
+                    "export_conflict", "Există deja un export salvat. Descarcă originalul.", "A saved export already exists. Download the original.", 409);
+                var (issues, result) = await PostingWorkflow.BuildPreview(report, db, svc, engine);
+                Guard.Require(result != null && result.Rows.Count > 0 && !issues.Any(p => p.Blocking)
+                    && result.Fingerprint == fingerprint, "posting_stale",
+                    "Previzualizarea s-a modificat sau conține erori. Reîncarcă înainte de test.",
+                    "Preview changed or has blocking issues. Reload before testing.", 409);
+                var bytes = Workbook(result!.Rows);
+                svc.Log(c.User, report.Id, "Report", "ERPPreviewDownloaded", after: new { report.Version, result.Fingerprint });
+                await db.SaveChangesAsync(c.RequestAborted);
+                var name = new string(report.Number.Where(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_').Take(100).ToArray());
+                return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "TEST-NEIMPORTA-" + name + ".xlsx");
+            }).RequireAuthorization(p => p.RequireRole("Finance"));
+        api.MapPost("/finance/exports/download",
+            async (ErpArchiveRequest input, Db db, Reports svc, IStore store, HttpContext c) =>
+            {
+                Guard.Require(input.BatchIds != null && input.BatchIds.Length is > 0 and <= 500
+                    && input.BatchIds.Distinct().Count() == input.BatchIds.Length, "selection",
+                    "Selectează între 1 și 500 de exporturi distincte.", "Select 1 to 500 distinct exports.");
+                var batches = await db.Batches.Where(b => input.BatchIds!.Contains(b.Id)).ToListAsync(c.RequestAborted);
+                Guard.Require(batches.Count == input.BatchIds!.Length && batches.All(b => b.State is "Exported" or "Posted"),
+                    "export_conflict", "Selecția include exporturi indisponibile sau anulate.", "Selection contains unavailable or cancelled exports.", 409);
+                Guard.Require(await PackSlots.WaitAsync(TimeSpan.FromSeconds(15), c.RequestAborted), "pack_busy",
+                    "Prea multe arhive simultane. Reîncearcă.", "Too many concurrent archives. Retry.", 429);
+                FileStream? output = null;
+                try
+                {
+                    output = new FileStream(Path.Combine(Path.GetTempPath(), "decont-erp-" + Guid.NewGuid().ToString("N") + ".zip"),
+                        new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite,
+                            Share = FileShare.None, Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose });
+                    long total = 0;
+                    var masters = await db.Masters.ToListAsync(c.RequestAborted);
+                    using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
+                    {
+                        var index = 0;
+                        foreach (var id in input.BatchIds)
+                        {
+                            var batch = batches.Single(b => b.Id == id);
+                            var report = await svc.Get(batch.ReportId, c.User);
+                            Guard.Require(batch.Hash == Serialization.Hash(batch.Rows), "integrity",
+                                "Integritatea exportului este invalidă.", "Batch integrity check failed.");
+                            var bytes = await store.Get(batch.Key, c.RequestAborted);
+                            Guard.Require(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)) == batch.FileHash,
+                                "integrity", "Integritatea fișierului este invalidă.", "File integrity check failed.");
+                            total += bytes.Length;
+                            Guard.Require(total <= MaximumPackBytes, "pack_limit", "Arhiva depășește limita de 128 MB.",
+                                "Archive exceeds the 128 MB limit.", 413);
+                            var original = string.IsNullOrEmpty(batch.FileName) ? Filename(batch, report, masters) : batch.FileName;
+                            var safe = new string(original.Where(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.').Take(170).ToArray());
+                            if (!safe.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) safe += ".xlsx";
+                            var entry = zip.CreateEntry((++index).ToString("D3") + "-" + safe, CompressionLevel.NoCompression);
+                            await using var target = entry.Open();
+                            await target.WriteAsync(bytes, c.RequestAborted);
+                            svc.Log(c.User, batch.ReportId, batch.Id.ToString(), "BatchDownloaded", after: batch.Hash);
+                        }
+                    }
+                    output.Position = 0;
+                    await db.SaveChangesAsync(c.RequestAborted);
+                    var response = Results.File((Stream)output, "application/zip", "Exporturi-ERP-" + DateTime.UtcNow.ToString("yyyyMMdd") + ".zip");
+                    output = null;
+                    return response;
+                }
+                finally
+                {
+                    if (output != null) await output.DisposeAsync();
+                    PackSlots.Release();
+                }
+            }).RequireAuthorization(p => p.RequireRole("Finance"));
         api.MapGet(
                 "/batches/{id:guid}/xlsx",
                 async (Guid id, Db db, Reports svc, IStore store, HttpContext c) =>
@@ -300,6 +381,14 @@ public static class Documents
         );
         return (filename == "" ? "Import-" + batch.Id : filename.Replace(".xlsx", "")) + ".xlsx";
     }
+
+    // Deliberately non-production values. Demonstrates the exact Import A:X
+    // writer without accepting a posting, creating a batch or touching reports.
+    public static byte[] ErpExampleWorkbook() => Workbook([
+        ["", "Ledger", "TEST-GL", "", "TEST-CC", "", "", "TEST-LOCAL", "", "", "SUB", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "100.00", "", "", "VDOM", "G21", "", "", "", "", "", ""],
+        ["", "Vendor", "TEST-VENDOR", "", "", "", "", "", "", "", "", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "", "100.00", "", "", "", "", "", "TEST-ERP-001", "2026-01-01", "", ""],
+        ["", "Ledger", "TEST-CLEAR", "", "TEST-CC", "", "", "TEST-CLEAR-LOCAL", "", "", "", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "", "121.00", "", "", "", "Vendor", "TEST-VENDOR", "", "", "", ""]
+    ]);
 
     public static byte[] Workbook(List<string[]> rows)
     {

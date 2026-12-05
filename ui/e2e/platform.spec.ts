@@ -877,7 +877,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   // must not fall through to the employee workspace or its edit permissions.
   const ownReport = await mutation(fin, '/api/reports', {purpose:'Own Finance correction '+suffix});
   await financePage.getByRole('button',{name:'Înapoi la Finance',exact:true}).click();
-  await financePage.getByRole('button',{name:/În așteptare/}).click();
+  await financePage.getByRole('button',{name:/Așteptare \/ ciorne/i}).click();
   const ownRow=financePage.locator('.finance-ledger tbody tr').filter({hasText:ownReport.purpose}).first();
   await ownRow.locator('.report-link').click();
   await expect(financePage).toHaveURL(new RegExp('/finance/reports/'+ownReport.id+'$'));

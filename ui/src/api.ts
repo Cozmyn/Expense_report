@@ -7,7 +7,7 @@ let token = '';
 const unresolvedMutations = new Map<string, { key: string; until: number }>();
 const mutationLifetimeMs = 24 * 60 * 60 * 1000;
 const operationPrefix = 'decont.operation.';
-export type ApiOptions = { operationId?: string; signal?: AbortSignal };
+export type ApiOptions = { operationId?: string; signal?: AbortSignal; responseType?: 'blob' };
 export function newOperationId(): string { return crypto.randomUUID(); }
 
 function persistedOperation(signature: string): { key: string; until: number } | null {
@@ -153,7 +153,7 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown,
     throw problemError(p,response.status);
   }
   let result:T;
-  try { result = response.status === 204 ? (undefined as T) : parseFinancialJson(await response.text()); }
+  try { result = response.status === 204 ? (undefined as T) : options.responseType==='blob' ? await response.blob() as T : parseFinancialJson(await response.text()); }
   catch { throw problemError(null,503); }
   if (operation?.signature) releaseOperation(operation.signature);
   if (['/auth/login', '/auth/logout', '/auth/change-password'].includes(path)) token = '';

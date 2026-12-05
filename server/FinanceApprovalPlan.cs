@@ -155,12 +155,13 @@ public static class FinanceApprovalPlan
             var ids=reports.Select(r=>r.Id).ToList();
             var batches=await db.Batches.AsNoTracking()
                 .Where(b=>ids.Contains(b.ReportId) && (b.State=="Exported" || b.State=="Posted"))
-                .Select(b=>new {b.ReportId,b.State,b.Revision,b.Cycle,b.Reference,b.PostedAt}).ToListAsync();
+                .Select(b=>new {b.Id,b.ReportId,b.State,b.Revision,b.Cycle,b.Reference,b.PostedAt,b.At,b.FileName}).ToListAsync();
             var activeBatches=batches.Select(b=>b.ReportId).ToHashSet();
             var paymentStates=await db.PaymentItems.AsNoTracking().Where(p=>ids.Contains(p.ReportId)&&p.State!="Cancelled"&&p.State!="Released")
                 .ToDictionaryAsync(p=>p.ReportId,p=>p.State);
             var externalPaid=(await db.Audits.AsNoTracking().Where(a=>a.ReportId!=null&&ids.Contains(a.ReportId.Value)&&a.Action=="ExternalPaymentConfirmed").Select(a=>a.ReportId!.Value).Distinct().ToListAsync()).ToHashSet();
             var postedBatches=batches.Where(b=>b.State=="Posted").ToLookup(b=>b.ReportId);
+            var activeExports=batches.ToLookup(b=>b.ReportId);
             var users=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.Name);
             var approvals=(await db.Decisions.AsNoTracking().Where(d=>ids.Contains(d.ReportId) && d.Action=="approve")
                 .ToListAsync()).ToLookup(d=>d.ReportId);
@@ -177,6 +178,8 @@ public static class FinanceApprovalPlan
                 DateTime? closedAt=r.State==States.Closed?closures[r.Id].Select(a=>(DateTime?)a.At).Max():null;
                 var posted=postedBatches[r.Id].Where(b=>b.Revision==r.Revision)
                     .OrderByDescending(b=>b.Cycle).FirstOrDefault();
+                var currentExport=activeExports[r.Id].Where(b=>b.Revision==r.Revision)
+                    .OrderByDescending(b=>b.Cycle).FirstOrDefault();
                 var personal=Amount(lines,"Personal");
                 // ERP posting is not proof of bank payment. This flag identifies
                 // only a current, posted, positive employee reimbursement for review.
@@ -187,6 +190,9 @@ public static class FinanceApprovalPlan
                     employeeName=users.GetValueOrDefault(r.EmployeeId)??r.EmployeeName,
                     r.State,r.Version,r.Created,r.Updated,closedAt,
                     postedAt=posted?.PostedAt,erpReference=posted?.Reference,
+                    erpState=currentExport?.State??(r.State==States.Ready?"Ready":"NotExported"),
+                    erpBatchId=currentExport?.Id,erpExportedAt=currentExport?.At,
+                    erpCycle=currentExport?.Cycle,erpFileName=currentExport?.FileName,
                     paymentCandidate=paymentCandidate && paymentStates.GetValueOrDefault(r.Id)!="Paid",
                     paymentState=paymentStates.GetValueOrDefault(r.Id)??(r.State==States.Closed&&externalPaid.Contains(r.Id)?"ExternalPaid":null),
                     canEdit=States.FinanceCanCorrect(r.State) && !activeBatches.Contains(r.Id),

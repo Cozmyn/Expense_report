@@ -463,6 +463,70 @@ public class Pdf04PostingTests
     }
 
     [Fact]
+    public async Task TestWorkbookIsReadOnlyAndMatchesOfficialExportAndArchive()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (id, version) = await Ready(f);
+        var finance = await Login(f, "finance");
+        var preview = await finance.GetFromJsonAsync<JsonElement>($"/api/reports/{id}/erp-preview");
+        Assert.True(preview.GetProperty("canExport").GetBoolean());
+        var fingerprint = preview.GetProperty("fingerprint").GetString();
+        var testPath = $"/api/reports/{id}/erp-preview/xlsx?version={version}&fingerprint={fingerprint}";
+        var testResponse = await finance.GetAsync(testPath);
+        Assert.Equal(HttpStatusCode.OK, testResponse.StatusCode);
+        Assert.Contains("TEST-NEIMPORTA-", testResponse.Content.Headers.ContentDisposition!.ToString());
+        var testBytes = await testResponse.Content.ReadAsByteArrayAsync();
+        using var testBook = new XLWorkbook(new MemoryStream(testBytes));
+        var testSheet = testBook.Worksheet("Import");
+        Assert.Equal(24, testSheet.LastColumnUsed()!.ColumnNumber());
+        Assert.Equal(100m, testSheet.Cell(2, 14).GetValue<decimal>());
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            Assert.Empty(await db.Batches.ToListAsync());
+            Assert.Empty(await db.PostingLines.ToListAsync());
+            var unchanged = await db.Reports.SingleAsync(r => r.Id == id);
+            Assert.Equal(version, unchanged.Version);
+            Assert.Equal(States.Ready, unchanged.State);
+        }
+        var employee = await Login(f, "alice");
+        Assert.Equal(HttpStatusCode.Forbidden, (await employee.GetAsync(testPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await employee.GetAsync("/api/finance/erp/example.xlsx")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await finance.GetAsync(testPath.Replace(fingerprint!, "stale"))).StatusCode);
+        var demo = await finance.GetByteArrayAsync("/api/finance/erp/example.xlsx");
+        using var demoBook = new XLWorkbook(new MemoryStream(demo));
+        Assert.Equal("TEST-GL", demoBook.Worksheet("Import").Cell(2, 3).GetString());
+        var export = await Send(finance, "/api/finance/exports/selected", new ErpExportSelection([new(id, version)], true));
+        var batch = export.GetProperty("results")[0].GetProperty("batchId").GetGuid();
+        var official = await finance.GetByteArrayAsync($"/api/batches/{batch}/xlsx");
+        using var officialBook = new XLWorkbook(new MemoryStream(official));
+        for (int row = 1; row <= testSheet.LastRowUsed()!.RowNumber(); row++)
+        for (int col = 1; col <= 24; col++)
+            Assert.Equal(testSheet.Cell(row, col).Value, officialBook.Worksheet("Import").Cell(row, col).Value);
+        var worklist = await finance.GetFromJsonAsync<JsonElement>("/api/finance/workspace");
+        var item = worklist.EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == id);
+        Assert.Equal("Exported", item.GetProperty("erpState").GetString());
+        Assert.Equal(batch, item.GetProperty("erpBatchId").GetGuid());
+        Assert.False(item.GetProperty("canExport").GetBoolean());
+        finance.DefaultRequestHeaders.Remove("Idempotency-Key");
+        finance.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var archiveResponse = await finance.PostAsJsonAsync("/api/finance/exports/download", new ErpArchiveRequest([batch]));
+        Assert.Equal(HttpStatusCode.OK, archiveResponse.StatusCode);
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await archiveResponse.Content.ReadAsByteArrayAsync()));
+        var entry = Assert.Single(zip.Entries);
+        Assert.EndsWith(".xlsx", entry.Name);
+        using var extracted = new MemoryStream();
+        using (var stream = entry.Open()) await stream.CopyToAsync(extracted);
+        Assert.Equal(official, extracted.ToArray());
+        using var finalScope = f.Services.CreateScope();
+        var finalDb = finalScope.ServiceProvider.GetRequiredService<Db>();
+        Assert.Single(await finalDb.Batches.ToListAsync());
+        Assert.Equal(States.Exported, (await finalDb.Reports.SingleAsync(r => r.Id == id)).State);
+    }
+
+    [Fact]
     public async Task AuditorCanSeeOriginalButCannotDownloadAnyAccountingExcel()
     {
         await using var f = new Factory();
@@ -493,6 +557,7 @@ public class Pdf04PostingTests
             (await audit.GetAsync($"/api/reports/{id}/accounting-details")).StatusCode
         );
         Assert.Equal(HttpStatusCode.OK, (await audit.GetAsync($"/api/reports/{id}/erp-preview")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await audit.GetAsync($"/api/reports/{id}/erp-preview/xlsx?version={version}&fingerprint=test")).StatusCode);
         Guid evidence;
         using (var scope = f.Services.CreateScope())
             evidence = (await scope.ServiceProvider.GetRequiredService<Db>().Evidence.SingleAsync()).Id;
