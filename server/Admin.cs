@@ -103,13 +103,17 @@ public static class Admin
                         Guard.Require(!string.IsNullOrWhiteSpace(i.Name), "user_name", "Nume complet: completează numele.", "Full name: enter the name.");
                         Guard.Require(System.Net.Mail.MailAddress.TryCreate(i.Email, out _), "user_email", "E-mail: introdu o adresă validă.", "Email: enter a valid address.");
                         Guard.Require(!string.IsNullOrWhiteSpace(i.Username), "user_identifier", "Cod Worker / utilizator: completează codul.", "Worker code / username: enter the code.");
+                        var code = i.Username.Trim();
+                        Guard.Require(string.Equals(code, i.Worker?.Trim(), StringComparison.Ordinal), "user_identifier",
+                            "Cod Worker / utilizator: folosește același cod pentru autentificare și Worker.",
+                            "Worker code / username: use the same code for sign-in and Worker.");
                         await Manager(i.ManagerId, um);
                         var u = new User
                         {
-                            UserName = i.Username,
+                            UserName = code,
                             Name = i.Name,
                             Email = i.Email,
-                            Worker = i.Worker,
+                            Worker = code,
                             CostCenter = await EmployeeCostCenter(i.CostCenter, db),
                             ManagerId = i.ManagerId,
                             Active = i.Active,
@@ -183,9 +187,14 @@ public static class Admin
                             u.Active,
                             roles = await um.GetRolesAsync(u),
                         };
+                        // Historic identifiers participate in sign-in and accounting.
+                        // Do not silently rewrite either when editing unrelated account data.
+                        Guard.Require(string.Equals(i.Username, u.UserName, StringComparison.Ordinal)
+                            && string.Equals(i.Worker, u.Worker, StringComparison.Ordinal), "user_identifier",
+                            "Cod Worker / utilizator: identificatorul existent nu se modifică prin editarea contului.",
+                            "Worker code / username: the existing identifier cannot be changed through account editing.");
                         u.Name = i.Name;
                         u.Email = i.Email;
-                        u.Worker = i.Worker;
                         if (i.CostCenter != null)
                             u.CostCenter = await EmployeeCostCenter(i.CostCenter, db);
                         u.ManagerId = i.ManagerId;

@@ -93,7 +93,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       username: name,
       name,
       email: name + '@example.invalid',
-      worker: 'DEMO-' + tag,
+      worker: name,
       managerId,
       active: true,
       roles,

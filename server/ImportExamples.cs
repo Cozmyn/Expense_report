@@ -13,17 +13,17 @@ public static class ImportExamples
         new(StringComparer.OrdinalIgnoreCase)
         {
             ["employees"] = (
-                ["username", "name", "email", "worker", "managerUsername", "active",
+                ["username", "name", "email", "managerUsername", "active",
                  "costCenter", "role", "approvalMode", "fixedApproverUsername"],
-                [["ana.popescu", "Ana Popescu", "ana.popescu@example.invalid", "EMP001", "manager.existent",
+                [["EMP001", "Ana Popescu", "ana.popescu@example.invalid", "MGR001",
                   "true", "CC100", "Employee", "CostCenter", ""],
-                 ["director.example", "Director Exemplu", "director@example.invalid", "EMP002",
-                  "", "true", "CC200", "Employee", "Fixed", "manager.existent"]]
+                 ["EMP002", "Director Exemplu", "director@example.invalid",
+                  "", "true", "CC200", "Employee", "Fixed", "MGR001"]]
             ),
             ["managers"] = (
-                ["username", "name", "email", "worker", "managerUsername", "active",
+                ["username", "name", "email", "managerUsername", "active",
                  "costCenter", "role", "approvalMode", "fixedApproverUsername"],
-                [["manager.existent", "Manager Exemplu", "manager@example.invalid", "MGR001",
+                [["MGR001", "Manager Exemplu", "manager@example.invalid",
                   "", "true", "CC100", "Manager", "CostCenter", ""]]
             ),
             ["costCenters"] = (

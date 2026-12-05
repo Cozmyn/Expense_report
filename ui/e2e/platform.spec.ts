@@ -139,7 +139,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       username,
       name: username,
       email: username + '@example.invalid',
-      worker: 'TEST-WORKER',
+      worker: username,
       managerId,
       active: true,
       roles,
@@ -189,7 +189,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     username: 'employee-' + suffix,
     name: 'employee-' + suffix,
     email: 'employee-' + suffix + '@example.invalid',
-    worker: 'TEST-WORKER',
+    worker: 'employee-' + suffix,
     managerId: manager.id,
     costCenter: cc,
     active: true,
@@ -361,7 +361,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(page.locator('.report-header-brief')).toContainText('Confirmate');
   const identityFacts = page.locator('[data-ui-section="report-facts"]');
   await expect(identityFacts.locator('[data-report-fact="employee"] dd')).toHaveText('employee-' + suffix);
-  await expect(identityFacts.locator('[data-report-fact="worker"] dd')).toHaveText('TEST-WORKER');
+  await expect(identityFacts.locator('[data-report-fact="worker"] dd')).toHaveText('employee-' + suffix);
   await expect(identityFacts.locator('input,select,textarea,[contenteditable="true"]')).toHaveCount(0);
   await expect(page.locator('.entry-mode-choice')).toHaveCount(0);
   await expect(
@@ -1529,7 +1529,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const standardUser = await create('standard-ocr-' + suffix, ['Employee'], manager.id);
   await mutation(admin, '/api/admin/users/' + standardUser.id, {
     username:'standard-ocr-'+suffix,name:'standard-ocr-'+suffix,email:'standard-ocr-'+suffix+'@example.invalid',
-    worker:'TEST-WORKER',managerId:manager.id,costCenter:cc,active:true,roles:['Employee'],password:null,reason:'CI standard OCR fixture'
+    worker:'standard-ocr-'+suffix,managerId:manager.id,costCenter:cc,active:true,roles:['Employee'],password:null,reason:'CI standard OCR fixture'
   }, 'PUT');
   const standardClient = await request.newContext({baseURL:'http://127.0.0.1:5080'});
   await login(standardClient,'standard-ocr-'+suffix,initial);

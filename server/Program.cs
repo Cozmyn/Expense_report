@@ -272,6 +272,7 @@ if (args.Contains("--init") || args.Contains("--bootstrap") || args.Contains("--
         var user = new User
         {
             UserName = name,
+            Worker = name,
             Name = "Administrator",
             Email = builder.Configuration["Bootstrap:Email"],
         };

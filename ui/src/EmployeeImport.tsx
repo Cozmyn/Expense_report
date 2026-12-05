@@ -51,7 +51,7 @@ export default function EmployeeImport({ t, run, refresh }: any) {
       <a className="secondary" href={'/api/admin/employee-import/template/'+kind+'/xlsx'}>{t('Descarcă șablon Excel','Download Excel template')}</a>
       <a className="text-button" href={'/api/admin/employee-import/template/'+kind}>{t('Exemplu CSV','CSV example')}</a>
     </div>
-    <p className="small muted">{t('Importă mai întâi managerii și centrele de cost, apoi angajații. Înlocuiește datele fictive. Conturile existente nu sunt suprascrise.','Import managers and cost centres first, then employees. Replace example data. Existing accounts are not overwritten.')}</p>
+    <p className="small muted">{t('Importă mai întâi managerii și centrele de cost, apoi angajații. Înlocuiește datele fictive. Conturile existente nu sunt suprascrise. Coloana username reprezintă și codul Worker.','Import managers and cost centres first, then employees. Replace example data. Existing accounts are not overwritten. The username column is also the Worker code.')}</p>
     <Field name={t('Fișier angajați','Employee file')} note={t('CSV sau XLSX, maximum 5 MB și 10.000 de rânduri.','CSV or XLSX, up to 5 MB and 10,000 rows.')}>
       <input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)uploadFile(file);}}/>
     </Field>
@@ -65,8 +65,8 @@ export default function EmployeeImport({ t, run, refresh }: any) {
       </div>
       {!!preview.errors.length&&<><p role="alert" className="issue blocking">{t('Corectează toate erorile înainte de confirmare.','Correct all errors before confirming.')}</p>
         {preview.errors.slice(errorPage*pageSize,(errorPage+1)*pageSize).map((e:any)=><p key={e.row} className="issue blocking">{t('Rând','Row')} {e.row}: {importErrorMessage(e,t)}</p>)}{pager(errorPage,preview.errors.length,ErrorPage)}</>}
-      <div className="table-wrap"><table><thead><tr>{[t('Utilizator','Username'),t('Nume','Name'),t('E-mail','Email'),t('Cod Worker','Worker code'),t('Rol','Role'),t('Centru de cost','Cost centre'),t('Mod aprobare','Approval mode'),t('Manager fix','Fixed approver'),t('Manager organizațional','Organisational manager'),t('Activ','Active')].map(v=><th key={v}>{v}</th>)}</tr></thead>
-        <tbody>{preview.rows.slice(page*pageSize,(page+1)*pageSize).map((r:any)=><tr key={r.username}><td>{r.username}</td><td>{r.name}</td><td>{r.email}</td><td>{r.worker}</td><td>{roleLabel(r.role||'Employee',t)}</td><td>{r.costCenter||'—'}</td><td>{uiLabel('approvalMode',r.approvalMode||'CostCenter',t)}</td><td>{r.fixedApproverUsername||'—'}</td><td>{r.managerUsername||'—'}</td><td>{r.active?t('Da','Yes'):t('Nu','No')}</td></tr>)}</tbody>
+      <div className="table-wrap"><table><thead><tr>{[t('Cod Worker / utilizator','Worker code / username'),t('Nume','Name'),t('E-mail','Email'),t('Rol','Role'),t('Centru de cost','Cost centre'),t('Mod aprobare','Approval mode'),t('Manager fix','Fixed approver'),t('Manager organizațional','Organisational manager'),t('Activ','Active')].map(v=><th key={v}>{v}</th>)}</tr></thead>
+        <tbody>{preview.rows.slice(page*pageSize,(page+1)*pageSize).map((r:any)=><tr key={r.username}><td>{r.username}</td><td>{r.name}</td><td>{r.email}</td><td>{roleLabel(r.role||'Employee',t)}</td><td>{r.costCenter||'—'}</td><td>{uiLabel('approvalMode',r.approvalMode||'CostCenter',t)}</td><td>{r.fixedApproverUsername||'—'}</td><td>{r.managerUsername||'—'}</td><td>{r.active?t('Da','Yes'):t('Nu','No')}</td></tr>)}</tbody>
       </table></div>{pager(page,preview.rows.length,Page)}
       {preview.count>0&&!preview.errors.length&&<>
         <Field validationKey="password" name={t('Parolă temporară pentru conturile importate','Temporary password for imported accounts')} note={t('Schimbarea este obligatorie la prima autentificare. Comunică parola prin canalul intern autorizat.','Change is mandatory at first sign-in. Communicate through your authorized internal channel.')}>
