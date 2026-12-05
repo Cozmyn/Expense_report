@@ -567,7 +567,7 @@ export function UsersPage({ t, run }: Any) {
       </div>
       {readState==='loading'&&<p role="status">{t('Se încarcă utilizatorii…','Loading users…')}</p>}
       {readState==='failed'&&<p className="issue warning" role="alert">{t('Utilizatorii nu au putut fi verificați. Modificările sunt blocate.','Users could not be verified. Changes are blocked.')}</p>}
-      <div className="actions"><button type="button" className="secondary" disabled={readState!=='ready'||saving||readState==='loading'} onClick={()=>run(load)}>{t('Actualizează utilizatorii','Refresh users')}</button></div>
+      <div className="actions"><button type="button" className="secondary" disabled={saving||readState==='loading'} onClick={()=>run(load)}>{t('Actualizează utilizatorii','Refresh users')}</button></div>
       {/* Employee imports are now a separate Admin destination. */}
       <section className={'panel admin-users-layout lm-data-view '+(editorOpen?'has-editor':'')}>
         <div className="admin-users-list">
