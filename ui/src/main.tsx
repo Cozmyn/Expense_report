@@ -1,4 +1,6 @@
 import { useResponsiveTables } from './useResponsiveTables';
+import { useTableDensity } from './useTableDensity';
+import { supportsTableDensity } from './tableDensity.mjs';
 import { NativeSelect } from './components/ui/select';
 import { Textarea } from './components/ui/textarea';
 import { VehicleSettings, PostingPreview, PostingDashboard } from './PostingPanels';
@@ -110,8 +112,9 @@ import './styles/operations-workspaces-v2.css';
 import './styles/final-experience-v2.css';
 import './styles/focused-forms.css';
 import './styles/compact-tables-and-inputs.css';
+import './styles/layout-density-v3.css';
 import { roleLabel } from './UiLabels';
-import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
+import { eventTitle, displayDateTime, displayDate, uiLabel } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
 import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals, personalOverviewReports, canSeeFinanceOverview } from './expenseOverview.mjs';
@@ -149,6 +152,7 @@ function App() {
     [showNotices, SN] = useState(false),
     [sessionExpired, SessionExpired] = useState(false);
   useResponsiveTables(me?.id,loading,me?.changePassword);
+  const tableDensity = useTableDensity(me?.id);
   const [inboxStale, InboxStale] = useState(false);
   const [workspaceReady, WorkspaceReady] = useState(false);
   const [workspaceReadFailed, WorkspaceReadFailed] = useState(false);
@@ -740,9 +744,11 @@ function App() {
     SN(false);
     if (restoreFocus) inboxTrigger.current?.focus({preventScroll: true});
   };
+  const densityWorkspace = supportsTableDensity(page, me.roles);
   return (
     <AppLayout
       compactSidebar={compactSidebar}
+      tableDensity={densityWorkspace ? tableDensity.density : undefined}
       skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
       footer={<LegalFooter t={t} />}
       sidebar={
@@ -921,6 +927,10 @@ function App() {
           }} />
       )}
     >
+          {densityWorkspace && <div className="lm-density-controls">
+            <button type="button" className="secondary lm-table-density-toggle" aria-pressed={tableDensity.density === 'compact'}
+              onClick={tableDensity.toggle}>{uiLabel('tableDensity','compact',t)}</button>
+          </div>}
           {sessionExpired && (
             <section className="session-expired-banner" role="alert">
               <AlertCircle size={22} aria-hidden="true" />

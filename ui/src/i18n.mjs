@@ -139,6 +139,7 @@ export function eventTitle(code,t) {
   return pick(eventLabels,String(code??'').split(':')[0],t,t('Altă acțiune înregistrată','Other recorded action'));
 }
 export const vocabulary = {
+  tableDensity:{compact:['Tabele compacte','Compact tables'],scroll:['Tabel cu derulare','Scrollable table']},
   status:{
     DRAFT:['Ciornă','Draft'], MANAGER_REVIEW:['La manager','Manager review'], REJECTED:['Respins','Rejected'],
     EMPLOYEE_CORRECTION:['De corectat','Needs correction'], FINANCE_REVIEW:['La Finance','Finance review'],

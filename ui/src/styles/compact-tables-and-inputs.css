@@ -20,9 +20,9 @@ input[data-numeric-text=true]{font-variant-numeric:tabular-nums}
 
 /* Native table semantics remain. Every operational table fits its own panel,
    not the viewport including the sidebar. Narrow panels use labelled rows. */
-.lm-main :is(.table-wrap,.expense-table-scroll,.finance-focus-table,[data-slot=table-container],.finance-ledger-scroll){width:100%;max-width:100%;min-width:0;margin-inline:auto;overflow:visible!important}
+.lm-main :is(.table-wrap,.expense-table-scroll,.finance-focus-table,[data-slot=table-container],.finance-ledger-scroll){width:100%;max-width:100%;min-width:0;margin-inline:auto;overflow:var(--lm-operational-table-overflow,visible)!important}
 .lm-main table{width:100%!important;max-width:100%;min-width:0!important;table-layout:fixed;border-collapse:separate;border-spacing:0;margin-inline:auto}
-.lm-main table :is(th,td){min-width:0;max-width:none;white-space:normal!important;overflow-wrap:anywhere;vertical-align:middle;padding:8px 10px!important;font-variant-numeric:tabular-nums;line-height:1.35;border-bottom:1px solid var(--lm-border)}
+.lm-main table :is(th,td){min-width:0;max-width:none;white-space:normal!important;overflow-wrap:anywhere;vertical-align:middle;padding:var(--lm-operational-cell-padding,8px 10px)!important;font-variant-numeric:tabular-nums;line-height:1.35;border-bottom:1px solid var(--lm-border)}
 .lm-main table thead th{color:var(--lm-muted);background:var(--lm-surface-subtle);font-size:var(--font-secondary);font-weight:700;text-align:start}
 .lm-main table thead th:first-child{border-top-left-radius:9px}
 .lm-main table thead th:last-child{border-top-right-radius:9px}
