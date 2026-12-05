@@ -5,11 +5,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decont;
 
-public record ErpArchiveRequest(Guid[] BatchIds);
-
 public static class Documents
 {
     private const long MaximumPackBytes = 128L * 1024 * 1024;
+    public const long MaximumCombinedBytes = 32L * 1024 * 1024;
+    public const int MaximumCombinedRows = 25000;
+    public const string CombinedPrefix = "batches/combined/";
+    public static bool IsCombined(string key) => key.StartsWith(CombinedPrefix, StringComparison.Ordinal);
     private static readonly SemaphoreSlim PackSlots = new(2, 2);
     private static readonly SemaphoreSlim PdfSlots = new(2, 2);
     public const int MaximumPdfBytes = 16 * 1024 * 1024;
@@ -90,61 +92,6 @@ public static class Documents
                 return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     "TEST-NEIMPORTA-" + name + ".xlsx");
             }).RequireAuthorization(p => p.RequireRole("Finance"));
-        api.MapPost("/finance/exports/download",
-            async (ErpArchiveRequest input, Db db, Reports svc, IStore store, HttpContext c) =>
-            {
-                Guard.Require(input.BatchIds != null && input.BatchIds.Length is > 0 and <= 500
-                    && input.BatchIds.Distinct().Count() == input.BatchIds.Length, "selection",
-                    "Selectează între 1 și 500 de exporturi distincte.", "Select 1 to 500 distinct exports.");
-                var batches = await db.Batches.Where(b => input.BatchIds!.Contains(b.Id)).ToListAsync(c.RequestAborted);
-                Guard.Require(batches.Count == input.BatchIds!.Length && batches.All(b => b.State is "Exported" or "Posted"),
-                    "export_conflict", "Selecția include exporturi indisponibile sau anulate.", "Selection contains unavailable or cancelled exports.", 409);
-                Guard.Require(await PackSlots.WaitAsync(TimeSpan.FromSeconds(15), c.RequestAborted), "pack_busy",
-                    "Prea multe arhive simultane. Reîncearcă.", "Too many concurrent archives. Retry.", 429);
-                FileStream? output = null;
-                try
-                {
-                    output = new FileStream(Path.Combine(Path.GetTempPath(), "decont-erp-" + Guid.NewGuid().ToString("N") + ".zip"),
-                        new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite,
-                            Share = FileShare.None, Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose });
-                    long total = 0;
-                    var masters = await db.Masters.ToListAsync(c.RequestAborted);
-                    using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
-                    {
-                        var index = 0;
-                        foreach (var id in input.BatchIds)
-                        {
-                            var batch = batches.Single(b => b.Id == id);
-                            var report = await svc.Get(batch.ReportId, c.User);
-                            Guard.Require(batch.Hash == Serialization.Hash(batch.Rows), "integrity",
-                                "Integritatea exportului este invalidă.", "Batch integrity check failed.");
-                            var bytes = await store.Get(batch.Key, c.RequestAborted);
-                            Guard.Require(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)) == batch.FileHash,
-                                "integrity", "Integritatea fișierului este invalidă.", "File integrity check failed.");
-                            total += bytes.Length;
-                            Guard.Require(total <= MaximumPackBytes, "pack_limit", "Arhiva depășește limita de 128 MB.",
-                                "Archive exceeds the 128 MB limit.", 413);
-                            var original = string.IsNullOrEmpty(batch.FileName) ? Filename(batch, report, masters) : batch.FileName;
-                            var safe = new string(original.Where(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.').Take(170).ToArray());
-                            if (!safe.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) safe += ".xlsx";
-                            var entry = zip.CreateEntry((++index).ToString("D3") + "-" + safe, CompressionLevel.NoCompression);
-                            await using var target = entry.Open();
-                            await target.WriteAsync(bytes, c.RequestAborted);
-                            svc.Log(c.User, batch.ReportId, batch.Id.ToString(), "BatchDownloaded", after: batch.Hash);
-                        }
-                    }
-                    output.Position = 0;
-                    await db.SaveChangesAsync(c.RequestAborted);
-                    var response = Results.File((Stream)output, "application/zip", "Exporturi-ERP-" + DateTime.UtcNow.ToString("yyyyMMdd") + ".zip");
-                    output = null;
-                    return response;
-                }
-                finally
-                {
-                    if (output != null) await output.DisposeAsync();
-                    PackSlots.Release();
-                }
-            }).RequireAuthorization(p => p.RequireRole("Finance"));
         api.MapGet(
                 "/batches/{id:guid}/xlsx",
                 async (Guid id, Db db, Reports svc, IStore store, HttpContext c) =>
@@ -153,6 +100,18 @@ public static class Documents
                         await db.Batches.SingleOrDefaultAsync(b => b.Id == id)
                         ?? throw new DomainException("missing", "Export inexistent.", "Batch not found.", 404);
                     var report = await svc.Get(b.ReportId, c.User);
+                    var members = IsCombined(b.Key)
+                        ? await db.Batches.Where(x=>x.Key==b.Key).ToListAsync(c.RequestAborted)
+                        : new List<Batch>{b};
+                    Guard.Require(!IsCombined(b.Key) || !members.Any(x=>x.State is "Voided" or "Reversed"), "export_conflict",
+                        "Fișierul comun este anulat sau parțial reversat. Consultă rândurile istorice; nu îl reimporta.",
+                        "The combined workbook is voided or partially reversed. Inspect saved historical rows; do not reimport it.",409);
+                    foreach(var member in members)
+                    {
+                        if(member.Id!=b.Id) await svc.Get(member.ReportId,c.User);
+                        Guard.Require(member.FileHash==b.FileHash && member.Hash==Serialization.Hash(member.Rows),
+                            "integrity","Integritatea exportului comun este invalidă.","Combined export integrity check failed.");
+                    }
                     Guard.Require(
                         b.Hash == Serialization.Hash(b.Rows),
                         "integrity",
@@ -166,7 +125,8 @@ public static class Documents
                         "Integritatea fișierului este invalidă.",
                         "File integrity check failed."
                     );
-                    svc.Log(c.User, b.ReportId, b.Id.ToString(), "BatchDownloaded", after: b.Hash);
+                    foreach(var member in members)
+                        svc.Log(c.User, member.ReportId, member.Id.ToString(), "BatchDownloaded", after: member.Hash);
                     await db.SaveChangesAsync();
                     return Results.File(
                         file,
@@ -385,9 +345,9 @@ public static class Documents
     // Deliberately non-production values. Demonstrates the exact Import A:X
     // writer without accepting a posting, creating a batch or touching reports.
     public static byte[] ErpExampleWorkbook() => Workbook([
-        ["", "Ledger", "TEST-GL", "", "TEST-CC", "", "", "TEST-LOCAL", "", "", "SUB", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "100.00", "", "", "VDOM", "G21", "", "", "", "", "", ""],
-        ["", "Vendor", "TEST-VENDOR", "", "", "", "", "", "", "", "", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "", "100.00", "", "", "", "", "", "TEST-ERP-001", "2026-01-01", "", ""],
-        ["", "Ledger", "TEST-CLEAR", "", "TEST-CC", "", "", "TEST-CLEAR-LOCAL", "", "", "", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "", "121.00", "", "", "", "Vendor", "TEST-VENDOR", "", "", "", ""]
+        ["2026-01-01", "Ledger", "TEST-GL", "", "TEST-CC", "", "", "TEST-LOCAL", "", "", "SUB", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "100.00", "", "", "VDOM", "G21", "", "", "", "", "", ""],
+        ["2026-01-01", "Vendor", "TEST-VENDOR", "", "", "", "", "", "", "", "", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "", "100.00", "", "", "", "", "", "TEST-ERP-001", "2026-01-01", "", ""],
+        ["2026-01-01", "Ledger", "TEST-CLEAR", "", "TEST-CC", "", "", "TEST-CLEAR-LOCAL", "", "", "", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "", "121.00", "", "", "", "Vendor", "TEST-VENDOR", "", "", "", ""]
     ]);
 
     public static byte[] Workbook(List<string[]> rows)

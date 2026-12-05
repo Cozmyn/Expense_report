@@ -188,7 +188,7 @@ function ExportBatchRow({ batch, report, me, t, run, refresh, load }: Any) {
       <small>{batch.at?displayDateTime(batch.at,t):''}{batch.reference?' · '+batch.reference:''}</small>
       <a className="text-button" href={'/api/batches/' + batch.id + '/xlsx'}>
         <Download size={15} aria-hidden="true" />
-        {t('Descarcă XLSX', 'Download XLSX')}
+        {batch.combined?t('Descarcă Excel comun','Download shared Excel'):t('Descarcă XLSX', 'Download XLSX')}
       </a>
       {batch.state === 'Posted' && canReopen && (
         <form data-ui-workflow="finance-inline" className="finance-inline-editor" onSubmit={(event) => {

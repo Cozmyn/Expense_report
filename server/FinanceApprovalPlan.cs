@@ -155,7 +155,7 @@ public static class FinanceApprovalPlan
             var ids=reports.Select(r=>r.Id).ToList();
             var batches=await db.Batches.AsNoTracking()
                 .Where(b=>ids.Contains(b.ReportId) && (b.State=="Exported" || b.State=="Posted"))
-                .Select(b=>new {b.Id,b.ReportId,b.State,b.Revision,b.Cycle,b.Reference,b.PostedAt,b.At,b.FileName}).ToListAsync();
+                .Select(b=>new {b.Id,b.ReportId,b.State,b.Revision,b.Cycle,b.Reference,b.PostedAt,b.At,b.FileName,b.Key}).ToListAsync();
             var activeBatches=batches.Select(b=>b.ReportId).ToHashSet();
             var paymentStates=await db.PaymentItems.AsNoTracking().Where(p=>ids.Contains(p.ReportId)&&p.State!="Cancelled"&&p.State!="Released")
                 .ToDictionaryAsync(p=>p.ReportId,p=>p.State);
@@ -193,6 +193,7 @@ public static class FinanceApprovalPlan
                     erpState=currentExport?.State??(r.State==States.Ready?"Ready":"NotExported"),
                     erpBatchId=currentExport?.Id,erpExportedAt=currentExport?.At,
                     erpCycle=currentExport?.Cycle,erpFileName=currentExport?.FileName,
+                    erpCombined=currentExport!=null && Documents.IsCombined(currentExport.Key),
                     paymentCandidate=paymentCandidate && paymentStates.GetValueOrDefault(r.Id)!="Paid",
                     paymentState=paymentStates.GetValueOrDefault(r.Id)??(r.State==States.Closed&&externalPaid.Contains(r.Id)?"ExternalPaid":null),
                     canEdit=States.FinanceCanCorrect(r.State) && !activeBatches.Contains(r.Id),

@@ -33,9 +33,8 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
   const [detail,Detail]=useState<string|null>(null);
   const [exporting,Exporting]=useState(false);
   const [erpSelection,ErpSelection]=useState<string[]>([]);
-  const [erpResult,ErpResult]=useState<Any[]|null>(null);
+  const [erpResult,ErpResult]=useState<Any|null>(null);
   const [erpError,ErpError]=useState('');
-  const [zipBusy,ZipBusy]=useState(false);
   const [erpBusy,ErpBusy]=useState(false);
   const [exportFeedback,ExportFeedback]=useState<Any|null>(null);
   const advancedFilterSummary = useRef<HTMLElement>(null);
@@ -74,24 +73,13 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
   const chosen=exportable.filter(r=>erpSelection.includes(r.id));
   const exportErp=async()=>{
     if(!chosen.length||erpBusy||chosen.length>500)return;
-    if(!window.confirm(t('Confirmi generarea exporturilor ERP pentru deconturile selectate?','Generate ERP exports for the selected reports?')+' ('+chosen.length+')'))return;
+    if(!window.confirm(t('Generezi un singur fișier Excel ERP pentru deconturile selectate?','Generate one ERP Excel workbook for the selected reports?')+' ('+chosen.length+')'))return;
     ErpBusy(true);ErpError('');ErpResult(null);
     try{
       const response=await api('/finance/exports/selected','POST',{items:chosen.map(r=>({id:r.id,version:r.version})),confirmed:true});
-      ErpResult(response.results);ErpSelection([]);await load();
+      ErpResult(response);ErpSelection([]);await load();
     }catch(error){ErpError(localizeRequestError(error,t));}
     finally{ErpBusy(false);}
-  };
-  const downloadZip=async(batchIds:string[])=>{
-    if(zipBusy||!batchIds.length)return;
-    ZipBusy(true);ErpError('');
-    try{
-      const blob=await api<Blob>('/finance/exports/download','POST',{batchIds},{responseType:'blob'});
-      const url=URL.createObjectURL(blob);
-      const link=document.createElement('a');link.href=url;link.download='Exporturi-ERP-'+new Date().toISOString().slice(0,10)+'.zip';
-      document.body.append(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(error){ErpError(localizeRequestError(error,t));}
-    finally{ZipBusy(false);}
   };
   const erpReady=list.filter(r=>r.state==='READY_FOR_ERP').length;
   const erpPending=list.filter(r=>r.state==='ERP_EXPORTED').length;
@@ -187,14 +175,13 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
         <div className="actions">
           <button type="button" className="secondary" disabled={erpBusy||loading||failed||!exportable.length} onClick={()=>ErpSelection(exportable.map(r=>r.id))}>{t('Selectează toate eligibilele','Select all eligible')}</button>
           <button type="button" className="secondary" disabled={erpBusy||!chosen.length} onClick={()=>ErpSelection([])}>{t('Deselectează toate','Clear selection')}</button>
-          <button type="button" className="primary" disabled={erpBusy||loading||failed||!chosen.length||chosen.length>500} onClick={()=>void exportErp()}>{t('Generează exporturile ERP','Generate ERP exports')}</button>
+          <button type="button" className="primary" disabled={erpBusy||loading||failed||!chosen.length||chosen.length>500} onClick={()=>void exportErp()}>{t('Generează Excel ERP','Generate ERP Excel')}</button>
         </div>
         {chosen.length>500&&<p role="alert">{t('Selectează maximum 500 deconturi per operațiune.','Select up to 500 reports per operation.')}</p>}
         {erpError&&<p role="alert" className="issue blocking">{erpError} {t('Verifică lista și istoricul înainte de a reîncerca.','Check the list and history before retrying.')}</p>}
-        {erpResult&&<div className="actions"><strong role="status">{erpResult.length} {t('exporturi generate','exports generated')}</strong>
-          <button type="button" className="primary" disabled={zipBusy||!erpResult.length} onClick={()=>void downloadZip(erpResult.map(r=>r.batchId))}><Download size={16} aria-hidden="true"/>{zipBusy?t('Se pregătește arhiva…','Preparing archive…'):t('Descarcă toate XLSX (ZIP)','Download all XLSX (ZIP)')}</button>
+        {erpResult&&<div className="actions"><strong role="status">{erpResult.count} {t('deconturi într-un singur Excel','reports in one Excel workbook')}</strong>
+          <a className="primary text-button" href={'/api/batches/'+erpResult.batchId+'/xlsx'} download={erpResult.fileName}><Download size={18}/>{t('Descarcă Excel ERP','Download ERP Excel')}</a>
           <button type="button" className="secondary" onClick={openHistory}>{t('Istoric exporturi','Export history')}</button>
-          {erpResult.length===1&&<a className="text-button" href={'/api/batches/'+erpResult[0].batchId+'/xlsx'}>{t('Descarcă XLSX','Download XLSX')} · {erpResult[0].report?.number||t('Decont','Report')}</a>}
         </div>}
       </section>}
       <div className="list-toolbar finance-focus-toolbar">
@@ -253,7 +240,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
           <td className="right amount">{amount(view==='payment'?r.personal:r.total)}{view!=='payment'&&<small>{paymentType(r)}</small>}</td>
           <td><div className="finance-row-actions lm-icon-actions">
             <button className="icon" type="button" title={t('Deschide','Open')} onClick={()=>openRow(r)} aria-label={t('Deschide decontul ','Open report ')+r.number}><ArrowUpRight size={19} aria-hidden="true"/></button>
-            {r.erpBatchId&&<a className="icon" href={'/api/batches/'+r.erpBatchId+'/xlsx'} title={t('Descarcă exportul XLSX','Download XLSX export')} aria-label={t('Descarcă exportul XLSX ','Download XLSX export ')+r.number}><Download size={18} aria-hidden="true"/></a>}
+            {r.erpBatchId&&<a className="icon" href={'/api/batches/'+r.erpBatchId+'/xlsx'} title={r.erpCombined?t('Descarcă fișierul Excel comun','Download shared Excel workbook'):t('Descarcă exportul XLSX','Download XLSX export')} aria-label={t('Descarcă exportul XLSX ','Download XLSX export ')+r.number}><Download size={18} aria-hidden="true"/></a>}
             {r.canEdit&&<button type="button" className="icon" title={t('Editează','Edit')} aria-label={t('Editează decontul ','Edit report ')+r.number} onClick={()=>edit(r.id)}><PencilLine size={18} aria-hidden="true"/></button>}
             <button type="button" className="icon lm-finance-detail-toggle" title={detail===r.id?t('Ascunde detaliile','Hide details'):t('Detalii','Details')} aria-label={detail===r.id?t('Ascunde detaliile','Hide details'):t('Detalii','Details')} aria-expanded={detail===r.id}
               aria-controls={detail===r.id?'finance-row-detail-'+r.id:undefined}

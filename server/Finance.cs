@@ -388,6 +388,8 @@ public static class Finance
                         b.Reference,
                         b.At,
                         b.PostedAt,
+                        b.FileName,
+                        combined = b.Key.StartsWith(Documents.CombinedPrefix),
                     })
                     .ToListAsync()
         );
@@ -413,9 +415,31 @@ public static class Finance
                             "export_conflict","Selecția s-a modificat sau conține un decont deja exportat. Actualizează lista.","The selection changed or includes an already exported report. Refresh the list.",409);
                     }
                     var results=new List<object>();
+                    var combined=new List<Batch>();
                     foreach(var item in input.Items)
-                        results.Add(await PostingWorkflow.Export(item.Id,new VersionRequest(item.Version,null,null),db,svc,posting,store,c));
-                    return new {count=results.Count,results};
+                        results.Add(await PostingWorkflow.Export(item.Id,new VersionRequest(item.Version,null,null),db,svc,posting,store,c,combined));
+                    Guard.Require(combined.Count==input.Items.Count,"export_conflict",
+                        "Selecția nu mai este eligibilă.","Selection is no longer eligible.",409);
+                    // The single saved workbook is shared by all immutable per-report batches.
+                    var rows=combined.SelectMany(b=>Serialization.Read<List<string[]>>(b.Rows)).ToList();
+                    Guard.Require(rows.Count is >0 and <= Documents.MaximumCombinedRows,"export_limit",
+                        "Prea multe rânduri pentru un singur export. Redu selecția.","Too many rows in one export. Reduce selection.",413);
+                    var first=combined[0];
+                    var name=await db.Reports.Where(r=>r.Id==first.ReportId).Select(r=>r.Number).SingleAsync();
+                    var safe=new string(name.Where(ch=>char.IsAsciiLetterOrDigit(ch)||ch is '-' or '_').Take(80).ToArray());
+                    var fileName=$"Import-{safe}-C{first.Cycle}-{combined.Count}deconturi-{DateTime.UtcNow:yyyyMMdd}.xlsx";
+                    var bytes=Documents.Workbook(rows);
+                    Guard.Require(bytes.LongLength<=Documents.MaximumCombinedBytes,"export_limit",
+                        "Fișierul ERP este prea mare. Redu selecția.","ERP workbook is too large. Reduce selection.",413);
+                    var key=Documents.CombinedPrefix+first.Id+".xlsx";
+                    var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+                    await store.Put(key,bytes,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",c.RequestAborted);
+                    foreach(var batch in combined)
+                    {
+                        batch.Key=key; batch.FileHash=hash; batch.FileName=fileName;
+                        svc.Log(c.User,batch.ReportId,first.Id.ToString(),"ERPCombinedExport",after:new{fileName,count=combined.Count,hash});
+                    }
+                    return new {count=results.Count,results,batchId=first.Id,fileName};
                 }));
         f.MapPost(
             "/batches/{id:guid}/posted",
@@ -534,10 +558,20 @@ public static class Finance
                             "Posted batches require an external ERP reversal."
                         );
                         var r = await svc.Version(b.ReportId, i.Version, c.User);
-                        b.State = "Voided";
-                        r.State = States.Finance;
-                        Reports.Touch(r);
-                        svc.Log(c.User, r.Id, b.Id.ToString(), "BatchVoided", after: b.Hash, reason: i.Reason);
+                        var members=Documents.IsCombined(b.Key)
+                            ? await db.Batches.Where(x=>x.Key==b.Key).ToListAsync()
+                            : new List<Batch>{b};
+                        Guard.Require(members.All(x=>x.State=="Exported"),"posted",
+                            "Exportul comun conține deconturi deja postate sau reversate. Înregistrează reversarea în ERP înainte de corecții.",
+                            "The combined export includes posted or reversed reports. Record the ERP reversal before corrections.",409);
+                        foreach(var member in members)
+                        {
+                            var target=member.Id==b.Id?r:await svc.Get(member.ReportId,c.User);
+                            Guard.Require(target.State==States.Exported,"export_conflict",
+                                "Starea unui decont din fișier s-a modificat.","A report in the workbook changed state.",409);
+                            member.State="Voided"; target.State=States.Finance; Reports.Touch(target);
+                            svc.Log(c.User,target.Id,member.Id.ToString(),"BatchVoided",after:member.Hash,reason:i.Reason);
+                        }
                         return Api.View(r);
                     }
                 )

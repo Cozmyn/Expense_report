@@ -463,7 +463,7 @@ public class Pdf04PostingTests
     }
 
     [Fact]
-    public async Task TestWorkbookIsReadOnlyAndMatchesOfficialExportAndArchive()
+    public async Task TestWorkbookIsReadOnlyAndMatchesOfficialCombinedExport()
     {
         await using var f = new Factory();
         await f.Seed();
@@ -510,20 +510,43 @@ public class Pdf04PostingTests
         Assert.Equal("Exported", item.GetProperty("erpState").GetString());
         Assert.Equal(batch, item.GetProperty("erpBatchId").GetGuid());
         Assert.False(item.GetProperty("canExport").GetBoolean());
-        finance.DefaultRequestHeaders.Remove("Idempotency-Key");
-        finance.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
-        var archiveResponse = await finance.PostAsJsonAsync("/api/finance/exports/download", new ErpArchiveRequest([batch]));
-        Assert.Equal(HttpStatusCode.OK, archiveResponse.StatusCode);
-        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await archiveResponse.Content.ReadAsByteArrayAsync()));
-        var entry = Assert.Single(zip.Entries);
-        Assert.EndsWith(".xlsx", entry.Name);
-        using var extracted = new MemoryStream();
-        using (var stream = entry.Open()) await stream.CopyToAsync(extracted);
-        Assert.Equal(official, extracted.ToArray());
+        Assert.True(item.GetProperty("erpCombined").GetBoolean());
+        Assert.Equal(official, await finance.GetByteArrayAsync($"/api/batches/{batch}/xlsx"));
         using var finalScope = f.Services.CreateScope();
         var finalDb = finalScope.ServiceProvider.GetRequiredService<Db>();
         Assert.Single(await finalDb.Batches.ToListAsync());
         Assert.Equal(States.Exported, (await finalDb.Reports.SingleAsync(r => r.Id == id)).State);
+    }
+
+    [Fact]
+    public async Task MultipleReportsShareOneWorkbookWithOneHeaderAndTheirOwnReceiptDates()
+    {
+        await using var f=new Factory();
+        await f.Seed();
+        var (first,v1)=await Ready(f);
+        var (second,v2)=await Ready(f,Data() with { Date="2026-02-03", Invoice="PDF04-2" },false);
+        var finance=await Login(f,"finance");
+        var result=await Send(finance,"/api/finance/exports/selected",new ErpExportSelection([new(first,v1),new(second,v2)],true));
+        Assert.Equal(2,result.GetProperty("count").GetInt32());
+        var ids=result.GetProperty("results").EnumerateArray().Select(x=>x.GetProperty("batchId").GetGuid()).ToList();
+        var bytes=await finance.GetByteArrayAsync($"/api/batches/{ids[0]}/xlsx");
+        Assert.Equal(bytes,await finance.GetByteArrayAsync($"/api/batches/{ids[1]}/xlsx"));
+        using var book=new XLWorkbook(new MemoryStream(bytes));
+        Assert.Single(book.Worksheets);
+        var sheet=book.Worksheet("Import");
+        Assert.Equal(7,sheet.LastRowUsed()!.RowNumber());
+        Assert.Equal(24,sheet.LastColumnUsed()!.ColumnNumber());
+        Assert.Equal("Date",sheet.Cell(1,1).GetString());
+        for(var row=2;row<=4;row++)Assert.Equal("2026-01-01",sheet.Cell(row,1).GetString());
+        for(var row=5;row<=7;row++)Assert.Equal("2026-02-03",sheet.Cell(row,1).GetString());
+        using var scope=f.Services.CreateScope();
+        var db=scope.ServiceProvider.GetRequiredService<Db>();
+        var batches=await db.Batches.ToListAsync();
+        Assert.Equal(2,batches.Count);
+        Assert.Single(batches.Select(x=>x.Key).Distinct());
+        Assert.All(batches,x=>Assert.Equal("Exported",x.State));
+        Assert.Single(batches.Select(x=>x.FileHash).Distinct());
+        Assert.All(batches,x=>Assert.Equal(3,Serialization.Read<List<string[]>>(x.Rows).Count));
     }
 
     [Fact]
@@ -781,7 +804,7 @@ public class Pdf04PostingTests
     }
 
     [Fact]
-    public void ConfiguredDatesAndCurrencyAreValidatedWithoutChangingTheirText()
+    public void EveryRowUsesReceiptDateAndConfiguredDateFormat()
     {
         var masters = Masters();
         var settings = masters.Single(m => m.Kind == "erpSettings");
@@ -789,7 +812,8 @@ public class Pdf04PostingTests
             .Parse(settings.Json)
             .RootElement.EnumerateObject()
             .ToDictionary(p => p.Name, p => p.Value.Clone());
-        data["exportDate"] = JsonSerializer.SerializeToElement("01.01.2026");
+        data["exportDate"] = JsonSerializer.SerializeToElement("2020-02-01");
+        data["exportDateFormat"] = JsonSerializer.SerializeToElement("dd.MM.yyyy");
         data["exportCurrency"] = JsonSerializer.SerializeToElement("RON");
         settings.Json = Serialization.Write(data);
         var rows = new Posting().Build(Report(), new() { Worker = "employee" }, masters).Rows;
@@ -801,15 +825,15 @@ public class Pdf04PostingTests
                 Assert.Equal("RON", r[15]);
             }
         );
-        data["exportDate"] = JsonSerializer.SerializeToElement("2026-02-30");
+        data["exportDateFormat"] = JsonSerializer.SerializeToElement("INVALID");
         settings.Json = Serialization.Write(data);
         Assert.Equal(
-            "posting_date",
+            "posting_date_format",
             Assert
                 .Throws<DomainException>(() => new Posting().Build(Report(), new() { Worker = "employee" }, masters))
                 .Code
         );
-        data["exportDate"] = JsonSerializer.SerializeToElement("");
+        data["exportDateFormat"] = JsonSerializer.SerializeToElement("");
         data["exportCurrency"] = JsonSerializer.SerializeToElement("INVALID");
         settings.Json = Serialization.Write(data);
         Assert.Equal(
@@ -839,15 +863,14 @@ public class Pdf04PostingTests
         );
     }
 
-    static async Task<(Guid, long)> Ready(Factory f)
+    static async Task<(Guid, long)> Ready(Factory f, ExpenseData? expense=null, bool addMasters=true)
     {
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<Db>();
-        var masters = Masters();
-        db.Masters.AddRange(masters);
+        if(addMasters) db.Masters.AddRange(Masters());
         var employee = await db.Users.SingleAsync(u => u.UserName == "alice");
         var manager = await db.Users.SingleAsync(u => u.UserName == "manager");
-        var r = Report();
+        var r = Report(expense);
         r.EmployeeId = employee.Id;
         r.ManagerId = manager.Id;
         r.DepartmentCode = "DEPT";
@@ -858,6 +881,7 @@ public class Pdf04PostingTests
         var bytes = Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a16kAAAAASUVORK5CYII="
         );
+        if(!addMasters)r.Lines[0].DuplicateDisposition="Synthetic regression document";
         r.Lines[0]
             .Evidence.Add(
                 new()

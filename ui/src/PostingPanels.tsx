@@ -639,7 +639,7 @@ export function PostingDashboard({ t, run, open, openWorklist }: Any) {
                           {t('Vezi rândurile salvate', 'View saved lines')}
                         </button>
                         <a className="text-button" href={'/api/batches/' + b.id + '/xlsx'}>
-                          {t('Descarcă XLSX', 'Download XLSX')}
+                          {b.combined?t('Descarcă Excel comun','Download shared Excel'):t('Descarcă XLSX', 'Download XLSX')}
                         </a>
                       </td>
                     </tr>

@@ -63,7 +63,8 @@ public static class PostingWorkflow
         Reports svc,
         Posting engine,
         IStore store,
-        HttpContext c
+        HttpContext c,
+        List<Batch>? combined = null
     )
     {
         // Retry after a lost response may use a new HTTP key, but never creates a second batch.
@@ -167,10 +168,14 @@ public static class PostingWorkflow
             ),
         };
         batch.FileName = Documents.Filename(batch, report, masters);
-        var bytes = Documents.Workbook(result.Rows);
-        batch.Key = "batches/" + batch.Id + ".xlsx";
-        batch.FileHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
-        await store.Put(batch.Key, bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        if (combined == null)
+        {
+            var bytes = Documents.Workbook(result.Rows);
+            batch.Key = "batches/" + batch.Id + ".xlsx";
+            batch.FileHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+            await store.Put(batch.Key, bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        }
+        else combined.Add(batch);
         db.Batches.Add(batch);
         var calculations = result.Lines.Where(x => x.CalculationId != null).Select(x => x.CalculationId).ToList();
         var components = await db
@@ -479,6 +484,7 @@ public static class PostingWorkflow
                 b.At,
                 b.PostedAt,
                 b.FileName,
+                combined = Documents.IsCombined(b.Key),
                 b.Hash,
                 b.FileHash,
                 b.PostingFingerprint,
