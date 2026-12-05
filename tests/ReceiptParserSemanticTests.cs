@@ -35,6 +35,30 @@ public class ReceiptParserSemanticTests
     }
 
     [Fact]
+    public void IdentifiableReceiptWithUnreadableTotalKeepsOnlyPrintedFields()
+    {
+        var receipt = Candidate("MAGAZIN TEST\nCUI RO18546294\n01.12.2026\nBON FISCAL");
+        Assert.Equal("Receipt", receipt.Fields["documentType"].Value);
+        Assert.Equal("2026-12-01", receipt.Fields["date"].Value);
+        Assert.False(receipt.Fields.ContainsKey("amount"));
+        Assert.Empty(receipt.Taxes);
+        Assert.Contains(receipt.Warnings, w => w.StartsWith("TOTAL_MISSING:"));
+        Assert.Empty(ReceiptParser.Parse([new OcrPage(1,"MAGAZIN TEST\n01.12.2026")], null).Candidates);
+    }
+
+    [Theory]
+    [InlineData("TRY")]
+    [InlineData("MDL")]
+    [InlineData("DKK")]
+    [InlineData("SEK")]
+    public void TotalOnNextLineWithPrintedCurrencyIsRecognized(string currency)
+    {
+        var receipt = Candidate("BON FISCAL\nTOTAL " + currency + "\n123,45");
+        Assert.Equal(currency, receipt.Fields["currency"].Value);
+        Assert.Equal("123.45", receipt.Fields["amount"].Value);
+    }
+
+    [Fact]
     public void MultipleUnlabelledDatesRequireConfirmation()
     {
         var receipt = Candidate("BON FISCAL NR 77\n11.11.2026\n12.11.2026\nTOTAL 99,99 RON");

@@ -261,6 +261,71 @@ public class OcrReviewTests
         }
     }
 
+    [Fact]
+    public async Task ConfirmedSingleReceiptKeepsSuggestionsDespiteUncertainPaperBoundary()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (report, document) = await Fixture(f, 1, receiptMode: ReceiptCountReview.Mode);
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            var attempt = await db.ExtractionAttempts.SingleAsync(a => a.BundleId == document);
+            var source = Serialization.Read<OcrResult>(attempt.Json);
+            var marked = source with { Pages = source.Pages.Select(p => p with { BoundaryReview = true }).ToList() };
+            // Append a new immutable extraction attempt rather than altering the original.
+            await OcrReviews.Import(db, report, document, marked);
+            await db.SaveChangesAsync();
+        }
+        var alice = await Login(f, "alice", trainer: false);
+        var review = (await View(alice, report, document)).GetProperty("review");
+        var group = review.GetProperty("candidates")[0].GetProperty("id").GetGuid();
+        Key(alice);
+        var response = await alice.PostAsJsonAsync($"/api/reports/{report}/documents/{document}/receipt-count",
+            new ReceiptCountCommand(review.GetProperty("version").GetInt64(), 1));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        review = (await View(alice, report, document)).GetProperty("review");
+        var slot = review.GetProperty("candidates")[0];
+        Assert.Equal(group, slot.GetProperty("id").GetGuid());
+        Assert.True(slot.GetProperty("manualCountSlot").GetBoolean());
+        Assert.Equal("10.00", slot.GetProperty("fields").GetProperty("amount").GetProperty("value").GetString());
+        Assert.Equal(1, review.GetProperty("receiptCount").GetProperty("confirmed").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("Single")]
+    [InlineData(ReceiptCountReview.Mode)]
+    public async Task RetryPopulatesOnlyEmptySingleReceiptSlot(string mode)
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (report, document) = await Fixture(f, 1, "UNREADABLE DOCUMENT", mode);
+        if (mode == ReceiptCountReview.Mode)
+        {
+            var alice = await Login(f, "alice", trainer:false);
+            var review = (await View(alice, report, document)).GetProperty("review");
+            Key(alice);
+            var response = await alice.PostAsJsonAsync($"/api/reports/{report}/documents/{document}/receipt-count",
+                new ReceiptCountCommand(review.GetProperty("version").GetInt64(), 1));
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        }
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var slot = await db.DocumentGroups.SingleAsync(g => g.BundleId == document);
+        Assert.Empty(Serialization.Read<Dictionary<string,OcrField>>(slot.Fields));
+        var originalId = slot.Id;
+        var retry = ReceiptParser.Parse([new OcrPage(1,"BON FISCAL NR 77\nTOTAL 12.50 RON")],null);
+        await OcrReviews.Import(db, report, document, retry);
+        await db.SaveChangesAsync();
+        Assert.Equal(originalId, slot.Id);
+        Assert.Equal("12.50", Serialization.Read<Dictionary<string,OcrField>>(slot.Fields)["amount"].Value);
+        var subsequent = ReceiptParser.Parse([new OcrPage(1,"BON FISCAL NR 77\nTOTAL 99.00 RON")],null);
+        await OcrReviews.Import(db, report, document, subsequent);
+        await db.SaveChangesAsync();
+        Assert.Equal("12.50", Serialization.Read<Dictionary<string,OcrField>>(slot.Fields)["amount"].Value);
+        Assert.Single(await db.DocumentGroups.Where(g=>g.BundleId==document).ToListAsync());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -46,7 +46,8 @@ public record OcrPage(
     int RecognitionRotation = 0,
     List<OrientationEvidence>? OrientationEvidence = null,
     List<SourceRegion>? DetectedRegions = null,
-    bool BoundaryReview = false
+    bool BoundaryReview = false,
+    string? FailureReason = null
 );
 
 public record OcrCandidate(
@@ -337,7 +338,7 @@ public static class ReceiptParser
                     Put("invoice", invoice.Groups[1].Value, invoice.Value);
                 var currency = Regex.Match(
                     text,
-                    @"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK)\b",
+                    @"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK|MDL|TRY)\b",
                     RegexOptions.IgnoreCase
                 );
                 if (currency.Success)
@@ -392,8 +393,8 @@ public static class ReceiptParser
                 // separate rows. Accept only an immediate, value-only line.
                 for (int i=0;i+1<lines.Count;i++)
                 {
-                    if(!Regex.IsMatch(lines[i],@"(?i)^\s*(?:TOTAL(?:\s+(?:DE\s+PLAT[ĂA]|GENERAL))?|GRAND\s+TOTAL|AMOUNT\s+DUE)\s*[:=]?\s*$")) continue;
-                    var value=Regex.Match(lines[i+1],@"(?i)^\s*(?<amount>[-+]?\d+(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{2})\s*(?:RON|LEI|EUR|USD|GBP)?\s*$");
+                    if(!Regex.IsMatch(lines[i],@"(?i)^\s*(?:TOTAL(?:\s+(?:DE\s+PLAT[ĂA]|GENERAL))?|GRAND\s+TOTAL|AMOUNT\s+DUE)\s*(?:RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK|MDL|TRY)?\s*[:=]?\s*$")) continue;
+                    var value=Regex.Match(lines[i+1],@"(?i)^\s*(?:RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK|MDL|TRY)?\s*(?<amount>[-+]?\d+(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{2})\s*(?:RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK|MDL|TRY)?\s*$");
                     if(value.Success && Number(value.Groups["amount"].Value) is decimal gross)
                         totalCandidates.Add(new { Line=lines[i]+"\n"+lines[i+1], Amounts=new List<decimal>{gross},
                             Score=Regex.IsMatch(lines[i],@"(?i)DE\s+PLAT|GENERAL|GRAND\s+TOTAL|AMOUNT\s+DUE")?2:1 });
@@ -477,7 +478,15 @@ public static class ReceiptParser
                         return t with { Box = geometry.Box, Confidence = geometry.Confidence };
                     })
                     .ToList();
-                if (fields.ContainsKey("amount") || fields.ContainsKey("invoice") || taxes.Count > 0)
+                // A strongly identifiable fiscal receipt remains a useful
+                // review candidate even when its monetary line is unreadable.
+                // Never invent a total or VAT, or turn arbitrary text into a receipt.
+                bool identifiableReceipt = fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                    && !string.IsNullOrWhiteSpace(fields.GetValueOrDefault("date")?.Value)
+                    && !string.IsNullOrWhiteSpace(fields.GetValueOrDefault("cui")?.Value);
+                if (identifiableReceipt && !fields.ContainsKey("amount"))
+                    warnings.Add("TOTAL_MISSING: Totalul nu a putut fi citit. Verifică și introdu suma de pe original. / Total could not be read. Check and enter the printed amount.");
+                if (fields.ContainsKey("amount") || fields.ContainsKey("invoice") || taxes.Count > 0 || identifiableReceipt)
                     candidates.Add(
                         new(
                             CandidateId(page.Number, text, ordinal, page.Region),
@@ -760,9 +769,20 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                     );
                     pages.Add(page with { Rotation = rotations.GetValueOrDefault(i + 1) });
                 }
-                catch (Exception) when (!ct.IsCancellationRequested)
+                catch (Exception error) when (!ct.IsCancellationRequested)
                 {
-                    pages.Add(new(i + 1, "", "ExtractionFailed"));
+                    // Stable, non-sensitive diagnostic codes. Do not expose
+                    // exception messages, receipt text, paths or stack traces.
+                    var reason = error switch
+                    {
+                        OperationCanceledException => "OCR_TIMEOUT",
+                        HttpRequestException { StatusCode: System.Net.HttpStatusCode.RequestEntityTooLarge } => "OCR_IMAGE_TOO_LARGE",
+                        HttpRequestException { StatusCode: System.Net.HttpStatusCode.UnprocessableEntity } => "OCR_RECOGNITION_FAILED",
+                        HttpRequestException => "OCR_SERVICE_UNAVAILABLE",
+                        System.Text.Json.JsonException => "OCR_INVALID_RESPONSE",
+                        _ => "OCR_EXTRACTION_FAILED",
+                    };
+                    pages.Add(new(i + 1, "", "ExtractionFailed", FailureReason: reason));
                 }
                 if (mime == "application/pdf" && File.Exists(images[i]))
                     File.Delete(images[i]);

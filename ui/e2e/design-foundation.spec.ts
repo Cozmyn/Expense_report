@@ -7,7 +7,7 @@ test('official Tailwind utilities compile and theme preference remains local', a
   const html = page.locator('html');
   const login = page.locator('.internal-login');
   const theme = page.getByTestId('theme-mode');
-  const username = page.getByLabel('Utilizator', { exact: true });
+  const username = page.getByLabel('Cod Worker', { exact: true });
   const password = page.getByLabel('Parolă', { exact: true });
   await expect(username).toBeVisible();
   await expect(html).toHaveAttribute('data-theme', 'dark');

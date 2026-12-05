@@ -522,11 +522,14 @@ export function UsersPage({ t, run }: Any) {
     event.preventDefault();
     if(lock.current||saving||readState!=='ready')return;
     const root=event.currentTarget;
-    const code=String(form.worker||'').trim();
+    // Legacy identities are immutable; trim only a new Worker code.
+    const code=id?String(form.worker||''):String(form.worker||'').trim();
+    const duplicateWorker=!id&&users.some(u=>String(u.worker||u.userName||'').trim().toUpperCase()===code.toUpperCase());
+    const duplicateEmail=users.some(u=>u.id!==id&&String(u.email||'').trim().toLowerCase()===String(form.email||'').trim().toLowerCase());
     if(!validateFields(root,[
-      {key:'worker',message:!id&&(!code||!/^[a-zA-Z0-9._@+-]+$/.test(code))?t('Cod Worker: introdu un cod valid, fără spații.','Worker code: enter a valid code without spaces.'):''},
+      {key:'worker',message:!id&&(!code||code.length>100||!/^[a-zA-Z0-9._@+-]+$/.test(code))?t('Cod Worker: maximum 100 de caractere, fără spații.','Worker code: at most 100 characters, no spaces.'):duplicateWorker?t('Cod Worker: există deja un cont cu acest cod.','Worker code: this code is already in use.'):''},
       {key:'name',message:!String(form.name||'').trim()?t('Nume complet: introdu numele.','Full name: enter the name.'):''},
-      {key:'email',message:!String(form.email||'').trim()?t('E-mail: introdu adresa.','Email: enter the address.'):''},
+      {key:'email',message:!String(form.email||'').trim()?t('E-mail: introdu adresa.','Email: enter the address.'):duplicateEmail?t('E-mail: adresa este deja folosită de alt cont.','Email: another account already uses this address.'):''},
       {key:'fixedApproverId',message:form.approvalMode==='Fixed'&&!form.fixedApproverId?t('Aprobator fix: selectează un manager activ.','Fixed approver: select an active manager.'):''},
       {key:'password',message:!id?passwordProblems(form.password||'',t):''},
       {key:'reason',message:id&&String(form.reason||'').trim().length<3?t('Motiv: introdu minimum 3 caractere.','Reason: enter at least 3 characters.'):''},
@@ -654,6 +657,7 @@ export function UsersPage({ t, run }: Any) {
                   required
                   value={form[k] || ''}
                   type={k === 'email' ? 'email' : 'text'}
+                  maxLength={k==='worker'&&!id?100:undefined}
                   readOnly={k === 'worker' && !!id}
                   autoComplete={k==='email'?'email':k==='worker'?'username':'name'}
                   onChange={(e) => set(k, e.target.value)}
