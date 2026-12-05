@@ -8,9 +8,11 @@
   margin-inline:auto;
   padding-inline:clamp(12px,2vw,24px);
 }
-.lm-shell .lm-workspace > .lm-main:has(.report-detail.has-receipt-editor, .manual-entry-workspace, .unified-ocr-editor) {
-  /* Preserve all available working width when reviewing original evidence.
-     Do not alter the OCR columns, geometry, viewer or editor state. */
+.lm-shell .lm-workspace > .lm-main:has(.report-detail.has-receipt-editor) {
+  /* Only the existing active editing state opens the full-width workspace.
+     CapturePanel also renders manual-entry-workspace on a read-only detail
+     whenever previously uploaded manual documents exist. Its presence alone
+     must not remove the reading width cap. Do not change editor internals. */
   max-width:none;
   padding-inline:clamp(16px,2vw,28px);
 }
@@ -261,7 +263,7 @@
 }
 @media (max-width:760px), (pointer:coarse) {
   .lm-shell .lm-workspace > .lm-main,
-  .lm-shell .lm-workspace > .lm-main:has(.report-detail.has-receipt-editor, .manual-entry-workspace, .unified-ocr-editor) {padding-inline:12px;}
+  .lm-shell .lm-workspace > .lm-main:has(.report-detail.has-receipt-editor) {padding-inline:12px;}
   .lm-workspace > .legal-footer {width:calc(100% - 24px);}
   .lm-main .finance-focus-workspace {padding:var(--lm-ui-space-3);}
   .lm-shell[data-table-density] .lm-main table :is(td,th) :is(button,a.icon),

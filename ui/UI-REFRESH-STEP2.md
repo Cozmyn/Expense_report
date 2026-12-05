@@ -52,3 +52,10 @@ Product/UX aprobă fiecare caz schimbat din lot după examinarea imaginilor; se 
 - PR draft separat: `ui-refresh-step2 → ui-refresh`. Alegerea unui branch derivat permite câte un PR per pas fără merge în main; nu reprezintă o integrare automată a etapelor.
 - Blocaj curent: Pasul 1 are o remediere de stabilizare a capturilor după diferențele de 3–13 pixeli. Pragul de 0 nu a fost relaxat. CI pe SHA exact trebuie confirmat.
 - Pasul 2 rămâne candidat până la rezultate verzi, review vizual per caz și aprobarea proprietarului. Nu se trece la Pasul 3 și nu se face merge automat.
+
+## Stabilizare: limita de lățime în detaliul decontului
+
+- CI [47569083370](https://github.com/Cozmyn/Expense_report/actions/runs/47569083370): 116/148 Playwright; 32 teste vizuale eșuate. Eșec funcțional de layout: `detail-1920-light-ro` are 1650 px, peste 1440.5 px. Celelalte diferențe de aspect neaprobate rămân blocante. SQLite/PostgreSQL și container-launch au trecut pe SHA-ul anterior.
+- Cauză identificată în sursă: `CapturePanel.tsx` montează `.manual-entry-workspace` pentru documente Manual existente și fără `editing`; selectorul CSS anterior trata acest panou ca editor activ. `main.tsx` adaugă `.report-detail.has-receipt-editor` exclusiv atunci când există starea `editing`; editorul manual și OCR sunt randate prin aceeași stare.
+- Remediere punctuală: excepția max-width:none se aplică numai pentru `.report-detail.has-receipt-editor`, inclusiv în media query mobil. Detaliul fără editare revine la regula centrată de 1440 px; editorul activ păstrează lățimea completă. Nicio schimbare React, de date, de logică, de selector Playwright sau de prag vizual. Matricea existentă testează ambele stări.
+- Rezultatul integrat trebuie confirmat de CI pe noul head. Referința vizuală rămâne fixată la SHA-ul anterior; nu se propagă și nu se schimbă referințele până la acceptarea #70. Pasul 2 rămâne draft, fără merge și fără aprobare automată a capturilor.
