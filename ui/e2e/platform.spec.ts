@@ -1722,6 +1722,16 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
       await chooseCurrency(standardPage,currency,'RON');
       const amountInput=form.getByLabel('Total bon în moneda documentului',{exact:true});
       if(current.fields.amount?.value)await expect(amountInput).toHaveValue(String(current.fields.amount.value));
+      await expect(amountInput).toHaveAttribute('type','text');
+      await expect(amountInput).toHaveAttribute('inputmode','decimal');
+      await amountInput.fill('12,50');
+      expect(await amountInput.evaluate((el:HTMLInputElement)=>el.checkValidity())).toBe(false);
+      await amountInput.fill('12.50');
+      expect(await amountInput.evaluate((el:HTMLInputElement)=>el.checkValidity())).toBe(true);
+      await amountInput.press('ArrowUp');
+      await amountInput.hover();
+      await standardPage.mouse.wheel(0,150);
+      await expect(amountInput).toHaveValue('12.50');
       await amountInput.fill(amount);
       await form.getByLabel('Tip cheltuială',{exact:true}).selectOption(cat);
       await form.getByLabel('Descriere / justificare',{exact:true}).fill('Standard receipt '+index);

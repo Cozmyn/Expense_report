@@ -8,7 +8,7 @@ type Props = Omit<ComponentProps<typeof SelectTrigger>,'value'|'onChange'> & {
 export function CurrencyPicker({value,codes,required,t,onValueChange,disabled,...props}:Props){
   return <div className="lm-currency-picker">
     <Select value={value || ''} onValueChange={onValueChange} required={required} disabled={disabled}>
-      <SelectTrigger {...props} className="lm-currency-trigger" data-value={value} aria-required={required}>
+      <SelectTrigger {...props} disabled={disabled} className="lm-currency-trigger" data-value={value} aria-required={required}>
         <SelectValue placeholder={t('Alege moneda','Choose currency')}/>
       </SelectTrigger>
       <SelectContent className="lm-currency-popup" position="popper" align="start">

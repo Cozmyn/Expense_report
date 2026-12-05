@@ -24,7 +24,7 @@ export const NumericInput = React.forwardRef<HTMLInputElement, Props>(
         : error === 'max' ? translate('Valoarea maximă este '+max+'.','Maximum value is '+max+'.') : '';
       el.setCustomValidity(message);
     };
-    React.useLayoutEffect(() => { if(node.current)validate(node.current); },[numeric,value,defaultValue,min,max,step,required]);
+    React.useLayoutEffect(() => { if(node.current)validate(node.current); },[numeric,value,defaultValue,min,max,step,required,draft]);
     return <Input {...props} ref={setRef} type="text" value={commitOnBlur && draft!==null ? draft : value} defaultValue={defaultValue} required={required}
       inputMode={numeric?(integer?'numeric':'decimal'):undefined}
       pattern={numeric?(integer?integerTextPattern:decimalTextPattern):undefined}

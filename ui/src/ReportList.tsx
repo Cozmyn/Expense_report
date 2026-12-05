@@ -79,8 +79,8 @@ export function ReportList({ rows, t, state, open, lang = 'ro', viewerId, review
   const identity = (r: Any) => (
     <div className="report-list-identity">
       <span className="report-list-number">{r.number}</span>
-      {!personal && r.employeeName && <span>{r.employeeName}</span>}
-      {!personal && r.managerName && <small>{t('Manager', 'Manager')}: {r.managerName}</small>}
+      {!personal && r.employeeName && <span className="lm-cell-line" title={r.employeeName}>{r.employeeName}</span>}
+      {!personal && r.managerName && <small className="lm-cell-line" title={r.managerName}>{t('Manager', 'Manager')}: {r.managerName}</small>}
     </div>
   );
   return (

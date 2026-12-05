@@ -5,3 +5,10 @@
 - Employee/manager templates use worker, managerWorker and fixedApproverWorker. Card owners use ownerWorker; cost centre owners use managerWorker. Legacy CSV spellings remain accepted for compatibility.
 - The operational UI removes page guides, compacts report identity and Finance indicators, and restores tab/receipt context without changing authorization or financial calculations.
 - Playwright coverage exercises Worker-only account forms, report identity, tab roundtrip with receipt zoom, compact Finance metrics and screenshots in both themes. Backend coverage checks exact report sequence and idempotency. CI results must be reviewed on the exact branch head before merge. No database or production deployment is performed here.
+
+## Follow-up: decimal controls, currency menu and table fit
+
+- Numeric quantities use plain text controls, exact dot-decimal syntax, and the original minimum/maximum/step constraints. No native spinbuttons or wheel mutation. Integer counts stay integer. CSV/bank statement number format stays configurable because it describes imported third-party data, not manual entry.
+- Receipt currency popup: five visible rows maximum; priority RON, EUR, DKK, SEK, MDL (Moldovan leu), TRY (Turkish lira), then remaining supported currencies, with scrolling and keyboard navigation. Historical/OCR/configured currency codes are retained.
+- Common responsive table sizing applies to authenticated workspaces across roles. Receipt details use six columns and a disclosure row; Finance worklists have icon-only controls with accessible names and tooltips. Very narrow panels use labelled two-column cards rather than horizontal scrolling; long business records remain available in the expanded view. The login panel uses an original, locally bundled AI-generated photograph (800 × 1200 AVIF, no remote fetch).
+- Browser/visual review remains required at the current commit; no main merge while checks are pending or failing.

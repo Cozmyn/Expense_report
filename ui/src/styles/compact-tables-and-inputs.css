@@ -84,3 +84,8 @@ input[data-numeric-text=true]{font-variant-numeric:tabular-nums}
 @media(min-width:1200px){
   .lm-main .saved-expense-table .expense-row-actions{flex-wrap:nowrap}
 }
+
+.lm-main table :is(td,th) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0!important;max-width:100%;width:100%;box-sizing:border-box}
+.lm-main table td :is(.badge,.user-activity,.statement-status){min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.lm-main table .expense-date>strong{display:block}
+.lm-main table .lm-icon-actions button[aria-controls=finance-inline-preview] svg:last-child{transform:none}
