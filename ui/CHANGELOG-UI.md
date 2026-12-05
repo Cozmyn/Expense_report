@@ -11,6 +11,11 @@
 
 - Inventarul este compactat fără pierdere de informație. În Pasul 5 se elimină puntea temporară prin consolidare semantică în 15–20 de roluri, cu review vizual explicit, apoi se șterge inventarul.
 
+## Pasul 2 — layout, spațiu și densitate (draft)
+- Conținutul workspace este centrat, max 1440px; titlurile, spațierea etichetelor și separatoarele sunt coerente. Footerul juridic se reașază la lățimi mici.
+- Densitate compactă opțională pentru Finance/Admin, memorată per utilizator în localStorage; rânduri desktop cu țintă 36px și extindere naturală pentru text, zone de scroll local accesibile, antet sticky. Touch și tabele stacked nu se compactează.
+- Nicio modificare în permisiuni, rute, acțiuni, payload-uri, valori financiare sau OCR. Matricea vizuală și testele de reflow/densitate trebuie validate pe commitul exact; nu se aprobă praguri anticipate.
+
 ## Idei care necesită backend (doar inventar, neimplementate)
 - Preferințe de densitate sincronizate între dispozitive (în acest proiect densitatea va fi locală, conform cerinței).
 - Indicatori și sumarizări server-side pentru volume mari, dacă se dovedește necesar după măsurarea performanței.

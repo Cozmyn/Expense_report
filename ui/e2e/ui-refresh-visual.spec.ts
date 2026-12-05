@@ -28,11 +28,14 @@ for(const screen of Object.keys(visualScreens)){
         expect(diff.changed,key+' zero changed RGBA pixels').toBe(0);
         expect(diff.ratio,key+' exact zero ratio').toBe(0);
       }else{
+        // A visual redesign still fails the gate for every unapproved case.
+        // Soft assertions allow the full matrix/evidence to be collected rather
+        // than stopping at the first changed screenshot; no threshold is relaxed.
         if(approvedSize){
-          expect(diff.before,key+' reviewed reference dimensions').toEqual(approvedSize.before);
-          expect(diff.after,key+' reviewed candidate dimensions').toEqual(approvedSize.after);
-        }else expect(diff.before,key+' dimensions unchanged unless explicitly approved').toEqual(diff.after);
-        expect(diff.ratio,key+' reviewed per-case pixel threshold').toBeLessThanOrEqual(limit);
+          expect.soft(diff.before,key+' reviewed reference dimensions').toEqual(approvedSize.before);
+          expect.soft(diff.after,key+' reviewed candidate dimensions').toEqual(approvedSize.after);
+        }else expect.soft(diff.before,key+' dimensions unchanged unless explicitly approved').toEqual(diff.after);
+        expect.soft(diff.ratio,key+' reviewed per-case pixel threshold').toBeLessThanOrEqual(limit);
       }
     }
   });

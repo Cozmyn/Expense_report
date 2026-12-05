@@ -50,10 +50,14 @@ export function useResponsiveTables(userId: string|undefined, loading:boolean, c
         parents.add(wrapper);
         const headers=Array.from(table.tHead?.rows[table.tHead.rows.length-1]?.cells||[]);
         const columns=headers.reduce((n,cell)=>n+cell.colSpan,0);
-        const width=wrapper.clientWidth;
+        // Use the border-box width minus borders for operational scroll
+        // regions: a scrollbar appearing must not oscillate the stack decision.
+        const scrollCandidate=operational&&wrapper.matches('.table-wrap,[data-slot=table-container],.finance-ledger-scroll,.finance-focus-table');
+        const style=scrollCandidate?getComputedStyle(wrapper):null;
+        const width=style?wrapper.getBoundingClientRect().width-(parseFloat(style.borderLeftWidth)||0)-(parseFloat(style.borderRightWidth)||0):wrapper.clientWidth;
         const stacked=columns>=3 && width>0 && (width<520 || (columns>=6 && width/columns<86));
         table.dataset.fitLayout=stacked?'stacked':'table';
-        if(operational&&!stacked&&columns>=2&&wrapper.matches('.table-wrap,[data-slot=table-container],.finance-ledger-scroll,.finance-focus-table'))
+        if(scrollCandidate&&!stacked&&columns>=2)
           scrollRegions.add(wrapper);
         if(!table.hasAttribute('role'))table.setAttribute('role','table');
         const labels=headers.flatMap(cell=>Array(cell.colSpan).fill(cell.textContent?.trim()||cell.getAttribute('aria-label')||''));

@@ -187,6 +187,15 @@
     padding-block:2px;
     line-height:1.2;
   }
+  .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] td > p {
+    margin-block:0 2px;
+    line-height:1.3;
+  }
+  .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] .audit-change-details > summary {
+    padding:2px 6px;
+    min-height:0;
+    line-height:1.2;
+  }
   .lm-shell[data-table-density=compact] .lm-main :is(.user-account-row,.master-record-row,.finance-queue-compact > .row-button) {
     height:auto;
     min-height:36px;
