@@ -1,0 +1,3392 @@
+{
+  "referenceCommit": "324d9630464676bdb8658b4df8ebe2be7c94ca51",
+  "legacyAliases": {
+    "--lm-legacy-border": {
+      "dark": "--lm-border",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-danger-bg": {
+      "dark": "--lm-danger-surface",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-danger-ink": {
+      "dark": "--lm-danger",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-focus": {
+      "dark": "--lm-focus",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-info-bg": {
+      "dark": "--lm-info-surface",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-info-ink": {
+      "dark": "--lm-info",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-ink": {
+      "dark": "--lm-text",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-muted": {
+      "dark": "--lm-muted",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-review-bg": {
+      "dark": "--lm-review-surface",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-review-ink": {
+      "dark": "--lm-review",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-strong-border": {
+      "dark": "--lm-control-border",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-subtle": {
+      "dark": "--lm-surface-subtle",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-success-bg": {
+      "dark": "--lm-success-surface",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-success-ink": {
+      "dark": "--lm-success",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-surface": {
+      "dark": "--lm-surface",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-warning-bg": {
+      "dark": "--lm-warning-surface",
+      "light": "per-declaration original fallback (unchanged)"
+    },
+    "--lm-legacy-warning-ink": {
+      "dark": "--lm-warning",
+      "light": "per-declaration original fallback (unchanged)"
+    }
+  },
+  "colors": {
+    "111111": {
+      "value": "#111111",
+      "token": "--lm-compat-color-111111",
+      "occurrences": [
+        {
+          "path": "ui/src/styles/legal.css",
+          "mode": "css-replaced",
+          "count": 6
+        }
+      ]
+    },
+    "164679": {
+      "value": "#164679",
+      "token": "--lm-compat-color-164679",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "166534": {
+      "value": "#166534",
+      "token": "--lm-compat-color-166534",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        },
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 4
+        }
+      ]
+    },
+    "234034": {
+      "value": "#234034",
+      "token": "--lm-compat-color-234034",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "264938": {
+      "value": "#264938",
+      "token": "--lm-compat-color-264938",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "285731": {
+      "value": "#285731",
+      "token": "--lm-compat-color-285731",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "315636": {
+      "value": "#315636",
+      "token": "--lm-compat-color-315636",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "335341": {
+      "value": "#335341",
+      "token": "--lm-compat-color-335341",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "365746": {
+      "value": "#365746",
+      "token": "--lm-compat-color-365746",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "376447": {
+      "value": "#376447",
+      "token": "--lm-compat-color-376447",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "405262": {
+      "value": "#405262",
+      "token": "--lm-compat-color-405262",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "425466": {
+      "value": "#425466",
+      "token": "--lm-compat-color-425466",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "526373": {
+      "value": "#526373",
+      "token": "--lm-compat-color-526373",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "536575": {
+      "value": "#536575",
+      "token": "--lm-compat-color-536575",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "538060": {
+      "value": "#538060",
+      "token": "--lm-compat-color-538060",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "609255": {
+      "value": "#609255",
+      "token": "--lm-compat-color-609255",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "647484": {
+      "value": "#647484",
+      "token": "--lm-compat-color-647484",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "648878": {
+      "value": "#648878",
+      "token": "--lm-compat-color-648878",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "687481": {
+      "value": "#687481",
+      "token": "--lm-compat-color-687481",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "708075": {
+      "value": "#708075",
+      "token": "--lm-compat-color-708075",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "738376": {
+      "value": "#738376",
+      "token": "--lm-compat-color-738376",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "738478": {
+      "value": "#738478",
+      "token": "--lm-compat-color-738478",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "748276": {
+      "value": "#748276",
+      "token": "--lm-compat-color-748276",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "799667": {
+      "value": "#799667",
+      "token": "--lm-compat-color-799667",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "839772": {
+      "value": "#839772",
+      "token": "--lm-compat-color-839772",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "849086": {
+      "value": "#849086",
+      "token": "--lm-compat-color-849086",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "849574": {
+      "value": "#849574",
+      "token": "--lm-compat-color-849574",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "859588": {
+      "value": "#859588",
+      "token": "--lm-compat-color-859588",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "24452920": {
+      "value": "#24452920",
+      "token": "--lm-compat-color-24452920",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "25432820": {
+      "value": "#25432820",
+      "token": "--lm-compat-color-25432820",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "50372820": {
+      "value": "#50372820",
+      "token": "--lm-compat-color-50372820",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "047857": {
+      "value": "#047857",
+      "token": "--lm-compat-color-047857",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "065f46": {
+      "value": "#065f46",
+      "token": "--lm-compat-color-065f46",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "075e50": {
+      "value": "#075e50",
+      "token": "--lm-compat-color-075e50",
+      "occurrences": [
+        {
+          "path": "ui/src/DocumentViewer.tsx",
+          "mode": "literal-required-deferred",
+          "count": 1
+        },
+        {
+          "path": "ui/index.html",
+          "mode": "static-asset-deferred",
+          "count": 1
+        },
+        {
+          "path": "ui/public/favicon.svg",
+          "mode": "static-asset-deferred",
+          "count": 1
+        }
+      ]
+    },
+    "10251e33": {
+      "value": "#10251e33",
+      "token": "--lm-compat-color-10251e33",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "141d17": {
+      "value": "#141d17",
+      "token": "--lm-compat-color-141d17",
+      "occurrences": [
+        {
+          "path": "ui/src/components/theme/ThemeProvider.tsx",
+          "mode": "literal-required-deferred",
+          "count": 1
+        }
+      ]
+    },
+    "152a2366": {
+      "value": "#152a2366",
+      "token": "--lm-compat-color-152a2366",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "162b37": {
+      "value": "#162b37",
+      "token": "--lm-compat-color-162b37",
+      "occurrences": [
+        {
+          "path": "ui/src/styles/compact-tables-and-inputs.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "16803c": {
+      "value": "#16803c",
+      "token": "--lm-compat-color-16803c",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "16a34a": {
+      "value": "#16a34a",
+      "token": "--lm-compat-color-16a34a",
+      "occurrences": [
+        {
+          "path": "ui/src/DocumentViewer.tsx",
+          "mode": "literal-required-deferred",
+          "count": 1
+        }
+      ]
+    },
+    "174f3b": {
+      "value": "#174f3b",
+      "token": "--lm-compat-color-174f3b",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "175d95": {
+      "value": "#175d95",
+      "token": "--lm-compat-color-175d95",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "1d4ed8": {
+      "value": "#1d4ed8",
+      "token": "--lm-compat-color-1d4ed8",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        },
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        },
+        {
+          "path": "ui/src/DocumentViewer.tsx",
+          "mode": "literal-required-deferred",
+          "count": 1
+        }
+      ]
+    },
+    "1e5266": {
+      "value": "#1e5266",
+      "token": "--lm-compat-color-1e5266",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "1e6e37": {
+      "value": "#1e6e37",
+      "token": "--lm-green-primary",
+      "occurrences": [
+        {
+          "path": "ui/src/components/theme/ThemeProvider.tsx",
+          "mode": "literal-required-deferred",
+          "count": 1
+        }
+      ]
+    },
+    "204e3b": {
+      "value": "#204e3b",
+      "token": "--lm-compat-color-204e3b",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "22583e": {
+      "value": "#22583e",
+      "token": "--lm-compat-color-22583e",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "234a3c": {
+      "value": "#234a3c",
+      "token": "--lm-compat-color-234a3c",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "2563eb": {
+      "value": "#2563eb",
+      "token": "--lm-compat-color-2563eb",
+      "occurrences": [
+        {
+          "path": "ui/src/DocumentViewer.tsx",
+          "mode": "literal-required-deferred",
+          "count": 1
+        }
+      ]
+    },
+    "315f40": {
+      "value": "#315f40",
+      "token": "--lm-compat-color-315f40",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "326b55": {
+      "value": "#326b55",
+      "token": "--lm-compat-color-326b55",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "344d40": {
+      "value": "#344d40",
+      "token": "--lm-compat-color-344d40",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "345a35": {
+      "value": "#345a35",
+      "token": "--lm-compat-color-345a35",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "35485a": {
+      "value": "#35485a",
+      "token": "--lm-compat-color-35485a",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "366e57": {
+      "value": "#366e57",
+      "token": "--lm-compat-color-366e57",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "39846a": {
+      "value": "#39846a",
+      "token": "--lm-compat-color-39846a",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "3f5849": {
+      "value": "#3f5849",
+      "token": "--lm-compat-color-3f5849",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "40594b": {
+      "value": "#40594b",
+      "token": "--lm-compat-color-40594b",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "418c41": {
+      "value": "#418c41",
+      "token": "--lm-green-field",
+      "occurrences": [
+        {
+          "path": "ui/src/components/dashboard/ChartCard.tsx",
+          "mode": "literal-required-deferred",
+          "count": 1
+        }
+      ]
+    },
+    "4338ca": {
+      "value": "#4338ca",
+      "token": "--lm-compat-color-4338ca",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "47976b": {
+      "value": "#47976b",
+      "token": "--lm-compat-color-47976b",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "493b7e": {
+      "value": "#493b7e",
+      "token": "--lm-compat-color-493b7e",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "496b44": {
+      "value": "#496b44",
+      "token": "--lm-compat-color-496b44",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "4a5d6b": {
+      "value": "#4a5d6b",
+      "token": "--lm-compat-color-4a5d6b",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "4c6555": {
+      "value": "#4c6555",
+      "token": "--lm-compat-color-4c6555",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "52665b": {
+      "value": "#52665b",
+      "token": "--lm-compat-color-52665b",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 3
+        }
+      ]
+    },
+    "52705d": {
+      "value": "#52705d",
+      "token": "--lm-compat-color-52705d",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "54705c": {
+      "value": "#54705c",
+      "token": "--lm-compat-color-54705c",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "556a5a": {
+      "value": "#556a5a",
+      "token": "--lm-compat-color-556a5a",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "566d5f": {
+      "value": "#566d5f",
+      "token": "--lm-compat-color-566d5f",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "5b6a66": {
+      "value": "#5b6a66",
+      "token": "--lm-compat-color-5b6a66",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "5b9466": {
+      "value": "#5b9466",
+      "token": "--lm-compat-color-5b9466",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "5d7561": {
+      "value": "#5d7561",
+      "token": "--lm-compat-color-5d7561",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "5f7e4d": {
+      "value": "#5f7e4d",
+      "token": "--lm-compat-color-5f7e4d",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "60786a": {
+      "value": "#60786a",
+      "token": "--lm-compat-color-60786a",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "61736a": {
+      "value": "#61736a",
+      "token": "--lm-compat-color-61736a",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "65320a": {
+      "value": "#65320a",
+      "token": "--lm-compat-color-65320a",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "657e57": {
+      "value": "#657e57",
+      "token": "--lm-compat-color-657e57",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "67a080": {
+      "value": "#67a080",
+      "token": "--lm-compat-color-67a080",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "687a71": {
+      "value": "#687a71",
+      "token": "--lm-compat-color-687a71",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "6b98c5": {
+      "value": "#6b98c5",
+      "token": "--lm-compat-color-6b98c5",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "70856d": {
+      "value": "#70856d",
+      "token": "--lm-compat-color-70856d",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "725a26": {
+      "value": "#725a26",
+      "token": "--lm-compat-color-725a26",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "755c28": {
+      "value": "#755c28",
+      "token": "--lm-compat-color-755c28",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "76511e": {
+      "value": "#76511e",
+      "token": "--lm-compat-color-76511e",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "79936d": {
+      "value": "#79936d",
+      "token": "--lm-compat-color-79936d",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "7a9168": {
+      "value": "#7a9168",
+      "token": "--lm-compat-color-7a9168",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "7d9176": {
+      "value": "#7d9176",
+      "token": "--lm-compat-color-7d9176",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "7d9468": {
+      "value": "#7d9468",
+      "token": "--lm-compat-color-7d9468",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "7e936f": {
+      "value": "#7e936f",
+      "token": "--lm-compat-color-7e936f",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "7e9371": {
+      "value": "#7e9371",
+      "token": "--lm-compat-color-7e9371",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "7f9771": {
+      "value": "#7f9771",
+      "token": "--lm-compat-color-7f9771",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "80a570": {
+      "value": "#80a570",
+      "token": "--lm-compat-color-80a570",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "81917f": {
+      "value": "#81917f",
+      "token": "--lm-compat-color-81917f",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "82ac91": {
+      "value": "#82ac91",
+      "token": "--lm-compat-color-82ac91",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "854d0e": {
+      "value": "#854d0e",
+      "token": "--lm-compat-color-854d0e",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 4
+        }
+      ]
+    },
+    "879d71": {
+      "value": "#879d71",
+      "token": "--lm-compat-color-879d71",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "879d73": {
+      "value": "#879d73",
+      "token": "--lm-compat-color-879d73",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "8a988e": {
+      "value": "#8a988e",
+      "token": "--lm-compat-color-8a988e",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "8b9791": {
+      "value": "#8b9791",
+      "token": "--lm-compat-color-8b9791",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "8c9d83": {
+      "value": "#8c9d83",
+      "token": "--lm-compat-color-8c9d83",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "8e3820": {
+      "value": "#8e3820",
+      "token": "--lm-compat-color-8e3820",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "8ea07f": {
+      "value": "#8ea07f",
+      "token": "--lm-compat-color-8ea07f",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "91a094": {
+      "value": "#91a094",
+      "token": "--lm-compat-color-91a094",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "91a785": {
+      "value": "#91a785",
+      "token": "--lm-compat-color-91a785",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "91b6a8": {
+      "value": "#91b6a8",
+      "token": "--lm-compat-color-91b6a8",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "93a47f": {
+      "value": "#93a47f",
+      "token": "--lm-compat-color-93a47f",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "94a28f": {
+      "value": "#94a28f",
+      "token": "--lm-compat-color-94a28f",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "94a48e": {
+      "value": "#94a48e",
+      "token": "--lm-compat-color-94a48e",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "94a586": {
+      "value": "#94a586",
+      "token": "--lm-compat-color-94a586",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "94a68b": {
+      "value": "#94a68b",
+      "token": "--lm-compat-color-94a68b",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "95a788": {
+      "value": "#95a788",
+      "token": "--lm-compat-color-95a788",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "96a199": {
+      "value": "#96a199",
+      "token": "--lm-compat-color-96a199",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "991b1b": {
+      "value": "#991b1b",
+      "token": "--lm-compat-color-991b1b",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "9aab9d": {
+      "value": "#9aab9d",
+      "token": "--lm-compat-color-9aab9d",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "9aad93": {
+      "value": "#9aad93",
+      "token": "--lm-compat-color-9aad93",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "9aad9c": {
+      "value": "#9aad9c",
+      "token": "--lm-compat-color-9aad9c",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "9aada4": {
+      "value": "#9aada4",
+      "token": "--lm-compat-color-9aada4",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "9baa90": {
+      "value": "#9baa90",
+      "token": "--lm-compat-color-9baa90",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "9bae91": {
+      "value": "#9bae91",
+      "token": "--lm-compat-color-9bae91",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "9bbfb3": {
+      "value": "#9bbfb3",
+      "token": "--lm-compat-color-9bbfb3",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "9e2537": {
+      "value": "#9e2537",
+      "token": "--lm-compat-color-9e2537",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a0ac9b": {
+      "value": "#a0ac9b",
+      "token": "--lm-compat-color-a0ac9b",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a1ab9e": {
+      "value": "#a1ab9e",
+      "token": "--lm-compat-color-a1ab9e",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a1b19f": {
+      "value": "#a1b19f",
+      "token": "--lm-compat-color-a1b19f",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a2b292": {
+      "value": "#a2b292",
+      "token": "--lm-compat-color-a2b292",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a49bd2": {
+      "value": "#a49bd2",
+      "token": "--lm-compat-color-a49bd2",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a4bbae": {
+      "value": "#a4bbae",
+      "token": "--lm-compat-color-a4bbae",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a54505": {
+      "value": "#a54505",
+      "token": "--lm-compat-color-a54505",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a54e42": {
+      "value": "#a54e42",
+      "token": "--lm-compat-color-a54e42",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a6bd65": {
+      "value": "#a6bd65",
+      "token": "--lm-compat-color-a6bd65",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a7563d": {
+      "value": "#a7563d",
+      "token": "--lm-compat-color-a7563d",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a7b9ae": {
+      "value": "#a7b9ae",
+      "token": "--lm-compat-color-a7b9ae",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a7bcb0": {
+      "value": "#a7bcb0",
+      "token": "--lm-compat-color-a7bcb0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a8c0b0": {
+      "value": "#a8c0b0",
+      "token": "--lm-compat-color-a8c0b0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a95b4e": {
+      "value": "#a95b4e",
+      "token": "--lm-compat-color-a95b4e",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "a9bdaa": {
+      "value": "#a9bdaa",
+      "token": "--lm-compat-color-a9bdaa",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "aac3b9": {
+      "value": "#aac3b9",
+      "token": "--lm-compat-color-aac3b9",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "acbaa0": {
+      "value": "#acbaa0",
+      "token": "--lm-compat-color-acbaa0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "b1bda5": {
+      "value": "#b1bda5",
+      "token": "--lm-compat-color-b1bda5",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "b44b40": {
+      "value": "#b44b40",
+      "token": "--lm-compat-color-b44b40",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "b45309": {
+      "value": "#b45309",
+      "token": "--lm-compat-color-b45309",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        },
+        {
+          "path": "ui/src/DocumentViewer.tsx",
+          "mode": "literal-required-deferred",
+          "count": 1
+        }
+      ]
+    },
+    "b49854": {
+      "value": "#b49854",
+      "token": "--lm-compat-color-b49854",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "b5c8b9": {
+      "value": "#b5c8b9",
+      "token": "--lm-compat-color-b5c8b9",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "b67b63": {
+      "value": "#b67b63",
+      "token": "--lm-compat-color-b67b63",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "b6c1ca": {
+      "value": "#b6c1ca",
+      "token": "--lm-compat-color-b6c1ca",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "b7d4c4": {
+      "value": "#b7d4c4",
+      "token": "--lm-compat-color-b7d4c4",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "b91c1c": {
+      "value": "#b91c1c",
+      "token": "--lm-compat-color-b91c1c",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "b9d9c8": {
+      "value": "#b9d9c8",
+      "token": "--lm-compat-color-b9d9c8",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "bbd8c3": {
+      "value": "#bbd8c3",
+      "token": "--lm-compat-color-bbd8c3",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "bccdc0": {
+      "value": "#bccdc0",
+      "token": "--lm-compat-color-bccdc0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "bd8a39": {
+      "value": "#bd8a39",
+      "token": "--lm-compat-color-bd8a39",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "bdcec2": {
+      "value": "#bdcec2",
+      "token": "--lm-compat-color-bdcec2",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "cad6dd": {
+      "value": "#cad6dd",
+      "token": "--lm-compat-color-cad6dd",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "cbd9b9": {
+      "value": "#cbd9b9",
+      "token": "--lm-compat-color-cbd9b9",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "d1e5d2": {
+      "value": "#d1e5d2",
+      "token": "--lm-compat-color-d1e5d2",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "d1fae5": {
+      "value": "#d1fae5",
+      "token": "--lm-compat-color-d1fae5",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "d7a4a4": {
+      "value": "#d7a4a4",
+      "token": "--lm-compat-color-d7a4a4",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "d7efe5": {
+      "value": "#d7efe5",
+      "token": "--lm-compat-color-d7efe5",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "d9e3cb": {
+      "value": "#d9e3cb",
+      "token": "--lm-compat-color-d9e3cb",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "dae3cd": {
+      "value": "#dae3cd",
+      "token": "--lm-compat-color-dae3cd",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "dbe2e8": {
+      "value": "#dbe2e8",
+      "token": "--lm-compat-color-dbe2e8",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "dbe5d1": {
+      "value": "#dbe5d1",
+      "token": "--lm-compat-color-dbe5d1",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "dbeafe": {
+      "value": "#dbeafe",
+      "token": "--lm-compat-color-dbeafe",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "dc9d4f": {
+      "value": "#dc9d4f",
+      "token": "--lm-compat-color-dc9d4f",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "dce4dc": {
+      "value": "#dce4dc",
+      "token": "--lm-compat-color-dce4dc",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 6
+        }
+      ]
+    },
+    "dce5da": {
+      "value": "#dce5da",
+      "token": "--lm-compat-color-dce5da",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "dce7d2": {
+      "value": "#dce7d2",
+      "token": "--lm-compat-color-dce7d2",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "ddebe0": {
+      "value": "#ddebe0",
+      "token": "--lm-compat-color-ddebe0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "dfe8d7": {
+      "value": "#dfe8d7",
+      "token": "--lm-compat-color-dfe8d7",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e0e7da": {
+      "value": "#e0e7da",
+      "token": "--lm-compat-color-e0e7da",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e0e7ff": {
+      "value": "#e0e7ff",
+      "token": "--lm-compat-color-e0e7ff",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e0e8d8": {
+      "value": "#e0e8d8",
+      "token": "--lm-compat-color-e0e8d8",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e0e8d9": {
+      "value": "#e0e8d9",
+      "token": "--lm-compat-color-e0e8d9",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e2e9d7": {
+      "value": "#e2e9d7",
+      "token": "--lm-compat-color-e2e9d7",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e2eadb": {
+      "value": "#e2eadb",
+      "token": "--lm-compat-color-e2eadb",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e2f3ef": {
+      "value": "#e2f3ef",
+      "token": "--lm-compat-color-e2f3ef",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "e2f5eb": {
+      "value": "#e2f5eb",
+      "token": "--lm-compat-color-e2f5eb",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 4
+        }
+      ]
+    },
+    "e4e8ec": {
+      "value": "#e4e8ec",
+      "token": "--lm-compat-color-e4e8ec",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "e4eade": {
+      "value": "#e4eade",
+      "token": "--lm-compat-color-e4eade",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e4ecdb": {
+      "value": "#e4ecdb",
+      "token": "--lm-compat-color-e4ecdb",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e5e8e3": {
+      "value": "#e5e8e3",
+      "token": "--lm-compat-color-e5e8e3",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e5e9ec": {
+      "value": "#e5e9ec",
+      "token": "--lm-compat-color-e5e9ec",
+      "occurrences": [
+        {
+          "path": "ui/src/styles/compact-tables-and-inputs.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e5ecdd": {
+      "value": "#e5ecdd",
+      "token": "--lm-compat-color-e5ecdd",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e5ecdf": {
+      "value": "#e5ecdf",
+      "token": "--lm-compat-color-e5ecdf",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "e7ebe9": {
+      "value": "#e7ebe9",
+      "token": "--lm-compat-color-e7ebe9",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e8eee0": {
+      "value": "#e8eee0",
+      "token": "--lm-compat-color-e8eee0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e8f0ed": {
+      "value": "#e8f0ed",
+      "token": "--lm-compat-color-e8f0ed",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "e8f4ec": {
+      "value": "#e8f4ec",
+      "token": "--lm-compat-color-e8f4ec",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        },
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e8f4ef": {
+      "value": "#e8f4ef",
+      "token": "--lm-compat-color-e8f4ef",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e9ede7": {
+      "value": "#e9ede7",
+      "token": "--lm-compat-color-e9ede7",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e9f3eb": {
+      "value": "#e9f3eb",
+      "token": "--lm-compat-color-e9f3eb",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "e9f5e8": {
+      "value": "#e9f5e8",
+      "token": "--lm-compat-color-e9f5e8",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "eaf4ec": {
+      "value": "#eaf4ec",
+      "token": "--lm-compat-color-eaf4ec",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "edf1e5": {
+      "value": "#edf1e5",
+      "token": "--lm-compat-color-edf1e5",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "edf1e7": {
+      "value": "#edf1e7",
+      "token": "--lm-compat-color-edf1e7",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "edf1e8": {
+      "value": "#edf1e8",
+      "token": "--lm-compat-color-edf1e8",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "edf2ed": {
+      "value": "#edf2ed",
+      "token": "--lm-compat-color-edf2ed",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "edf2f5": {
+      "value": "#edf2f5",
+      "token": "--lm-compat-color-edf2f5",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "edf5f2": {
+      "value": "#edf5f2",
+      "token": "--lm-compat-color-edf5f2",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "edf7f0": {
+      "value": "#edf7f0",
+      "token": "--lm-compat-color-edf7f0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "edf7f2": {
+      "value": "#edf7f2",
+      "token": "--lm-compat-color-edf7f2",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        },
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "eef1ec": {
+      "value": "#eef1ec",
+      "token": "--lm-compat-color-eef1ec",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "eef1f4": {
+      "value": "#eef1f4",
+      "token": "--lm-compat-color-eef1f4",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "eef2e8": {
+      "value": "#eef2e8",
+      "token": "--lm-compat-color-eef2e8",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "eef2f6": {
+      "value": "#eef2f6",
+      "token": "--lm-compat-color-eef2f6",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 4
+        }
+      ]
+    },
+    "eef3e9": {
+      "value": "#eef3e9",
+      "token": "--lm-compat-color-eef3e9",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "eef5ff": {
+      "value": "#eef5ff",
+      "token": "--lm-compat-color-eef5ff",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "eef6ef": {
+      "value": "#eef6ef",
+      "token": "--lm-compat-color-eef6ef",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "eef7f1": {
+      "value": "#eef7f1",
+      "token": "--lm-compat-color-eef7f1",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "eef7f3": {
+      "value": "#eef7f3",
+      "token": "--lm-compat-color-eef7f3",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "f0f3ef": {
+      "value": "#f0f3ef",
+      "token": "--lm-compat-color-f0f3ef",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f0f8f3": {
+      "value": "#f0f8f3",
+      "token": "--lm-compat-color-f0f8f3",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f0fdf4": {
+      "value": "#f0fdf4",
+      "token": "--lm-compat-color-f0fdf4",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f1d7cf": {
+      "value": "#f1d7cf",
+      "token": "--lm-compat-color-f1d7cf",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f1f4f6": {
+      "value": "#f1f4f6",
+      "token": "--lm-compat-color-f1f4f6",
+      "occurrences": [
+        {
+          "path": "ui/src/styles/compact-tables-and-inputs.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f1f7f2": {
+      "value": "#f1f7f2",
+      "token": "--lm-compat-color-f1f7f2",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f2f0ff": {
+      "value": "#f2f0ff",
+      "token": "--lm-compat-color-f2f0ff",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f2f5ec": {
+      "value": "#f2f5ec",
+      "token": "--lm-compat-color-f2f5ec",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f2f5f0": {
+      "value": "#f2f5f0",
+      "token": "--lm-compat-color-f2f5f0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f2f5f2": {
+      "value": "#f2f5f2",
+      "token": "--lm-compat-color-f2f5f2",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f2f5f8": {
+      "value": "#f2f5f8",
+      "token": "--lm-compat-color-f2f5f8",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f2f7f5": {
+      "value": "#f2f7f5",
+      "token": "--lm-compat-color-f2f7f5",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f2faf6": {
+      "value": "#f2faf6",
+      "token": "--lm-compat-color-f2faf6",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "f3e5c7": {
+      "value": "#f3e5c7",
+      "token": "--lm-compat-color-f3e5c7",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f3f7f4": {
+      "value": "#f3f7f4",
+      "token": "--lm-compat-color-f3f7f4",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f3f9f5": {
+      "value": "#f3f9f5",
+      "token": "--lm-compat-color-f3f9f5",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f4f6f0": {
+      "value": "#f4f6f0",
+      "token": "--lm-compat-color-f4f6f0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f4f6f1": {
+      "value": "#f4f6f1",
+      "token": "--lm-compat-color-f4f6f1",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f4f6f8": {
+      "value": "#f4f6f8",
+      "token": "--lm-compat-color-f4f6f8",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f4f7f8": {
+      "value": "#f4f7f8",
+      "token": "--lm-compat-color-f4f7f8",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 3
+        }
+      ]
+    },
+    "f4f8f5": {
+      "value": "#f4f8f5",
+      "token": "--lm-compat-color-f4f8f5",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "f5f7f2": {
+      "value": "#f5f7f2",
+      "token": "--lm-compat-color-f5f7f2",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f5f7f8": {
+      "value": "#f5f7f8",
+      "token": "--lm-compat-color-f5f7f8",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "f5f8f0": {
+      "value": "#f5f8f0",
+      "token": "--lm-compat-color-f5f8f0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f5f8f6": {
+      "value": "#f5f8f6",
+      "token": "--lm-compat-color-f5f8f6",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f5faf7": {
+      "value": "#f5faf7",
+      "token": "--lm-compat-color-f5faf7",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f6f8f0": {
+      "value": "#f6f8f0",
+      "token": "--lm-compat-color-f6f8f0",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f6f8f4": {
+      "value": "#f6f8f4",
+      "token": "--lm-compat-color-f6f8f4",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f6f8f5": {
+      "value": "#f6f8f5",
+      "token": "--lm-compat-color-f6f8f5",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f6faf7": {
+      "value": "#f6faf7",
+      "token": "--lm-compat-color-f6faf7",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f7f9fb": {
+      "value": "#f7f9fb",
+      "token": "--lm-compat-color-f7f9fb",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f7faf8": {
+      "value": "#f7faf8",
+      "token": "--lm-compat-color-f7faf8",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f7faf9": {
+      "value": "#f7faf9",
+      "token": "--lm-compat-color-f7faf9",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f7fafb": {
+      "value": "#f7fafb",
+      "token": "--lm-compat-color-f7fafb",
+      "occurrences": [
+        {
+          "path": "ui/src/styles/compact-tables-and-inputs.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f7fbf9": {
+      "value": "#f7fbf9",
+      "token": "--lm-compat-color-f7fbf9",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f8faf5": {
+      "value": "#f8faf5",
+      "token": "--lm-compat-color-f8faf5",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f8faf7": {
+      "value": "#f8faf7",
+      "token": "--lm-compat-color-f8faf7",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "f8faf8": {
+      "value": "#f8faf8",
+      "token": "--lm-compat-color-f8faf8",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "f8faf9": {
+      "value": "#f8faf9",
+      "token": "--lm-compat-color-f8faf9",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f8fafb": {
+      "value": "#f8fafb",
+      "token": "--lm-compat-color-f8fafb",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f8fafc": {
+      "value": "#f8fafc",
+      "token": "--lm-compat-color-f8fafc",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "f9fafb": {
+      "value": "#f9fafb",
+      "token": "--lm-compat-color-f9fafb",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "f9fbfc": {
+      "value": "#f9fbfc",
+      "token": "--lm-compat-color-f9fbfc",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "fafcf8": {
+      "value": "#fafcf8",
+      "token": "--lm-compat-color-fafcf8",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "fee2e2": {
+      "value": "#fee2e2",
+      "token": "--lm-compat-color-fee2e2",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 2
+        }
+      ]
+    },
+    "fef2f2": {
+      "value": "#fef2f2",
+      "token": "--lm-compat-color-fef2f2",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "fff0e9": {
+      "value": "#fff0e9",
+      "token": "--lm-compat-color-fff0e9",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "fff0ed": {
+      "value": "#fff0ed",
+      "token": "--lm-compat-color-fff0ed",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "fff3d4": {
+      "value": "#fff3d4",
+      "token": "--lm-compat-color-fff3d4",
+      "occurrences": [
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 4
+        }
+      ]
+    },
+    "fff4df": {
+      "value": "#fff4df",
+      "token": "--lm-compat-color-fff4df",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "fff7e7": {
+      "value": "#fff7e7",
+      "token": "--lm-compat-color-fff7e7",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "fff8e6": {
+      "value": "#fff8e6",
+      "token": "--lm-compat-color-fff8e6",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 1
+        }
+      ]
+    },
+    "ffffff": {
+      "value": "#ffffff",
+      "token": "--lm-white",
+      "occurrences": [
+        {
+          "path": "ui/src/style.css",
+          "mode": "css-replaced",
+          "count": 5
+        },
+        {
+          "path": "ui/src/workspace.css",
+          "mode": "css-replaced",
+          "count": 4
+        },
+        {
+          "path": "ui/src/styles/compact-tables-and-inputs.css",
+          "mode": "css-replaced",
+          "count": 1
+        },
+        {
+          "path": "ui/src/styles/layout.css",
+          "mode": "css-replaced",
+          "count": 5
+        },
+        {
+          "path": "ui/src/styles/legal.css",
+          "mode": "css-replaced",
+          "count": 1
+        },
+        {
+          "path": "ui/public/favicon.svg",
+          "mode": "static-asset-deferred",
+          "count": 2
+        }
+      ]
+    }
+  },
+  "notes": "Fixed-value compatibility colors preserve the original appearance in both themes. Source token declarations remain authoritative; inline consumers that require literal colors are mapped but unchanged.",
+  "existingPalette": [
+    {
+      "token": "--lm-green-primary",
+      "value": "#1E6E37",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-green-deep",
+      "value": "#134623",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-green-logo",
+      "value": "#23A73F",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-green-field",
+      "value": "#418C41",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-green-meadow",
+      "value": "#91B95A",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-green-harvest",
+      "value": "#B4CD73",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-green-spring",
+      "value": "#D7E18C",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-blue-kick",
+      "value": "#69A0D2",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-white",
+      "value": "#FFFFFF",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-sand-light",
+      "value": "#F4EEE6",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-sand",
+      "value": "#ECE2D6",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-sand-wet",
+      "value": "#E2D4C2",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-charcoal",
+      "value": "#201E1A",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-grey",
+      "value": "#575756",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-green-1",
+      "value": "#1E6E37",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-green-2",
+      "value": "#418C41",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-green-3",
+      "value": "#91B95A",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-green-4",
+      "value": "#D7E18C",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-blue-1",
+      "value": "#375A87",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-blue-2",
+      "value": "#4B7DB9",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-blue-3",
+      "value": "#7DAFE1",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-blue-4",
+      "value": "#AFCDF0",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-orange-1",
+      "value": "#965028",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-orange-2",
+      "value": "#CD8223",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-orange-3",
+      "value": "#E6AF41",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-orange-4",
+      "value": "#FAE68C",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-violet-1",
+      "value": "#373273",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-violet-2",
+      "value": "#505596",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-violet-3",
+      "value": "#7878B4",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-violet-4",
+      "value": "#B4AFD7",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-red-1",
+      "value": "#7D2328",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-red-2",
+      "value": "#AA372D",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-red-3",
+      "value": "#CD6455",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-red-4",
+      "value": "#E1A591",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-brown-1",
+      "value": "#55462D",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-brown-2",
+      "value": "#7D5F41",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-brown-3",
+      "value": "#AF967D",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-chart-brown-4",
+      "value": "#D7CDB9",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-surface-subtle",
+      "value": "#F8FAF5",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-border",
+      "value": "#D6D6D6",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-control-border",
+      "value": "#7B8175",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-accent-surface",
+      "value": "#E3EFDA",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-success-surface",
+      "value": "#E3EFDA",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-warning-surface",
+      "value": "#FAEDCC",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-info-surface",
+      "value": "#E1EBF7",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-review-surface",
+      "value": "#EAE7F5",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-danger-surface",
+      "value": "#F9E4DF",
+      "theme": "light/root"
+    },
+    {
+      "token": "--lm-brand-ink",
+      "value": "#B4CD73",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-primary-outline",
+      "value": "#91B95A",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-canvas",
+      "value": "#141D17",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-surface",
+      "value": "#202B23",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-surface-subtle",
+      "value": "#27372B",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-text",
+      "value": "#EDF1E8",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-muted",
+      "value": "#B3BFB0",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-border",
+      "value": "#455649",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-control-border",
+      "value": "#839680",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-focus",
+      "value": "#7DAFE1",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-accent-surface",
+      "value": "#304735",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-accent",
+      "value": "#B4CD73",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-success",
+      "value": "#B4CD73",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-success-surface",
+      "value": "#293D2C",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-warning",
+      "value": "#FAE68C",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-warning-surface",
+      "value": "#403626",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-info",
+      "value": "#AFCDF0",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-info-surface",
+      "value": "#283849",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-review",
+      "value": "#D3C9EF",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-review-surface",
+      "value": "#37334C",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-danger",
+      "value": "#E1A591",
+      "theme": "dark"
+    },
+    {
+      "token": "--lm-danger-surface",
+      "value": "#462E2D",
+      "theme": "dark"
+    }
+  ]
+}

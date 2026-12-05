@@ -1,17 +1,5 @@
 /* UI v2 foundation: presentation only. Existing palette, typography,
    control dimensions, document geometry and native semantics remain intact. */
-:root {
-  --lm-ui-space-1: 4px;
-  --lm-ui-space-2: 8px;
-  --lm-ui-space-3: 12px;
-  --lm-ui-space-4: 16px;
-  --lm-ui-space-6: 24px;
-  --lm-ui-fast: 140ms ease-out;
-  --lm-ui-pressed-shadow: inset 0 0 0 2px rgb(32 30 26 / 14%);
-}
-:root[data-theme="dark"] {
-  --lm-ui-pressed-shadow: inset 0 0 0 2px rgb(255 255 255 / 28%);
-}
 /* Existing native and shared button variants retain their colors, dimensions,
    handlers and HTML types. No movement or disabled-state overrides. */
 :where(.lm-shell, .lm-auth, [data-ui-workflow]) button:is(.primary, .secondary, .icon, .text-button),

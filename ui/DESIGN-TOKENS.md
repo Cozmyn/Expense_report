@@ -1,0 +1,44 @@
+# Design tokens — Decont UI
+
+**Pasul 1 / draft.** Referință: `324d9630464676bdb8658b4df8ebe2be7c94ca51`. Nicio paletă vizuală nouă. Validarea CI și review-ul vizual sunt obligatorii.
+
+## Sursa unică
+- `src/styles/tokens.css`: paleta de brand, rolurile semantice light/dark, culorile de stare, valorile compatibile, spațierea, razele, umbrele și motion.
+- `src/styles/tailwind.css`: punte Tailwind v4 `@theme inline` cu prefix `tw:`. Folosiți utilități semantice (background, foreground, card, primary, border, input, ring, success, warning, info, review, destructive). Nu adăugați culori hex în componente.
+- Tipografie: `--font-secondary` 1rem, `--font-ui` 1.0625rem, `--font-body` 1.125rem, `--font-h4` 1.125rem, `--font-h3` 1.25rem, `--font-h2` 1.5rem, `--font-h1` 2rem; aliasuri `--lm-font-*` și utilități Tailwind semantice. Declarațiile istorice din style.css rămân intacte la acest pas pentru compatibilitate cu testele existente.
+- Spațiere Tailwind: `--lm-spacing-unit: 0.25rem` (4px la 16px); scalele existente `--lm-ui-space-1/2/3/4/6` sunt centralizate în tokens.css, 4/8/12/16/24px fără schimbare de dimensiune.
+- Raze: small 6px, control 9px, panel 14px, large 16px. Umbre: panel, action și pressed, cu adaptările dark existente. Reduced motion și forced colors rămân active.
+- Culori de stare: `--lm-success/-surface`, `--lm-warning/-surface`, `--lm-info/-surface`, `--lm-review/-surface`, `--lm-danger/-surface`. Nu schimbați semnificația statusurilor.
+
+## Puntea legacy
+Aliasurile sunt definite **doar** în dark mode. În light mode se păstrează fallback-ul distinct al fiecărei declarații. Nu înlocuiți global aceste aliasuri cu roluri semantice fără verificare vizuală: ar schimba culorile light.
+
+| Alias | Dark semantic |
+|---|---|
+| `--lm-legacy-border` | `--lm-border` |
+| `--lm-legacy-danger-bg` | `--lm-danger-surface` |
+| `--lm-legacy-danger-ink` | `--lm-danger` |
+| `--lm-legacy-focus` | `--lm-focus` |
+| `--lm-legacy-info-bg` | `--lm-info-surface` |
+| `--lm-legacy-info-ink` | `--lm-info` |
+| `--lm-legacy-ink` | `--lm-text` |
+| `--lm-legacy-muted` | `--lm-muted` |
+| `--lm-legacy-review-bg` | `--lm-review-surface` |
+| `--lm-legacy-review-ink` | `--lm-review` |
+| `--lm-legacy-strong-border` | `--lm-control-border` |
+| `--lm-legacy-subtle` | `--lm-surface-subtle` |
+| `--lm-legacy-success-bg` | `--lm-success-surface` |
+| `--lm-legacy-success-ink` | `--lm-success` |
+| `--lm-legacy-surface` | `--lm-surface` |
+| `--lm-legacy-warning-bg` | `--lm-warning-surface` |
+| `--lm-legacy-warning-ink` | `--lm-warning` |
+
+## Inventarul culorilor
+`design-token-inventory.json` mapează fiecare hex din CSS migrat și componentele scanate la valoarea fixă echivalentă. Include și declarațiile paletei originale, cu temă. Culorile scurte sunt normalizate la 6/8 cifre; nu se modifică valoarea RGBA.
+- 335 ocurențe CSS convertite în referințe la tokeni, fără schimbare intenționată de culoare.
+- 261 tokeni de compatibilitate necesari pentru culori fixe istorice; valorile deja disponibile în paleta de brand folosesc tokenul constant existent. Acești tokeni nu sunt culori noi de design și nu sunt recomandați pentru componente noi.
+- `DocumentViewer.tsx` (contururi document), `ChartCard.tsx` (fallback de culoare pentru grafic) și `ThemeProvider.tsx` (meta theme-color): culorile literale sunt mapate, dar consumatorii rămân nemodificați în etapa 1. SVG-ul favicon și meta tag-urile statice sunt inventariate, nu recolorate. Geometria, OCR și originalele nu sunt atinse.
+- `!important`: păstrăm declarațiile existente pentru reflow, document, print, cascade responsive și reduced motion până la dovada vizuală că pot fi eliminate. Nu eliminăm forțat reguli și nu schimbăm ordinea importurilor.
+
+## Validare
+Matricea Playwright compară originalul înghețat și candidatul în același browser, cu prag strict de diferență sub 1% și jurnale API identice. `UI-REFRESH-STEP1.md` descrie protocolul. Testele existente rămân neschimbate; raportarea finală a rezultatelor se face numai după CI pe commitul exact.

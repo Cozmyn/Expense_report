@@ -20,3 +20,10 @@
 - Build-urile de referință/candidat se scriu exclusiv în directoare temporare. Nu se modifică server, teste backend, pipeline sau schema.
 - `npm test --prefix ui`, `npm run build --prefix ui`, `npm run test:e2e --prefix ui` trebuie să fie verzi. Matricea rulează în proiectele Playwright existente, fără omiterea testelor vechi.
 - Etapa 1 rămâne draft până la confirmarea capturilor, tokenilor și testelor pe head exact. Raportul nu este o certificare de accesibilitate. Pașii 2–5 sunt blocați.
+
+## Candidat de tokeni — pentru review, nu aprobat
+- Referința CSS este fixată anterior migrării (commit `478e462fd3b0878dd6e078f25612d6867050a514`). Matricea construiește separat această referință și candidatul, capturând referința prima pentru fiecare combinație. Capturile nu sunt încă validate.
+- 335 apariții de culori CSS trec la tokeni constanți; 261 tokeni de compatibilitate și 17 aliasuri legacy sunt inventariați. Valorile literale din desenul documentului, fallback-ul graficului și metadatele temei sunt mapate, nu înlocuite în runtime. Nu se schimbă cascadele intenționat și nu se elimină reguli `!important` fără confirmare.
+- Rularea locală în Chromium nu a putut valida capturile: politica mediului blochează navigarea la localhost. Nu se revendică rezultate de pixeli, accesibilitate sau payload-uri încă neobținute. Verificarea se bazează pe GitHub Actions și artefactele head-ului exact.
+- Pe commitul de referință cu infrastructura de teste, joburile backend/frontend (SQLite și PostgreSQL) și verificările de integritate/siguranță au trecut; browser-workflows era încă în curs la ultima verificare. Rezultatele respective nu certifică acest candidat.
+- Pasul 2 rămâne blocat până la review-ul rezultatelor de pe candidatul final și confirmarea explicită a utilizatorului. Niciun merge automat.
