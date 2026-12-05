@@ -441,7 +441,7 @@ export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
       {gate.state==='loading'&&<p role="status">{t('Se încarcă verificările…','Loading checks…')}</p>}
       {gate.state==='failed'&&<p role="alert" className="issue warning">{t('Verificările nu au putut fi citite. Acceptanța este blocată.','Checks could not be loaded. Acceptance is blocked.')}</p>}
       {notice&&<p role="status">{notice}</p>}
-      <Field name={t('Companie verificată', 'Reviewed company')}>
+      <Field validationKey="company" name={t('Companie verificată', 'Reviewed company')}>
         <input value={companyCode} disabled={gate.saving} onChange={(e) => {Company(e.target.value);resetChecks();}} />
       </Field>
       {[
@@ -459,16 +459,12 @@ export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
           t('Am verificat mapările și importul ERP', 'I checked mappings and ERP import'),
         ],
       ].map(([key, label]) => (
-        <label className="check-line" key={key}>
-          <input
-            type="checkbox"
-            checked={checks[key]} disabled={gate.blocked}
-            onChange={(e) => C({ ...checks, [key]: e.target.checked })}
-          />
-          {label}
-        </label>
+        <Field key={key} validationKey={key} name={label}>
+          <input type="checkbox" checked={checks[key]} disabled={gate.blocked}
+            onChange={(e) => C({ ...checks, [key]: e.target.checked })}/>
+        </Field>
       ))}
-      <Field name={t('Referință acceptanță', 'Acceptance reference')}>
+      <Field validationKey="reason" name={t('Referință acceptanță', 'Acceptance reference')}>
         <input value={reason} onChange={(e) => R(e.target.value)} />
       </Field>
       {data?.issues.map((i: Any, k: number) => (
@@ -481,12 +477,14 @@ export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
         disabled={
           gate.blocked||!me?.roles?.includes('Finance') ||
           !data ||
-          data.issues.length > 0 ||
-          !Object.values(checks).every(Boolean) ||
-          reason.trim().length < 3 ||
-          !companyCode
+          data.issues.length > 0
         }
-        onClick={() =>
+        onClick={e=>{
+          if(!validateFields(e.currentTarget.closest('section'),[
+            {key:'company',message:!companyCode.trim()?t('Companie verificată: completează codul.','Reviewed company: enter the code.'):''},
+            {key:'reason',message:reason.trim().length<3?t('Referință acceptanță: introdu minimum 3 caractere.','Acceptance reference: enter at least 3 characters.'):''},
+            ...Object.keys(checks).map(key=>({key,message:!checks[key]?t('Confirmă această verificare numai după ce ai efectuat-o.','Confirm this check only after completing it.'):''}))
+          ]))return;
           run(()=>gate.write(async () => {
             await api('/finance/acceptance', 'POST', {
               ...checks,
@@ -496,8 +494,8 @@ export function FinanceAcceptancePanel({ t, run, masters, me }: Any) {
             });
             resetChecks();R('');Notice(t('Acceptanță înregistrată.','Acceptance recorded.'));Page(0);
             await load();
-          }))
-        }
+          }));
+        }}
       >
         {t('Înregistrează acceptanța Finance', 'Record Finance acceptance')}
       </button>

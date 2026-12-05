@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScanLine, ShieldCheck, RefreshCw, FileCheck2, CheckCircle2 } from 'lucide-react';
 import { api, localizeRequestError } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { Input } from './components/ui/input';
 import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
@@ -37,8 +37,9 @@ export default function SupplierTemplates({t,run}:Any){
   const resetSources=()=>{
     lookupController.current?.abort();LoadedKey('');Samples([]);Selected([]);SampleQuery('');SamplePage(0);
   };
-  const lookup=async()=>{
-    if(busy||!/^\d+$/.test(key))return;
+  const lookup=async(root:HTMLElement|null)=>{
+    if(busy||target)return;
+    if(!validateFields(root,[{key:'cui',message:!/^\d+$/.test(key)?t('CUI furnizor: introdu un cod fiscal numeric valid.','Supplier VAT ID: enter a valid numeric tax ID.'):''}]))return;
     resetSources();ErrorMessage('');Feedback('');
     const c=new AbortController();lookupController.current=c;
     Looking(true);
@@ -59,14 +60,19 @@ export default function SupplierTemplates({t,run}:Any){
       if(committed&&active.current){onSuccess();Feedback(message);await refresh();}
     }finally{command.current=false;if(active.current)Saving(false);}
   };
-  const create=()=>{
-    if(!canCreate)return;
+  const create=(root:HTMLElement|null)=>{
+    if(!validateFields(root,[
+      {key:'evidence',message:selectedIds.length<2?t('Documente verificate: selectează cel puțin două documente distincte.','Verified documents: select at least two distinct documents.'):''},
+      {key:'layout',message:!/^[A-Za-z0-9_-]{2,40}$/.test(layoutId.trim())?t('Cod șablon/filială: între 2 și 40 de caractere, litere, cifre, cratimă sau underscore.','Layout/branch ID: 2 to 40 letters, digits, hyphens or underscores.'):''},
+      {key:'name',message:!name.trim()||name.trim().length>100?t('Denumire șablon: introdu o denumire de maximum 100 de caractere.','Layout name: enter a name of at most 100 characters.'):''},
+      {key:'reason',message:reason.trim().length<3?t('Motiv audit: introdu minimum 3 caractere.','Audit reason: enter at least 3 characters.'):''}
+    ])||!canCreate)return;
     void execute(()=>api('/finance/supplier-ocr-templates','POST',{
       cui:key,layoutId:layoutId.trim(),name:name.trim(),verifiedGroups:selectedIds,reason:reason.trim(),
     }),()=>{Selected([]);Reason('');Layout('');Name('');},t('Versiunea șablonului a fost creată.','Layout revision created.'));
   };
-  const toggle=()=>{
-    if(!target||toggleReason.trim().length<3)return;
+  const toggle=(root:HTMLElement|null)=>{
+    if(!target||!validateFields(root,[{key:'toggleReason',message:toggleReason.trim().length<3?t('Motiv modificare stare: introdu minimum 3 caractere.','Status change reason: enter at least 3 characters.'):''}]))return;
     const item=target;
     void execute(()=>api('/finance/supplier-ocr-templates/'+encodeURIComponent(item.cui)+'/'+encodeURIComponent(item.layoutId)+'/toggle?enabled='+String(!item.enabled),'POST',{reason:toggleReason.trim()}),
       ()=>{Target(null);ToggleReason('');},t('Starea șablonului a fost modificată.','Layout status updated.'));
@@ -82,11 +88,11 @@ export default function SupplierTemplates({t,run}:Any){
     {versionsFailed&&<p role="status" className="issue warning">{t('Citirea șabloanelor a eșuat. Modificările sunt blocate până la o citire reușită.','Layout read failed. Changes are blocked until a successful read.')}</p>}
     <section className="lm-final-step">
       <div className="lm-final-step-heading"><span>1</span><div><h3>{t('Identifică furnizorul','Identify supplier')}</h3><p>{t('Caută doar documente verificate manual pentru acest CUI.','Find only manually verified documents for this VAT ID.')}</p></div></div>
-      <form className="form-grid lm-final-lookup" onSubmit={event=>{event.preventDefault();void lookup();}}>
-        <Field name={t('CUI furnizor','Supplier VAT ID')}><Input value={cui} disabled={busy||!!target} inputMode="text" onChange={event=>{
+      <form className="form-grid lm-final-lookup" onSubmit={event=>{event.preventDefault();void lookup(event.currentTarget);}}>
+        <Field validationKey="cui" name={t('CUI furnizor','Supplier VAT ID')}><Input value={cui} disabled={busy||!!target} inputMode="text" onChange={event=>{
           const next=event.target.value;C(next);if(supplierKey(next)!==key){resetSources();Layout('');Name('');Reason('');Feedback('');ErrorMessage('');}
         }} placeholder="18546294"/></Field>
-        <button type="submit" className="secondary" disabled={busy||!!target||!/^\d+$/.test(key)}>{looking?t('Se caută…','Searching…'):t('Găsește documentele verificate','Find verified source documents')}</button>
+        <button type="submit" className="secondary" disabled={busy||!!target}>{looking?t('Se caută…','Searching…'):t('Găsește documentele verificate','Find verified source documents')}</button>
       </form>
       {loadedKey===key&&!!key&&!samples.length&&<p className="issue warning">{t('Nu există documente verificate eligibile pentru acest CUI.','No eligible verified documents for this VAT ID.')}</p>}
     </section>
@@ -95,27 +101,27 @@ export default function SupplierTemplates({t,run}:Any){
       <p role="status" className="lm-final-count"><FileCheck2 size={18} aria-hidden="true"/>{selectedIds.length} / {samples.length} {t('documente selectate','documents selected')}</p>
       {!!samples.length&&<>
         <WorkspaceSearch t={t} label={t('Caută referință sau câmp verificat','Search reference or verified field')} value={sampleQuery} onChange={v=>{SampleQuery(v);SamplePage(0);}} disabled={saving}/>
-        <fieldset className="lm-operation-fieldset" disabled={busy||!!target}>
-          <legend className="small muted">{t('Alege documentele originale de antrenare (minimum două)','Select verified source documents (two minimum)')}</legend>
+        <Field validationKey="evidence" name={t('Documente verificate (minimum două)','Verified documents (two minimum)')}><fieldset className="lm-operation-fieldset" disabled={busy||!!target}>
           {sourceResult.rows.map(sample=><label key={sample.bundle} className="simple-row lm-template-source">
             <input type="checkbox" checked={selected.includes(sample.bundle)} onChange={e=>Selected(old=>e.target.checked?[...new Set([...old,sample.bundle])]:old.filter(x=>x!==sample.bundle))}/>
             <span><strong>{t('Document verificat','Verified document')}: {sample.bundle}</strong><small>{Array.isArray(sample.fields)?sample.fields.join(', '):''}</small></span>
           </label>)}
           {!sourceResult.total&&<p className="muted">{t('Nicio dovadă nu corespunde căutării.','No evidence matches the search.')}</p>}
-        </fieldset>
+        </fieldset></Field>
         <WorkspacePager t={t} window={sourceResult} label={t('documente','documents')} onPage={SamplePage} disabled={saving}/>
       </>}
     </section>}
     <section className="lm-final-step">
       <div className="lm-final-step-heading"><span>3</span><div><h3>{t('Pregătește versiunea','Prepare revision')}</h3><p>{t('Codul identifică layoutul; motivul rămâne în audit.','The ID identifies the layout; the reason remains in audit.')}</p></div></div>
-      <form onSubmit={e=>{e.preventDefault();create();}}>
+      {(!key||loadedKey!==key||samples.length<2)&&<p className="small muted">{t('Înainte de a crea o versiune, caută CUI-ul și verifică existența a cel puțin două documente eligibile.','Before creating a version, look up the VAT ID and ensure at least two eligible documents are available.')}</p>}
+      <form onSubmit={e=>{e.preventDefault();create(e.currentTarget.closest('[data-ui-workflow="supplier-templates"]'));}}>
         <fieldset className="lm-operation-fieldset" disabled={busy||!!target||loadedKey!==key||!key}>
           <div className="form-grid">
-            <Field name={t('Cod șablon/filială','Layout/branch ID')}><Input required value={layoutId} onChange={e=>Layout(e.target.value)} pattern="[A-Za-z0-9_-]{2,40}" maxLength={40}/></Field>
-            <Field name={t('Denumire șablon','Layout name')}><Input required value={name} onChange={e=>Name(e.target.value)} maxLength={100}/></Field>
-            <Field name={t('Motiv audit (obligatoriu)','Audit reason (required)')}><Input required minLength={3} value={reason} onChange={e=>Reason(e.target.value)}/></Field>
+            <Field validationKey="layout" name={t('Cod șablon/filială','Layout/branch ID')}><Input required value={layoutId} onChange={e=>Layout(e.target.value)} pattern="[A-Za-z0-9_-]{2,40}" maxLength={40}/></Field>
+            <Field validationKey="name" name={t('Denumire șablon','Layout name')}><Input required value={name} onChange={e=>Name(e.target.value)} maxLength={100}/></Field>
+            <Field validationKey="reason" name={t('Motiv audit (obligatoriu)','Audit reason (required)')}><Input required minLength={3} value={reason} onChange={e=>Reason(e.target.value)}/></Field>
           </div>
-          <button type="submit" className="primary" disabled={!canCreate}>{saving?t('Se salvează…','Saving…'):t('Creează o versiune nouă','Create a new layout version')}</button>
+          <button type="submit" className="primary" disabled={busy||versionsFailed||versions===null||!!target||loadedKey!==key||!key||samples.length<2}>{saving?t('Se salvează…','Saving…'):t('Creează o versiune nouă','Create a new layout version')}</button>
         </fieldset>
       </form>
     </section>
@@ -129,8 +135,8 @@ export default function SupplierTemplates({t,run}:Any){
       {target&&<div className="lm-final-confirm" aria-label={t('Confirmare modificare șablon','Confirm layout change')}>
         <h4>{target.enabled?t('Dezactivare layout','Disable layout'):t('Reactivare layout','Re-enable layout')}</h4>
         <p><strong>{target.cui} · {target.name} · {target.layoutId}</strong></p>
-        <Field name={t('Motiv modificare stare','Status change reason')}><Input value={toggleReason} disabled={busy} onChange={e=>ToggleReason(e.target.value)} minLength={3}/></Field>
-        <div className="actions"><button type="button" className={target.enabled?'secondary danger':'primary'} disabled={busy||versionsFailed||toggleReason.trim().length<3} onClick={toggle}>{t('Confirmă modificarea stării','Confirm status change')}</button>
+        <Field validationKey="toggleReason" name={t('Motiv modificare stare','Status change reason')}><Input value={toggleReason} disabled={busy} onChange={e=>ToggleReason(e.target.value)} minLength={3}/></Field>
+        <div className="actions"><button type="button" className={target.enabled?'secondary danger':'primary'} disabled={busy||versionsFailed} onClick={e=>toggle(e.currentTarget.closest('.lm-final-confirm'))}>{t('Confirmă modificarea stării','Confirm status change')}</button>
           <button type="button" className="secondary" disabled={saving} onClick={()=>{Target(null);ToggleReason('');}}>{t('Anulează','Cancel')}</button></div>
       </div>}
       {loadingVersions&&<p role="status">{t('Se încarcă versiunile…','Loading revisions…')}</p>}

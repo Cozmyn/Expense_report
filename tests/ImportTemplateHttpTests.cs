@@ -76,7 +76,18 @@ public class ImportTemplateHttpTests
         var named = new UserInput(
             "special-person", "Special Person", "special@example.invalid",
             "special-person", null, true, ["Employee"],
-            "Valid-test-Password1!", "Named exception", null, "Fixed", managerId);
+            "Aa1!abcd", "Named exception", null, "Fixed", managerId);
+        NewKey();
+        var wrongCode = await admin.PostAsJsonAsync("/api/admin/users", named with { Worker = "different" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrongCode.StatusCode);
+        Assert.Equal("user_identifier", (await wrongCode.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        NewKey();
+        var shortPassword = await admin.PostAsJsonAsync("/api/admin/users", named with { Password = "Aa1!abc" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, shortPassword.StatusCode);
+        var passwordError = await shortPassword.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("password", passwordError.GetProperty("code").GetString());
+        Assert.Contains("8", passwordError.GetProperty("ro").GetString());
+        Assert.Contains("8", passwordError.GetProperty("en").GetString());
         NewKey();
         var created = await admin.PostAsJsonAsync("/api/admin/users", named);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);

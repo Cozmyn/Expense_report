@@ -134,7 +134,7 @@ export function FinanceQueue({t,run}:Any){
       {snapshot&&<>
         {result.rows.length>0?<div className="table-wrap" role="region" tabIndex={0} aria-label={view==='pending'?t('Lista solicitărilor','Request list'):t('Tabel conturi ERP','ERP account table')}>
           <table className="lm-operation-table"><thead><tr>{(view==='pending'?[t('Furnizor','Supplier'),'CUI',t('Data documentului','Document date'),t('Acțiune','Action')]:['CUI',t('Cont ERP','ERP account'),t('Valabil din','Effective from'),t('Valabil până la','Effective to')]).map((label,i)=><th key={i} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{result.rows.map(row=>view==='pending'?<tr key={row.id} data-selected={selected?.id===row.id?'true':undefined}>
+          <tbody>{result.rows.map(row=>view==='pending'?<tr key={row.id}>
             <td><strong>{row.supplier}</strong></td><td>{row.cui}</td><td>{row.documentDate?displayDate(row.documentDate,t):'—'}</td>
             <td><button type="button" className="secondary" disabled={!editable||!!selected} onClick={event=>{openButton.current=event.currentTarget;Feedback('');Selected(row);}}>{t('Asociază cont ERP','Assign ERP account')}</button></td>
           </tr>:<tr key={row.id}><td>{row.cui}</td><td className="lm-numeric-value">{row.account}</td><td>{row.from?displayDate(row.from,t):'—'}</td><td>{row.to?displayDate(row.to,t):t('Fără termen','Open-ended')}</td></tr>)}</tbody></table>
