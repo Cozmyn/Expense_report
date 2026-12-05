@@ -1,3 +1,4 @@
+import { NumericInput } from './components/ui/NumericInput';
 import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
 import { displayDateTime, displayDate, uiLabel } from './i18n.mjs';
@@ -67,8 +68,7 @@ export function VehicleSettings({ t, run, refresh }: Any) {
       >
         <div className="form-grid">
           <Field name={t('Procent deductibil auto', 'Vehicle deductible percentage')}>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               max="100"
               step="0.01"

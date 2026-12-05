@@ -2,6 +2,7 @@
 export function nativeFieldMessage(validity, control, label, t) {
   const name=label ? label+': ' : '';
   const say=(ro,en)=>name+t(ro,en);
+  if(validity.customError && control.validationMessage)return control.validationMessage;
   if(validity.valueMissing)return say('completează acest câmp.','complete this field.');
   if(validity.typeMismatch)return say('introdu o adresă sau o valoare validă.','enter a valid address or value.');
   if(validity.tooShort)return say('minimum '+control.minLength+' caractere.','at least '+control.minLength+' characters.');

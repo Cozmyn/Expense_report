@@ -1,3 +1,4 @@
+import { NumericInput } from './components/ui/NumericInput';
 import { displayDateTime } from './i18n.mjs';
 import { NativeSelect } from './components/ui/select';
 import { WalletCards } from 'lucide-react';
@@ -218,8 +219,7 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
                       : t('Sumă propusă RON', 'Proposed RON amount')
                   }
                 >
-                  <input
-                    type="number"
+                  <NumericInput
                     step="any"
                     required
                     value={value}
@@ -362,8 +362,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Zecimale sume', 'Amount decimals')}>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               max="6"
               required
@@ -372,8 +371,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Zecimale curs', 'Rate decimals')}>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               max="12"
               required
@@ -388,9 +386,8 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             </NativeSelect>
           </Field>
           <Field name={t('Toleranță RON', 'RON tolerance')}>
-            <input
+            <NumericInput
               required
-              type="number"
               step="0.01"
               min="0"
               max="2"
@@ -399,8 +396,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Curs estimativ RON', 'Estimated RON rate')}>
-            <input
-              type="number"
+            <NumericInput
               step="any"
               min="0.000000000001"
               value={form.estimateRate}

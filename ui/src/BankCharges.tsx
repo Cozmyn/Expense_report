@@ -1,3 +1,5 @@
+import { numericTextError } from './numericText.mjs';
+import { NumericInput } from './components/ui/NumericInput';
 import React, { useEffect, useRef, useState } from 'react';
 import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
 import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
@@ -76,7 +78,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
       {key:'tx',message:!tx?t('Tranzacție de clasificat: selectează tranzacția.','Transaction to classify: select a transaction.'):''},
       {key:'reportId',message:!report||report.id!==form.reportId?t('Decont pentru costuri: selectează un decont și așteaptă încărcarea lui.','Report for charges: select a report and wait for it to load.'):''},
       {key:'evidenceId',message:!form.evidenceId?t('Extras justificativ: selectează documentul scanat și verificat.','Supporting statement: select the scanned and checked document.'):''},
-      {key:'principalRon',message:form.principalRon===''?t('Principal RON: introdu suma principală.','Principal RON: enter the principal amount.'):''},
+      ...['principalRon','feeRon','markupRon'].map(key=>({key,message:numericTextError(form[key],{step:'0.01',required:true})!==null?t('Introdu o sumă validă, cu punct pentru zecimale (ex. 12.50).','Enter a valid amount using a decimal point (e.g. 12.50).'):''})),
       {key:'reason',message:form.reason.trim().length<3?t('Motiv clasificare: introdu minimum 3 caractere.','Classification reason: enter at least 3 characters.'):''}
     ])||!report||report.id!==form.reportId||!tx||!form.evidenceId)return;
     void execute(()=>api('/finance/transactions/'+tx+'/treatment','POST',{...form,reason:form.reason.trim(),version:report.version}),
@@ -167,8 +169,7 @@ export default function BankCharges({ t, run, masters, refresh }: Any) {
           ['markupRon', t('Adaos FX RON', 'FX markup RON')],
         ].map(([key, name]) => (
           <Field validationKey={key} name={name} key={key}>
-            <input
-              type="number"
+            <NumericInput
               step="0.01"
               value={form[key]}
               onChange={(e) => set(key, e.target.value)}

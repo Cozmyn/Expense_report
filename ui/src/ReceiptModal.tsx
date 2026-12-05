@@ -1,3 +1,5 @@
+import { numericTextError } from './numericText.mjs';
+import { NumericInput } from './components/ui/NumericInput';
 import { displayDateTime } from './i18n.mjs';
 import { Input } from './components/ui/input';
 import { NativeSelect } from './components/ui/select';
@@ -724,7 +726,7 @@ export default function ReceiptModal({
   missing(!vatDateReady, 'date', 'Completează data bonului / documentului', 'Enter receipt / document date');
   missing(vatDateReady && d.date > new Date().toISOString().slice(0, 10), 'date', 'Data bonului nu poate fi în viitor', 'The receipt date cannot be in the future');
   missing(!d.currency || !/^[A-Z]{3}$/.test(d.currency), 'currency', 'Moneda bonului: alege codul de 3 litere (ex. RON)', 'Receipt currency: choose a 3-letter code (e.g. RON)');
-  missing(!grossReady, 'amount', 'Totalul bonului (diferit de zero)', 'Receipt total (nonzero)');
+  missing(!grossReady, 'amount', 'Totalul bonului: număr diferit de zero, cu punct pentru zecimale (ex. 12.50).', 'Receipt total: nonzero number, using a decimal point (e.g. 12.50).');
   missing(!d.category && !(vatDateReady && !options('expenseTypes').length), 'category', 'Selectează tipul cheltuielii.', 'Select the expense category.');
   missing(vatDateReady && !options('expenseTypes').length, 'category',
     'Nu există tipuri de cheltuieli active la data ' + d.date + '. Administratorul trebuie să configureze nomenclatorul. În instalarea locală de test, inițializează datele demo.',
@@ -1407,7 +1409,7 @@ export default function ReceiptModal({
                 </details>
               </section>
             )}
-            {compare(d.amount || '0', '0') < 0 && (
+            {instantVat.expected !== null && compare(instantVat.expected, '0') < 0 && (
               <p className="issue warning">
                 {t(
                   'Sumă negativă: verifică documentul și sensul operațiunii. Finance va primi aceeași avertizare.',
@@ -1443,10 +1445,9 @@ export default function ReceiptModal({
                 <Field
                   name={t('Total bon în moneda documentului', 'Receipt total in document currency')} action={statusAction('amount')}
                 >
-                  <Input
+                  <NumericInput
                     data-ocr-field="amount" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'amount')}
                     required
-                    type="number"
                     step="any"
                     value={d.amount || ''}
                     onChange={(e) => set('amount', e.target.value)}
@@ -1467,7 +1468,7 @@ export default function ReceiptModal({
                   </NativeSelect>
                 </Field>
                 {financeFxMode !== 'none' && <Field name={financeFxMode==='rate'?t('Curs FX nou','New FX rate'):t('Sumă finală RON','Final RON amount')}>
-                  <input data-ocr-field="financeFx" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'financeFx')} required type="number" step="any"
+                  <NumericInput data-ocr-field="financeFx" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'financeFx')} required step="any"
                     value={financeFxValue} onChange={e=>FinanceFxValue(e.target.value)} />
                 </Field>}
               </div>
@@ -1670,9 +1671,8 @@ export default function ReceiptModal({
                       </Field>
                       <Field name={t('TVA ' + row.pct + '%', 'VAT ' + row.pct + '%')}
                         action={row.pct === 0 ? null : scanAction('taxVat:' + row.pct)}>
-                        <input
-                          data-ocr-field={'tax:' + row.pct} aria-invalid={saveAttempted && missingFields.some(item => item.key === 'tax:' + row.pct)}
-                          type="number" step="any" required readOnly={row.pct === 0}
+                        <NumericInput
+                          data-ocr-field={'tax:' + row.pct} aria-invalid={saveAttempted && missingFields.some(item => item.key === 'tax:' + row.pct)} step="any" required readOnly={row.pct === 0}
                           value={row.vat}
                           onChange={(e) => updateTax(row.pct, 'vat', e.target.value)}
                         />
@@ -1954,6 +1954,8 @@ export default function ReceiptModal({
                     if (draftTimer.current) clearTimeout(draftTimer.current);
                     await draftQueue.current.catch(() => {});
                     try {
+                      if (String(d.amount ?? '').trim() && numericTextError(d.amount,{step:'any'}) !== null)
+                        throw new Error(t('Totalul bonului trebuie să fie un număr cu punct pentru zecimale.','Receipt total must be a number using a decimal point.'));
                       await saveDraft({
                         ...d,
                         amount: String(d.amount ?? '').trim() || '0',

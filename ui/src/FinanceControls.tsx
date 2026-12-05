@@ -1,3 +1,4 @@
+import { NumericInput } from './components/ui/NumericInput';
 import { displayDate, displayDateTime, uiLabel } from './i18n.mjs';
 import { NativeSelect } from './components/ui/select';
 import React, { useEffect, useState } from 'react';
@@ -143,8 +144,7 @@ export function TaxPolicyPanel({ t, run, me, masters }: Any) {
             </Field>
           ))}
           <Field name={t('Prioritate', 'Priority')}>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               max="1000"
               value={form.priority}

@@ -1,3 +1,5 @@
+import { numericTextError } from './numericText.mjs';
+import { NumericInput } from './components/ui/NumericInput';
 import { displayDate, displayDateTime, eventTitle } from './i18n.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { Plus, ArrowUpRight, Upload, Download, Building2, FolderOpen, ReceiptText, CreditCard, Percent, ArrowLeftRight, Calculator, Store, ListChecks, Settings2, Globe2, FileText, Network, ShieldCheck, Bell, type LucideIcon } from 'lucide-react';
@@ -280,6 +282,11 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
             if(!validateFields(e.currentTarget,[{key:'to',message:form.to&&form.to<form.from?t('Valabil până la: data nu poate preceda data de început.','Effective to: date cannot precede the start date.'):''},{key:'reason',message:form.reason.trim().length<3?t('Motivul modificării: minimum 3 caractere.','Reason for change: at least 3 characters.'):''}]))return;
             run(()=>gate.write(async () => {
               const data = { ...values };
+              for (const key of ['rate', 'ronRate', 'priority', 'vatZeroTolerance', 'maxFileMb', 'maxReportMb', 'afterHours', 'repeatHours', 'escalateHours']) {
+                if (!(key in data)) continue;
+                if (data[key] === '' || data[key] == null) { delete data[key]; continue; }
+                if (key !== 'ronRate') data[key] = Number(data[key]);
+              }
               if (kind === 'notificationRules' && form.code !== 'reminders') {
                 data.inApp = data.inApp ?? true;
                 data.email = data.email ?? true;
@@ -376,44 +383,11 @@ export function MasterPage({ t, run, refresh, section = 'master', onImport, onMa
                     ))}
                   </select>
                 ) : (
-                  <input
+                  <NumericInput
+                    numeric={['rate', 'ronRate', 'priority', 'vatZeroTolerance', 'maxFileMb', 'maxReportMb', 'afterHours', 'repeatHours', 'escalateHours'].includes(key)}
                     value={values[key] ?? ''}
-                    type={
-                      [
-                        'rate',
-                        'ronRate',
-                        'priority',
-                        'vatZeroTolerance',
-                        'maxFileMb',
-                        'maxReportMb',
-                        'afterHours',
-                        'repeatHours',
-                        'escalateHours',
-                      ].includes(key)
-                        ? 'number'
-                        : 'text'
-                    }
                     step="any"
-                    onChange={(e) =>
-                      V({
-                        ...values,
-                        [key]:
-                          key === 'ronRate'
-                            ? e.target.value
-                            : [
-                                  'rate',
-                                  'priority',
-                                  'vatZeroTolerance',
-                                  'maxFileMb',
-                                  'maxReportMb',
-                                  'afterHours',
-                                  'repeatHours',
-                                  'escalateHours',
-                                ].includes(key)
-                              ? Number(e.target.value)
-                              : e.target.value,
-                      })
-                    }
+                    onChange={(e) => V({ ...values, [key]: e.target.value })}
                   />
                 )}
               </Field>
@@ -1000,12 +974,12 @@ export function CardsPage({ t, masters, label, run, open }: Any) {
           <Field
             name={t('Sumă alocată în moneda tranzacției', 'Allocated transaction currency amount')}
           >
-            <input type="number" step="0.01" value={amount} onChange={(e) => A(e.target.value)} />
+            <NumericInput step="0.01" value={amount} onChange={(e) => A(e.target.value)} />
           </Field>
         </div>
         <button
           className="primary"
-          disabled={!tx || !line || !amount}
+          disabled={!tx || !line || numericTextError(amount, {step:'0.01',required:true}) !== null}
           onClick={() =>
             run(async () => {
               const s = suggestions.find((s) => s.transaction.id === tx);
