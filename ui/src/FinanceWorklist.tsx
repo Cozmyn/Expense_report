@@ -72,7 +72,7 @@ export function FinanceWorklist({t,open,edit,masters=[],label,view='active',onVi
   const exportable=selected.filter(r=>r.state==='READY_FOR_ERP'&&r.canExport===true);
   const chosen=exportable.filter(r=>erpSelection.includes(r.id));
   const exportErp=async()=>{
-    if(!chosen.length||erpBusy||chosen.length>500)return;
+    if(!chosen.length||erpBusy||loading||failed||chosen.length>500)return;
     if(!window.confirm(t('Generezi un singur fișier Excel ERP pentru deconturile selectate?','Generate one ERP Excel workbook for the selected reports?')+' ('+chosen.length+')'))return;
     ErpBusy(true);ErpError('');ErpResult(null);
     try{

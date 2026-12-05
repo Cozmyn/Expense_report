@@ -899,7 +899,903 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await expect(financePage.getByRole('button',{name:'Calcul și FX',exact:true})).toBeVisible();
   await expect(financePage.getByRole('button',{name:'Istoric și aprobări',exact:true})).toBeVisible();
   await expect(financePage.getByRole('button',{name:'ERP',exact:true})).toBeVisible();
-  await expect(financePage).toHaveURL(new RegExp('/finance/reports/'+ownReport.id+'/edit$'));
+  await expect(financePage).toHaveURL(new RegExp('/finance/reports/'+ownReport.id+'/edit
+  detail = (await (await fin.get('/api/reports/' + report.id)).json()).report;
+  expect(detail.revision).toBe(saved.revision);
+  expect(detail.state).toBe('FINANCE_REVIEW');
+  expect(detail.lines.find((l: any) => l.data.currency === 'EUR').estimatedRon).toBe(50);
+  expect(detail.lines.find((l: any) => l.data.currency === 'EUR').financeRon).toBe(51);
+  await mutation(fin, '/api/reports/' + report.id + '/actions/complete', {
+    version: detail.version,
+  });
+  detail = (await (await fin.get('/api/reports/' + report.id)).json()).report;
+  const exported = await mutation(fin, '/api/finance/reports/' + report.id + '/export', {
+    version: detail.version,
+  });
+  if (suffix === 'chromium') {
+    const ctx = await browser.newContext({ storageState: await fin.storageState() });
+    const fp = await ctx.newPage();
+    await fp.goto('/');
+    await fp.getByRole('button', { name: 'Finance', exact: true }).click();
+    await expect(fp.getByRole('heading', { name: 'Activități Finance',exact:true })).toBeVisible();
+    await shot(fp, '06-finance-queue');
+    await fp.locator('.report-link:visible').filter({ hasText: report.purpose }).first().click();
+    await expect(fp.getByRole('heading', { name: report.purpose, exact: true })).toBeVisible();
+    await shot(fp, '07-finance-report');
+    await fp.getByRole('button', { name: 'ERP', exact: true }).click();
+    await fp.getByText('Fișierul Import — toate cele 24 de coloane', { exact: true }).click();
+    await expect(fp.getByRole('cell', { name: 'TEST-GL', exact: true }).first()).toBeVisible();
+    await shot(fp, '08-erp-preview');
+    await fp.getByRole('button', { name: 'Carduri și tranzacții', exact: true }).click();
+    await expect(
+      fp.getByRole('heading', { name: 'Carduri și tranzacții', exact: true }),
+    ).toBeVisible();
+    await shot(fp, '09-cards');
+    await ctx.close();
+  }
+  const replay = await mutation(fin, '/api/finance/reports/' + report.id + '/export', {
+    version: detail.version,
+  });
+  expect(replay.batchId).toBe(exported.batchId);
+  const postingContext = await browser.newContext({ storageState: await fin.storageState() });
+  const pp = await postingContext.newPage();
+  await pp.goto('/');
+  await expect(pp.getByRole('heading', { name: 'Privire de ansamblu', exact: true })).toBeVisible();
+  const postingNav = async (label: string) => {
+    const menu = pp.getByRole('button', { name: 'Deschide meniul', exact: true });
+    if (await menu.isVisible()) await menu.click();
+    await pp.getByRole('button', { name: label, exact: true }).click();
+  };
+  await postingNav('Situație contabilă');
+  await expect(pp.getByRole('heading', { name: 'Situație contabilă', exact: true })).toBeVisible();
+  const batchRow = pp
+    .getByRole('row')
+    .filter({ has: pp.getByRole('button', { name: report.number, exact: true }) });
+  await batchRow.getByRole('button', { name: 'Vezi rândurile salvate', exact: true }).click();
+  await expect(
+    pp.getByRole('heading', { name: 'Rânduri contabile salvate', exact: true }),
+  ).toBeVisible();
+  await pp.screenshot({ path: info.outputPath('pdf04-accounting-overview.png'), fullPage: true });
+  await batchRow.getByRole('button', { name: report.number, exact: true }).click();
+  await pp.getByRole('button', { name: 'ERP', exact: true }).click();
+  await expect(
+    pp.getByText(
+      'Export salvat: se afișează valorile istorice ale fișierului, nu mapările curente.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  const trace = pp.locator('.posting-lines article').first();
+  await trace.getByText('Sursă și mapare', { exact: true }).click();
+  await trace.getByRole('button', { name: 'Vezi documentul sursă', exact: true }).click();
+  await expect(
+    pp.getByRole('region', { name: 'Previzualizare document', exact: true }),
+  ).toBeVisible();
+  await pp.screenshot({ path: info.outputPath('pdf04-source-linked-posting.png'), fullPage: true });
+  const overflow = await pp.evaluate(() =>
+    Array.from(document.querySelectorAll('main *'))
+      .map((el) => ({
+        tag: el.tagName,
+        classes: String(el.className),
+        right: el.getBoundingClientRect().right,
+        text: el.textContent?.slice(0, 70),
+      }))
+      .filter((el) => el.right > window.innerWidth + 1)
+      .slice(0, 20),
+  );
+  if (overflow.length) console.log('Posting overflow diagnostics', JSON.stringify(overflow));
+  await expect
+    .poll(() => pp.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(pp.viewportSize()!.width);
+  // Finance can use the operational accounting workspace but cannot open configuration.
+  await pp.goto('/finance-settings');
+  await expect(pp.getByRole('heading', { name: 'Acces indisponibil', exact:true })).toBeVisible();
+  await postingContext.close();
+  const configurationContext = await browser.newContext({ storageState: await admin.storageState() });
+  const configurationPage = await configurationContext.newPage();
+  await configurationPage.addInitScript(()=>localStorage.setItem('decont.language','ro'));
+  await configurationPage.goto('/finance-settings');
+  await expect(configurationPage.getByRole('heading', {name:'Configurare financiară',exact:true})).toBeVisible();
+  await configurationPage.locator('.lm-directory-grid a[href="/finance-vehicles"]').click();
+  await expect(configurationPage).toHaveURL(/\/finance-vehicles$/);
+  const vehicle = configurationPage.getByRole('heading', { name: 'Deductibilitate auto', exact: true }).locator('..');
+  await expect(vehicle.locator('h4').first()).toBeVisible();
+  await expect(vehicle.getByLabel('Procent deductibil auto', { exact: true })).toHaveValue('50');
+  await vehicle.getByLabel('Procent deductibil auto', { exact: true }).fill('75');
+  await vehicle.getByLabel('Se aplică din', { exact: true }).fill('2027-02-01');
+  await vehicle.getByLabel('Cod deductibil — TVA 21%', { exact: true }).fill('TEST-FUTURE-75');
+  await vehicle.getByLabel('Cod nedeductibil — TVA 21%', { exact: true }).fill('TEST-FUTURE-25');
+  await vehicle
+    .getByLabel('Motiv schimbare procent', { exact: true })
+    .fill('Synthetic future vehicle policy');
+  await vehicle.getByRole('button', { name: 'Salvează procentul auto', exact: true }).click();
+  await expect(vehicle.locator('.simple-row').first()).toContainText(/75(?:[,.]0+)?%/);
+  const vehiclePolicies = await (await admin.get('/api/finance/vehicle-deductibility')).json();
+  expect(vehiclePolicies.versions.some((v: any) => JSON.parse(v.json).percentage === 75 && v.from === '2027-02-01')).toBeTruthy();
+  await configurationPage.screenshot({ path: info.outputPath('pdf04-vehicle-percentage.png'), fullPage: true });
+  await configurationContext.close();
+  const accounting = await fin.get('/api/reports/' + report.id + '/accounting-details');
+  expect(accounting.ok()).toBeTruthy();
+  expect((await accounting.body()).subarray(0, 2).toString()).toBe('PK');
+  const download = await fin.get('/api/batches/' + exported.batchId + '/xlsx');
+  expect(download.ok()).toBeTruthy();
+  expect((await download.body()).subarray(0, 2).toString()).toBe('PK');
+  await mutation(fin, '/api/finance/batches/' + exported.batchId + '/posted', {
+    version: exported.report.version,
+    reference: 'CI-' + suffix,
+  });
+  const reportPdfResponse = await employee.get('/api/reports/' + report.id + '/pdf');
+  expect(reportPdfResponse.ok(), await reportPdfResponse.text()).toBeTruthy();
+  expect((await reportPdfResponse.body()).subarray(0, 5).toString()).toBe('%PDF-');
+  const pack = await employee.get('/api/reports/' + report.id + '/pack');
+  expect(pack.ok()).toBeTruthy();
+  await page.goto('/dashboard');
+  // Status and ownership are intentionally separate values in the same cell.
+  // Scope the assertion to this report rather than matching any posted expense.
+  const postedList = page.getByRole('region', {name:'Toate deconturile'});
+  if (suffix === 'chromium') {
+    const postedRow = postedList.locator('tbody tr').filter({hasText: report.number});
+    await expect(postedRow).toBeVisible();
+    await expect(postedRow.locator('.badge')).toHaveText('Postat');
+    await expect(postedRow.locator('.report-role-note')).toHaveText('Al meu');
+    await expect(postedRow).toContainText('RON');
+  } else {
+    const reportCard = postedList.locator('.report-cards .report-card').filter({hasText: report.number});
+    await expect(reportCard).toBeVisible();
+    await expect(reportCard.locator('.badge')).toHaveText('Postat');
+    await expect(reportCard).toContainText('RON');
+  }
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(page.viewportSize()!.width);
+  await shot(page, '02-dashboard');
+  await page.screenshot({ path: 'test-results/' + suffix + '-report.png', fullPage: true });
+  const ocrReport = await mutation(employee, '/api/reports', {
+    purpose: 'OCR multipage ' + suffix,
+  });
+  await page.goto('/reports/' + ocrReport.id);
+  await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
+  await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+  await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
+  const pdfFixture = (() => {
+    const objects = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R >> >> /Contents 4 0 R',
+      '',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R',
+      '',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ];
+    for (const i of [0, 1]) {
+      objects[2 + i * 2] += ' >>';
+      const text = [
+        'TEST VENDOR ' + (i + 1),
+        'INVOICE NO OCR00' + (i + 1) + '-' + suffix,
+        '01.01.2026',
+        'TOTAL ' + (i + 1) * 10 + '.00 RON',
+      ];
+      const stream =
+        'BT /F1 20 Tf 50 750 Td ' +
+        text.map((v, n) => (n ? '0 -40 Td ' : '') + '(' + v + ') Tj').join(' ') +
+        ' ET';
+      objects[3 + i * 2] = '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream';
+    }
+    let pdf = '%PDF-1.4\n';
+    const offsets = [0];
+    objects.forEach((v, i) => {
+      offsets.push(Buffer.byteLength(pdf));
+      pdf += i + 1 + ' 0 obj\n' + v + '\nendobj\n';
+    });
+    const offset = Buffer.byteLength(pdf);
+    pdf +=
+      'xref\n0 ' +
+      (objects.length + 1) +
+      '\n0000000000 65535 f \n' +
+      offsets
+        .slice(1)
+        .map((v) => String(v).padStart(10, '0') + ' 00000 n \n')
+        .join('') +
+      'trailer\n<< /Size ' +
+      (objects.length + 1) +
+      ' /Root 1 0 R >>\nstartxref\n' +
+      offset +
+      '\n%%EOF';
+    return Buffer.from(pdf);
+  })();
+  await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Multiple');
+  await page
+    .getByLabel('Adaugă PDF sau fotografie', { exact: true })
+    .setInputFiles({
+      name: 'two-invoices-' + suffix + '.pdf',
+      mimeType: 'application/pdf',
+      buffer: pdfFixture,
+    });
+  const board = page.getByRole('region', { name: 'Verificarea documentelor', exact: true });
+  await expect(dialog).toBeVisible({timeout:90000});
+  await expect(board).toHaveCount(0);
+  await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+  // The confirmed report header remains visible as a read-only summary
+  // throughout receipt entry; never bring back the editable first step.
+  await expect(page.locator('.report-header-brief')).toBeVisible();
+  await expect(page.locator('.report-header-brief')).toContainText('Confirmate');
+  await expect(page.locator('.report-header-step')).toHaveCount(0);
+  await expect(dialog.getByRole('button',{name:'Editează datele generale',exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Scopul decontului',{exact:true})).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp('/reports/' + ocrReport.id + '$'));
+  await expect(board.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
+  // Clean extraction fills the first receipt in the report. The second
+  // follows via Save and next without a separate review page.
+  await page.screenshot({ path: 'test-results/' + suffix + '-ocr-review.png', fullPage: true });
+  for (let n = 0; n < 2; n++) {
+    const reviewJson = await employee.get('/api/reports/' + ocrReport.id + '/documents/'
+      + ((await (await employee.get('/api/reports/' + ocrReport.id)).json()).report.attachments[0].id)
+      + '/review');
+    expect(reviewJson.ok(), await reviewJson.text()).toBeTruthy();
+    const review = (await reviewJson.json()).review;
+    const next = review.candidates.findIndex((g: any) => g.state !== 'Verified');
+    expect(next).toBeGreaterThanOrEqual(0);
+    await expect(dialog).toBeVisible({ timeout: 90000 });
+    await expect(
+      dialog.getByLabel('Total bon în moneda documentului', { exact: true }),
+    ).toHaveValue(String((n + 1) * 10) + '.00');
+    await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('no');
+    await dialog.getByLabel('Tip cheltuială', { exact: true }).selectOption(cat);
+    await dialog
+      .getByLabel('Descriere / justificare', { exact: true })
+      .fill('Confirmed OCR page ' + (n + 1));
+    const verifiedBefore = (await (await employee.get('/api/reports/' + ocrReport.id)).json()).report.lines.length;
+    const confirmed = dialog.getByRole('checkbox', { name: /Am verificat gruparea paginilor/ });
+    await expect(confirmed).toHaveCount(0);
+    await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
+    await dialog.getByRole('button', { name: n === 0 ? 'Salvează și următorul' : 'Salvează bonul', exact: true }).click();
+    // Verify each receipt was saved, including automatic next-group entry.
+    await expect.poll(async () =>
+      ((await (await employee.get('/api/reports/' + ocrReport.id)).json()).report.lines.length),
+    ).toBe(verifiedBefore + 1);
+    if (n === 0) await expect(dialog).toBeVisible();
+    else await expect(dialog).not.toBeVisible();
+  }
+  const captured = (await (await employee.get('/api/reports/' + ocrReport.id)).json()).report;
+  expect(captured.lines).toHaveLength(2);
+  const extraction = JSON.parse(captured.attachments[0].ocr);
+  expect(extraction.pages).toHaveLength(2);
+  expect(extraction.candidates).toHaveLength(2);
+  expect(JSON.parse(captured.attachments[0].coveredLines)).toHaveLength(2);
+  expect(captured.total).toBe(30);
+  // OCR-07: a multipage source remains blocked until a person explicitly
+  // confirms the visible receipt count on EVERY page of the original.
+  const coverageUrl = '/api/reports/' + ocrReport.id + '/documents/'
+    + captured.attachments[0].id + '/review';
+  const pendingCoverage = async () => {
+    const response = await employee.get(coverageUrl);
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return (await response.json()).review.missingCoveragePages.length as number;
+  };
+  await expect.poll(pendingCoverage).toBe(2);
+  for (let remaining = 2; remaining > 0; remaining--) {
+    await board.getByRole('button', {
+      name: 'Confirm că toate bonurile sunt acoperite', exact: true,
+    }).first().click();
+    await expect.poll(pendingCoverage).toBe(remaining - 1);
+  }
+  await expect(page.getByRole('button', { name: 'Trimite la aprobare' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Trimite la aprobare' }).click();
+  await expect(page.getByText('La manager', { exact: true }).first()).toBeVisible();
+  const scannedReport = await mutation(employee, '/api/reports', {
+    purpose: 'OCR scanned ' + suffix,
+  });
+  await page.goto('/reports/' + scannedReport.id);
+  await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
+  await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+  await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
+  const scanData = await page.evaluate((tag) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 700;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, 1200, 700);
+    ctx.fillStyle = 'black';
+    ctx.font = 'bold 48px Arial';
+    [
+      'TEST VENDOR',
+      'INVOICE NO SCAN-' + tag.toUpperCase(),
+      '01.01.2026',
+      'TOTAL 10.00 RON',
+    ].forEach((line, n) => ctx.fillText(line, 80, 100 + n * 120));
+    return canvas.toDataURL('image/png').split(',')[1];
+  }, suffix);
+  // Exercise the new default intake with a real raster image (PaddleOCR),
+  // rather than only testing the PDF text layer or the legacy Single mode.
+  await expect(page.getByRole('combobox', {name:'Ce conține documentul?', exact:true})).toHaveValue('Counted');
+  await page
+    .getByLabel('Adaugă PDF sau fotografie', { exact: true })
+    .setInputFiles({
+      name: 'scan-' + suffix + '.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(scanData, 'base64'),
+    });
+  // The counted mode must actually read a raster image, not just queue a job.
+  // Confirm the detected count before the receipt editor opens.
+  try {
+    const scanCount = page.getByRole('region',{name:'Confirmarea numărului de bonuri',exact:true});
+    await expect(scanCount.getByRole('heading',{name:'OCR a găsit 1 bon',exact:true})).toBeVisible({timeout:90000});
+    await expect(scanCount.getByText(/Text OCR disponibil pe 1\/1 pagini/)).toBeVisible();
+    await scanCount.getByRole('button',{name:'Da, sunt 1 bon',exact:true}).click();
+    await expect(dialog).toBeVisible({timeout:30000});
+  } catch (error) {
+    const report = (await (await employee.get('/api/reports/' + scannedReport.id)).json()).report;
+    const source = report.attachments[0];
+    const extraction = source?.ocr ? JSON.parse(source.ocr) : null;
+    console.log('Counted-image OCR diagnostics', JSON.stringify({
+      scan:source?.scan, state:extraction?.state,
+      pages:extraction?.pages?.map((p:any)=>({number:p.number,error:p.error,boundaryReview:p.boundaryReview})),
+      candidates:extraction?.candidates?.length
+    }));
+    throw error;
+  }
+  await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('10.00');
+  await expect(dialog.locator('.receipt-source-workspace .receipt-original')).toBeVisible();
+  await expect(page.getByRole('region', {name:'Verificarea documentelor', exact:true})).toHaveCount(0);
+  await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp('/reports/' + scannedReport.id + '$'));
+  const scanSaved = (await (await employee.get('/api/reports/' + scannedReport.id)).json()).report;
+  const scanResult = JSON.parse(scanSaved.attachments[0].ocr);
+  const scannedTotal = scanResult.candidates[0].fields.amount;
+  expect(scannedTotal.value).toBe('10.00');
+  expect(scannedTotal.source).toBe('ImageOcr');
+  expect(scannedTotal.confidence).toBeGreaterThanOrEqual(0);
+  expect(scannedTotal.confidence).toBeLessThanOrEqual(1);
+  expect(scannedTotal.box.width).toBeGreaterThan(0);
+  await page.screenshot({
+    path: 'test-results/' + suffix + '-ocr-scan-geometry.png',
+    fullPage: true,
+  });
+  // Exercise real OCR orientation and low-contrast intake, not a mocked provider.
+  for (const mode of ['rotated', 'low-contrast']) {
+    const extraReport = await mutation(employee, '/api/reports', {
+      purpose: 'OCR ' + mode + ' ' + suffix,
+    });
+    await page.goto('/reports/' + extraReport.id);
+    await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
+  await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+  await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
+    const data = await page.evaluate(
+      ({ mode, tag }) => {
+        const source = document.createElement('canvas');
+        source.width = 1200;
+        source.height = 900;
+        const ctx = source.getContext('2d')!;
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, 1200, 900);
+        ctx.fillStyle = mode === 'low-contrast' ? '#aaaaaa' : 'black';
+        ctx.font = 'bold 46px Arial';
+        [
+          'TEST VENDOR',
+          'INVOICE NO ' + mode.toUpperCase() + '-' + tag.toUpperCase(),
+          '15.10.2026',
+          'DESCRIPTION: OFFICE SUPPLIES',
+          'TOTAL 123.45 RON',
+        ].forEach((line, n) => ctx.fillText(line, 60, 100 + n * 140));
+        if (mode === 'rotated') {
+          const rotated = document.createElement('canvas');
+          rotated.width = 900;
+          rotated.height = 1200;
+          const rotate = rotated.getContext('2d')!;
+          rotate.translate(0, 1200);
+          rotate.rotate(-Math.PI / 2);
+          rotate.drawImage(source, 0, 0);
+          return rotated.toDataURL('image/png').split(',')[1];
+        }
+        return source.toDataURL('image/png').split(',')[1];
+      },
+      { mode, tag: suffix },
+    );
+    await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Single');
+    await page
+      .getByLabel('Adaugă PDF sau fotografie', { exact: true })
+      .setInputFiles({
+        name: mode + '-' + suffix + '.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(data, 'base64'),
+      });
+    await expect(dialog).toBeVisible({timeout:90000});
+    await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('123.45');
+    await expect(dialog.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toHaveCount(0);
+    const result = (await (await employee.get('/api/reports/' + extraReport.id)).json()).report;
+    const extracted = JSON.parse(result.attachments[0].ocr);
+    expect(extracted.candidates[0].fields.amount.value).toBe('123.45');
+    expect(extracted.candidates[0].fields.amount.box.width).toBeGreaterThan(0);
+    await page.screenshot({
+      path: 'test-results/' + suffix + '-ocr-' + mode + '.png',
+      fullPage: true,
+    });
+  }
+  // Close the editor without saving: the same newly uploaded document
+  // must not reopen automatically and its compact review action is available.
+  await dialog.getByRole('button', {name:'Închide', exact:true}).click();
+  await expect(dialog).not.toBeVisible();
+  const compact = page.getByRole('region', {name:'Verificarea documentelor', exact:true});
+  await expect(compact.getByRole('button', {name:'Revizuiește și creează bonul', exact:true})).toHaveCount(0);
+  await expect(compact.locator('[data-ocr-group-id]')).toBeVisible();
+  await compact.locator('[data-ocr-group-id]').click();
+  await expect(page.locator('.capture-panel .receipt-modal-inline')).toBeVisible();
+  await dialog.getByRole('button', {name:'Închide', exact:true}).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(compact.locator('.ocr-review-layout')).toHaveCount(0);
+  // Three receipts on one raster, not three pages. Exercise the real OCR worker,
+  // isolated preview, ordinary Save advancing the queue, and explicit Cancel.
+  const multiPhotoReport = await mutation(employee, '/api/reports', { purpose: 'Three fiscal crops ' + suffix });
+  await page.goto('/reports/' + multiPhotoReport.id);
+  await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
+  await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+  await page.getByRole('button', { name: 'Confirmă și treci la cheltuieli' }).click();
+  const threeTotals = ['6.50', '4.58', '16.52'];
+  // Browser projects share one database: the image bytes and printed dates
+  // must differ. A renamed file with identical pixels is still a duplicate.
+  const printedDate = suffix === 'mobile' ? '16.10.2026' : '15.10.2026';
+  const multiPhoto = await page.evaluate(({totals, printedDate}) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1500; canvas.height = 850;
+    const c = canvas.getContext('2d')!;
+    for (let i=0; i<3; i++) {
+      const x = i * 500;
+      c.fillStyle = i === 1 ? '#e1e1e1' : '#ffffff';
+      c.fillRect(x, 0, 500, canvas.height);
+      c.fillStyle = '#111111'; c.font = 'bold 35px monospace';
+      const lines = [
+        ['VENDOR ALFA','VENDOR BETA','VENDOR GAMA'][i],
+        printedDate, 'ITEM 1', 'TOTAL ' + totals[i] + ' RON', 'BON FISCAL'
+      ];
+      lines.forEach((line,j) => c.fillText(line, x+14, j === 0 ? 34 : 34+j*150));
+    }
+    return canvas.toDataURL('image/png').split(',')[1];
+  }, {totals:threeTotals, printedDate});
+  await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Multiple');
+  await page.getByLabel('Adaugă PDF sau fotografie', {exact:true}).setInputFiles({
+    name: 'three-fiscal-' + suffix + '.png', mimeType:'image/png', buffer:Buffer.from(multiPhoto,'base64')
+  });
+  let photoReview: any = null;
+  await expect.poll(async () => {
+    const report = (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report;
+    const source = report.attachments.find((a:any) => !a.archived);
+    if (!source) return 0;
+    const response = await employee.get('/api/reports/' + multiPhotoReport.id + '/documents/' + source.id + '/review');
+    if (!response.ok()) return 0;
+    photoReview = (await response.json()).review;
+    return photoReview?.candidates?.length || 0;
+  }, {timeout:150000, intervals:[500,1000,2000,3000], message:'Three independent OCR receipts must be detected'}).toBe(3);
+  expect(photoReview.duplicateUpload, 'Desktop and mobile fixtures must have different image bytes').toBe(false);
+  await expect(dialog).toBeVisible({timeout:30000});
+  await expect(dialog.getByText('OCR a detectat 3 bonuri',{exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toBeVisible();
+  expect(photoReview.candidates).toHaveLength(3);
+  for (let n=0; n<3; n++) {
+    await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue(threeTotals[n]);
+    await expect(dialog.locator('.receipt-position')).toHaveText('Bonul ' + (n+1) + ' din 3');
+    const original = dialog.locator('.receipt-source-workspace .receipt-original');
+    await expect(original.getByText('Extrasul bonului curent', {exact:true})).toBeVisible();
+    const region = photoReview.candidates[n].regions[0];
+    expect(Number(region.width) < 1 || Number(region.height) < 1).toBeTruthy();
+    // Assert actual crop geometry, not only the toolbar caption. The application
+    // uses exact decimal strings; the direct API fixture above returns numbers.
+    await expect.poll(async () => original.locator('.document-image-stage').evaluate((stage, r) => {
+      const img = stage.querySelector('img');
+      if (!img?.complete || !img.naturalWidth) return false;
+      const s = stage.getBoundingClientRect(), i = img.getBoundingClientRect();
+      return s.width > 0 && s.height > 0 &&
+        Math.abs(i.width * Number(r.width) - s.width) < 3 &&
+        Math.abs(i.height * Number(r.height) - s.height) < 3 &&
+        Math.abs(i.left + i.width * Number(r.x) - s.left) < 3 &&
+        Math.abs(i.top + i.height * Number(r.y) - s.top) < 3;
+    }, region)).toBe(true);
+    if (n === 0) {
+      await original.getByRole('button', {name:'Mărește', exact:true}).click();
+      await expect(original.locator('output')).toHaveText('125%');
+      await original.getByRole('button', {name:'Vezi pagina întreagă', exact:true}).click();
+      await original.getByRole('button', {name:'Înapoi la bon', exact:true}).click();
+    }
+    await dialog.getByLabel('Furnizorul este din România?', {exact:true}).selectOption('no');
+    await dialog.getByLabel('Tip cheltuială', {exact:true}).selectOption(cat);
+    await dialog.getByLabel('Descriere / justificare', {exact:true}).fill('Verified fiscal crop ' + (n+1));
+    await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
+    await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
+    await expect.poll(async () => (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report.lines.length).toBe(n+1);
+  }
+  await expect(dialog).not.toBeVisible();
+  const threeSaved = (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report;
+  expect(threeSaved.lines).toHaveLength(3);
+  await expect(page.locator('[data-expense-total]')).toHaveText('27,60 RON');
+  await page.getByLabel('Adaugă PDF sau fotografie', {exact:true}).setInputFiles({
+    name: 'cancel-fiscal-' + suffix + '.pdf', mimeType:'application/pdf',
+    buffer:pdf([['CANCEL TEST ' + suffix, printedDate, 'TOTAL 99.10 RON', 'BON FISCAL']])
+  });
+  await expect(dialog).toBeVisible({timeout:90000});
+  await expect(dialog.getByLabel('Total bon în moneda documentului', {exact:true})).toHaveValue('99.10');
+  await dialog.getByLabel('Descriere / justificare', {exact:true}).fill('Abandoned receipt');
+  page.once('dialog', prompt => prompt.accept());
+  await dialog.getByRole('button', {name:'Anulează', exact:true}).click();
+  await expect(dialog).not.toBeVisible();
+  await expect.poll(async () => {
+    const r = (await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report;
+    return r.attachments.filter((a:any) => !a.archived).length;
+  }).toBe(1);
+  expect((await (await employee.get('/api/reports/' + multiPhotoReport.id)).json()).report.lines.length).toBe(3);
+  // Normal intake: correct the detected count without drawing any region.
+  const countedReport = await mutation(employee, '/api/reports', {purpose:'Counted receipts ' + suffix});
+  await page.goto('/reports/' + countedReport.id);
+  await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
+  await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+  await page.getByRole('button',{name:'Confirmă și treci la cheltuieli'}).click();
+  await expect(page.getByRole('combobox',{name:'Ce conține documentul?',exact:true})).toHaveValue('Counted');
+  await page.getByLabel('Adaugă PDF sau fotografie',{exact:true}).setInputFiles({
+    name:'counted-'+suffix+'.pdf',mimeType:'application/pdf',
+    buffer:pdf([['INVOICE NO COUNT-A-'+suffix,printedDate,'TOTAL 12.00 RON'],['INVOICE NO COUNT-B-'+suffix,printedDate,'TOTAL 23.00 RON']])
+  });
+  const countPanel=page.getByRole('region',{name:'Confirmarea numărului de bonuri',exact:true});
+  await expect(countPanel.getByRole('heading',{name:'OCR a găsit 2 bonuri',exact:true})).toBeVisible({timeout:90000});
+  await expect(dialog).toHaveCount(0);
+  await countPanel.getByRole('button',{name:'Nu, modific numărul',exact:true}).click();
+  await countPanel.getByLabel('Numărul real de bonuri',{exact:true}).fill('3');
+  await countPanel.getByRole('button',{name:'Confirmă și începe completarea',exact:true}).click();
+  for(const [index,amount] of ['12','23','34'].entries()){
+    await expect(dialog).toBeVisible({timeout:30000});
+    await expect(dialog.locator('.receipt-position')).toHaveText('Bonul '+(index+1)+' din 3');
+    await expect(dialog.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toHaveCount(0);
+    await expect(dialog.getByLabel('Total bon în moneda documentului',{exact:true})).toHaveValue('');
+    await dialog.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
+    await dialog.getByLabel('Data bonului / documentului',{exact:true}).fill('2026-10-15');
+    await chooseCurrency(page, dialog.getByLabel('Moneda bonului',{exact:true}), 'RON');
+    const textPane = dialog.getByRole('region',{name:'Text extras OCR',exact:true});
+    await expect(textPane.locator('.ocr-text-line').filter({hasText:/TOTAL\s+12[.,]00/i})).toBeVisible();
+    if (index < 2) {
+      await dialog.getByRole('button',{name:'Alege din textul OCR: Total',exact:true}).click();
+      const rawAmount = index === 0 ? /TOTAL\s+12[.,]00/i : /TOTAL\s+23[.,]00/i;
+      await textPane.locator('.ocr-text-line').filter({hasText:rawAmount}).first().click();
+      await expect(dialog.getByLabel('Total bon în moneda documentului',{exact:true})).toHaveValue(amount+'.00');
+      await expect(textPane).toHaveAttribute('aria-busy','false');
+    } else await dialog.getByLabel('Total bon în moneda documentului',{exact:true}).fill(amount);
+    await dialog.getByLabel('Tip cheltuială',{exact:true}).selectOption(cat);
+    await dialog.getByLabel('Descriere / justificare',{exact:true}).fill('Counted receipt '+index);
+    await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
+    await dialog.getByRole('button',{name:index<2?'Salvează și următorul':'Salvează bonul',exact:true}).click();
+    await expect.poll(async () => (await (await employee.get('/api/reports/'+countedReport.id)).json()).report.lines.length).toBe(index+1);
+  }
+  await expect(dialog).not.toBeVisible();
+  const countedSaved=await (await employee.get('/api/reports/'+countedReport.id)).json();
+  expect(countedSaved.report.attachments).toHaveLength(1);
+  expect(JSON.parse(countedSaved.report.attachments[0].coveredLines)).toHaveLength(3);
+  expect(countedSaved.pendingIntake).toEqual([]);
+  // Backward compatibility: seed old manual originals using the retained API,
+  // then prove the new UI can finish those existing documents. New uploads
+  // never offer the legacy non-OCR mode.
+  const manualReport = await mutation(employee, '/api/reports', {purpose:'Manual originals ' + suffix});
+  await page.goto('/reports/' + manualReport.id);
+  await page.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
+  await page.getByLabel('Centru de cost al decontului').selectOption(cc);
+  await page.getByRole('button',{name:'Confirmă și treci la cheltuieli'}).click();
+  // Wait for the committed header and refreshed report, not only for the
+  // click to dispatch. The fixture's signed uploads use the exact report version.
+  await expect(page.locator('.report-header-brief')).toContainText('Confirmate');
+  await expect(page.locator('.report-header-step')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Alege fișiere',exact:true})).toBeEnabled();
+  await expect.poll(async () => {
+    const report=(await (await employee.get('/api/reports/'+manualReport.id)).json()).report;
+    return {payment:report.payment,costCenter:report.costCenter};
+  }).toEqual({payment:'Personal',costCenter:cc});
+  await expect(page.locator('.entry-mode-choice')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Adaugă cheltuială manuală',exact:true})).toHaveCount(0);
+  const oldSources = [
+    {name:'manual-source-a-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL A '+suffix,'TOTAL 12.00 RON'],['MANUAL B '+suffix,'TOTAL 23.00 RON']])},
+    {name:'manual-source-b-'+suffix+'.pdf',mimeType:'application/pdf',buffer:pdf([['MANUAL C '+suffix,'TOTAL 34.00 RON']])},
+  ];
+  for (const file of oldSources) {
+    const current=(await (await employee.get('/api/reports/'+manualReport.id)).json()).report;
+    const grant=await mutation(employee,'/api/reports/'+manualReport.id+'/document-bundles',{
+      version:current.version,name:file.name,size:file.buffer.length,mime:file.mimeType,
+      hash:createHash('sha256').update(file.buffer).digest('hex'),receiptMode:'Manual'
+    });
+    const upload=await employee.post('/api'+grant.uploadUrl,{
+      multipart:{version:String(current.version),reason:'Legacy manual fixture',file},
+      headers:{'X-CSRF-TOKEN':await csrf(employee),'Idempotency-Key':crypto.randomUUID(),'X-Upload-Token':grant.token}
+    });
+    expect(upload.ok(),await upload.text()).toBeTruthy();
+    const uploaded=await upload.json();
+    await mutation(employee,'/api/reports/'+manualReport.id+'/document-bundles/'+grant.documentId+'/complete',{
+      version:uploaded.version,token:grant.token
+    });
+    // No race between this historical fixture and the previous scanner job.
+    await expect.poll(async () => {
+      const report=(await (await employee.get('/api/reports/'+manualReport.id)).json()).report;
+      return report.attachments.find((attachment:any)=>attachment.id===grant.documentId)?.scan;
+    },{timeout:90000}).toBe('Clean');
+  }
+  await page.reload();
+  const manualAdd=page.getByRole('button',{name:'Adaugă cheltuială manuală',exact:true});
+  await expect(manualAdd).toBeEnabled({timeout:90000});
+  const sourceSelect=page.getByLabel('Document justificativ al cheltuielii',{exact:true});
+  await expect(sourceSelect.locator('option')).toHaveCount(2,{timeout:90000});
+  await sourceSelect.selectOption({label:'manual-source-a-'+suffix+'.pdf'});
+  const pane=page.getByRole('complementary',{name:'Documente justificative în previzualizare',exact:true});
+  await expect(pane).toContainText('manual-source-a-'+suffix+'.pdf');
+  await pane.getByRole('button',{name:'Mărește',exact:true}).click();
+  await expect(pane.locator('output')).toHaveText('125%');
+  for(const [index,amount] of ['12','23'].entries()){
+    await manualAdd.click();
+    await expect(dialog).toBeVisible();
+    await expect(pane.locator('output')).toHaveText('125%');
+    await dialog.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
+    await dialog.getByLabel('Data bonului / documentului',{exact:true}).fill('2026-10-15');
+    await dialog.getByLabel('Total bon în moneda documentului',{exact:true}).fill(amount);
+    await dialog.getByLabel('Tip cheltuială',{exact:true}).selectOption(cat);
+    await dialog.getByLabel('Descriere / justificare',{exact:true}).fill('Manually verified '+index);
+    await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
+    await dialog.getByRole('button',{name:'Salvează bonul',exact:true}).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(pane.locator('output')).toHaveText('125%');
+  }
+  const manualSaved=(await (await employee.get('/api/reports/'+manualReport.id)).json()).report;
+  expect(manualSaved.lines).toHaveLength(2);
+  expect(manualSaved.attachments).toHaveLength(2);
+  expect(manualSaved.attachments.every((a:any)=>a.receiptMode==='Manual' && !a.capture && !a.ocr)).toBeTruthy();
+  expect(JSON.parse(manualSaved.attachments.find((a:any)=>a.name.startsWith('manual-source-a')).coveredLines)).toHaveLength(2);
+  // Regression: a standard Employee (not a trainer) uploads one real raster
+  // image of three synthetic receipts. OCR must run; the count can be fixed
+  // without opening text-selection or drawing tools.
+  const standardUser = await create('standard-ocr-' + suffix, ['Employee'], manager.id);
+  await mutation(admin, '/api/admin/users/' + standardUser.id, {
+    username:'standard-ocr-'+suffix,name:'standard-ocr-'+suffix,email:'standard-ocr-'+suffix+'@example.invalid',
+    worker:'standard-ocr-'+suffix,managerId:manager.id,costCenter:cc,active:true,roles:['Employee'],password:null,reason:'CI standard OCR fixture'
+  }, 'PUT');
+  const standardClient = await request.newContext({baseURL:'http://127.0.0.1:5080'});
+  await login(standardClient,'standard-ocr-'+suffix,initial);
+  await mutation(standardClient,'/api/auth/change-password',{current:initial,new:changed});
+  const standardReport = await mutation(standardClient,'/api/reports',{purpose:'Standard three receipts '+suffix});
+  const standardContext = await browser.newContext({baseURL:'http://127.0.0.1:5080',storageState:await standardClient.storageState(),
+    viewport:page.viewportSize()!,isMobile:suffix==='mobile',hasTouch:suffix==='mobile'});
+  const standardPage = await standardContext.newPage();
+  await standardPage.addInitScript(()=>localStorage.setItem('decont.language','ro'));
+  try {
+    await standardPage.goto('/reports/'+standardReport.id);
+    await standardPage.getByLabel('Metoda de plată a decontului',{exact:true}).selectOption('Personal');
+    await standardPage.getByLabel('Centru de cost al decontului').selectOption(cc);
+    await standardPage.getByRole('button',{name:'Confirmă și treci la cheltuieli'}).click();
+    await expect(standardPage.locator('.entry-mode-choice')).toHaveCount(0);
+    await expect(standardPage.getByText('Citire automată OCR activă pentru toate documentele noi.',{exact:false})).toBeVisible();
+    await expect(standardPage.locator('[data-ui-section="report-facts"] input, [data-ui-section="report-facts"] select')).toHaveCount(0);
+    await expect(standardPage.getByRole('combobox',{name:'Ce conține documentul?',exact:true})).toHaveCount(0);
+    await expect(standardPage.getByRole('button',{name:'Alege fișiere',exact:true})).toBeEnabled();
+    await expect(standardPage.getByRole('button',{name:'Istoric și aprobări',exact:true})).toHaveCount(0);
+    await expect(standardPage.locator('.report-header-step')).toHaveCount(0);
+    // Step 4: chooser/drop parity, invalid format handling and queue cancel.
+    // These synthetic files must remain local, never become attachments.
+    const dropzone=standardPage.locator('.lm-intake-dropzone');
+    await expect(dropzone).toHaveAttribute('data-upload-enabled','true');
+    const validDrop=await standardPage.evaluateHandle(()=>{
+      const dt=new DataTransfer();
+      dt.items.add(new File(['synthetic queue only'],'queue-a.pdf',{type:'application/pdf'}));
+      dt.items.add(new File(['synthetic queue only'],'queue-b.png',{type:'image/png'}));
+      return dt;
+    });
+    try {
+      await dropzone.dispatchEvent('dragover',{dataTransfer:validDrop});
+      await expect(dropzone).toHaveAttribute('data-drag-active','true');
+      await dropzone.dispatchEvent('drop',{dataTransfer:validDrop});
+    } finally {await validDrop.dispose();}
+    const localQueue=standardPage.getByRole('region',{name:'Fișiere pregătite pentru încărcare',exact:true});
+    await expect(localQueue.locator('.capture-queued-file')).toHaveCount(2);
+    await expect(localQueue.getByText('queue-a.pdf',{exact:true})).toBeVisible();
+    await expect(localQueue.getByText('queue-b.png',{exact:true})).toBeVisible();
+    await expect(localQueue.getByRole('combobox')).toHaveCount(0);
+    const invalidDrop=await standardPage.evaluateHandle(()=>{
+      const dt=new DataTransfer();
+      dt.items.add(new File(['<svg/>'],'unsupported.svg',{type:'image/svg+xml'}));
+      return dt;
+    });
+    try {await dropzone.dispatchEvent('drop',{dataTransfer:invalidDrop});}
+    finally {await invalidDrop.dispose();}
+    await expect(standardPage.getByText(/Selecția conține un format neacceptat/)).toBeVisible();
+    await expect(localQueue.locator('.capture-queued-file')).toHaveCount(2);
+    await shot(standardPage,'step4-intake-queue');
+    await localQueue.getByRole('button',{name:'Anulează selecția',exact:true}).click();
+    await expect(localQueue).toHaveCount(0);
+    expect((await (await standardClient.get('/api/reports/'+standardReport.id)).json()).report.attachments).toHaveLength(0);
+    const photo=await standardPage.evaluate((tag)=>{
+      const canvas=document.createElement('canvas');canvas.width=1800;canvas.height=850;
+      const ctx=canvas.getContext('2d')!;ctx.fillStyle='#dedede';ctx.fillRect(0,0,1800,850);
+      ['12.00','23.00','34.00'].forEach((amount,n)=>{
+        const x=35+n*600;
+        ctx.fillStyle='white';ctx.fillRect(x,25,530,790);
+        ctx.fillStyle='black';ctx.font='bold 34px Arial';
+        ['BON FISCAL', 'MAGAZIN TEST '+String(n+1), 'NR '+tag.toUpperCase()+'-'+String(n+1),
+          '15.10.2026', 'TOTAL '+amount+' RON'].forEach((line,i)=>ctx.fillText(line,x+25,115+i*130));
+      });
+      return canvas.toDataURL('image/png').split(',')[1];
+    },'STD-'+suffix);
+    await standardPage.getByLabel('Adaugă PDF sau fotografie',{exact:true}).setInputFiles({
+      name:'standard-three-'+suffix+'.png',mimeType:'image/png',buffer:Buffer.from(photo,'base64')
+    });
+    const panel=standardPage.getByRole('region',{name:'Confirmarea numărului de bonuri',exact:true});
+    await expect(panel.getByText(/Text OCR disponibil pe 1\/1 pagini/)).toBeVisible({timeout:90000});
+    const progress=standardPage.getByRole('progressbar',{name:'Etape OCR finalizate',exact:true});
+    await expect(progress).toHaveAttribute('value','4');
+    await expect(progress).toHaveAttribute('max','4');
+    await expect(progress).toHaveAttribute('aria-valuetext','4/4 etape finalizate');
+    const details=(await (await standardClient.get('/api/reports/'+standardReport.id)).json()).report;
+    const source=details.attachments[0];
+    expect(source.receiptMode).toBe('Counted');
+    expect(source.capture).toBe(true);
+    expect(source.scan).toBe('Clean');
+    expect(JSON.parse(source.ocr).text).toBeUndefined();
+    const reviewPath='/api/reports/'+standardReport.id+'/documents/'+source.id;
+    const before=(await (await standardClient.get(reviewPath+'/review')).json()).review;
+    expect(before.receiptCount.readablePages).toBe(1);
+    if(before.receiptCount.detected===3){
+      await panel.getByRole('button',{name:'Da, sunt 3 bonuri',exact:true}).click();
+    }else{
+      if(before.receiptCount.detected>0)await panel.getByRole('button',{name:'Nu, modific numărul',exact:true}).click();
+      await panel.getByLabel('Numărul real de bonuri',{exact:true}).fill('3');
+      await panel.getByRole('button',{name:'Confirmă și începe completarea',exact:true}).click();
+    }
+    await expect(standardPage.getByRole('button',{name:'Actualizează verificările',exact:true})).toHaveCount(0);
+    const form=standardPage.locator('.receipt-modal-inline');
+    for(const [index,amount] of ['12','23','34'].entries()){
+      await expect(form.locator('.receipt-position')).toHaveText('Bonul '+(index+1)+' din 3',{timeout:30000});
+    await expect(form.locator('.receipt-save-status')).not.toBeVisible();
+    await expect(form.locator('[aria-invalid="true"]')).toHaveCount(0);
+    await expect(form.locator('.receipt-save-footer')).toHaveCSS('position','static');
+    const receiptNav=form.getByRole('navigation',{name:'Navigare în bon',exact:true});
+    await expect(receiptNav.locator('[data-receipt-nav="ocr"],[data-receipt-nav="finance"]')).toHaveCount(0);
+    await expect(receiptNav.locator('.lm-receipt-nav-issue')).toHaveCount(0);
+    await expect(form.locator('form')).toHaveCount(1);
+    const originalPane=form.locator('.receipt-editor-layout > .receipt-original');
+    await expect(originalPane).toBeVisible();
+    const picture=await originalPane.boundingBox();
+    const fields=await form.locator('form').boundingBox();
+    if(suffix==='chromium') expect(picture!.x).toBeGreaterThanOrEqual(fields!.x+fields!.width-2);
+    else expect(picture!.y).toBeLessThan(fields!.y);
+    if(index===0){
+      const beforeSave=await standardClient.get('/api/reports/'+standardReport.id);
+      const beforeCount=(await beforeSave.json()).report.lines.length;
+      const description=form.getByLabel('Descriere / justificare',{exact:true});
+      const supplierCountry=form.getByLabel('Furnizorul este din România?',{exact:true});
+      await description.fill('');
+      await supplierCountry.selectOption('');
+      const invalidLook = async (control: import('@playwright/test').Locator) => control.evaluate(el => {
+        const sample=document.createElement('span');
+        sample.style.color='var(--lm-danger)';
+        el.parentElement!.appendChild(sample);
+        const danger=getComputedStyle(sample).color;
+        sample.style.color='var(--lm-danger-surface)';
+        const tint=getComputedStyle(sample).color;
+        sample.remove();
+        const style=getComputedStyle(el);
+        const label=el.closest('[data-ui-field]')?.querySelector('.field-label-row > label');
+        return { border:style.borderTopColor===danger, background:style.backgroundColor===tint,
+          label:!!label && getComputedStyle(label).color===danger };
+      });
+      const red={border:true,background:true,label:true};
+      const clear={border:false,background:false,label:false};
+      await expect.poll(()=>invalidLook(description)).toEqual(clear);
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(clear);
+      await form.getByRole('button',{name:'Salvează și următorul',exact:true}).click();
+      await expect(form.locator('.receipt-save-status')).toBeVisible();
+      await expect(form.locator('.receipt-save-status')).toContainText('Descriere / justificare');
+      await expect(receiptNav.locator('[data-receipt-nav="description"] .lm-receipt-nav-issue')).toHaveText('1');
+      await expect(description).toHaveAttribute('aria-invalid','true');
+      await expect(supplierCountry).toHaveAttribute('aria-invalid','true');
+      await expect.poll(()=>invalidLook(description)).toEqual(red);
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(red);
+      await form.locator('.receipt-save-status').getByRole('button',{name:'Descriere / justificare',exact:true}).click();
+      await expect(description).toBeFocused();
+      await description.fill('Corrected receipt');
+      await expect(receiptNav.locator('[data-receipt-nav="description"] .lm-receipt-nav-issue')).toHaveCount(0);
+      await expect(description).toHaveAttribute('aria-invalid','false');
+      await expect.poll(()=>invalidLook(description)).toEqual(clear);
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(red);
+      await supplierCountry.selectOption('no');
+      await expect(supplierCountry).toHaveAttribute('aria-invalid','false');
+      await expect.poll(()=>invalidLook(supplierCountry)).toEqual(clear);
+      expect((await (await standardClient.get('/api/reports/'+standardReport.id)).json()).report.lines.length).toBe(beforeCount);
+    }
+      await expect(form.getByRole('region',{name:'Text extras OCR',exact:true})).toHaveCount(0);
+      await expect(form.locator('[data-ocr-target]')).toHaveCount(0);
+      await expect(form.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toHaveCount(0);
+      const review=(await (await standardClient.get(reviewPath+'/review')).json()).review;
+      const current=review.candidates.find((g:any)=>g.state==='ReviewRequired'&&!g.expenseId);
+      expect((await standardClient.get(reviewPath+'/groups/'+current.id+'/text-lines')).status()).toBe(403);
+      await form.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
+      await form.getByLabel('Data bonului / documentului',{exact:true}).fill('2026-10-15');
+      const currency=form.getByRole('combobox',{name:'Moneda bonului',exact:true});
+      await expect(currency).toBeVisible();
+      if(current.fields.currency?.value)await expect(currency).toHaveAttribute('data-value',String(current.fields.currency.value));
+      await currency.click();
+      const popup=standardPage.getByRole('listbox');
+      const options=popup.getByRole('option');
+      expect((await options.allTextContents()).slice(0,6)).toEqual(['RON','EUR','DKK','SEK','MDL','TRY']);
+      await expect(popup).toBeVisible();
+      const viewport=popup.locator('[data-radix-select-viewport]');
+      expect(await viewport.evaluate(el=>el.clientHeight)).toBeLessThanOrEqual(200);
+      await popup.getByRole('option',{name:'EUR',exact:true}).click();
+      await expect(currency).toHaveAttribute('data-value','EUR');
+      await chooseCurrency(standardPage,currency,'RON');
+      const amountInput=form.getByLabel('Total bon în moneda documentului',{exact:true});
+      if(current.fields.amount?.value)await expect(amountInput).toHaveValue(String(current.fields.amount.value));
+      await expect(amountInput).toHaveAttribute('type','text');
+      await expect(amountInput).toHaveAttribute('inputmode','decimal');
+      await amountInput.fill('12,50');
+      expect(await amountInput.evaluate((el:HTMLInputElement)=>el.checkValidity())).toBe(false);
+      await amountInput.fill('12.50');
+      expect(await amountInput.evaluate((el:HTMLInputElement)=>el.checkValidity())).toBe(true);
+      await amountInput.press('ArrowUp');
+      await amountInput.hover();
+      await standardPage.mouse.wheel(0,150);
+      await expect(amountInput).toHaveValue('12.50');
+      await amountInput.fill(amount);
+      await form.getByLabel('Tip cheltuială',{exact:true}).selectOption(cat);
+      await form.getByLabel('Descriere / justificare',{exact:true}).fill('Standard receipt '+index);
+      await expect(form.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
+      await form.getByRole('button',{name:index<2?'Salvează și următorul':'Salvează bonul',exact:true}).click();
+      await expect.poll(async()=> (await (await standardClient.get('/api/reports/'+standardReport.id)).json()).report.lines.length).toBe(index+1);
+    }
+    await expect(form).not.toBeVisible();
+    const finished=await (await standardClient.get('/api/reports/'+standardReport.id)).json();
+    expect(finished.pendingIntake).toEqual([]);
+    expect(JSON.parse(finished.report.attachments[0].coveredLines)).toHaveLength(3);
+    expect(await standardPage.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(standardPage.viewportSize()!.width+2);
+  } finally { await standardContext.close(); await standardClient.dispose(); }
+  // Self-service profile and password change must work on desktop and mobile.
+  await page.getByRole('button', { name: 'Profilul meu', exact: true }).last().click();
+  await expect(page.getByRole('heading', { name: 'Profilul meu', exact: true })).toBeVisible();
+  await page.getByLabel('Limba interfeței', { exact: true }).selectOption('en');
+  await expect(page.getByRole('heading', { name: 'My profile', exact: true })).toBeVisible();
+  await page.getByLabel('Interface language', { exact: true }).selectOption('ro');
+  await page.getByLabel('Parola actuală', { exact: true }).fill(changed);
+  await page.getByLabel('Parola nouă', { exact: true }).fill('Profile-updated-Password3!');
+  await page.getByLabel('Confirmă parola nouă', { exact: true }).fill('Different-password-123!');
+  await page.getByRole('button', { name: 'Schimbă parola', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Parolele noi nu coincid');
+  await page.getByLabel('Confirmă parola nouă', { exact: true }).fill('Profile-updated-Password3!');
+  await page.getByRole('button', { name: 'Schimbă parola', exact: true }).click();
+  await expect(
+    page.getByText('Parola a fost schimbată. Celelalte sesiuni au fost închise.', { exact: true }),
+  ).toBeVisible();
+  expect((await employee.get('/api/me')).status()).toBe(401);
+  await shot(page, '12-profile');
+  await page.evaluate(() => window.dispatchEvent(new Event('decont:session-expired')));
+  const expiredBanner = page.locator('.session-expired-banner');
+  await expect(expiredBanner).toContainText('Sesiunea a expirat');
+  await page.getByLabel('Limba interfeței', { exact: true }).selectOption('en');
+  await expect(expiredBanner).toContainText('Your session has expired');
+  await page.getByLabel('Interface language', { exact: true }).selectOption('ro');
+  await expect(expiredBanner).toContainText('Sesiunea a expirat');
+  page.once('dialog', (prompt) => prompt.accept());
+  await page.getByRole('button', { name: 'Autentifică-te din nou' }).click();
+  await expect(page.getByRole('heading', { name: 'Autentificare', exact: true })).toBeVisible();
+  if (suffix === 'chromium') {
+    const ctx = await browser.newContext({ storageState: await admin.storageState() });
+    const ap = await ctx.newPage();
+    await ap.goto('/');
+    await ap.getByRole('button', { name: 'Utilizatori și acces', exact: true }).click();
+    await expect(
+      ap.getByRole('heading', { name: 'Utilizatori și acces', exact: true }),
+    ).toBeVisible();
+    await shot(ap, '10-users');
+    await ap.getByRole('button', { name: 'Master Data', exact: true }).click();
+    await expect(ap.getByRole('heading', { name: 'Master Data',exact:true })).toBeVisible();
+    await shot(ap, '11-master-data');
+    await ctx.close();
+  }
+  await admin.dispose();
+  await employee.dispose();
+  await managerClient.dispose();
+  await fin.dispose();
+});
+));
+  await financePage.getByRole('button',{name:'Aprobatori',exact:true}).click();
+  await expect(financePage.getByLabel('Motiv / comentariu obligatoriu',{exact:true})).toBeVisible();
+  await expect(financePage.getByRole('button',{name:'Salvează angajatul și aprobatorii',exact:true})).toBeDisabled();
+  await expect(financePage.getByRole('button',{name:'Aprobă excepțional (Finance)',exact:true})).toHaveCount(0);
   await financeContext.close();
   detail = (await (await fin.get('/api/reports/' + report.id)).json()).report;
   expect(detail.revision).toBe(saved.revision);

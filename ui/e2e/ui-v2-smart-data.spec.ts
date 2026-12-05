@@ -213,6 +213,41 @@ test('Finance details and active filters preserve cross-page ERP eligibility and
   expect(unexpected).toEqual([]);
 });
 
+test('ERP selection produces exactly one downloadable workbook',async({page},info)=>{
+  let rows=[report(91,{state:'READY_FOR_ERP',canExport:true,version:2,employeeId:otherId,payments:['Personal']}),
+    report(92,{state:'READY_FOR_ERP',canExport:true,version:3,employeeId:otherId,payments:['Personal']})];
+  await fixture(page,['Finance'],[],{'/api/finance/workspace':rows});
+  await page.route('**/api/auth/csrf',route=>route.fulfill({json:{token:'synthetic-csrf-token'}}));
+  await page.route('**/api/finance/workspace',route=>route.fulfill({json:rows}));
+  let submitted=0;
+  const batchId='99999999-aaaa-4bbb-8ccc-111111111111';
+  await page.route('**/api/finance/exports/selected',async route=>{
+    const body=route.request().postDataJSON();
+    expect(body.items).toHaveLength(2);
+    expect(body.items.map((x:any)=>x.id).sort()).toEqual(rows.map(x=>x.id).sort());
+    expect(body.confirmed).toBe(true);
+    submitted++;
+    rows=rows.map(r=>({...r,state:'ERP_EXPORTED',canExport:false,erpBatchId:batchId,erpCombined:true}));
+    await route.fulfill({json:{count:2,batchId,fileName:'Import-Lant00091-C1-2deconturi.xlsx',results:[]}});
+  });
+  await page.goto('/finance');
+  await page.locator('[data-worklist="erp"]').click();
+  const generate=page.getByRole('button',{name:'Generează Excel ERP',exact:true});
+  await expect(generate).toBeDisabled();
+  await page.getByRole('button',{name:'Selectează toate eligibilele',exact:true}).click();
+  await expect(generate).toBeEnabled();
+  page.once('dialog',dialog=>dialog.accept());
+  await generate.click();
+  const download=page.getByRole('link',{name:'Descarcă Excel ERP',exact:true});
+  await expect(download).toHaveCount(1);
+  await expect(download).toHaveAttribute('href','/api/batches/'+batchId+'/xlsx');
+  await expect(download).toHaveAttribute('download',/\.xlsx$/);
+  await expect(generate).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Exportate · nepostate · 2',exact:true})).toBeVisible();
+  expect(submitted).toBe(1);
+  await page.screenshot({path:info.outputPath('erp-combined-download.png'),fullPage:true});
+});
+
 test('reporting group drill-down narrows details but CSV retains full filtered scope',async({page})=>{
   const receipts=Array.from({length:35},(_,i)=>({
     lineId:'line-'+i,reportId:report(i+1).id,number:'REP-'+i,employee:'Employee fixture',

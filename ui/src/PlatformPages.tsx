@@ -889,11 +889,18 @@ export function FinanceDashboard({ t, run, openQueue }: Any) {
 
 export function FinanceRouting({ report, t, run, refresh, reason, onReasonChange, onDirty }: Any) {
   const [users,U]=useState<Any[]>([]);
+  const [directoryState,DirectoryState]=useState<'loading'|'ready'|'failed'>('loading');
+  const [saving,Saving]=useState(false);
   const [employee,E]=useState(report.employeeId);
   const [manager,M]=useState(report.approvalOverrideManagerId||'');
   const initialLines=()=>Object.fromEntries(report.lines.map((l:Any)=>[l.id,l.approvalManagerId||'']));
   const [lineManagers,LM]=useState<Record<string,string>>(initialLines);
-  useEffect(()=>{run(async()=>U(await api('/directory')));},[]);
+  const loadDirectory=()=>run(async()=>{
+    DirectoryState('loading');
+    try{U(await api('/directory'));DirectoryState('ready');}
+    catch(error){DirectoryState('failed');throw error;}
+  });
+  useEffect(()=>{void loadDirectory();},[]);
   useEffect(()=>{E(report.employeeId);M(report.approvalOverrideManagerId||'');LM(initialLines());},[report.id,report.version]);
   const dirty=employee!==report.employeeId||manager!==(report.approvalOverrideManagerId||'')
     ||report.lines.some((l:Any)=>(lineManagers[l.id]||'')!==(l.approvalManagerId||''));
@@ -907,12 +914,14 @@ export function FinanceRouting({ report, t, run, refresh, reason, onReasonChange
   </>;
   return <section data-ui-workflow="finance-routing" className="finance-routing-editor">
     <h3>{t('Angajat și aprobatori','Employee and approvers')}</h3>
+    {directoryState==='loading'&&<small role="status">{t('Se încarcă aprobatorii…','Loading approvers…')}</small>}
+    {directoryState==='failed'&&<div role="alert" className="issue warning">{t('Lista aprobatorilor nu este disponibilă.','Approver directory is unavailable.')} <button type="button" className="secondary" onClick={()=>void loadDirectory()}>{t('Reîncearcă','Retry')}</button></div>}
     <div className="form-grid">
-      <Field name={t('Angajat','Employee')}><select value={employee} onChange={e=>E(e.target.value)}>
+      <Field name={t('Angajat','Employee')}><select disabled={saving||directoryState!=='ready'} value={employee} onChange={e=>E(e.target.value)}>
         {!users.some(u=>u.id===employee)&&<option value={employee}>{report.employeeName||employee}</option>}
         {users.filter(u=>u.roles.includes('Employee')).map(u=><option key={u.id} value={u.id}>{u.name} · {u.worker}</option>)}
       </select></Field>
-      <Field name={t('Aprobator implicit','Default approver')}><select value={manager} onChange={e=>M(e.target.value)}>
+      <Field name={t('Aprobator implicit','Default approver')}><select disabled={saving||directoryState!=='ready'} value={manager} onChange={e=>M(e.target.value)}>
         <option value="">{t('Automat conform regulilor existente','Automatic using existing rules')}</option>{choices(manager)}
       </select></Field>
     </div>
@@ -920,17 +929,17 @@ export function FinanceRouting({ report, t, run, refresh, reason, onReasonChange
       <thead><tr><th>{t('Bon','Receipt')}</th><th>{t('Descriere','Description')}</th><th>{t('Sumă','Amount')}</th><th>{t('Aprobator','Approver')}</th></tr></thead>
       <tbody>{report.lines.map((l:Any)=><tr key={l.id}>
         <td>{l.position}</td><td>{l.data.supplier||l.data.description}</td><td>{formatMoney(l.data.amount,t('ro-RO','en-GB'))} {l.data.currency}</td>
-        <td><select aria-label={t('Aprobator bon','Receipt approver')+' '+l.position} value={lineManagers[l.id]||''}
+        <td><select aria-label={t('Aprobator bon','Receipt approver')+' '+l.position} value={lineManagers[l.id]||''} disabled={saving||directoryState!=='ready'}
           onChange={e=>LM(old=>({...old,[l.id]:e.target.value}))}>
           <option value="">{t('Aprobator implicit','Default approver')}</option>{choices(lineManagers[l.id]||'')}
         </select></td>
       </tr>)}</tbody></table></div>}
 
     {onReasonChange&&<Field name={t('Motiv / comentariu obligatoriu','Required reason / comment')}><input value={reason} required minLength={3} onChange={e=>onReasonChange(e.target.value)} placeholder={t('Minimum 3 caractere','At least 3 characters')}/></Field>}
-    <button type="button" className="primary" disabled={!dirty||reason.trim().length<3}
-      onClick={()=>run(async()=>{await api('/finance/reports/'+report.id+'/approval-plan','POST',{
+    <button type="button" className="primary" disabled={!dirty||reason.trim().length<3||saving||directoryState!=='ready'}
+      onClick={()=>run(async()=>{Saving(true);try{await api('/finance/reports/'+report.id+'/approval-plan','POST',{
         version:report.version,employeeId:employee,managerId:manager||null,
-        lines:report.lines.map((l:Any)=>({lineId:l.id,managerId:lineManagers[l.id]||null})),reason,
-      });await refresh();})}>{t('Salvează angajatul și aprobatorii','Save employee and approvers')}</button>
+        lines:report.lines.map((l:Any)=>({lineId:l.id,managerId:lineManagers[l.id]||null})),reason:reason.trim(),
+      });await refresh();}finally{Saving(false);}})}>{t('Salvează angajatul și aprobatorii','Save employee and approvers')}</button>
   </section>;
 }

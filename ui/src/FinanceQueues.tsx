@@ -239,6 +239,7 @@ function ExportBatchRow({ batch, report, me, t, run, refresh, load }: Any) {
               {t('Confirmă postarea', 'Confirm posting')}
             </button>
           </form>
+          {canReopen && batch.canVoid===false&&<small className="muted">{t('Anularea este blocată: există deconturi din fișier deja postate.','Void is blocked: other reports in the workbook are posted.')}</small>}
           {canReopen && batch.canVoid!==false && (
             <form data-ui-workflow="finance-inline" className="finance-inline-editor" onSubmit={(event) => {
               event.preventDefault();
