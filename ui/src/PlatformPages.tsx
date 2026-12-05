@@ -887,7 +887,7 @@ export function FinanceDashboard({ t, run, openQueue }: Any) {
   </section>;
 }
 
-export function FinanceRouting({ report, t, run, refresh, reason, onDirty }: Any) {
+export function FinanceRouting({ report, t, run, refresh, reason, onReasonChange, onDirty }: Any) {
   const [users,U]=useState<Any[]>([]);
   const [employee,E]=useState(report.employeeId);
   const [manager,M]=useState(report.approvalOverrideManagerId||'');
@@ -926,6 +926,7 @@ export function FinanceRouting({ report, t, run, refresh, reason, onDirty }: Any
         </select></td>
       </tr>)}</tbody></table></div>}
 
+    {onReasonChange&&<Field name={t('Motiv / comentariu obligatoriu','Required reason / comment')}><input value={reason} required minLength={3} onChange={e=>onReasonChange(e.target.value)} placeholder={t('Minimum 3 caractere','At least 3 characters')}/></Field>}
     <button type="button" className="primary" disabled={!dirty||reason.trim().length<3}
       onClick={()=>run(async()=>{await api('/finance/reports/'+report.id+'/approval-plan','POST',{
         version:report.version,employeeId:employee,managerId:manager||null,

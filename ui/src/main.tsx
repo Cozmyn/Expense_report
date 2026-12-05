@@ -1342,7 +1342,7 @@ function ReportDetail({
   const [draftResetOpen, DraftResetOpen] = useState(false);
   useEffect(()=>{if(editing)FinancePreview(null);},[editing?.id, !!editing]);
   useEffect(()=>{if(financePreview)document.getElementById('finance-inline-preview')?.scrollIntoView({block:'nearest',inline:'nearest'});},[financePreview?.id]);
-  useEffect(() => {SplitRequest(null); FinancePreview(null); DraftResetOpen(false);}, [r.id]);
+  useEffect(() => {SplitRequest(null); FinancePreview(null); DraftResetOpen(false); Reason(''); ExternalReference(''); ExternalChecked(false); ExpenseDetailId(null);}, [r.id]);
   const [headerPayment, HP] = useState(r.payment || r.lines[0]?.data.payment || ''),
     [headerCard, HC] = useState(r.cardId || r.lines[0]?.data.cardId || ''),
     [headerCostCenter, HCC] = useState(r.payment || r.lines.length ? r.costCenter || '' : '');
@@ -1718,7 +1718,7 @@ function ReportDetail({
             <small>{visibleIssues.filter((p:Any)=>p.blocking).length} {t('verificări blocante','blocking checks')} · {visibleIssues.filter((p:Any)=>!p.blocking).length} {t('atenționări','warnings')}</small>}
           {selfFinance && <small>{t('Decont propriu: verificarea finală necesită alt utilizator Finance.','Your own report requires an independent Finance reviewer.')}</small>}
         </div>
-        {finance && correctionAllowed && tab!=='approvals' && <button className="secondary" type="button" onClick={()=>T('approvals')}>{t('Gestionează aprobatorii','Manage approvers')}</button>}
+        {finance && correctionAllowed && !creating && tab!=='approvals' && <button className="secondary" type="button" onClick={()=>T('approvals')}>{t('Gestionează aprobatorii','Manage approvers')}</button>}
         {['READY_FOR_ERP','ERP_EXPORTED','POSTED'].includes(r.state) && tab!=='erp' && <button className="secondary" type="button"
           onClick={()=>{if(routingDirty && !window.confirm(t('Renunți la planul nesalvat?','Discard the unsaved approval plan?')))return;T('erp');}}>{t('Deschide etapa ERP','Open ERP stage')}</button>}
       </section>}
@@ -2002,8 +2002,7 @@ function ReportDetail({
       {financeWorkspace && tab === 'approvals' && !editing && <section className="panel finance-approvals-tab">
         <h2>{t('Aprobatori și stare','Approvers & status')}</h2>
         {correctionAllowed && finance ? <>
-          <Field name={t('Motiv / comentariu obligatoriu','Required reason / comment')}><input value={reason} required minLength={3} onChange={e=>Reason(e.target.value)} placeholder={t('Minimum 3 caractere','At least 3 characters')}/></Field>
-          <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} onDirty={RoutingDirty} />
+          <FinanceRouting report={r} t={t} run={run} refresh={refresh} reason={reason} onReasonChange={Reason} onDirty={RoutingDirty} />
           <div className="actions">
             {['FINANCE_CORRECTION','FINANCE_REVIEW','READY_FOR_ERP','PENDING_VENDOR','PENDING_CARD_MATCH','MANAGER_REVIEW','REAPPROVAL_REQUIRED'].includes(r.state)&&(!selfFinance||r.state==='FINANCE_CORRECTION')&&
               <button type="button" className="secondary" disabled={busy||!headerReady||routingDirty||reason.trim().length<3} onClick={()=>{if(window.confirm(t('Retrimiți decontul tuturor aprobatorilor?','Resubmit to all assigned approvers?')))change('/finance/reports/'+r.id+'/resubmit',{version:r.version,reason});}}>{t('Retrimite la aprobare','Resubmit for approval')}</button>}
@@ -2393,7 +2392,7 @@ function ReportDetail({
             change={change}
           />
           {finance && <BatchPanel report={r} me={me} t={t} run={run} refresh={refresh} />}
-          {financeWorkspace && finance && !selfFinance && r.state === 'POSTED' && <div className="finance-close-step">
+          {finance && !selfFinance && r.state === 'POSTED' && <div className="finance-close-step">
             {paymentPending?<div className="workflow-next-card">
               <strong>{paymentStateLabel(detail.payment.state,t)}</strong>
               <p>{paymentNextStep(detail.payment.state,t)}</p>
@@ -2422,7 +2421,7 @@ function ReportDetail({
         assignments={myApprovalAssignments.map(a=>({managerId:a.managerId,managerName:a.managerName,positions:a.positions,total:a.total}))} assignmentCount={approvalAssignments.length}
         reason={reason} setReason={Reason} blocked={blockingCount > 0} busy={busy} t={t}
         decide={(kind:string, managerId:string)=>action(kind,managerId)} />}
-      {!editing && !decision && financeDecisions && (!financeWorkspace || (tab === 'expenses' && ['FINANCE_REVIEW','READY_FOR_ERP'].includes(r.state))) && (
+      {!editing && !decision && financeDecisions && (!financeWorkspace || (tab === 'expenses' && ['FINANCE_REVIEW','READY_FOR_ERP','PENDING_VENDOR','PENDING_CARD_MATCH'].includes(r.state))) && (
         <section data-ui-section="decision" className="panel decision-panel">
           {<Field name={t('Motiv / observații (obligatoriu la returnare)', 'Reason / comments (required for return)')}>
             <Textarea
@@ -2435,7 +2434,7 @@ function ReportDetail({
             />
           </Field>}
           <div className="actions">
-            {financeDecisions && ['FINANCE_REVIEW', 'READY_FOR_ERP'].includes(r.state) && (
+            {financeDecisions && ['FINANCE_REVIEW','PENDING_VENDOR','PENDING_CARD_MATCH'].includes(r.state) && (
               <>
                 <button className="primary" disabled={busy} onClick={() => action('complete')}>
                   {t('Finalizează verificarea', 'Complete finance review')}
@@ -2449,9 +2448,9 @@ function ReportDetail({
                 </button>
               </>
             )}
-            {financeDecisions && r.state === 'POSTED' && (
-              <button className="primary" onClick={() => action('close')}>
-                {t('Închide decontul', 'Close report')}
+            {financeDecisions && !financeWorkspace && r.state === 'POSTED' && tab!=='erp' && (
+              <button className="primary" type="button" onClick={() => T('erp')}>
+                {t('Deschide etapa de închidere ERP', 'Open ERP closure stage')}
               </button>
             )}
             {financeDecisions && !financeWorkspace && (

@@ -295,7 +295,7 @@ export function PostingPreview({ report, detail, t, run, finance, canDownloadTes
           <button className="secondary" onClick={() => run(load)}>
             {t('Actualizează previzualizarea', 'Refresh preview')}
           </button>
-          {canDownloadTest&&data?.frozen&&data.batchId&&<a className="text-button" href={'/api/batches/'+data.batchId+'/xlsx'}>{t('Descarcă exportul salvat','Download saved export')}</a>}
+          {canDownloadTest&&data?.frozen&&data.batchId&&data.downloadAvailable!==false&&<a className="text-button" href={'/api/batches/'+data.batchId+'/xlsx'}>{data.combined?t('Descarcă Excel comun','Download shared Excel'):t('Descarcă exportul salvat','Download saved export')}</a>}
           {canDownloadTest&&data&&!data.frozen&&data.rows?.length>0&&data.fingerprint&&!data.issues?.some((p:Any)=>p.blocking)&&['FINANCE_REVIEW','READY_FOR_ERP'].includes(report.state)&&
             <a className="secondary text-button" title={t('Nu schimbă starea. Nu importa în ERP.','Does not change status. Do not import into ERP.')} href={'/api/reports/'+report.id+'/erp-preview/xlsx?'+new URLSearchParams({version:String(report.version),fingerprint:data.fingerprint})}>{t('Descarcă XLSX de test','Download test XLSX')}</a>}
         </div>
@@ -306,6 +306,7 @@ export function PostingPreview({ report, detail, t, run, finance, canDownloadTes
         </p>
       ) : (
         <>
+          {data.frozen && data.combined&&<small>{t('Rândurile acestui decont · Excel comun','Rows for this report · shared Excel')} · {data.fileName}</small>}
           {data.frozen && (
             <p className="issue ready">
               {t(
@@ -638,9 +639,10 @@ export function PostingDashboard({ t, run, open, openWorklist }: Any) {
                         >
                           {t('Vezi rândurile salvate', 'View saved lines')}
                         </button>
-                        <a className="text-button" href={'/api/batches/' + b.id + '/xlsx'}>
+                        {b.combined&&<small className="lm-cell-line" title={b.fileName}>{b.fileName}</small>}
+                        {b.downloadAvailable!==false&&<a className="text-button" href={'/api/batches/' + b.id + '/xlsx'}>
                           {b.combined?t('Descarcă Excel comun','Download shared Excel'):t('Descarcă XLSX', 'Download XLSX')}
-                        </a>
+                        </a>}
                       </td>
                     </tr>
                   );

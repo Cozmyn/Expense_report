@@ -165,6 +165,8 @@ public static class FinanceApprovalPlan
             var externalPaid=(await db.Audits.AsNoTracking().Where(a=>a.ReportId!=null&&ids.Contains(a.ReportId.Value)&&a.Action=="ExternalPaymentConfirmed").Select(a=>a.ReportId!.Value).Distinct().ToListAsync()).ToHashSet();
             var postedBatches=batches.Where(b=>b.State=="Posted").ToLookup(b=>b.ReportId);
             var activeExports=batches.ToLookup(b=>b.ReportId);
+            var sharedKeys=batches.Where(b=>Documents.IsCombined(b.Key)).Select(b=>b.Key).Distinct().ToList();
+            var invalidKeys=(await db.Batches.AsNoTracking().Where(b=>sharedKeys.Contains(b.Key)&&(b.State=="Voided"||b.State=="Reversed")).Select(b=>b.Key).Distinct().ToListAsync()).ToHashSet();
             var users=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.Name);
             var approvals=(await db.Decisions.AsNoTracking().Where(d=>ids.Contains(d.ReportId) && (d.Action=="approve" || d.Action=="financeApprove"))
                 .ToListAsync()).ToLookup(d=>d.ReportId);
@@ -197,6 +199,7 @@ public static class FinanceApprovalPlan
                     erpBatchId=currentExport?.Id,erpExportedAt=currentExport?.At,
                     erpCycle=currentExport?.Cycle,erpFileName=currentExport?.FileName,
                     erpCombined=currentExport!=null && Documents.IsCombined(currentExport.Key),
+                    erpDownloadAvailable=currentExport!=null&&!invalidKeys.Contains(currentExport.Key),
                     paymentCandidate=paymentCandidate && paymentStates.GetValueOrDefault(r.Id)!="Paid",
                     paymentState=paymentStates.GetValueOrDefault(r.Id)??(r.State==States.Closed&&externalPaid.Contains(r.Id)?"ExternalPaid":null),
                     canEdit=States.FinanceCanCorrect(r.State) && !activeBatches.Contains(r.Id),

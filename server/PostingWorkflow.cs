@@ -254,6 +254,9 @@ public static class PostingWorkflow
                 fingerprint = active.PostingFingerprint,
                 frozen = true,
                 batchId = active.Id,
+                combined=Documents.IsCombined(active.Key),
+                fileName=active.FileName,
+                downloadAvailable=!Documents.IsCombined(active.Key)||!await db.Batches.AnyAsync(b=>b.Key==active.Key&&(b.State=="Voided"||b.State=="Reversed")),
                 canExport = false,
                 exportIssues = Array.Empty<Problem>(),
             };
@@ -438,6 +441,9 @@ public static class PostingWorkflow
         var total = await query.CountAsync();
         var page = int.TryParse(c.Request.Query["page"], out var parsed) ? Math.Clamp(parsed, 1, 10000) : 1;
         var batches = await query.OrderByDescending(b => b.At).Skip((page - 1) * 25).Take(25).ToListAsync();
+        var sharedKeys=batches.Where(b=>Documents.IsCombined(b.Key)).Select(b=>b.Key).Distinct().ToList();
+        var invalidKeys=(await db.Batches.Where(b=>sharedKeys.Contains(b.Key)&&(b.State=="Voided"||b.State=="Reversed"))
+            .Select(b=>b.Key).Distinct().ToListAsync()).ToHashSet();
         var summaries = db.PostingLines.Where(l =>
             l.ExpenseSummary && query.Any(b => b.Id == l.BatchId && b.State != "Voided" && b.State != "Reversed")
         );
@@ -485,6 +491,7 @@ public static class PostingWorkflow
                 b.PostedAt,
                 b.FileName,
                 combined = Documents.IsCombined(b.Key),
+                downloadAvailable=!invalidKeys.Contains(b.Key),
                 b.Hash,
                 b.FileHash,
                 b.PostingFingerprint,

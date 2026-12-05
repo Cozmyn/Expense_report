@@ -390,6 +390,8 @@ public static class Finance
                         b.PostedAt,
                         b.FileName,
                         combined = b.Key.StartsWith(Documents.CombinedPrefix),
+                        downloadAvailable=!b.Key.StartsWith(Documents.CombinedPrefix)||!db.Batches.Any(x=>x.Key==b.Key&&(x.State=="Voided"||x.State=="Reversed")),
+                        canVoid=b.State=="Exported"&&(!b.Key.StartsWith(Documents.CombinedPrefix)||!db.Batches.Any(x=>x.Key==b.Key&&x.State=="Posted")),
                     })
                     .ToListAsync()
         );
@@ -561,10 +563,10 @@ public static class Finance
                         var members=Documents.IsCombined(b.Key)
                             ? await db.Batches.Where(x=>x.Key==b.Key).ToListAsync()
                             : new List<Batch>{b};
-                        Guard.Require(members.All(x=>x.State=="Exported"),"posted",
-                            "Exportul comun conține deconturi deja postate sau reversate. Înregistrează reversarea în ERP înainte de corecții.",
-                            "The combined export includes posted or reversed reports. Record the ERP reversal before corrections.",409);
-                        foreach(var member in members)
+                        Guard.Require(members.All(x=>x.State is "Exported" or "Voided" or "Reversed"),"posted",
+                            "Exportul comun conține deconturi încă postate. Înregistrează reversarea în ERP înainte de corecții.",
+                            "The combined export includes reports still posted. Record the ERP reversal before corrections.",409);
+                        foreach(var member in members.Where(x=>x.State=="Exported"))
                         {
                             var target=member.Id==b.Id?r:await svc.Get(member.ReportId,c.User);
                             Guard.Require(target.State==States.Exported,"export_conflict",

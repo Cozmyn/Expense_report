@@ -881,7 +881,8 @@ public class Pdf04PostingTests
         var bytes = Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a16kAAAAASUVORK5CYII="
         );
-        if(!addMasters)r.Lines[0].DuplicateDisposition="Synthetic regression document";
+        if(!addMasters) bytes=[..bytes,(byte)42];
+        var sourceKey="pdf04-test-source-"+r.Id;
         r.Lines[0]
             .Evidence.Add(
                 new()
@@ -890,7 +891,7 @@ public class Pdf04PostingTests
                     Mime = "image/png",
                     Scan = "Clean",
                     Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
-                    Key = "pdf04-test-source",
+                    Key = sourceKey,
                     Size = bytes.Length,
                 }
             );
@@ -905,7 +906,7 @@ public class Pdf04PostingTests
             }
         );
         await db.SaveChangesAsync();
-        await scope.ServiceProvider.GetRequiredService<IStore>().Put("pdf04-test-source", bytes, "image/png");
+        await scope.ServiceProvider.GetRequiredService<IStore>().Put(sourceKey, bytes, "image/png");
         await new Reports(db).Action(r, Finance(), "complete", "Synthetic Finance review");
         await db.SaveChangesAsync();
         return (r.Id, r.Version);

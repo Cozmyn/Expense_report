@@ -186,10 +186,11 @@ function ExportBatchRow({ batch, report, me, t, run, refresh, load }: Any) {
     <article className="batch">
       <strong>{t('Ciclul', 'Cycle')} {batch.cycle} · {status}</strong>
       <small>{batch.at?displayDateTime(batch.at,t):''}{batch.reference?' · '+batch.reference:''}</small>
-      <a className="text-button" href={'/api/batches/' + batch.id + '/xlsx'}>
+      {batch.combined&&<small>{batch.fileName}</small>}
+      {batch.downloadAvailable!==false?<a className="text-button" href={'/api/batches/' + batch.id + '/xlsx'}>
         <Download size={15} aria-hidden="true" />
         {batch.combined?t('Descarcă Excel comun','Download shared Excel'):t('Descarcă XLSX', 'Download XLSX')}
-      </a>
+      </a>:<small className="muted">{t('Fișier comun anulat / reversat','Combined file voided / reversed')}</small>}
       {batch.state === 'Posted' && canReopen && (
         <form data-ui-workflow="finance-inline" className="finance-inline-editor" onSubmit={(event) => {
           event.preventDefault();
@@ -238,13 +239,14 @@ function ExportBatchRow({ batch, report, me, t, run, refresh, load }: Any) {
               {t('Confirmă postarea', 'Confirm posting')}
             </button>
           </form>
-          {canReopen && (
+          {canReopen && batch.canVoid!==false && (
             <form data-ui-workflow="finance-inline" className="finance-inline-editor" onSubmit={(event) => {
               event.preventDefault();
               if (voidReason.trim().length < 3) return;
               execute('void', { reason: voidReason.trim() },
-                t('Anulezi exportul din ciclul ', 'Void export from cycle ') + batch.cycle +
-                t('? Istoricul rămâne păstrat.', '? Its history will remain available.'));
+                batch.combined?t('Anulezi toate deconturile încă nepostate din fișierul Excel comun?','Void all unposted reports in the shared Excel workbook?'):
+                  t('Anulezi exportul din ciclul ', 'Void export from cycle ') + batch.cycle +
+                  t('? Istoricul rămâne păstrat.', '? Its history will remain available.'));
             }}>
               <Field name={t('Motiv anulare', 'Void reason')}>
                 <input required minLength={3} value={voidReason}
@@ -252,7 +254,7 @@ function ExportBatchRow({ batch, report, me, t, run, refresh, load }: Any) {
               </Field>
               <button type="submit" className="secondary danger"
                 disabled={saving || voidReason.trim().length < 3}>
-                {t('Anulează exportul', 'Void export')}
+                {batch.combined?t('Anulează exportul comun','Void combined export'):t('Anulează exportul', 'Void export')}
               </button>
             </form>
           )}
