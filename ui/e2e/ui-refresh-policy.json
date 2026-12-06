@@ -1,6 +1,6 @@
 {
   "stage": 2,
-  "referenceCommit": "8d4a722b6e00fa749a0fcfa2492feb2ac11e6bc5",
+  "referenceCommit": "bc49c9cc5f099079933da616763747a6ee46ee6b",
   "allowedChanges": [
     "ui/CHANGELOG-UI.md",
     "ui/DESIGN-TOKENS.md",
