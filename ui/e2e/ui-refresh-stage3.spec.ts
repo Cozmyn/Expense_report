@@ -59,6 +59,9 @@ test.describe('stage 3 independent navigation evidence',()=>{
     const scope=candidateScope(pinned,gate.allowedChanges);
     writeFileSync(info.outputPath('stage3-source-scope.json'),JSON.stringify(scope,null,2));
     expect(scope.unexpected).toEqual([]);
+    // These are inherited, verified corrections, not newly allowed mutable files.
+    for(const [path,blob] of Object.entries(gate.inheritedCorrection?.blobs||{}))
+      expect(execFileSync('git',['rev-parse','HEAD:'+path],{encoding:'utf8'}).trim(),path+' exact inherited parent blob').toBe(blob);
   });
   for(const item of cases){
     test('stage 3 before/after: '+item.id,async({browser},info)=>{

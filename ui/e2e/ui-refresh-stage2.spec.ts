@@ -57,12 +57,20 @@ async function geometry(page:Page){
     const root=document.documentElement;
     const main=document.querySelector<HTMLElement>('#lm-main-content')!;
     const workspace=main.parentElement!.getBoundingClientRect(),box=main.getBoundingClientRect();
-    return {viewport:innerWidth,scrollWidth:root.scrollWidth,mainWidth:box.width,
+    return {viewport:innerWidth,clientWidth:root.clientWidth,scrollWidth:root.scrollWidth,mainWidth:box.width,
       centerError:Math.abs((box.left-workspace.left)-(workspace.right-box.right))};
   });
 }
 async function noOverflow(page:Page){
-  await expect.poll(async()=>{const g=await geometry(page);return g.scrollWidth-g.viewport;}).toBeLessThanOrEqual(1);
+  const expectedWidth=page.viewportSize()?.width;
+  if(expectedWidth===undefined)throw new Error('Reflow checks require an explicit viewport');
+  // Mobile Chromium can expand innerWidth to the overflowed document width.
+  // Neither that expansion nor horizontal page scrolling is valid reflow.
+  await expect.poll(async()=>{
+    const g=await geometry(page);
+    return Math.max(g.scrollWidth-g.viewport,g.scrollWidth-g.clientWidth,
+      g.viewport-expectedWidth,g.scrollWidth-expectedWidth,g.clientWidth-expectedWidth);
+  },{message:`No horizontal page overflow or viewport expansion beyond ${expectedWidth}px`}).toBeLessThanOrEqual(1);
   const g=await geometry(page);
   expect(g.mainWidth).toBeLessThanOrEqual(1440.5);
   expect(g.centerError).toBeLessThanOrEqual(2);
@@ -270,3 +278,43 @@ test('stage 2 breakpoint, reflow and 200 percent text checks',async({browser},in
     }
   }
 });
+
+ 
+// Regression for Admin user rows: text enlargement must not expand the mobile
+// layout viewport. Test both persisted density states with the existing demo
+// projection, keeping every name, email, role, activity state and action.
+for(const language of ['ro','en'])for(const theme of ['light','dark']){
+  test(`stage 2 user list reflow at 200 percent — ${language}/${theme}`,async({browser},info)=>{
+    const touch=info.project.name==='mobile';
+    const widths=touch?[320,390]:[980,1150];
+    const results=[];
+    try{
+      for(const width of widths){
+        const s=await session(browser,width,touch,admin,language,theme);
+        try{
+          await s.show(admin);
+          const rows=s.page.locator('.user-account-row');
+          await expect(rows).toHaveCount(5);
+          const text=await rows.allTextContents();
+          await noOverflow(s.page);
+          await s.page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
+          for(const compact of [false,true]){
+            const control=toggle(s.page);
+            if(await control.getAttribute('aria-pressed')!==String(compact))await control.click();
+            await expect(control).toHaveAttribute('aria-pressed',String(compact));
+            await expect(rows).toHaveCount(text.length);
+            expect(await rows.allTextContents()).toEqual(text);
+            const zoom=await noOverflow(s.page);
+            const targets=touch?await mobileTargets(s.page):null;
+            results.push({width,language,theme,compact,zoom,rowCount:text.length,touchTargets:targets});
+            await s.page.screenshot({path:info.outputPath(`users-${width}-${compact?'compact':'comfort'}-200.png`),animations:'disabled',caret:'hide',fullPage:true});
+          }
+          expect(s.unexpected).toEqual([]);
+          expect(s.errors).toEqual([]);
+        }finally{await s.context.close();}
+      }
+    }finally{
+      writeFileSync(info.outputPath('admin-user-reflow-results.json'),JSON.stringify(results,null,2));
+    }
+  });
+}
