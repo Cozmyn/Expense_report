@@ -6,6 +6,16 @@ import { buildVisualPair, captureVisual, comparePixels } from './ui-refresh-visu
 import { visualScreens } from './ui-refresh-demo.mjs';
 import { policy, visualLimit, dimensionPolicy } from './ui-refresh-git.mjs';
 
+// Use the same software raster path for both independently built UIs.
+// Scope this to the new visual suite; existing functional projects and
+// production CSS/JS are unchanged. Keep exact RGBA comparison.
+const rasterArgs=['--disable-gpu','--disable-partial-raster'];
+// Full PNGs and per-case transcripts are retained. The visual-only trace
+// duplicates base64 images in both test-results and the HTML reporter.
+// Keep functional suite tracing untouched and avoid oversized review archives.
+test.use({launchOptions:{args:rasterArgs},trace:'off'});
+const independentControls=new Set(['receipt-ocr-1440-light-en','login-focus-390-light-en']);
+
 let builds: Awaited<ReturnType<typeof buildVisualPair>>;
 test.beforeAll(async () => { builds=await buildVisualPair(); });
 test.afterAll(() => builds?.cleanup());
@@ -21,10 +31,28 @@ for(const screen of Object.keys(visualScreens)){
       const b=await captureVisual(browser,builds.after,screen,width,theme,language,info.outputPath(key+'-after.png'));
       const diff=await comparePixels(browser,a.buffer,b.buffer);
       const limit=visualLimit(key);
+      // Run fixed A/A and B/B controls for the previously unstable cases,
+      // independently of the A/B result. Never pick a replacement capture
+      // or retry a mismatch. A control mismatch is also a test failure.
+      let controls: Record<string,unknown>[]=[];
+      if(policy.stage===1&&independentControls.has(key)){
+        for(const [side,dist,first] of [
+          ['reference',builds.before,a],['candidate',builds.after,b],
+        ] as const){
+          const second=await captureVisual(browser,dist,screen,width,theme,language,
+            info.outputPath(key+'-'+side+'-control.png'));
+          const control=await comparePixels(browser,first.buffer,second.buffer);
+          controls.push({side,...control});
+          expect(second.path,key+' '+side+' control route').toBe(first.path);
+          expect(second.calls,key+' '+side+' control API calls').toEqual(first.calls);
+          expect.soft(control.before,key+' '+side+' control dimensions').toEqual(control.after);
+          expect.soft(control.changed,key+' '+side+' independent render exact equality').toBe(0);
+        }
+      }
       const sha256=(buffer:Buffer)=>createHash('sha256').update(buffer).digest('hex');
-      results.push({key,limit,...diff,beforeSha256:sha256(a.buffer),afterSha256:sha256(b.buffer),
+      results.push({key,limit,...diff,controls,beforeSha256:sha256(a.buffer),afterSha256:sha256(b.buffer),
         beforeLayout:a.state,afterLayout:b.state});
-      writeFileSync(info.outputPath('visual-results.json'),JSON.stringify({stage:policy.stage,referenceCommit:builds.referenceCommit,candidateCommit,results},null,2));
+      writeFileSync(info.outputPath('visual-results.json'),JSON.stringify({stage:policy.stage,referenceCommit:builds.referenceCommit,candidateCommit,rasterArgs,results},null,2));
       expect(b.path,key+' route').toBe(a.path);
       expect(b.calls,key+' API method, URL, body and multiplicity').toEqual(a.calls);
       if(policy.stage===2&&width===1920&&b.state.mainWidth!==null){
@@ -40,9 +68,12 @@ for(const screen of Object.keys(visualScreens)){
       }
       const approvedSize=dimensionPolicy(key);
       if(policy.stage===1){
-        expect(diff.before,key+' reference dimensions').toEqual(diff.after);
-        expect(diff.changed,key+' zero changed RGBA pixels').toBe(0);
-        expect(diff.ratio,key+' exact zero ratio').toBe(0);
+        // Soft assertions still fail this test; they retain evidence for all
+        // remaining theme/language/viewport cases instead of truncating it.
+        // Route and API assertions above remain hard gates.
+        expect.soft(diff.before,key+' reference dimensions').toEqual(diff.after);
+        expect.soft(diff.changed,key+' zero changed RGBA pixels').toBe(0);
+        expect.soft(diff.ratio,key+' exact zero ratio').toBe(0);
       }else{
         // A visual redesign still fails the gate for every unapproved case.
         // Soft assertions allow the full matrix/evidence to be collected rather

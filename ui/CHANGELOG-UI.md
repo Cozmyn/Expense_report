@@ -16,6 +16,8 @@
 - Densitate compactă opțională pentru Finance/Admin/Auditor, per utilizator în localStorage; rânduri desktop cu țintă 36px și extindere naturală, acțiuni icon-only 32px cu pointer fin și minimum 44px pe touch/stacked. Comfort și Compact păstrează scroll-ul paginii, fără plafon vertical; sticky în Compact, scroll orizontal local numai pentru overflow real.
 - Nicio modificare în permisiuni, rute, acțiuni, payload-uri, valori financiare sau OCR. Matricea vizuală extinsă la 256 perechi incluzând 1920×1080 și Auditor, raport HTML pe loturi cu PNG-uri verificate SHA256. Măsurăm +30% în viewport-ul paginii, nu într-o căsuță plafonată. Testele trebuie validate pe commitul exact; nu se aprobă praguri anticipate.
 
+- Corecție layout: doar editorul activ elimină plafonul de 1440px; panoul de documente manuale fără editare nu îl mai elimină. Revalidare CI obligatorie.
+
 ## Pasul 3A — pregătirea contractului de navigare (draft)
 - Extragere mecanică buildNavigation(roles) fără schimbări de meniu, ordine, etichete, pictograme sau scurtături. data-nav-id stabil pe linkurile de destinație.
 - Separare contracte de acces / aspect în cele patru teste aprobate; aserțiunile de securitate, rutele directe și fluxurile funcționale rămân intacte. Test nou pentru 31 de rute, 128 combinații de roluri și acces prin maximum două clickuri de la meniul deschis; jurnal browser per profil.
