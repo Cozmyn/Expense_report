@@ -294,7 +294,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await companyVat.selectOption('');
   await expect(textMapper).toBeVisible();
   const extractedDrawer=textMapper.locator('.lm-extracted-text-drawer');
-  await expect(extractedDrawer).not.toHaveAttribute('open','');
+  await expect(extractedDrawer).toBeHidden();
   await expect.poll(async()=>textMapper.locator('.ocr-text-line').count()).toBeGreaterThan(0);
   expect(await textMapper.locator('.ocr-text-line').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
   expect(await dialog.getByLabel('Total bon în moneda documentului',{exact:true}).evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
@@ -560,25 +560,31 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(textMapper.getByLabel('Descriere / justificare', {exact:true})).toHaveCount(1);
   const originalPane = textMapper.locator('.receipt-source-workspace .receipt-original');
   const sourcePane = textMapper.locator('#receipt-ocr-text');
+  const originalTab=textMapper.locator('[data-receipt-source-tab="original"]');
+  const textTab=textMapper.locator('[data-receipt-source-tab="text"]');
+  await expect(extractedDrawer).toBeVisible();
+  await expect(originalPane).toBeHidden();
+  await originalTab.click();
   await expect(originalPane.getByRole('img')).toBeVisible();
-  if (tag === 'chromium') {
-    // The original and expandable text now share one sticky source column,
-    // left of the single form. Keep the original and the text reachable.
-    await expect(extractedDrawer).toHaveAttribute('open','');
-    const picture = await originalPane.boundingBox();
-    const raw = await sourcePane.boundingBox();
-    const form = await textMapper.locator('form').boundingBox();
-    expect(form!.x).toBeGreaterThan(picture!.x + picture!.width - 2);
-    expect(Math.abs(picture!.x - raw!.x)).toBeLessThan(12);
-    expect(raw!.y).toBeGreaterThan(picture!.y + picture!.height - 2);
-    await dialog.getByLabel('Descriere / justificare', {exact:true}).scrollIntoViewIfNeeded();
-    await expect(textMapper.locator('.receipt-source-workspace')).toBeInViewport();
-    await expect(extractedDrawer).toHaveAttribute('open','');
-    await sourcePane.scrollIntoViewIfNeeded();
-    await expect(sourcePane).toBeInViewport();
-    await originalPane.scrollIntoViewIfNeeded();
-    await expect(originalPane).toBeInViewport();
+  const originalMaxHeight=await originalPane.locator('.document-image-scroll').evaluate(el=>getComputedStyle(el).maxHeight);
+  const originalImageSrc=await originalPane.locator('img').getAttribute('src');
+  if(tag==='chromium'){
+    const picture=await originalPane.boundingBox(),form=await textMapper.locator('form').boundingBox();
+    expect(form!.x).toBeGreaterThan(picture!.x+picture!.width-2);
   }
+  await textTab.click();
+  await expect(sourcePane).toBeVisible();
+  await expect(originalPane).toBeHidden();
+  if(tag==='chromium'){
+    const raw=await sourcePane.boundingBox(),form=await textMapper.locator('form').boundingBox();
+    expect(form!.x).toBeGreaterThan(raw!.x+raw!.width-2);
+    await dialog.getByLabel('Descriere / justificare',{exact:true}).scrollIntoViewIfNeeded();
+    await expect(textMapper.locator('.receipt-source-workspace')).toBeInViewport();
+  }
+  await originalTab.click();
+  await expect(originalPane.getByRole('img')).toBeVisible();
+  await expect(originalPane.locator('img')).toHaveAttribute('src',originalImageSrc!);
+  await expect(originalPane.locator('.document-image-scroll')).toHaveCSS('max-height',originalMaxHeight);
   // Manual entry does not require any OCR row at all and removes the mapped badge.
   await textMapper.getByLabel('Total bon în moneda documentului', {exact:true}).fill('120.00');
   await expect(amountTarget).not.toContainText('Asociat');
@@ -704,7 +710,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
       const actualPages=[...new Set(raw.map(line=>line.page))].sort((a,b)=>a-b);
       if(actualPages.length>1){
         // The extracted text is collapsed by default in each new receipt.
-        if(await extractedDrawer.getAttribute('open')===null)await extractedDrawer.locator('summary').click();
+        if(!await extractedDrawer.isVisible())await textMapper.locator('[data-receipt-source-tab="text"]').click();
         const filter=textMapper.getByRole('combobox',{name:'Pagina textului OCR',exact:true});
         await expect(filter).toBeVisible();
         const lines=textMapper.locator('.ocr-text-line');

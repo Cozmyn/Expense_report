@@ -38,3 +38,5 @@
 
 ## Step 4 — candidat OCR (draft)
 - Original în stânga, formular unic în dreapta, clasificare/categorie înaintea sumelor; text extras extensibil, propuneri confirmate explicit prin asocierea OCR existentă. Porțile de regresie și revalidarea dependențelor rămân obligatorii. Fără merge automat.
+
+- Revizuire Step 4: confirmare în lot a surselor unice, egalitate exactă tolerantă, propuneri lângă câmp, panouri sursă alternative și acces mobil persistent, layout manual; rezultatele reale rămân de validat.

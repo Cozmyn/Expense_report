@@ -22,13 +22,16 @@ const basic:Selection[]=[
   {field:'currency',page:1,line:8,valueIndex:0,value:'RON',text:'TOTAL 121.00 RON'},
 ];
 const vat:Selection={field:'taxVat:21',page:1,line:7,valueIndex:0,value:'21.00',text:'TVA 21% 21.00 RON'};
-async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'ro-no-cui'|'ro-company-cui'|'foreign',info:any){
+const supplier:Selection={field:'cui',page:1,line:2,valueIndex:0,value:'RO9000000011',text:'RO9000000011'};
+const invoice:Selection={field:'invoice',page:1,line:3,valueIndex:0,value:'DEMO-001',text:'DEMO-001'};
+async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'ro-no-cui'|'ro-company-cui'|'foreign',info:any,bulk=false){
   const scenario=structuredClone(visualScreens['receipt-ocr']);
   const group=scenario.detail.sourceGroups[0],report=scenario.detail.report;
   const selectionPath='/api/reports/'+report.id+'/documents/'+group.bundleId+'/groups/'+group.id+'/select-text';
   const savePath='/api/reports/'+report.id+'/lines/'+report.lines[0].id;
   const journal:any[]=[],unexpected:any[]=[],errors:string[]=[],selections:any[]=[],saves:any[]=[];
-  const mappings=kind==='ro-company-cui'?[...basic,vat]:basic;
+  const mappings=bulk?(kind==='ro-company-cui'?[basic[0],basic[1],supplier,invoice,vat,basic[2]]:[basic[0],basic[1],basic[2]]):kind==='ro-company-cui'?[...basic,vat]:basic;
+  const safeCount=bulk?mappings.length-1:0;
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,
     isMobile:width===390,hasTouch:width===390,locale:'ro-RO',colorScheme:'light',
     timezoneId:'UTC',reducedMotion:'reduce',serviceWorkers:'block'});
@@ -88,18 +91,34 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
       await editor.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
     }else{
       await editor.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('yes');
-      await editor.getByLabel('Bonul are înscris CUI-ul companiei?',{exact:true}).selectOption(kind==='ro-company-cui'?'yes':'no');
+      const classification=editor.getByLabel('Bonul are înscris CUI-ul companiei?',{exact:true});
+      if(bulk&&kind==='ro-company-cui')await classification.selectOption('');
+      await classification.selectOption(kind==='ro-company-cui'?'yes':'no');
     }
     const drawer=editor.locator('.lm-extracted-text-drawer');
     if(after){
-      await expect(drawer).not.toHaveAttribute('open','');
+      await expect(drawer).toBeHidden();
       await expect(editor.locator('.lm-ocr-proposals')).toBeVisible();
     }
     expect(selections,'Classification or viewing the proposals does not select OCR text').toEqual([]);
     // Count only the same field-association journey, not the whole receipt.
     // The full save/click acceptance remains a separate release requirement.
     await page.evaluate(()=>{(window as any).__stage4Clicks=[];});
-    for(const step of mappings){
+    if(after&&bulk){
+      const all=editor.locator('[data-ocr-confirm-all]');
+      await expect(all).toContainText('('+safeCount+')');
+      await expect(editor.locator('[data-ocr-proposal="currency"]')).toHaveAttribute('data-batch-safe','false');
+      for(const step of mappings.slice(0,safeCount)){
+        const proposal=editor.locator('[data-ocr-proposal="'+step.field+'"]');
+        await expect(proposal).toHaveAttribute('data-batch-safe','true');
+        await expect(proposal.locator('xpath=ancestor::*[@data-ui-field]')).toHaveCount(1);
+      }
+      await all.click();
+      await expect.poll(()=>selections.length).toBe(safeCount);
+      await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
+      for(const step of mappings.slice(0,safeCount))await expect(editor.locator('[data-ocr-target="'+step.field+'"]').toContainText('Asociat');
+    }
+    for(const step of after&&bulk?mappings.slice(safeCount):mappings){
       const target=editor.locator('[data-ocr-target="'+step.field+'"]');
       const response=page.waitForResponse(r=>new URL(r.url()).pathname===selectionPath&&r.request().method()==='POST');
       if(after){
@@ -115,16 +134,16 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
       await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
     }
     const clicks=await page.evaluate(()=>(window as any).__stage4Clicks);
-    expect(clicks).toHaveLength(mappings.length*(after?1:2));
+    expect(clicks).toHaveLength(after?(bulk?2:mappings.length):mappings.length*2);
     expect(selections).toHaveLength(mappings.length);
     if(after){
-      await expect(drawer).not.toHaveAttribute('open','');
-      await drawer.locator('summary').click();
-      await expect(drawer).toHaveAttribute('open','');
+      await expect(drawer).toBeHidden();
+      await editor.locator('[data-receipt-source-tab="text"]').click();
+      await expect(drawer).toBeVisible();
       await expect(editor.locator('.ocr-text-line').first()).toBeVisible();
       expect(selections).toHaveLength(mappings.length);
-      await drawer.locator('summary').click();
-      await expect(drawer).not.toHaveAttribute('open','');
+      await editor.locator('[data-receipt-source-tab="original"]').click();
+      await expect(drawer).toBeHidden();
     }
     const controls={
       amount:await editor.getByLabel('Total bon în moneda documentului',{exact:true}).inputValue(),
@@ -153,6 +172,24 @@ for(const kind of ['ro-no-cui','ro-company-cui','foreign'] as const){
     writeFileSync(info.outputPath('stage4-transport-results.json'),JSON.stringify({
       referenceCommit:builds.referenceCommit,kind,width,before,after,associationClickReduction:reduction,
       saveOutcome:'deliberately rejected by isolated browser fixture; no real backend write'
+    },null,2));
+    expect(after.path).toBe(before.path);
+    expect(after.controls).toEqual(before.controls);
+    expect(after.selections).toEqual(before.selections);
+    expect(after.saves).toEqual(before.saves);
+    expect(reduction).toBeGreaterThanOrEqual(.4);
+  });
+}
+
+for(const kind of ['ro-no-cui','ro-company-cui','foreign'] as const){
+  test('stage 4 explicit bulk + individual ambiguous source — '+kind,async({browser},info)=>{
+    const width=info.project.name==='mobile'?390:1440;
+    const before=await run(browser,builds.before,false,width,kind,info,true);
+    const after=await run(browser,builds.after,true,width,kind,info,true);
+    const reduction=1-after.clicks.length/before.clicks.length;
+    writeFileSync(info.outputPath('stage4-bulk-transport-results.json'),JSON.stringify({
+      referenceCommit:builds.referenceCommit,kind,width,before,after,associationClickReduction:reduction,
+      scope:'existing demo only; association clicks, not entire receipt or real pilot'
     },null,2));
     expect(after.path).toBe(before.path);
     expect(after.controls).toEqual(before.controls);

@@ -1653,7 +1653,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await expect(originalPane).toBeVisible();
     const picture=await originalPane.boundingBox();
     const fields=await form.locator('form').boundingBox();
-    if(suffix==='chromium') expect(picture!.x).toBeGreaterThanOrEqual(fields!.x+fields!.width-2);
+    if(suffix==='chromium') expect(fields!.x).toBeGreaterThanOrEqual(picture!.x+picture!.width-2);
     else expect(picture!.y).toBeLessThan(fields!.y);
     if(index===0){
       const beforeSave=await standardClient.get('/api/reports/'+standardReport.id);
