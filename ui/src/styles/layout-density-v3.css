@@ -273,6 +273,14 @@
     max-width:100%;
     overflow-wrap:break-word;
   }
+  /* At enlarged text, the Admin heading is a column flex item. Its
+     intrinsic width can be wider than the viewport (ADMINISTRATION).
+     Constrain that item and let unbroken labels wrap only when needed. */
+  .lm-main:has(.admin-users-layout) .page-heading > div:has(> .eyebrow) {
+    min-width:0;
+    max-width:100%;
+    overflow-wrap:break-word;
+  }
   .lm-shell[data-table-density] .lm-main table :is(td,th) :is(button,a.icon),
   .lm-shell[data-table-density] .lm-main :is(.user-account-row,.master-record-row button,.finance-queue-compact > .row-button) {
     min-height:44px;
