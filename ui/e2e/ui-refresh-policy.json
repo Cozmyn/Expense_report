@@ -50,7 +50,7 @@
   ],
   "approvedVisualChanges": {},
   "stage3Preparation": {
-    "baseCommit": "30a6b03418a9307141c807888fd8eb89804a7305",
+    "baseCommit": "79051cd884166a5900cff22ab458e6f3a4509af1",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP3-PREP.md",
@@ -67,12 +67,14 @@
       "ui/src/main.tsx",
       "ui/tests/ui-v2-role-workspaces.test.mjs"
     ],
-    "activation": "Pending accepted step 1 and step 2 and green tests on unchanged menu. No visual approvals or reference switch."
+    "activation": "Revalidated draft parent 79051cd; step 3A must pass full CI on synchronized head. No visual approvals or active reference switch. Nominal 36px density and human review remain open."
   },
   "stage3Candidate": {
     "referenceCommit": "82d3a9f31d53cf3c4e38032be389a727267ec2b1",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
+      "ui/UI-REFRESH-STEP2.md",
+      "ui/UI-REFRESH-STEP3-PREP.md",
       "ui/UI-REFRESH-STEP3.md",
       "ui/e2e/ocr-demo.spec.ts",
       "ui/e2e/platform.spec.ts",
@@ -80,8 +82,10 @@
       "ui/e2e/ui-refresh-policy.json",
       "ui/e2e/ui-refresh-reviewed-stage3-cumulative.txt",
       "ui/e2e/ui-refresh-reviewed-stage3-hubs.txt",
+      "ui/e2e/ui-refresh-stage2.spec.ts",
       "ui/e2e/ui-refresh-stage3.spec.ts",
       "ui/e2e/ui-refresh-visual.mjs",
+      "ui/e2e/ui-refresh-visual.spec.ts",
       "ui/e2e/z-finance-controls.spec.ts",
       "ui/src/components/layout/Breadcrumbs.tsx",
       "ui/src/components/layout/WorkspaceDirectory.tsx",
@@ -89,6 +93,7 @@
       "ui/src/components/layout/workspaceNavigation.mjs",
       "ui/src/i18n.mjs",
       "ui/src/main.tsx",
+      "ui/src/styles/layout-density-v3.css",
       "ui/src/styles/navigation-hubs.css",
       "ui/src/workspaceCatalog.d.mts",
       "ui/src/workspaceCatalog.mjs",
@@ -115,6 +120,17 @@
         "finance-hub": "Five functional groups and shortened bank exceptions label; existing queue, values and actions retained.",
         "auditor-hub": "Status/audit links on existing authorized routes; unchanged audit controls and row contents."
       }
+    },
+    "inheritedCorrection": {
+      "parentCommit": "416c00f293590e4b9814608fe084147ee74ee8a6",
+      "blobs": {
+        "ui/UI-REFRESH-STEP2.md": "209bf436bd83e552342be1cd4f0a09adfbba844d",
+        "ui/UI-REFRESH-STEP3-PREP.md": "810f3a61bb8cf2cac9263fa5d8e1c2eed1bfb286",
+        "ui/e2e/ui-refresh-stage2.spec.ts": "b65ec8ef6e67b2fc11083f84b146d45ba58611c9",
+        "ui/e2e/ui-refresh-visual.spec.ts": "052f0936044ad5121e2b8bdef6edb1ac50868ec2",
+        "ui/src/styles/layout-density-v3.css": "311e2d881b8727b62efefe2e33a4e65864b82c47"
+      },
+      "note": "Exact inherited blobs from green navigation-contract parent; historical navigation visual reference and all reviewed manifests remain pinned."
     }
   },
   "inheritedStage2Review": {
