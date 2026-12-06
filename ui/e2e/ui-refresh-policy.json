@@ -1,6 +1,6 @@
 {
   "stage": 2,
-  "referenceCommit": "8d4a722b6e00fa749a0fcfa2492feb2ac11e6bc5",
+  "referenceCommit": "bc49c9cc5f099079933da616763747a6ee46ee6b",
   "allowedChanges": [
     "ui/CHANGELOG-UI.md",
     "ui/DESIGN-TOKENS.md",
@@ -43,7 +43,7 @@
   ],
   "approvedVisualChanges": {},
   "stage3Preparation": {
-    "baseCommit": "6bd9f8cb4888307a3becbad0040b737a5222101d",
+    "baseCommit": "550885b7ffd34000ab45401e03520897142bdaa7",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP3-PREP.md",
@@ -63,7 +63,7 @@
     "activation": "Pending accepted step 1 and step 2 and green tests on unchanged menu. No visual approvals or reference switch."
   },
   "stage3Candidate": {
-    "referenceCommit": "6e79298ed7466b3c40769052c429d50726d5dc0a",
+    "referenceCommit": "1e29560fde25eb52ee556380abb2efb439d5b66d",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP3.md",

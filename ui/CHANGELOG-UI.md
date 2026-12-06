@@ -16,6 +16,8 @@
 - Densitate compactă opțională pentru Finance/Admin/Auditor, per utilizator în localStorage; rânduri desktop cu țintă 36px și extindere naturală, acțiuni icon-only 32px cu pointer fin și minimum 44px pe touch/stacked. Comfort și Compact păstrează scroll-ul paginii, fără plafon vertical; sticky în Compact, scroll orizontal local numai pentru overflow real.
 - Nicio modificare în permisiuni, rute, acțiuni, payload-uri, valori financiare sau OCR. Matricea vizuală extinsă la 256 perechi incluzând 1920×1080 și Auditor, raport HTML pe loturi cu PNG-uri verificate SHA256. Măsurăm +30% în viewport-ul paginii, nu într-o căsuță plafonată. Testele trebuie validate pe commitul exact; nu se aprobă praguri anticipate.
 
+- Corecție layout: doar editorul activ elimină plafonul de 1440px; panoul de documente manuale fără editare nu îl mai elimină. Revalidare CI obligatorie.
+
 ## Pasul 3A — pregătirea contractului de navigare (draft)
 - Extragere mecanică buildNavigation(roles) fără schimbări de meniu, ordine, etichete, pictograme sau scurtături. data-nav-id stabil pe linkurile de destinație.
 - Separare contracte de acces / aspect în cele patru teste aprobate; aserțiunile de securitate, rutele directe și fluxurile funcționale rămân intacte. Test nou pentru 31 de rute, 128 combinații de roluri și acces prin maximum două clickuri de la meniul deschis; jurnal browser per profil.
@@ -24,7 +26,7 @@
 ## Pasul 3B — hub-uri de navigare (draft)
 - Rail redus: Finance, Administrare și Status/audit pe rutele existente. Toate destinațiile, scurtăturile, căutarea și permisiunile rămân în catalogul complet. Breadcrumb semantic, etichete noi RO/EN prin i18n, fără intrări ascunse artificiale.
 - Modelul pur: 42 → 24 intrări cumulate pentru cinci profiluri (42,86% reducere); Finance + Admin 21 → 6. 31 rute statice, 128 combinații de roluri; verificare browser obligatorie. Manager păstrează Aprobări, singura destinație exclusivă existentă.
-- 72 perechi vizuale suplimentare de la referința fixă #72, cu jurnale API exacte și scope separat; toate testele pregătitoare rămân neschimbate. Candidatul nu este acceptat până la CI verde pe meniul vechi și pașii anteriori, plus review vizual.
+- 80 perechi vizuale suplimentare (inclusiv roluri combinate) de la referința fixă #72, cu jurnale API exacte și scope separat; toate testele pregătitoare rămân neschimbate. Candidatul nu este acceptat până la CI verde pe meniul vechi și pașii anteriori, plus review vizual.
 
 ## Idei care necesită backend (doar inventar, neimplementate)
 - Preferințe de densitate sincronizate între dispozitive (în acest proiect densitatea va fi locală, conform cerinței).

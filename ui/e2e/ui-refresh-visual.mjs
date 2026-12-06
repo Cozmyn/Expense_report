@@ -229,6 +229,25 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
     if(state.scrollWidth>width+2)throw Error('Horizontal page overflow: '+JSON.stringify(state));
     const path=new URL(page.url()).pathname;
     const buffer=await settledScreenshot(page,output,!interaction);
+    // Diagnose differences in actual painted controls without changing the
+    // screenshot, stylesheet, focus, thresholds or application data.
+    const paintDiagnostics=await page.evaluate(()=>{
+      const properties=['background-color','color','border-top-color','border-right-color',
+        'border-bottom-color','border-left-color','border-top-width','border-right-width',
+        'border-bottom-width','border-left-width','border-top-left-radius','border-top-right-radius',
+        'border-bottom-left-radius','border-bottom-right-radius','outline-color','outline-style',
+        'outline-width','outline-offset','box-shadow','opacity','transform','font-family',
+        'font-size','font-weight','line-height','appearance'];
+      const selector='input,select,textarea,button,[role="dialog"],.ocr-text-line,.field';
+      return Array.from(document.querySelectorAll(selector)).filter(el=>el.getClientRects().length>0).map(el=>{
+        const style=getComputedStyle(el),r=el.getBoundingClientRect();
+        return {tag:el.tagName,classes:el.getAttribute('class')??'',
+          rect:[r.x+scrollX,r.y+scrollY,r.width,r.height],
+          focusVisible:el.matches(':focus-visible'),
+          styles:Object.fromEntries(properties.map(p=>[p,style.getPropertyValue(p)]))};
+      });
+    });
+    writeFileSync(output.replace(/\.png$/,'.paint.json'),JSON.stringify(paintDiagnostics,null,2));
     // Keep method, complete relative URL (including query), and original body.
     // Sort only parallel request ordering; counts and payload bytes stay exact.
     const calls=journal.map(x=>JSON.stringify(x)).sort();
@@ -254,12 +273,25 @@ export async function comparePixels(browser,before,after) {
         const overlap=width*height,union=a.width*a.height+b.width*b.height-overlap;
         // Pixels outside either image also count as changed. Stage 1
         // separately requires identical dimensions and exactly zero pixels.
-        let changed=union-overlap;
+        const outsideOverlap=union-overlap;
+        let changed=outsideOverlap, overlapChanged=0, maxChannelDelta=0;
+        let minX=width,minY=height,maxX=-1,maxY=-1;
+        const deltaCounts={one:0,two:0,greaterThanTwo:0};
         for(let row=0;row<height;row++)for(let col=0;col<width;col++){
           const i=(row*a.width+col)*4,j=(row*b.width+col)*4;
-          if(x[i]!==y[j]||x[i+1]!==y[j+1]||x[i+2]!==y[j+2]||x[i+3]!==y[j+3])changed++;
+          if(x[i]!==y[j]||x[i+1]!==y[j+1]||x[i+2]!==y[j+2]||x[i+3]!==y[j+3]){
+            changed++; overlapChanged++;
+            const delta=Math.max(Math.abs(x[i]-y[j]),Math.abs(x[i+1]-y[j+1]),
+              Math.abs(x[i+2]-y[j+2]),Math.abs(x[i+3]-y[j+3]));
+            maxChannelDelta=Math.max(maxChannelDelta,delta);
+            deltaCounts[delta===1?'one':delta===2?'two':'greaterThanTwo']++;
+            minX=Math.min(minX,col);minY=Math.min(minY,row);
+            maxX=Math.max(maxX,col);maxY=Math.max(maxY,row);
+          }
         }
-        return {ratio:changed/union,before:[a.width,a.height],after:[b.width,b.height],changed};
+        return {ratio:changed/union,before:[a.width,a.height],after:[b.width,b.height],changed,
+          diagnostics:{outsideOverlap,overlapChanged,maxChannelDelta,deltaCounts,
+            overlapBounds:overlapChanged?[minX,minY,maxX,maxY]:null}};
       }finally{a.close();b.close();}
     },{before:before.toString('base64'),after:after.toString('base64')});
   }finally{await page.close();}

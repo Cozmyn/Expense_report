@@ -7,7 +7,12 @@ import { candidateScope,policy } from './ui-refresh-git.mjs';
 import { visualScreens } from './ui-refresh-demo.mjs';
 import { expectedPages } from './navigation-contract-fixture.mjs';
 
-const pinned='6e79298ed7466b3c40769052c429d50726d5dc0a';
+const pinned='1e29560fde25eb52ee556380abb2efb439d5b66d';
+// Same validated software raster path as the foundation. The full PNGs,
+// transcripts, hashes and measurements are retained instead of duplicate
+// visual-only trace archives. Functional browser traces are unchanged.
+const rasterArgs=['--disable-gpu','--disable-partial-raster'];
+test.use({launchOptions:{args:rasterArgs},trace:'off'});
 const gate=policy.stage3Candidate;
 if(!gate||gate.referenceCommit!==pinned)throw Error('Stage 3 needs its exact pre-redesign reference');
 const menu=(user:any)=>({...visualScreens.dashboard,user,action:'menu'});
@@ -72,7 +77,7 @@ test.describe('stage 3 independent navigation evidence',()=>{
         }:null;
         results.push({key,limit,...diff,beforeSha256:sha256(a.buffer),afterSha256:sha256(b.buffer),
           beforeState:a.state,afterState:b.state,menuMeasurement});
-        writeFileSync(info.outputPath('stage3-hubs-results.json'),JSON.stringify({stage:3,referenceCommit:builds.referenceCommit,candidateCommit,results},null,2));
+        writeFileSync(info.outputPath('stage3-hubs-results.json'),JSON.stringify({stage:3,referenceCommit:builds.referenceCommit,candidateCommit,rasterArgs,results},null,2));
         expect(b.path,key+' exact route').toBe(a.path);
         expect(b.calls,key+' API method URL body and multiplicity').toEqual(a.calls);
         expect(a.state.primaryIds,key+' old visible menu contract').toHaveLength(item.oldCount);
