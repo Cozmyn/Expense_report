@@ -10,6 +10,7 @@
     "ui/e2e/finance-masterdata.spec.ts",
     "ui/e2e/navigation-contract-fixture.mjs",
     "ui/e2e/navigation-contract-helpers.ts",
+    "ui/e2e/ocr-demo.spec.ts",
     "ui/e2e/overview-role-scope.spec.ts",
     "ui/e2e/platform.spec.ts",
     "ui/e2e/ui-refresh-demo.mjs",
@@ -73,6 +74,7 @@
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP3.md",
+      "ui/e2e/ocr-demo.spec.ts",
       "ui/e2e/platform.spec.ts",
       "ui/e2e/ui-refresh-git.mjs",
       "ui/e2e/ui-refresh-policy.json",

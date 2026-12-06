@@ -459,8 +459,16 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await manualCurrency.click();
   await page.getByRole('listbox').getByRole('option',{name:'RON',exact:true}).click();
   await expect(dialog.getByLabel('Moneda bonului', {exact:true})).toHaveAttribute('data-value','RON');
+  // Radix restores focus asynchronously after closing its portal. The form's
+  // focus handler selects the corresponding OCR field. Wait for the actual
+  // close/focus-restoration contract before choosing a different field.
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(manualCurrency).toBeFocused();
   // Selecting supplier CUI must never offer the known company CUI.
-  await textMapper.locator('[data-ocr-target="cui"]').click();
+  const supplierCuiTarget = textMapper.locator('[data-ocr-target="cui"]');
+  await supplierCuiTarget.click();
+  await expect(supplierCuiTarget).toHaveAttribute('aria-pressed','true');
+  await expect(textMapper.locator('.ocr-source-heading strong')).toHaveText('CUI furnizor');
   await textMapper.getByRole('searchbox').fill(companyCui);
   const companyLine = textMapper.locator('.ocr-text-line').first();
   await expect(companyLine).toBeEnabled();
