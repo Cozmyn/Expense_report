@@ -14,7 +14,7 @@ export function WorkspaceLink({id,onNavigate,children,className, current}:{
     event.preventDefault();
     if(!current)onNavigate(id);
   };
-  return <a href={routePath({page:id})} className={className} aria-current={current?'page':undefined} onClick={activate}>{children}</a>;
+  return <a href={routePath({page:id})} data-nav-id={id} className={className} aria-current={current?'page':undefined} onClick={activate}>{children}</a>;
 }
 function Destination({entry,t,onNavigate}: {entry:WorkspaceEntry;t:Translate;onNavigate:(page:string)=>void}){
   const Icon=icons[entry.icon]||FileText;

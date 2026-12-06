@@ -18,6 +18,11 @@
 
 - Corecție layout: doar editorul activ elimină plafonul de 1440px; panoul de documente manuale fără editare nu îl mai elimină. Revalidare CI obligatorie.
 
+## Pasul 3A — pregătirea contractului de navigare (draft)
+- Extragere mecanică buildNavigation(roles) fără schimbări de meniu, ordine, etichete, pictograme sau scurtături. data-nav-id stabil pe linkurile de destinație.
+- Separare contracte de acces / aspect în cele patru teste aprobate; aserțiunile de securitate, rutele directe și fluxurile funcționale rămân intacte. Test nou pentru 31 de rute, 128 combinații de roluri și acces prin maximum două clickuri de la meniul deschis; jurnal browser per profil.
+- PR de pregătire separat; porțile Pasului 1 și 2 rămân active. Hub-urile nu sunt implementate și nu există aprobare vizuală anticipată.
+
 ## Idei care necesită backend (doar inventar, neimplementate)
 - Preferințe de densitate sincronizate între dispozitive (în acest proiect densitatea va fi locală, conform cerinței).
 - Indicatori și sumarizări server-side pentru volume mari, dacă se dovedește necesar după măsurarea performanței.

@@ -43,7 +43,7 @@ import { NotificationCenter, type InboxNotice } from './components/layout/Notifi
 import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPanel';
 import { Breadcrumbs } from './components/layout/Breadcrumbs';
 import { AdministrationDirectory, FinanceSettingsDirectory, WorkspaceContextNav } from './components/layout/WorkspaceDirectory';
-import { workspaceParent, workspaceEntry, workspaceEntries } from './workspaceCatalog.mjs';
+import { workspaceParent, workspaceEntry } from './workspaceCatalog.mjs';
 import { WorkspaceArtwork } from './components/ui/WorkspaceArtwork';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
@@ -122,7 +122,7 @@ import { Stat, ReportList } from './ReportList';
 import { DashboardCharts } from './components/dashboard/DashboardCharts';
 import type { ChartSelection } from './components/dashboard/reportChartData.mjs';
 import { WorkspaceShortcuts } from './components/dashboard/WorkspaceShortcuts';
-import { navigationMatches, workspaceShortcutIds } from './components/layout/workspaceNavigation.mjs';
+import { buildNavigation, navigationMatches, workspaceShortcutIds } from './components/layout/workspaceNavigation.mjs';
 import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
 import { useStatusRead } from './useStatusRead';
@@ -651,70 +651,17 @@ function App() {
   const globalOverview = canSeeFinanceOverview(me.roles);
   const ordinaryOverview = role('Employee') && !role('Manager') && !globalOverview;
   const overviewReports = personalOverviewReports(reports, me.id, me.roles);
-  const nav = [
-    ['dashboard', LayoutDashboard, t('Privire de ansamblu', 'Overview')],
-    ['reports', Receipt, t('Deconturi', 'Expense reports')],
-    ['reporting', FileText, t('Raportare', 'Reporting')],
-    ['profile', Users, t('Profilul meu', 'My profile')],
-    ...(role('Manager') ? [['approvals', CheckCheck, t('Aprobări', 'Approvals')]] : []),
-    ...(globalOverview ? [['finance-overview', LayoutDashboard, t('Finance · Status live', 'Finance · Live status')]] : []),
-    ...(role('Finance')
-      ? [
-          ['finance', Building2, 'Finance'],
-          ['finance-suppliers', Database, t('Furnizori și conturi ERP', 'Suppliers & ERP accounts')],
-          ['posting', FileText, t('Situație contabilă', 'Accounting overview')],
-          ['cards', WalletCards, t('Carduri și tranzacții', 'Cards & transactions')],
-        ]
-      : []),
-    ...(role('Admin')
-      ? [
-          ['administration', Settings, t('Centru de administrare', 'Administration centre')],
-          ['settings', Database, t('Master Data', 'Master data')],
-          ['imports', FileUp, t('Importuri și istoric', 'Imports & history')],
-          ['users', Users, t('Utilizatori și acces', 'Users & access')],
-          ['assignments', Network, t('Structură organizațională', 'Organization structure')],
-          ['delegations', Clock, t('Delegări', 'Delegations')],
-          ['email-settings', Mail, t('E-mail și notificări', 'Email & notifications')],
-          ['finance-settings', Settings, t('Configurare financiară', 'Finance settings')],
-          ['erp-settings', FileCog, t('Configurare ERP', 'ERP settings')],
-          ['policy-settings', SlidersHorizontal, t('Politici și reguli', 'Policies & rules')],
-          ['jobs', Activity, t('Stare sistem și OCR', 'System & OCR status')],
-        ]
-      : []),
-    ...(role('Finance') || role('Admin') || role('Auditor')
-      ? [['audit', ShieldCheck, t('Jurnal de audit', 'Audit log')]]
-      : []),
-  ];
+  const navigation = buildNavigation(me.roles);
+  const navigationIcons: Record<string, typeof LayoutDashboard> = { LayoutDashboard, Receipt, FileText, Users, CheckCheck, Building2, Database, WalletCards, Settings, FileUp, Network, Clock, Mail, FileCog, SlidersHorizontal, Activity, ShieldCheck };
+  const nav = navigation.roots.map(({id,icon,label}) => [id, navigationIcons[icon], t(...label)] as const);
   // Keep the complete role-filtered navigation while making task groups scannable.
-  const navGroups = [
-    {
-      title: t('Zilnic', 'Everyday tasks'),
-      ids: ['dashboard', 'reports', 'approvals', 'finance', 'finance-suppliers', 'cards'],
-    },
-    {
-      title: t('Analiză și control', 'Insights & controls'),
-      ids: ['finance-overview', 'reporting', 'posting', 'audit'],
-    },
-    {
-      title: t('Administrare', 'Administration'),
-      ids: ['administration', 'settings', 'imports', 'users', 'assignments', 'delegations'],
-    },
-    {
-      title: t('Reguli și sistem', 'Rules & system'),
-      ids: ['email-settings', 'finance-settings', 'erp-settings', 'policy-settings', 'jobs'],
-    },
-    {
-      title: t('Contul meu', 'My account'),
-      ids: ['profile'],
-    },
-  ];
+  const navGroups = navigation.groups.map(group=>({title:t(...group.title),ids:group.ids}));
   // Search and shortcuts consume the existing role-filtered navigation;
   // they cannot create a route or add authority. Short menus need no filter.
-  const navSearchEnabled = nav.length >= 7;
+  const navSearchEnabled = navigation.searchEnabled;
   const isNavigationMatch = ([id, , label]: any) => !navSearchEnabled || navigationMatches(String(id), String(label), navigationQuery);
   // Child destinations are searchable without permanently lengthening the rail.
-  const childMatches = navigationQuery.trim() ? workspaceEntries.filter(entry=>
-    entry.parent!==entry.id && canVisit({page:entry.id},me.roles) &&
+  const childMatches = navigationQuery.trim() ? navigation.children.filter(entry=>
     navigationMatches(entry.id,entry.label.join(' '),navigationQuery)
   ) : [];
   const matchingNavigationCount = nav.filter(isNavigationMatch).length+childMatches.length;
