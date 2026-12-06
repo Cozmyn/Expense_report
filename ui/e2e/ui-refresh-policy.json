@@ -38,7 +38,7 @@
   ],
   "approvedVisualChanges": {},
   "stage3Preparation": {
-    "baseCommit": "30a6b03418a9307141c807888fd8eb89804a7305",
+    "baseCommit": "79051cd884166a5900cff22ab458e6f3a4509af1",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP3-PREP.md",
@@ -55,7 +55,7 @@
       "ui/src/main.tsx",
       "ui/tests/ui-v2-role-workspaces.test.mjs"
     ],
-    "activation": "Pending accepted step 1 and step 2 and green tests on unchanged menu. No visual approvals or reference switch."
+    "activation": "Revalidated draft parent 79051cd; step 3A must pass full CI on synchronized head. No visual approvals or active reference switch. Nominal 36px density and human review remain open."
   },
   "reviewedVisual": {
     "file": "ui-refresh-reviewed-stage2.txt",

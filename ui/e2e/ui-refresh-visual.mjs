@@ -133,9 +133,34 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
       await expect(panel.getByRole('button',{name:ro?'Închide notificările':'Close notifications',exact:true})).toBeFocused();
     }
     if(screen.action==='approval'){
-      await page.locator('#manager-decision').getByRole('button',{name:ro?'Aprobă revizia':'Approve revision',exact:true}).click();
+      const approve=page.locator('#manager-decision').getByRole('button',{name:ro?'Aprobă revizia':'Approve revision',exact:true});
+      await expect(approve).toBeVisible();
+      // Scroll the real trigger to the same semantic anchor in both builds.
+      // Automatic click scrolling can choose a different alignment on mobile
+      // when the report finishes laying out: the overlay is fixed but its
+      // background shifts by hundreds of pixels. Do not mask the background.
+      await page.evaluate(async()=>{
+        await document.fonts.ready;
+        await Promise.all(Array.from(document.images).filter(img=>img.getAttribute('src')).map(img=>img.decode()));
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      });
+      await approve.evaluate(el=>{
+        const rect=el.getBoundingClientRect();
+        window.scrollTo({top:window.scrollY+rect.top+(rect.height-window.innerHeight)/2,behavior:'instant'});
+      });
+      await expect(approve).toBeInViewport({ratio:1});
+      await expect.poll(()=>approve.evaluate(el=>{
+        const rect=el.getBoundingClientRect();
+        const root=document.scrollingElement;
+        const maxScroll=Math.max(0,root.scrollHeight-root.clientHeight);
+        const centered=Math.max(0,Math.min(maxScroll,window.scrollY+rect.top+(rect.height-window.innerHeight)/2));
+        return Math.abs(window.scrollY-centered);
+      }),{message:'Approval trigger centered in the real page (clamped at document ends)'}).toBeLessThanOrEqual(1);
+      const approvalScroll=await page.evaluate(()=>window.scrollY);
+      await approve.click();
       await expect(page.getByRole('dialog',{name:ro?'Confirmă aprobarea':'Confirm approval',exact:true})).toBeVisible();
       await expect(page.getByRole('button',{name:ro?'Confirmă decizia':'Confirm decision',exact:true})).toBeEnabled();
+      await expect.poll(()=>page.evaluate(()=>window.scrollY),{message:'Dialog keeps the pre-click page scroll position'}).toBe(approvalScroll);
       // Capture the real Radix confirmation without committing the decision.
     }
     if(screen.action==='preview'){
@@ -178,7 +203,7 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
       const workspace=main?.parentElement;
       const box=main?.getBoundingClientRect(),parent=workspace?.getBoundingClientRect();
       return {theme:el.dataset.theme,language:el.lang,scrollWidth:document.documentElement.scrollWidth,
-        viewport:[innerWidth,innerHeight],mainWidth:box?.width??null,workspaceWidth:parent?.width??null,
+        viewport:[innerWidth,innerHeight],scrollY:window.scrollY,mainWidth:box?.width??null,workspaceWidth:parent?.width??null,
         centerError:box&&parent?Math.abs((box.left-parent.left)-(parent.right-box.right)):null,
         mainMaxWidth:main?getComputedStyle(main).maxWidth:null};
     });
