@@ -15,6 +15,8 @@
     "ui/e2e/ui-refresh-navigation-contract.spec.ts",
     "ui/e2e/ui-refresh-policy.json",
     "ui/e2e/ui-refresh-review.mjs",
+    "ui/e2e/ui-refresh-reviewed-stage2.txt",
+    "ui/e2e/ui-refresh-reviewed.mjs",
     "ui/e2e/ui-refresh-stage2.spec.ts",
     "ui/e2e/ui-refresh-visual.mjs",
     "ui/e2e/ui-refresh-visual.spec.ts",
@@ -31,11 +33,12 @@
     "ui/src/useResponsiveTables.ts",
     "ui/src/useTableDensity.ts",
     "ui/tests/table-density.test.mjs",
+    "ui/tests/ui-refresh-reviewed.test.mjs",
     "ui/tests/ui-v2-role-workspaces.test.mjs"
   ],
   "approvedVisualChanges": {},
   "stage3Preparation": {
-    "baseCommit": "550885b7ffd34000ab45401e03520897142bdaa7",
+    "baseCommit": "30a6b03418a9307141c807888fd8eb89804a7305",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP3-PREP.md",
@@ -53,5 +56,30 @@
       "ui/tests/ui-v2-role-workspaces.test.mjs"
     ],
     "activation": "Pending accepted step 1 and step 2 and green tests on unchanged menu. No visual approvals or reference switch."
+  },
+  "reviewedVisual": {
+    "file": "ui-refresh-reviewed-stage2.txt",
+    "referenceCommit": "bc49c9cc5f099079933da616763747a6ee46ee6b",
+    "candidateCommit": "550885b7ffd34000ab45401e03520897142bdaa7",
+    "runId": 47613929791,
+    "artifactId": 15973188200,
+    "reasons": {
+      "admin": "Centered workspace, compact-density toggle, flatter account filters and accessible footer reflow.",
+      "approval-modal": "Report background spacing and footer reflow; the same confirmation dialog and actions remain.",
+      "auditor-audit": "Centered audit workspace, compact-density toggle, unchanged filters, rows and audit actions.",
+      "dashboard": "Reading-width cap, heading hierarchy and flatter report-list surface; footer links reflow.",
+      "detail": "Reading-width cap, separated report metadata and responsive footer; manual-document panel remains available.",
+      "finance": "Centered workspace, density control and spacing; unchanged queue contents and actions.",
+      "finance-preview": "Centered report detail and metadata spacing; original document and preview controls remain.",
+      "login": "Legal footer reflow removes narrow broken links; resulting centered login card/artwork repositioning is intentional.",
+      "login-focus": "Same login footer reflow and card repositioning; password focus-visible ring preserved.",
+      "login-pointer": "Same login footer reflow and card repositioning; pointer/touch interaction appearance preserved.",
+      "notifications": "Report list layout changes under the unchanged notification popover; notification actions remain.",
+      "receipt": "Report shell, metadata, footer and padding only; active editor keeps wide layout and original document.",
+      "receipt-ocr": "Same active-editor shell and padding changes; OCR fields, source rows, original and actions retained.",
+      "reports": "Centered report list, heading and flatter container; footer reflow and unchanged filter/actions.",
+      "reports-empty": "Same report list shell and footer reflow; empty-state message and actions retained.",
+      "reports-error": "Centered reading shell and footer reflow; error message and retry control retained."
+    }
   }
 }
