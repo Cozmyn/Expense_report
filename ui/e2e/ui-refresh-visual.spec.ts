@@ -41,7 +41,7 @@ for(const screen of Object.keys(visualScreens)){
       // independently of the A/B result. Never pick a replacement capture
       // or retry a mismatch. A control mismatch is also a test failure.
       let controls: Record<string,unknown>[]=[];
-      if(policy.stage===1&&independentControls.has(key)){
+      if((policy.stage===1&&independentControls.has(key))||key==='approval-modal-390-dark-en'){
         for(const [side,dist,first] of [
           ['reference',builds.before,a],['candidate',builds.after,b],
         ] as const){
