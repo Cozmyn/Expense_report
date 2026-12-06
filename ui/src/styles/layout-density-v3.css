@@ -266,6 +266,13 @@
   .lm-shell .lm-workspace > .lm-main:has(.report-detail.has-receipt-editor) {padding-inline:12px;}
   .lm-workspace > .legal-footer {width:calc(100% - 24px);}
   .lm-main .finance-focus-workspace {padding:var(--lm-ui-space-3);}
+  /* Cap the automatic flex minimum at the available row width. Break long
+     words only when needed; keep ordinary wrapping and all user metadata. */
+  .lm-main .user-account-row > span,
+  .lm-main .user-account-row strong > span {
+    max-width:100%;
+    overflow-wrap:break-word;
+  }
   .lm-shell[data-table-density] .lm-main table :is(td,th) :is(button,a.icon),
   .lm-shell[data-table-density] .lm-main :is(.user-account-row,.master-record-row button,.finance-queue-compact > .row-button) {
     min-height:44px;
