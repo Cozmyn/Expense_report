@@ -947,12 +947,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const pp = await postingContext.newPage();
   await pp.goto('/');
   await expect(pp.getByRole('heading', { name: 'Privire de ansamblu', exact: true })).toBeVisible();
-  const postingNav = async (label: string) => {
-    const menu = pp.getByRole('button', { name: 'Deschide meniul', exact: true });
-    if (await menu.isVisible()) await menu.click();
-    await pp.getByRole('button', { name: label, exact: true }).click();
-  };
-  await postingNav('Situație contabilă');
+  await openPage(pp,'posting');
   await expect(pp.getByRole('heading', { name: 'Situație contabilă', exact: true })).toBeVisible();
   const batchRow = pp
     .getByRole('row')

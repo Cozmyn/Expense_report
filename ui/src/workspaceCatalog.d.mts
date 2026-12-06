@@ -11,3 +11,11 @@ export function relatedWorkspaceEntries(page:string,roles:readonly string[]):Wor
 export function workspaceMatches(entry:WorkspaceEntry,query:string):boolean;
 export function workspacePageWindow<T>(rows:readonly T[],requestedPage:number,size?:number):{page:number;pages:number;start:number;end:number;rows:T[];total:number};
 export function workspaceTextMatches(values:readonly unknown[],query:string):boolean;
+
+export type WorkspaceHubGroup={id:string;title:[string,string];ids:readonly string[];description?:[string,string]};
+export type WorkspaceHubSection=WorkspaceHubGroup&{entries:WorkspaceEntry[]};
+export const financeHubGroups:readonly WorkspaceHubGroup[];
+export const auditorHubGroups:readonly WorkspaceHubGroup[];
+export function workspaceHub(page:string,roles:readonly string[]):string|null;
+export function workspaceHubSections(hub:string,roles:readonly string[]):WorkspaceHubSection[];
+export function workspaceDestinationLabel(entry:WorkspaceEntry):[string,string];
