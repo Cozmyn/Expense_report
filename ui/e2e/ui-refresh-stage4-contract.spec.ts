@@ -24,7 +24,7 @@ const basic:Selection[]=[
 const vat:Selection={field:'taxVat:21',page:1,line:7,valueIndex:0,value:'21.00',text:'TVA 21% 21.00 RON'};
 const supplier:Selection={field:'cui',page:1,line:2,valueIndex:0,value:'RO9000000011',text:'RO9000000011'};
 const invoice:Selection={field:'invoice',page:1,line:3,valueIndex:0,value:'DEMO-001',text:'DEMO-001'};
-async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'ro-no-cui'|'ro-company-cui'|'foreign',info:any,bulk=false){
+async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'ro-no-cui'|'ro-company-cui'|'foreign',info:any,bulk=false,failAt=0){
   const scenario=structuredClone(visualScreens['receipt-ocr']);
   const group=scenario.detail.sourceGroups[0],report=scenario.detail.report;
   const selectionPath='/api/reports/'+report.id+'/documents/'+group.bundleId+'/groups/'+group.id+'/select-text';
@@ -57,6 +57,7 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
           'correctedValue' in body||!body.attemptId){
           unexpected.push(entry);return route.fulfill({status:409,json:{ro:'Selecție demo neașteptată',en:'Unexpected demo selection'}});
         }
+        if(failAt===selections.length)return route.fulfill({status:409,json:{ro:'Eroare controlată DEMO',en:'Controlled demo error'}});
         // Only acknowledge the exact demo value selected by the real client.
         // This is a transport-contract test, not a mock of server validation.
         return route.fulfill({json:{version:body.version+1,value:step.value}});
@@ -114,9 +115,21 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
         await expect(proposal.locator('xpath=ancestor::*[@data-ui-field]')).toHaveCount(1);
       }
       await all.click();
+      if(failAt){
+        await expect.poll(()=>selections.length).toBe(failAt);
+        await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
+        await expect(editor.locator('.lm-ocr-batch')).toContainText((failAt-1)+'/'+safeCount+' asocieri confirmate — lot oprit');
+        await expect(editor.locator('.lm-ocr-proposal-host')).toContainText('Eroare controlată DEMO');
+        expect(selections).toHaveLength(failAt);
+        expect(saves).toHaveLength(0);
+        expect(unexpected).toEqual([]);expect(errors).toEqual([]);
+        const clicks=await page.evaluate(()=>(window as any).__stage4Clicks);
+        expect(clicks).toHaveLength(1);
+        return {path:new URL(page.url()).pathname,controls:null,clicks,selections,saves,journal};
+      }
       await expect.poll(()=>selections.length).toBe(safeCount);
       await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
-      for(const step of mappings.slice(0,safeCount))await expect(editor.locator('[data-ocr-target="'+step.field+'"]').toContainText('Asociat');
+      for(const step of mappings.slice(0,safeCount))await expect(editor.locator('[data-ocr-target="'+step.field+'"]')).toContainText('Asociat');
     }
     for(const step of after&&bulk?mappings.slice(safeCount):mappings){
       const target=editor.locator('[data-ocr-target="'+step.field+'"]');
@@ -198,3 +211,11 @@ for(const kind of ['ro-no-cui','ro-company-cui','foreign'] as const){
     expect(reduction).toBeGreaterThanOrEqual(.4);
   });
 }
+
+test('stage 4 bulk stops after the first failed association without saving or continuing the queue',async({browser},info)=>{
+  const width=info.project.name==='mobile'?390:1440;
+  const result=await run(browser,builds.after,true,width,'ro-company-cui',info,true,2);
+  expect(result.selections).toHaveLength(2);
+  expect(result.saves).toEqual([]);
+  writeFileSync(info.outputPath('stage4-bulk-failure-results.json'),JSON.stringify(result,null,2));
+});

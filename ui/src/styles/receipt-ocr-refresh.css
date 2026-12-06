@@ -192,7 +192,7 @@
   .receipt-modal .receipt-manual-refresh > .receipt-original,
   .manual-entry-workspace.lm-manual-refresh > .manual-original-pane {
     position:sticky;top:0;align-self:start;z-index:4;
-    max-height:52dvh;overflow:auto;overscroll-behavior:contain;
+    max-height:42dvh;overflow:auto;overscroll-behavior:contain;
     background:var(--lm-surface);padding:var(--lm-ui-space-2);
     border:1px solid var(--lm-border);border-radius:var(--lm-control-radius);
   }
@@ -211,7 +211,7 @@
   .receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original > form,
   .manual-entry-workspace.lm-manual-refresh > .manual-entry-fields {grid-column:1;grid-row:2;}
   .receipt-ocr-refresh .receipt-single-form :is(input,textarea,select,button),
-  .receipt-manual-refresh form :is(input,textarea,select,button) {scroll-margin-block-start:56dvh;}
+  .receipt-manual-refresh form :is(input,textarea,select,button) {scroll-margin-block-start:46dvh;}
   .receipt-ocr-refresh:has([data-source-expanded="false"]) .receipt-single-form :is(input,textarea,select,button),
   .receipt-manual-refresh:has([data-source-expanded="false"]) form :is(input,textarea,select,button) {scroll-margin-block-start:100px;}
 }

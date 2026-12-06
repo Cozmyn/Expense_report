@@ -1309,9 +1309,9 @@ export default function ReceiptModal({
                 {uiLabel('receiptReview',sourceExpanded?'hideSource':original?'showOriginal':'extractedText',t)}
               </button>
               {original&&<button type="button" className="secondary lm-source-tab" data-receipt-source-tab="original"
-                aria-pressed={!sourceOpen&&sourceExpanded} onClick={()=>showReceiptSource(false)}>{uiLabel('receiptReview','originalTab',t)}</button>}
+                aria-pressed={!sourceOpen} onClick={()=>showReceiptSource(false)}>{uiLabel('receiptReview','originalTab',t)}</button>}
               <button type="button" className="secondary lm-source-tab" data-receipt-source-tab="text"
-                aria-pressed={(sourceOpen||!original)&&sourceExpanded} onClick={()=>showReceiptSource(true)}>{uiLabel('receiptReview','extractedText',t)}</button>
+                aria-pressed={sourceOpen||!original} onClick={()=>showReceiptSource(true)}>{uiLabel('receiptReview','extractedText',t)}</button>
             </div>
             {original && <div className="receipt-original lm-receipt-source-panel" data-receipt-zone="original" tabIndex={-1} hidden={sourceOpen}>
               {sourceReturn}
