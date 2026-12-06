@@ -66,6 +66,15 @@ const ocrGroup={id:id(33),bundleId:attachment.id,expenseId:receipt.id,state:'Rev
 const ocrAttachment={...attachment,receiptMode:'Single',capture:true,ocr:JSON.stringify({state:'ReviewRequired'})};
 const ocrDetail={...detail,report:{...detail.report,attachments:[ocrAttachment]},sourceGroups:[ocrGroup]};
 const financeRow={...row,state:'FINANCE_REVIEW',receipts:1,approvers:[{name:manager.name,approved:true}],payments:['Personal'],cardIds:[],canExport:false,canEdit:true};
+// Only repeat the existing demo sample in a browser-only fixture to measure
+// density and sticky headers; never write generated rows to a database.
+export function financeDensityRows(count=25){
+  return Array.from({length:count},(_,i)=>({...financeRow,id:id(200+i),number:'DEMO-'+String(i+1).padStart(3,'0')}));
+}
+export function auditDensityRows(count=25){
+  return Array.from({length:count},(_,i)=>({id:id(300+i),at:timestamp,actor:employee.id,actorName:employee.name,
+    action:'Created',entity:row.id,reportNumber:row.number,reason:row.purpose,before:'',after:''}));
+}
 const financeDetail={...detail,report:{...detail.report,state:'FINANCE_REVIEW'},financeCanEdit:false};
 const managerRow={...row,state:'MANAGER_REVIEW',canApprove:true};
 const managerDetail={...detail,report:{...detail.report,state:'MANAGER_REVIEW'},approvalAssignments:[
@@ -94,6 +103,7 @@ export const visualScreens = {
   receipt:{path:detailPath,selector:'.saved-expense-row',user:employee,rows:[row],detail,action:'edit'},
   finance:{path:'/finance',selector:'.finance-focus-tab',user:finance},
   admin:{path:'/users',selector:'.admin-users-list',user:admin},
+  'auditor-audit':{path:'/audit',selector:'.lm-data-view table tbody tr',user:auditor,auditRows:auditDensityRows(1)},
   'receipt-ocr':{path:detailPath,selector:'.saved-expense-row',user:ocrUser,rows:[row],detail:ocrDetail,action:'ocr'},
   notifications:{...reports,notices,action:'notifications'},
   'approval-modal':{path:detailPath,selector:'#manager-decision',user:manager,rows:[managerRow],detail:managerDetail,action:'approval'},
@@ -118,7 +128,8 @@ export async function serveDemoApi(route, screen, journal, unexpected) {
     if(path==='/api/auth/csrf') return json({token:'demo-test-csrf'});
     if(path==='/api/reports/'+row.id&&screen.detail) return json(screen.detail);
     if(path==='/api/report-attachments/'+attachment.id) return route.fulfill({contentType:'image/svg+xml',body:original});
-    if(path==='/api/finance/workspace') return json([financeRow]);
+    if(path==='/api/finance/workspace') return json(screen.financeRows||[financeRow]);
+    if(path==='/api/audit'&&screen.auditRows) return json(screen.auditRows);
     if(path==='/api/admin/users') return json([employee,manager,finance,auditor,admin]);
     if(path==='/api/rules') return json({project:'OPTIONAL',costCenter:'REQUIRED'});
     if(path==='/api/suppliers/lookup'&&url.searchParams.get('cui')?.replace(/^RO/,'')==='9000000011')

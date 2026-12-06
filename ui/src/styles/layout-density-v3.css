@@ -1,0 +1,279 @@
+/* UI refresh / step 2: shell, operational density and reflow.
+   Keep the receipt/OCR form, document geometry, state and handlers unchanged. */
+.lm-shell .lm-workspace > .lm-main {
+  width:100%;
+  max-width:1440px;
+  min-width:0;
+  box-sizing:border-box;
+  margin-inline:auto;
+  padding-inline:clamp(12px,2vw,24px);
+}
+.lm-shell .lm-workspace > .lm-main:has(.report-detail.has-receipt-editor) {
+  /* Only the existing active editing state opens the full-width workspace.
+     CapturePanel also renders manual-entry-workspace on a read-only detail
+     whenever previously uploaded manual documents exist. Its presence alone
+     must not remove the reading width cap. Do not change editor internals. */
+  max-width:none;
+  padding-inline:clamp(16px,2vw,28px);
+}
+.lm-workspace > .legal-footer {
+  box-sizing:border-box;
+  width:calc(100% - 48px);
+  max-width:1392px;
+  margin-inline:auto;
+}
+.lm-auth .legal-footer,
+.lm-workspace > .legal-footer {
+  display:block;
+  min-width:0;
+}
+.lm-auth .legal-footer nav,
+.lm-workspace > .legal-footer nav {
+  position:static;
+  inset:auto;
+  margin:0;
+  padding:0;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-start;
+  gap:4px 16px;
+  overflow:visible;
+}
+.lm-auth .legal-footer nav a,
+.lm-workspace > .legal-footer nav a {
+  display:inline-flex;
+  align-items:center;
+  max-width:100%;
+  min-height:44px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.lm-main .lm-page-heading {
+  margin-bottom:var(--lm-ui-space-4);
+  gap:var(--lm-ui-space-2) var(--lm-ui-space-4);
+}
+.lm-main .lm-page-heading h1 {
+  font-size:clamp(1.5rem,2.4vw,var(--lm-font-h1));
+  line-height:1.2;
+  font-weight:700;
+  letter-spacing:-.02em;
+  overflow-wrap:anywhere;
+}
+.lm-main .lm-page-heading p {
+  max-width:72ch;
+  color:var(--lm-muted);
+  font-size:var(--lm-font-body);
+  line-height:1.5;
+}
+.lm-main .lm-page-heading .eyebrow {
+  font-size:var(--lm-font-secondary);
+  line-height:1.3;
+}
+.lm-main :is(.lm-data-view,.profile-layout) > .section-heading :is(h2,h3) {
+  color:var(--lm-text);
+  font-weight:650;
+  line-height:1.3;
+}
+.lm-main :is(.lm-data-view,.profile-layout) .field {
+  min-width:0;
+  gap:var(--lm-ui-space-2);
+}
+.lm-main :is(.lm-data-view,.profile-layout) .field .field-label-row {
+  gap:var(--lm-ui-space-1) var(--lm-ui-space-2);
+  align-items:baseline;
+}
+.lm-main :is(.lm-data-view,.profile-layout) .field > small {
+  color:var(--lm-muted);
+  line-height:1.45;
+}
+.lm-main :is(.lm-data-view,.profile-layout) .field > .lm-field-error {
+  color:var(--lm-danger);
+}
+/* Reduce nested chrome only on ordinary list and filter sections.
+   Preserve warning, empty, selected, editing and confirmation boundaries. */
+.lm-main .lm-data-view {
+  box-shadow:none;
+  min-width:0;
+}
+.lm-main .lm-data-view :is(.admin-user-search,.admin-users-list,.master-data-panel > .queue) {
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+}
+.lm-main .lm-data-view .admin-user-search {
+  margin-top:var(--lm-ui-space-3);
+  padding:var(--lm-ui-space-3) 0;
+  border-block-end:1px solid var(--lm-border);
+  background:transparent;
+}
+/* Flatten the surrounding list surfaces, not individual report cards or
+   status/selection boundaries. The same content and actions stay in place. */
+.lm-main :is(.dashboard-reports,.reports-page-list) {
+  background:transparent;
+  border:0;
+  border-block-start:1px solid var(--lm-border);
+  border-radius:0;
+  box-shadow:none;
+  padding:var(--lm-ui-space-4) 0;
+}
+.lm-main :is(.dashboard-reports,.reports-page-list) .section-heading {
+  gap:var(--lm-ui-space-2) var(--lm-ui-space-4);
+  margin-block-end:var(--lm-ui-space-3);
+}
+.lm-main .dashboard-reports .section-heading h2 {
+  font-size:var(--lm-font-h2);
+  line-height:1.25;
+  font-weight:650;
+}
+.lm-main :is(.dashboard-reports,.reports-page-list) .list-toolbar {
+  margin-block-end:var(--lm-ui-space-3);
+}
+.lm-main .report-detail:not(.has-receipt-editor) > .report-metadata {
+  background:transparent;
+  border:0;
+  border-block-end:1px solid var(--lm-border);
+  border-radius:0;
+  box-shadow:none;
+  padding:var(--lm-ui-space-3) 0;
+  margin-block:var(--lm-ui-space-3);
+}
+.lm-main .report-detail:not(.has-receipt-editor) .report-fact dt {
+  font-size:var(--lm-font-secondary);
+  line-height:1.3;
+}
+.lm-main .report-detail:not(.has-receipt-editor) .report-fact dd {
+  font-size:var(--lm-font-ui);
+  line-height:1.35;
+}
+.lm-main .report-detail:not(.has-receipt-editor) > .expense-detail-grid > .expense-table-panel {
+  box-shadow:none;
+}
+.lm-main .report-detail:not(.has-receipt-editor) .expense-table-heading h2 {
+  font-size:var(--lm-font-h2);
+  line-height:1.25;
+}
+.lm-main .finance-focus-workspace {
+  padding:var(--lm-ui-space-4);
+}
+.lm-density-controls {
+  display:flex;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  margin-block-end:var(--lm-ui-space-2);
+  min-width:0;
+}
+.lm-density-controls .lm-table-density-toggle {
+  min-height:44px;
+  min-width:44px;
+  max-width:100%;
+  padding:var(--lm-ui-space-2) var(--lm-ui-space-3);
+  font-size:var(--lm-font-secondary);
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.lm-table-density-toggle[aria-pressed=true] {
+  background:var(--lm-accent-surface);
+  color:var(--lm-brand-ink);
+  border-color:var(--lm-brand-ink);
+}
+.lm-main [data-ui-scroll-region=true]:focus-visible,
+.lm-table-density-toggle:focus-visible {
+  outline:3px solid var(--lm-focus);
+  outline-offset:2px;
+}
+/* Do not compact touch/stacked layouts. A table row's height is a
+   minimum target; long/zoomed text and controls may grow naturally. */
+@media (min-width:761px) and (hover:hover) and (pointer:fine) {
+  /* No vertical scroll box in either mode. The existing topbar is
+     relative, so sticky table headers use the viewport once it scrolls out. */
+  .lm-shell[data-table-density=compact] .lm-main [data-ui-scroll-region=true] {
+    --lm-operational-table-overflow:auto;
+    min-width:0;
+    max-width:100%;
+  }
+  .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] thead th {
+    position:sticky;
+    inset-block-start:0;
+    z-index:2;
+    background:var(--lm-surface-subtle);
+  }
+  .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] {
+    --lm-operational-cell-padding:2px 6px;
+  }
+  .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] tbody > tr {
+    height:36px;
+  }
+  .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] :is(td,th) {
+    line-height:1.2;
+  }
+  .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] .lm-icon-actions :is(button,a.icon) {
+    min-width:32px;
+    min-height:32px;
+    width:32px;
+    height:32px;
+  }
+  .lm-shell[data-table-density=compact] .lm-main .finance-ledger[data-fit-layout=table] .report-link {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:baseline;
+    gap:0 6px;
+    min-height:0;
+    max-width:100%;
+    line-height:1.15;
+  }
+  .lm-shell[data-table-density=compact] .lm-main .finance-ledger[data-fit-layout=table] :is(small,.report-link small) {
+    margin-top:0;
+    line-height:1.15;
+    white-space:normal;
+    overflow:visible;
+    overflow-wrap:anywhere;
+  }
+  .lm-shell[data-table-density=compact] .lm-main .finance-ledger[data-fit-layout=table] .report-link small {
+    display:inline;
+    font-weight:400;
+  }
+  .lm-shell[data-table-density=compact] .lm-main .finance-ledger[data-fit-layout=table] .badge {
+    padding-block:2px;
+    line-height:1.2;
+  }
+  .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] td > p {
+    margin-block:0 2px;
+    line-height:1.3;
+  }
+  .lm-shell[data-table-density=compact] .lm-main table[data-fit-layout=table] .audit-change-details > summary {
+    padding:2px 6px;
+    min-height:32px;
+    line-height:1.2;
+  }
+  .lm-shell[data-table-density=compact] .lm-main :is(.user-account-row,.master-record-row,.finance-queue-compact > .row-button) {
+    height:auto;
+    min-height:36px;
+    padding:4px 8px;
+    gap:var(--lm-ui-space-2);
+    line-height:1.2;
+  }
+  .lm-shell[data-table-density=compact] .lm-main :is(.user-account-row,.master-record-row,.finance-queue-compact > .row-button) small {
+    margin-top:2px;
+    line-height:1.2;
+  }
+}
+@media (max-width:760px), (pointer:coarse) {
+  .lm-shell .lm-workspace > .lm-main,
+  .lm-shell .lm-workspace > .lm-main:has(.report-detail.has-receipt-editor) {padding-inline:12px;}
+  .lm-workspace > .legal-footer {width:calc(100% - 24px);}
+  .lm-main .finance-focus-workspace {padding:var(--lm-ui-space-3);}
+  .lm-shell[data-table-density] .lm-main table :is(td,th) :is(button,a.icon),
+  .lm-shell[data-table-density] .lm-main :is(.user-account-row,.master-record-row button,.finance-queue-compact > .row-button) {
+    min-height:44px;
+    min-width:min(44px,100%);
+  }
+}
+@media (forced-colors:active) {
+  .lm-main [data-ui-scroll-region=true]:focus-visible,
+  .lm-table-density-toggle:focus-visible {outline-color:Highlight;}
+  .lm-table-density-toggle[aria-pressed=true] {border-color:Highlight;}
+}
