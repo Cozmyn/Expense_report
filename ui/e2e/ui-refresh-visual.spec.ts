@@ -5,6 +5,10 @@ import { execFileSync } from 'node:child_process';
 import { buildVisualPair, captureVisual, comparePixels } from './ui-refresh-visual.mjs';
 import { visualScreens } from './ui-refresh-demo.mjs';
 import { policy, visualLimit, dimensionPolicy } from './ui-refresh-git.mjs';
+import { loadReviewedVisual, reviewedFingerprint } from './ui-refresh-reviewed.mjs';
+
+const reviewed=loadReviewedVisual(policy.reviewedVisual,policy.referenceCommit,
+  Object.keys(visualScreens).flatMap(screen=>[1920,1440,1024,390].map(width=>screen+'-'+width)));
 
 // Use the same software raster path for both independently built UIs.
 // Scope this to the new visual suite; existing functional projects and
@@ -30,7 +34,9 @@ for(const screen of Object.keys(visualScreens)){
       const a=await captureVisual(browser,builds.before,screen,width,theme,language,info.outputPath(key+'-before.png'));
       const b=await captureVisual(browser,builds.after,screen,width,theme,language,info.outputPath(key+'-after.png'));
       const diff=await comparePixels(browser,a.buffer,b.buffer);
-      const limit=visualLimit(key);
+      const reviewedCase=reviewed?.cases.get(key);
+      if(reviewed&&!reviewedCase)throw Error('Missing reviewed visual case: '+key);
+      const limit=reviewedCase?.maxChangedRatio??visualLimit(key);
       // Run fixed A/A and B/B controls for the previously unstable cases,
       // independently of the A/B result. Never pick a replacement capture
       // or retry a mismatch. A control mismatch is also a test failure.
@@ -51,7 +57,7 @@ for(const screen of Object.keys(visualScreens)){
       }
       const sha256=(buffer:Buffer)=>createHash('sha256').update(buffer).digest('hex');
       results.push({key,limit,...diff,controls,beforeSha256:sha256(a.buffer),afterSha256:sha256(b.buffer),
-        beforeLayout:a.state,afterLayout:b.state});
+        beforeLayout:a.state,afterLayout:b.state,reviewedCase});
       writeFileSync(info.outputPath('visual-results.json'),JSON.stringify({stage:policy.stage,referenceCommit:builds.referenceCommit,candidateCommit,rasterArgs,results},null,2));
       expect(b.path,key+' route').toBe(a.path);
       expect(b.calls,key+' API method, URL, body and multiplicity').toEqual(a.calls);
@@ -66,7 +72,7 @@ for(const screen of Object.keys(visualScreens)){
           expect(b.state.centerError,key+' centered workspace').toBeLessThanOrEqual(2);
         }
       }
-      const approvedSize=dimensionPolicy(key);
+      const approvedSize=reviewedCase?.expectedDimensions??dimensionPolicy(key);
       if(policy.stage===1){
         // Soft assertions still fail this test; they retain evidence for all
         // remaining theme/language/viewport cases instead of truncating it.
@@ -83,6 +89,15 @@ for(const screen of Object.keys(visualScreens)){
           expect.soft(diff.after,key+' reviewed candidate dimensions').toEqual(approvedSize.after);
         }else expect.soft(diff.before,key+' dimensions unchanged unless explicitly approved').toEqual(diff.after);
         expect.soft(diff.ratio,key+' reviewed per-case pixel threshold').toBeLessThanOrEqual(limit);
+        if(reviewedCase)expect.soft(diff.changed,key+' exact reviewed changed pixel count').toBe(reviewedCase.changed);
+      }
+    }
+    if(reviewed){
+      for(const width of widths){
+        const groupKey=screen+'-'+width,group=reviewed.groups.get(groupKey)!;
+        const captured=results.filter(r=>group.keys.includes(r.key));
+        expect.soft(captured.map(r=>r.key),groupKey+' exact review case coverage').toEqual(group.keys);
+        expect.soft(reviewedFingerprint(captured),groupKey+' exact reviewed PNG pair fingerprint').toBe(group.sha);
       }
     }
   });
