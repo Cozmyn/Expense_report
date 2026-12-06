@@ -247,7 +247,7 @@ export const vocabulary = {
     extractedText:['Text extras','Extracted text'],
     proposals:['Propuneri OCR de verificat','OCR proposals to review'],
     proposalHint:['Compară cu originalul. Valorile sunt propuneri, nu sunt aplicate fără confirmare.','Compare with the original. These are proposals, not applied until confirmed.'],
-    confirm:['Confirmă','Confirm'], correct:['Corectează în câmp','Correct in field'],
+    confirm:['Confirmă','Confirm'], reconfirm:['Confirmă din nou','Confirm again'], correct:['Corectează în câmp','Correct in field'],
     source:['Alege sursa','Choose source'],review:['De verificat','Review'],mapped:['Asociat','Mapped'],
     yes:['Da','Yes'],no:['Nu','No'],
   },

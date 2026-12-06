@@ -1,0 +1,163 @@
+import { test,expect,type Browser } from '@playwright/test';
+import { existsSync,writeFileSync } from 'node:fs';
+import { resolve,join,sep,extname } from 'node:path';
+import { buildVisualPair } from './ui-refresh-visual.mjs';
+import { visualScreens,serveDemoApi } from './ui-refresh-demo.mjs';
+import { policy } from './ui-refresh-git.mjs';
+
+// The same existing DEMO-001 fixture in two independently built UIs.
+// All traffic is intercepted. No actual OCR, database or production write.
+// The original real OCR and platform tests still validate server outcomes.
+const origin='http://127.0.0.1:5080';
+const types:Record<string,string>={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.avif':'image/avif','.svg':'image/svg+xml','.woff2':'font/woff2','.woff':'font/woff','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg','.ico':'image/x-icon'};
+const gate=policy.stage4Candidate;
+if(!gate)throw Error('Missing Step 4 reference');
+let builds:Awaited<ReturnType<typeof buildVisualPair>>;
+test.beforeAll(async()=>{builds=await buildVisualPair(gate.referenceCommit);});
+test.afterAll(()=>builds?.cleanup());
+type Selection={field:string;page:number;line:number;valueIndex:number;value:string;text:string};
+const basic:Selection[]=[
+  {field:'amount',page:1,line:8,valueIndex:0,value:'121.00',text:'TOTAL 121.00 RON'},
+  {field:'date',page:1,line:4,valueIndex:0,value:'2026-02-01',text:'01.02.2026'},
+  {field:'currency',page:1,line:8,valueIndex:0,value:'RON',text:'TOTAL 121.00 RON'},
+];
+const vat:Selection={field:'taxVat:21',page:1,line:7,valueIndex:0,value:'21.00',text:'TVA 21% 21.00 RON'};
+async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'ro-no-cui'|'ro-company-cui'|'foreign',info:any){
+  const scenario=structuredClone(visualScreens['receipt-ocr']);
+  const group=scenario.detail.sourceGroups[0],report=scenario.detail.report;
+  const selectionPath='/api/reports/'+report.id+'/documents/'+group.bundleId+'/groups/'+group.id+'/select-text';
+  const savePath='/api/reports/'+report.id+'/lines/'+report.lines[0].id;
+  const journal:any[]=[],unexpected:any[]=[],errors:string[]=[],selections:any[]=[],saves:any[]=[];
+  const mappings=kind==='ro-company-cui'?[...basic,vat]:basic;
+  const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,
+    isMobile:width===390,hasTouch:width===390,locale:'ro-RO',colorScheme:'light',
+    timezoneId:'UTC',reducedMotion:'reduce',serviceWorkers:'block'});
+  try{
+    await context.addInitScript(()=>{
+      localStorage.setItem('decont.language','ro');localStorage.setItem('decont.theme','light');
+      (window as any).__stage4Clicks=[];
+      document.addEventListener('click',event=>{
+        const el=(event.target as Element|null)?.closest('button');
+        if(el)(window as any).__stage4Clicks.push({
+          text:el.textContent?.trim(),field:el.getAttribute('data-ocr-target')||el.getAttribute('data-ocr-confirm-field')});
+      },true);
+    });
+    await context.route('**/*',async route=>{
+      const req=route.request(),url=new URL(req.url());
+      if(url.origin!==origin){unexpected.push({external:url.origin});return route.abort();}
+      if(url.pathname===selectionPath&&req.method()==='POST'){
+        const step=mappings[selections.length],body=req.postDataJSON();
+        const entry={method:req.method(),url:url.pathname+url.search,body:req.postData()};
+        selections.push(entry);journal.push(entry);
+        if(!step||body.field!==step.field||body.page!==step.page||body.line!==step.line||
+          body.valueIndex!==step.valueIndex||body.version!==selections.length||body.reason!==null||
+          'correctedValue' in body||!body.attemptId){
+          unexpected.push(entry);return route.fulfill({status:409,json:{ro:'Selecție demo neașteptată',en:'Unexpected demo selection'}});
+        }
+        // Only acknowledge the exact demo value selected by the real client.
+        // This is a transport-contract test, not a mock of server validation.
+        return route.fulfill({json:{version:body.version+1,value:step.value}});
+      }
+      if(url.pathname===savePath&&req.method()==='PATCH'){
+        const entry={method:req.method(),url:url.pathname+url.search,body:req.postData()};
+        saves.push(entry);journal.push(entry);
+        // Observe the actual outgoing save payload. Deliberately reject it:
+        // no successful save, fake backend business result or live mutation.
+        return route.fulfill({status:409,json:{ro:'Verificare demo: salvarea nu a fost efectuată.',en:'Demo check: receipt was not saved.'}});
+      }
+      if(url.pathname.startsWith('/api/'))return serveDemoApi(route,scenario,journal,unexpected);
+      if(req.method()!=='GET'){unexpected.push({method:req.method(),path:url.pathname});return route.abort();}
+      const file=resolve(dist,'.'+decodeURIComponent(url.pathname));
+      if(file!==dist&&!file.startsWith(dist+sep)){unexpected.push({path:url.pathname});return route.abort();}
+      if(req.isNavigationRequest())return route.fulfill({path:join(dist,'index.html'),contentType:'text/html'});
+      if(existsSync(file)&&types[extname(file)])return route.fulfill({path:file,contentType:types[extname(file)]});
+      unexpected.push({path:url.pathname});return route.abort();
+    });
+    const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+    await page.clock.setFixedTime(new Date('2026-02-02T10:00:00Z'));
+    await page.goto(origin+scenario.path);
+    await page.locator('.saved-expense-row').getByRole('button',{name:'Editează',exact:true}).click();
+    const editor=page.locator('.unified-ocr-editor');
+    await expect(editor).toBeVisible();
+    await expect(editor.locator('form')).toHaveCount(1);
+    await expect(editor.locator('.ocr-text-line')).toHaveCount(8);
+    await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
+    await expect(editor.locator('.receipt-original img')).toBeVisible();
+    expect(selections,'No automatic association while opening the receipt').toEqual([]);
+    if(kind==='foreign'){
+      await editor.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
+    }else{
+      await editor.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('yes');
+      await editor.getByLabel('Bonul are înscris CUI-ul companiei?',{exact:true}).selectOption(kind==='ro-company-cui'?'yes':'no');
+    }
+    const drawer=editor.locator('.lm-extracted-text-drawer');
+    if(after){
+      await expect(drawer).not.toHaveAttribute('open','');
+      await expect(editor.locator('.lm-ocr-proposals')).toBeVisible();
+    }
+    expect(selections,'Classification or viewing the proposals does not select OCR text').toEqual([]);
+    // Count only the same field-association journey, not the whole receipt.
+    // The full save/click acceptance remains a separate release requirement.
+    await page.evaluate(()=>{(window as any).__stage4Clicks=[];});
+    for(const step of mappings){
+      const target=editor.locator('[data-ocr-target="'+step.field+'"]');
+      const response=page.waitForResponse(r=>new URL(r.url()).pathname===selectionPath&&r.request().method()==='POST');
+      if(after){
+        const button=editor.locator('[data-ocr-confirm-field="'+step.field+'"][data-ocr-source="'+step.page+':'+step.line+':'+step.valueIndex+'"]');
+        await expect(button).toBeVisible();
+        await button.click();
+      }else{
+        await target.click();
+        await editor.locator('.ocr-text-line').filter({hasText:step.text}).click();
+      }
+      expect((await response).ok()).toBe(true);
+      await expect(target).toContainText('Asociat');
+      await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
+    }
+    const clicks=await page.evaluate(()=>(window as any).__stage4Clicks);
+    expect(clicks).toHaveLength(mappings.length*(after?1:2));
+    expect(selections).toHaveLength(mappings.length);
+    if(after){
+      await expect(drawer).not.toHaveAttribute('open','');
+      await drawer.locator('summary').click();
+      await expect(drawer).toHaveAttribute('open','');
+      await expect(editor.locator('.ocr-text-line').first()).toBeVisible();
+      expect(selections).toHaveLength(mappings.length);
+      await drawer.locator('summary').click();
+      await expect(drawer).not.toHaveAttribute('open','');
+    }
+    const controls={
+      amount:await editor.getByLabel('Total bon în moneda documentului',{exact:true}).inputValue(),
+      date:await editor.getByLabel('Data bonului / documentului',{exact:true}).inputValue(),
+      currency:await editor.getByLabel('Moneda bonului',{exact:true}).getAttribute('data-value'),
+    };
+    expect(controls.amount).toBe('121.00');expect(controls.date).toBe('2026-02-01');expect(controls.currency).toBe('RON');
+    await page.screenshot({path:info.outputPath(kind+'-'+(after?'after':'before')+'.png'),fullPage:true,animations:'disabled',caret:'hide'});
+    await expect(editor.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
+    const saveResponse=page.waitForResponse(r=>new URL(r.url()).pathname===savePath&&r.request().method()==='PATCH');
+    await editor.getByRole('button',{name:'Salvează bonul',exact:true}).click();
+    expect((await saveResponse).status()).toBe(409);
+    await expect(editor).toBeVisible();
+    await expect(editor.locator('.receipt-save-status')).toBeVisible();
+    expect(saves).toHaveLength(1);
+    expect(unexpected).toEqual([]);expect(errors).toEqual([]);
+    return {path:new URL(page.url()).pathname,controls,clicks,selections,saves,journal};
+  }finally{await context.close();}
+}
+for(const kind of ['ro-no-cui','ro-company-cui','foreign'] as const){
+  test('stage 4 exact demo transport and association clicks — '+kind,async({browser},info)=>{
+    const width=info.project.name==='mobile'?390:1440;
+    const before=await run(browser,builds.before,false,width,kind,info);
+    const after=await run(browser,builds.after,true,width,kind,info);
+    const reduction=1-after.clicks.length/before.clicks.length;
+    writeFileSync(info.outputPath('stage4-transport-results.json'),JSON.stringify({
+      referenceCommit:builds.referenceCommit,kind,width,before,after,associationClickReduction:reduction,
+      saveOutcome:'deliberately rejected by isolated browser fixture; no real backend write'
+    },null,2));
+    expect(after.path).toBe(before.path);
+    expect(after.controls).toEqual(before.controls);
+    expect(after.selections).toEqual(before.selections);
+    expect(after.saves).toEqual(before.saves);
+    expect(reduction).toBeGreaterThanOrEqual(.4);
+  });
+}

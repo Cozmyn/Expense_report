@@ -31,13 +31,13 @@ export function ReceiptOcrProposals({t,proposals,mapped,disabled,canConfirm,busy
             <span className="lm-ocr-proposal-state" data-mapped={confirmed}>{copy(confirmed?'mapped':'review')}</span>
           </div>
           <div className="lm-ocr-proposal-actions">
-            {!confirmed&&sources.map(({line,index})=><button type="button" className="secondary"
+            {sources.map(({line,index})=><button type="button" className="secondary"
               key={line.page+':'+line.number+':'+index} data-ocr-confirm-field={field}
               data-ocr-source={line.page+':'+line.number+':'+index}
               disabled={disabled||!canConfirm}
-              aria-label={copy('confirm')+': '+ocrFieldLabel(field,t)+' — '+shown+' ('+line.page+':'+line.number+')'}
+              aria-label={copy(confirmed?'reconfirm':'confirm')+': '+ocrFieldLabel(field,t)+' — '+shown+' ('+line.page+':'+line.number+')'}
               onClick={()=>onConfirm(field,line,index)}>
-              {copy('confirm')}{sources.length>1?' · '+line.page+':'+line.number:''}
+              {copy(confirmed?'reconfirm':'confirm')}{sources.length>1?' · '+line.page+':'+line.number:''}
             </button>)}
             <button type="button" className="text-button" disabled={disabled}
               onClick={()=>onCorrect(field)}>{copy('correct')}</button>
