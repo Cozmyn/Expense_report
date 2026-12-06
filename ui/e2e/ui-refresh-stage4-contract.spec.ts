@@ -24,7 +24,7 @@ const basic:Selection[]=[
 const vat:Selection={field:'taxVat:21',page:1,line:7,valueIndex:0,value:'21.00',text:'TVA 21% 21.00 RON'};
 const supplier:Selection={field:'cui',page:1,line:2,valueIndex:0,value:'RO9000000011',text:'RO9000000011'};
 const invoice:Selection={field:'invoice',page:1,line:3,valueIndex:0,value:'DEMO-001',text:'DEMO-001'};
-async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'ro-no-cui'|'ro-company-cui'|'foreign',info:any,bulk=false,failAt=0){
+async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'ro-no-cui'|'ro-company-cui'|'foreign',info:any,bulk=false,failAt=0,race?:'same'|'dependent'){
   const scenario=structuredClone(visualScreens['receipt-ocr']);
   const group=scenario.detail.sourceGroups[0],report=scenario.detail.report;
   const selectionPath='/api/reports/'+report.id+'/documents/'+group.bundleId+'/groups/'+group.id+'/select-text';
@@ -32,6 +32,8 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
   const journal:any[]=[],unexpected:any[]=[],errors:string[]=[],selections:any[]=[],saves:any[]=[];
   const mappings=bulk?(kind==='ro-company-cui'?[basic[0],basic[1],supplier,invoice,vat,basic[2]]:[basic[0],basic[1],basic[2]]):kind==='ro-company-cui'?[...basic,vat]:basic;
   const safeCount=bulk?mappings.length-1:0;
+  let releaseThird=()=>{};
+  const thirdResponse=new Promise<void>(resolve=>{releaseThird=resolve;});
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,
     isMobile:width===390,hasTouch:width===390,locale:'ro-RO',colorScheme:'light',
     timezoneId:'UTC',reducedMotion:'reduce',serviceWorkers:'block'});
@@ -57,6 +59,7 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
           'correctedValue' in body||!body.attemptId){
           unexpected.push(entry);return route.fulfill({status:409,json:{ro:'Selecție demo neașteptată',en:'Unexpected demo selection'}});
         }
+        if(race&&selections.length===3)await thirdResponse;
         if(failAt===selections.length)return route.fulfill({status:409,json:{ro:'Eroare controlată DEMO',en:'Controlled demo error'}});
         // Only acknowledge the exact demo value selected by the real client.
         // This is a transport-contract test, not a mock of server validation.
@@ -115,6 +118,42 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
         await expect(proposal.locator('xpath=ancestor::*[@data-ui-field]')).toHaveCount(1);
       }
       await all.click();
+      const batch=editor.locator('.lm-ocr-batch');
+      const state=(field:string)=>batch.locator('[data-batch-field="'+field+'"]');
+      const captureBatch=async(label:string)=>{
+        await batch.scrollIntoViewIfNeeded();
+        await expect(batch).toBeInViewport();
+        await batch.screenshot({path:info.outputPath(label+'-batch.png'),animations:'disabled',caret:'hide'});
+        await page.screenshot({path:info.outputPath(label+'-viewport.png'),animations:'disabled',caret:'hide'});
+        await page.screenshot({path:info.outputPath(label+'-full.png'),fullPage:true,animations:'disabled',caret:'hide'});
+        return batch.locator('[data-batch-field]').evaluateAll(nodes=>nodes.map(node=>({field:node.getAttribute('data-batch-field'),status:node.getAttribute('data-batch-status'),text:node.textContent})));
+      };
+      if(race){
+        await expect.poll(()=>selections.length).toBe(3);
+        await expect(state('cui')).toHaveAttribute('data-batch-status','sending');
+        const cui=editor.getByLabel('CUI furnizor',{exact:true});
+        const currency=editor.getByLabel('Moneda bonului',{exact:true});
+        try{
+          if(race==='same'){await cui.fill('');await expect(cui).toHaveValue('');}
+          else{
+            await currency.click();
+            await page.getByRole('listbox').getByRole('option',{name:'EUR',exact:true}).click();
+            await expect(currency).toHaveAttribute('data-value','EUR');
+          }
+        }finally{releaseThird();}
+        await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
+        await expect(batch).toContainText((race==='same'?2:3)+'/'+safeCount+' asocieri confirmate — lot oprit');
+        await expect(state('amount')).toHaveAttribute('data-batch-status','confirmed');
+        await expect(state('date')).toHaveAttribute('data-batch-status','confirmed');
+        await expect(state('cui')).toHaveAttribute('data-batch-status',race==='same'?'manual':'confirmed');
+        for(const field of ['invoice','taxVat:21'])await expect(state(field)).toHaveAttribute('data-batch-status','notProcessed');
+        if(race==='same')await expect(cui).toHaveValue('');else await expect(currency).toHaveAttribute('data-value','EUR');
+        expect(selections).toHaveLength(3);expect(saves).toHaveLength(0);
+        expect(unexpected).toEqual([]);expect(errors).toEqual([]);
+        const states=await captureBatch('manual-'+race);
+        const clicks=await page.evaluate(()=>(window as any).__stage4Clicks);
+        return {path:new URL(page.url()).pathname,controls:{cui:await cui.inputValue(),currency:await currency.getAttribute('data-value')},clicks,selections,saves,journal,states};
+      }
       if(failAt){
         await expect.poll(()=>selections.length).toBe(failAt);
         await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
@@ -125,7 +164,10 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
         expect(unexpected).toEqual([]);expect(errors).toEqual([]);
         const clicks=await page.evaluate(()=>(window as any).__stage4Clicks);
         expect(clicks).toHaveLength(1);
-        return {path:new URL(page.url()).pathname,controls:null,clicks,selections,saves,journal};
+        for(const [index,step] of mappings.slice(0,safeCount).entries())await expect(state(step.field)).toHaveAttribute('data-batch-status',index<failAt-1?'confirmed':index===failAt-1?'failed':'notProcessed');
+        await expect(editor.locator('[data-ocr-proposal="'+mappings[failAt-1].field+'"]')).toHaveAttribute('data-batch-safe','false');
+        const states=await captureBatch('partial-'+failAt);
+        return {path:new URL(page.url()).pathname,controls:null,clicks,selections,saves,journal,states};
       }
       await expect.poll(()=>selections.length).toBe(safeCount);
       await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
@@ -174,7 +216,7 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
     expect(saves).toHaveLength(1);
     expect(unexpected).toEqual([]);expect(errors).toEqual([]);
     return {path:new URL(page.url()).pathname,controls,clicks,selections,saves,journal};
-  }finally{await context.close();}
+  }finally{releaseThird();await context.close();}
 }
 for(const kind of ['ro-no-cui','ro-company-cui','foreign'] as const){
   test('stage 4 exact demo transport and association clicks — '+kind,async({browser},info)=>{
@@ -219,3 +261,18 @@ test('stage 4 bulk stops after the first failed association without saving or co
   expect(result.saves).toEqual([]);
   writeFileSync(info.outputPath('stage4-bulk-failure-results.json'),JSON.stringify(result,null,2));
 });
+
+test('stage 4 partial batch 2/5 confirmed after third request fails',async({browser},info)=>{
+  const width=info.project.name==='mobile'?390:1440;
+  const result=await run(browser,builds.after,true,width,'ro-company-cui',info,true,3);
+  expect(result.selections).toHaveLength(3);expect(result.saves).toEqual([]);
+  writeFileSync(info.outputPath('stage4-partial-third-results.json'),JSON.stringify(result,null,2));
+});
+for(const race of ['same','dependent'] as const){
+  test('stage 4 manual '+race+' edit during third association preserves edits and stops batch',async({browser},info)=>{
+    const width=info.project.name==='mobile'?390:1440;
+    const result=await run(browser,builds.after,true,width,'ro-company-cui',info,true,0,race);
+    expect(result.selections).toHaveLength(3);expect(result.saves).toEqual([]);
+    writeFileSync(info.outputPath('stage4-manual-'+race+'-results.json'),JSON.stringify(result,null,2));
+  });
+}

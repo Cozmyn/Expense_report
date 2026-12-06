@@ -39,9 +39,11 @@ export function ReceiptOcrProposal({t,proposal,mapped,batchAllowed,disabled,canC
     </span>
   </span>;
 }
+export type BatchEntryStatus='pending'|'sending'|'confirmed'|'failed'|'manual'|'notProcessed'|'acceptedReview';
+export type BatchProgress={done:number;total:number;stopped:boolean;message?:string;entries:{field:string;page:number;line:number;index:number;value:string;status:BatchEntryStatus}[]};
 export function ReceiptOcrBatch({t,proposals,eligible,busy,disabled,progress,onConfirm}:{
   t:(ro:string,en:string)=>string;proposals:OcrProposal[];eligible:OcrProposal[];
-  busy:boolean;disabled:boolean;progress:{done:number;total:number;stopped:boolean}|null;onConfirm:()=>void;
+  busy:boolean;disabled:boolean;progress:BatchProgress|null;onConfirm:()=>void;
 }){
   const copy=(key:string)=>uiLabel('receiptReview',key,t);
   if(!proposals.length&&!progress)return null;
@@ -53,6 +55,17 @@ export function ReceiptOcrBatch({t,proposals,eligible,busy,disabled,progress,onC
       {copy('confirmAll')} ({eligible.length})
     </button>
     {!!eligible.length&&<small>{eligible.map(p=>ocrFieldLabel(p.field,t)).join(' · ')}</small>}
-    {progress&&<p role="status">{progress.done}/{progress.total} {copy(progress.stopped?'batchStopped':'batchProgress')}</p>}
+    {progress&&<div className="lm-ocr-batch-result" data-batch-stopped={progress.stopped}>
+      <p role="status">{progress.done}/{progress.total} {copy(progress.stopped?'batchStopped':'batchProgress')}</p>
+      <strong>{copy('batchResult')}</strong>
+      {progress.message&&<p className="issue warning" role="alert">{progress.message}</p>}
+      <ul className="lm-ocr-batch-entries" aria-label={copy('batchResult')}>
+        {progress.entries.map(item=><li key={item.field} data-batch-field={item.field} data-batch-status={item.status}>
+          <span>{ocrFieldLabel(item.field,t)} <small>({item.page}:{item.line})</small></span>
+          <strong>{copy('batchStatus_'+item.status)}</strong>
+        </li>)}
+      </ul>
+      <small className="muted">{copy('batchHistorical')}</small>
+    </div>}
   </section>;
 }

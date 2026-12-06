@@ -123,6 +123,7 @@ export default function ReceiptModal({
   const [manualOverrides, ManualOverrides] = useState<string[]>([]);
   const [ocrSelecting, OcrSelecting] = useState(false);
   const manualEdits = useRef<Record<string, number>>({});
+  const batchEditEpoch=useRef(0);
   const financeReasonReady = !finance || financeReason.trim().length >= 3;
   const canMapText = !!ocrTools && !!(expense.sourceGroupId && expense.sourceAttachmentId);
   const [lookup, Lookup] = useState<Any | null>(null);
@@ -491,6 +492,7 @@ export default function ReceiptModal({
   // Currency entry is independent of permission to select raw OCR text.
   const manualCurrencies = receiptCurrencyOptions(masters, d.currency);
   const setManualCurrency = (value: string) => {
+    batchEditEpoch.current++;
     modified.current = true;
     OcrVerified(false);
     ManualFields(old => old.includes('currency') ? old : [...old, 'currency']);
@@ -919,7 +921,7 @@ export default function ReceiptModal({
       </>
     );
   };
-  const getSelectionContext = () => ({...manualEdits.current});
+  const getSelectionContext = () => ({...manualEdits.current,__batchEditEpoch:batchEditEpoch.current});
   const applyText = async (field: string, value: string, context: Record<string, number>) => {
     // A user may keep typing or selecting while OCR requests are serialized.
     // Never overwrite a newer manual entry when a response arrives late.
@@ -1351,6 +1353,7 @@ export default function ReceiptModal({
               // checkValidity reports here without a browser tooltip following focus.
             }}
             onChangeCapture={(event) => {
+              batchEditEpoch.current++;
               NativeError('');
               modified.current = true;
               OcrVerified(false);
@@ -1465,6 +1468,11 @@ export default function ReceiptModal({
               }
             }}
           >
+            {(canMapText||original&&!expense.manualEntry)&&<div className="lm-mobile-form-source">
+              <button type="button" className="secondary" onClick={()=>jumpReceiptZone(original?'original':'ocr')}>
+                {uiLabel('receiptReview',original?'showOriginal':'extractedText',t)}
+              </button>
+            </div>}
             {<section className="receipt-classification" data-ui-section="classification" data-receipt-zone="details" tabIndex={-1} aria-label={t('Tipul bonului', 'Receipt classification')}>
               <h3><Receipt className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Datele bonului', 'Receipt details')}</h3>
               {canMapText&&!finance && <p className="small muted">{uiLabel('receiptReview','inlineHint',t)}</p>}

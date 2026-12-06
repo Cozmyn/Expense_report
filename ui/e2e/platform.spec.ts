@@ -1447,6 +1447,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await dialog.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
     await dialog.getByLabel('Data bonului / documentului',{exact:true}).fill('2026-10-15');
     await chooseCurrency(page, dialog.getByLabel('Moneda bonului',{exact:true}), 'RON');
+    // Open the actual alternative source panel before the existing assertion.
+    await dialog.locator('[data-receipt-source-tab="text"]').click();
     const textPane = dialog.getByRole('region',{name:'Text extras OCR',exact:true});
     await expect(textPane.locator('.ocr-text-line').filter({hasText:/TOTAL\s+12[.,]00/i})).toBeVisible();
     if (index < 2) {

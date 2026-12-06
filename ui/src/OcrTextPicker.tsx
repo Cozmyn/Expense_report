@@ -1,6 +1,6 @@
 import { Input } from './components/ui/input';
 import { createPortal } from 'react-dom';
-import { ReceiptOcrProposal, ReceiptOcrBatch } from './ReceiptOcrProposals';
+import { ReceiptOcrProposal, ReceiptOcrBatch, type BatchProgress } from './ReceiptOcrProposals';
 import { uiLabel } from './i18n.mjs';
 import { reviewableOcrProposals, selectBatchProposals, type OcrProposal, type OcrProposalHint } from './receiptOcrPresentation.mjs';
 import { FileText, ListFilter, X } from 'lucide-react';
@@ -58,8 +58,15 @@ export default function OcrTextPicker({
   const [error, ErrorText] = useState('');
   const [busy, Busy] = useState(false);
   const [batchRunning,BatchRunning]=useState(false);
-  const [batchProgress,BatchProgress]=useState<{done:number;total:number;stopped:boolean}|null>(null);
-  const batchRef=useRef<{done:number;total:number;stopped:boolean}|null>(null);
+  const [batchProgress,SetBatchProgress]=useState<BatchProgress|null>(null);
+  const batchRef=useRef<BatchProgress|null>(null);
+  const [batchReviewRequired,BatchReviewRequired]=useState<string[]>([]);
+  const publishBatch=(batch:BatchProgress)=>SetBatchProgress({...batch,entries:batch.entries.map(entry=>({...entry}))});
+  const stopBatch=(batch:BatchProgress,message:string)=>{
+    batch.stopped=true;batch.message=message;
+    for(const entry of batch.entries)if(entry.status==='pending')entry.status='notProcessed';
+    publishBatch(batch);
+  };
   const [chosen, Chosen] = useState<Line | null>(null);
   const [editingValue, EditingValue] = useState(false);
   const [correctedValue, CorrectedValue] = useState('');
@@ -134,7 +141,7 @@ export default function OcrTextPicker({
   // Both entry points use the same validated queue and exact source indexes.
   // The legacy picker defaults to its current field; proposal buttons supply
   // the explicitly named field, not a value or a guessed source.
-  const apply = (line: Line, index: number, correction?: string, field=key, batch?:{done:number;total:number;stopped:boolean}) => {
+  const apply = (line: Line, index: number, correction?: string, field=key, batch?:BatchProgress) => {
     const value = correction === undefined ? line.values[field]?.[index] : correction.trim();
     if (!source || !fields.includes(field) || value == null || !value || locked || !reasonReady ||
         (correction === undefined && !choicesForField(line,field).some(option => option.index === index))) return;
@@ -155,8 +162,13 @@ export default function OcrTextPicker({
       }
     }
     CorrectionError('');
-    if(!batch)BatchProgress(null);
+    const entry=batch?.entries.find(item=>item.field===field);
+    let serverAccepted=false;
     const context = getSelectionContext();
+    const contextChanged=()=>{
+      const current=getSelectionContext();
+      return [...new Set([...Object.keys(current),...Object.keys(context)])].some(k=>(current[k]||0)!==(context[k]||0));
+    };
     const attempt = source.attemptId;
     const reason = finance ? financeReason : null;
     const serial = ++interaction.current;
@@ -164,30 +176,37 @@ export default function OcrTextPicker({
     Busy(true); onBusyChange?.(true); ErrorText(''); Feedback('');
     queue.current = queue.current.then(async () => {
       if (!mounted.current || batch?.stopped) return;
-      if(batch){
-        const current=getSelectionContext();
-        if([...new Set([...Object.keys(current),...Object.keys(context)])].some(k=>(current[k]||0)!==(context[k]||0)))
-          throw new Error(uiLabel('receiptReview','batchChanged',t));
+      if(batch&&contextChanged()){
+        const message=uiLabel('receiptReview','batchChanged',t);
+        stopBatch(batch,message);ErrorText(message);return;
       }
       const latest = sourceRef.current;
       if (!latest || latest.attemptId !== attempt)
         throw new Error(t('Textul OCR s-a schimbat. Selectează din nou.', 'OCR text changed. Choose again.'));
+      if(batch&&entry){entry.status='sending';publishBatch(batch);}
       const result = await api(endpoint + '/select-text', 'POST', {
         version: latest.version, attemptId: attempt, field,
         page: line.page, line: line.number, valueIndex: index,
         ...(correction === undefined ? {} : { correctedValue: correction }),
         reason,
       });
+      serverAccepted=true;
       if (!mounted.current) return;
       sourceRef.current = {...latest, version: result.version};
       Source(sourceRef.current);
       const applied = await onApplied(field, result.value, context);
       if (!mounted.current) return;
-      if(batch){
-        if(applied)batch.done++;else batch.stopped=true;
-        BatchProgress({...batch});
-        if(!applied)ErrorText(uiLabel('receiptReview','batchChanged',t));
-      }
+      if(batch&&entry){
+        if(applied){entry.status='confirmed';batch.done++;}
+        else{
+          entry.status='manual';
+          BatchReviewRequired(old=>old.includes(field)?old:[...old,field]);
+        }
+        if(!applied||contextChanged()){
+          const message=uiLabel('receiptReview','batchChanged',t);
+          stopBatch(batch,message);ErrorText(message);
+        }else publishBatch(batch);
+      }else if(applied)BatchReviewRequired(old=>old.filter(key=>key!==field));
       if (serial === interaction.current) {
         Chosen(null); EditingValue(false); CorrectedValue('');
       }
@@ -196,13 +215,21 @@ export default function OcrTextPicker({
           (result.prefixCorrected ? ' · ' + t('Prefix OCR corectat: R0 → RO', 'OCR prefix corrected: R0 → RO') : '')
         : t('Valoarea manuală a fost păstrată', 'Manual value preserved')));
     }).catch(e => {
-      if(batch){batch.stopped=true;if(mounted.current)BatchProgress({...batch});}
-      if (mounted.current) ErrorText(label(field) + ': ' + (e as Error).message);
+      if(!mounted.current)return;
+      const message=label(field) + ': ' + (e as Error).message;
+      if(batch&&entry){
+        if(entry.status==='sending'){
+          entry.status=serverAccepted?'acceptedReview':'failed';
+          BatchReviewRequired(old=>old.includes(field)?old:[...old,field]);
+        }
+        stopBatch(batch,message);
+      }
+      ErrorText(message);
     }).finally(() => {
       pendingCount.current--;
       if (mounted.current && pendingCount.current === 0) {
         Busy(false); onBusyChange?.(false);
-        if(batchRef.current){BatchProgress({...batchRef.current});batchRef.current=null;BatchRunning(false);}
+        if(batchRef.current){publishBatch(batchRef.current);batchRef.current=null;BatchRunning(false);}
       }
     });
   };
@@ -235,7 +262,7 @@ export default function OcrTextPicker({
   };
   const proposals=reviewableOcrProposals(fields,proposalHints,allLines,choicesForField,companyCui,proposalCurrency);
   const mapped=isMapped||(()=>false);
-  const allowed=(p:OcrProposal)=>!!proposalSlots?.[p.field]&&!!allowBatch?.(p);
+  const allowed=(p:OcrProposal)=>!!proposalSlots?.[p.field]&&!!allowBatch?.(p)&&!batchReviewRequired.includes(p.field);
   const eligible=selectBatchProposals(proposals,mapped,allowed);
   const confirmProposal=(field:string,line:Line,index:number)=>{
     if(locked||!reasonReady||!fields.includes(field))return;
@@ -245,8 +272,10 @@ export default function OcrTextPicker({
   };
   const confirmAll=()=>{
     if(locked||!reasonReady||pendingCount.current||batchRef.current||!eligible.length)return;
-    const batch={done:0,total:eligible.length,stopped:false};
-    batchRef.current=batch;BatchRunning(true);BatchProgress({...batch});
+    const batch:BatchProgress={done:0,total:eligible.length,stopped:false,entries:eligible.map(p=>({
+      field:p.field,page:p.sources[0].line.page,line:p.sources[0].line.number,index:p.sources[0].index,value:p.sources[0].value,status:'pending'
+    }))};
+    batchRef.current=batch;BatchRunning(true);publishBatch(batch);
     // Exactly one explicit click authorizes this fixed list. The original
     // serialized apply path owns every individual versioned API operation.
     for(const p of eligible){
@@ -258,7 +287,7 @@ export default function OcrTextPicker({
     {proposalHost&&createPortal(<>
       <ReceiptOcrBatch t={t} proposals={proposals} eligible={eligible}
         disabled={locked||!reasonReady} busy={busy} progress={batchProgress} onConfirm={confirmAll}/>
-      {!sourceOpen&&error&&<p className="issue blocking" role="alert">{error}</p>}
+      {!sourceOpen&&error&&error!==batchProgress?.message&&<p className="issue blocking" role="alert">{error}</p>}
       {!sourceOpen&&(busy||feedback)&&<p className="small" role="status">{busy?t('Se salvează asocierile… Poți continua.', 'Saving mappings… You can continue.'):feedback}</p>}
     </>,proposalHost)}
     {proposals.map(p=>proposalSlots?.[p.field]?createPortal(
