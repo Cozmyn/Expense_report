@@ -1,0 +1,18 @@
+# UI refresh — Pasul 4: editorul de bon și OCR (DRAFT)
+
+## Product/UX Lead — problemă și limită
+
+La cererea explicită de a începe acum, pregătim candidatul separat de #73 la `be64c59613830c37d6ae7e55a9c5be47a86207c2`. Aceasta NU certifică etapele precedente; #71 are revalidare în curs, iar #72/#73 nu conțin încă ultima corecție a bazei. Nu se face merge în main și nu se trece la Pasul 5.
+
+Editorul OCR are în prezent formularul în stânga și două coloane înguste pentru text și original. Un câmp propus cere selectarea țintei și apoi a unei linii/valori. Soluția: originalul în stânga, formularul în dreapta; clasificare, categorie și furnizor înaintea sumelor; propuneri vizibile înainte de aplicare, cu confirmare explicită prin pipeline-ul existent; textul complet rămâne accesibil în panou extensibil. Câmpurile manuale, filtrele, corecția OCR, navigarea, zoom/rotire, ciorne, salvare și toate stările/validările rămân. Nicio sumă rotunjită diferit. Riscuri: vizibilitatea și focusul sertarului, provenance exactă a propunerii, ordinea de tabulare, text mărit și dimensiunea footerului.
+
+## Regression Guardian — referință
+
+- Referință Git fixă: `be64c59613830c37d6ae7e55a9c5be47a86207c2` (PR #73). [CI anterior PR](https://github.com/Cozmyn/Expense_report/actions/runs/47680872582) și [push](https://github.com/Cozmyn/Expense_report/actions/runs/47680866177) au fost verzi pe acest SHA, dar nu sunt dovada bazei sincronizate ulterioare.
+- Matricea existentă Step 2/3 rămâne integral activă, cu toate manifestele și așteptările exacte nemodificate. Noul test independent compară originalul și candidatul Step 4 la 1440/1024/390, RO/EN, light/dark; zero diferențe neaprobate, metodă/URL/corp/multiplicitate și rută exacte. Referința este compilată din arhiva Git, nu din candidatul modificat.
+- Se păstrează allowlist-urile cumulative cu extindere explicită numai pentru fișierele etapei 4 și un scope exact independent. Nu sunt aprobate anticipat imagini sau praguri.
+- Dovezile din baseline-ul actual acoperă editorul demo existent, nu cele cinci payload-uri finale de salvare. Testele funcționale reale PDF02, cele trei ramuri și TVA mixt rămân obligatorii; compararea înainte/după a celor cinci scenarii și măsurarea clickurilor DOM rămân porți de acceptare. Nu declarăm 40% pe baza unei estimări.
+
+## QA / Release
+
+Înainte de acceptare: npm test, build, Playwright desktop + 390×844, accesibilitate 320 px/200%, 44px, focus, reduced motion, light/dark/system. Capturi înainte/după și review exact. Niciun backend sau API, rută, rol, validare, ciornă, geometrie sau calcul nu se schimbă. Nicio aprobare automată. Fără Pasul 5.
