@@ -17,6 +17,10 @@
     "ui/e2e/ui-refresh-navigation-contract.spec.ts",
     "ui/e2e/ui-refresh-policy.json",
     "ui/e2e/ui-refresh-review.mjs",
+    "ui/e2e/ui-refresh-reviewed-stage2.txt",
+    "ui/e2e/ui-refresh-reviewed-stage3-cumulative.txt",
+    "ui/e2e/ui-refresh-reviewed-stage3-hubs.txt",
+    "ui/e2e/ui-refresh-reviewed.mjs",
     "ui/e2e/ui-refresh-stage2.spec.ts",
     "ui/e2e/ui-refresh-stage3.spec.ts",
     "ui/e2e/ui-refresh-visual.mjs",
@@ -40,11 +44,12 @@
     "ui/src/workspaceCatalog.mjs",
     "ui/tests/table-density.test.mjs",
     "ui/tests/ui-refresh-hubs.test.mjs",
+    "ui/tests/ui-refresh-reviewed.test.mjs",
     "ui/tests/ui-v2-role-workspaces.test.mjs"
   ],
   "approvedVisualChanges": {},
   "stage3Preparation": {
-    "baseCommit": "550885b7ffd34000ab45401e03520897142bdaa7",
+    "baseCommit": "30a6b03418a9307141c807888fd8eb89804a7305",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP3-PREP.md",
@@ -64,13 +69,15 @@
     "activation": "Pending accepted step 1 and step 2 and green tests on unchanged menu. No visual approvals or reference switch."
   },
   "stage3Candidate": {
-    "referenceCommit": "1e29560fde25eb52ee556380abb2efb439d5b66d",
+    "referenceCommit": "82d3a9f31d53cf3c4e38032be389a727267ec2b1",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP3.md",
       "ui/e2e/platform.spec.ts",
       "ui/e2e/ui-refresh-git.mjs",
       "ui/e2e/ui-refresh-policy.json",
+      "ui/e2e/ui-refresh-reviewed-stage3-cumulative.txt",
+      "ui/e2e/ui-refresh-reviewed-stage3-hubs.txt",
       "ui/e2e/ui-refresh-stage3.spec.ts",
       "ui/e2e/ui-refresh-visual.mjs",
       "ui/e2e/z-finance-controls.spec.ts",
@@ -86,6 +93,76 @@
       "ui/tests/ui-refresh-hubs.test.mjs"
     ],
     "approvedVisualChanges": {},
-    "activation": "Draft only. Independent comparison to old menu; acceptance requires green steps 1/2/3A and reviewed visual evidence. Active step 2 policy unchanged."
+    "activation": "Draft only. Independent comparison to old menu; acceptance requires green steps 1/2/3A and reviewed visual evidence. Active step 2 policy unchanged.",
+    "reviewedVisual": {
+      "file": "ui-refresh-reviewed-stage3-hubs.txt",
+      "referenceCommit": "82d3a9f31d53cf3c4e38032be389a727267ec2b1",
+      "evidenceReferenceCommit": "1e29560fde25eb52ee556380abb2efb439d5b66d",
+      "candidateCommit": "76651e1e67696a1714c5006901802c7f85f72b2b",
+      "runId": 47614059296,
+      "artifactId": 15973617246,
+      "reasons": {
+        "employee-menu": "Four everyday destinations retained; shortened group heading and semantic breadcrumb.",
+        "manager-menu": "Five existing destinations including Approvals retained; shortened headings and breadcrumb.",
+        "finance-menu": "Ten visible destinations grouped into five roots; all operational destinations available via Finance hub.",
+        "admin-menu": "Seventeen visible destinations grouped into five roots; all existing admin pages accessible.",
+        "auditor-menu": "Six visible destinations grouped into five roots; status and audit without operational Finance access.",
+        "combined-menu": "Twenty-one visible destinations grouped into six roots; Finance and Admin hubs retain authorized links.",
+        "admin-search": "Same single organization-structure destination; shorter search-result group label and breadcrumb.",
+        "administration-hub": "Same twenty destinations in shorter grouped section labels and semantic breadcrumb.",
+        "finance-hub": "Five functional groups and shortened bank exceptions label; existing queue, values and actions retained.",
+        "auditor-hub": "Status/audit links on existing authorized routes; unchanged audit controls and row contents."
+      }
+    }
+  },
+  "inheritedStage2Review": {
+    "file": "ui-refresh-reviewed-stage2.txt",
+    "referenceCommit": "bc49c9cc5f099079933da616763747a6ee46ee6b",
+    "candidateCommit": "550885b7ffd34000ab45401e03520897142bdaa7",
+    "runId": 47613929791,
+    "artifactId": 15973188200,
+    "reasons": {
+      "admin": "Centered workspace, compact-density toggle, flatter account filters and accessible footer reflow.",
+      "approval-modal": "Report background spacing and footer reflow; the same confirmation dialog and actions remain.",
+      "auditor-audit": "Centered audit workspace, compact-density toggle, unchanged filters, rows and audit actions.",
+      "dashboard": "Reading-width cap, heading hierarchy and flatter report-list surface; footer links reflow.",
+      "detail": "Reading-width cap, separated report metadata and responsive footer; manual-document panel remains available.",
+      "finance": "Centered workspace, density control and spacing; unchanged queue contents and actions.",
+      "finance-preview": "Centered report detail and metadata spacing; original document and preview controls remain.",
+      "login": "Legal footer reflow removes narrow broken links; resulting centered login card/artwork repositioning is intentional.",
+      "login-focus": "Same login footer reflow and card repositioning; password focus-visible ring preserved.",
+      "login-pointer": "Same login footer reflow and card repositioning; pointer/touch interaction appearance preserved.",
+      "notifications": "Report list layout changes under the unchanged notification popover; notification actions remain.",
+      "receipt": "Report shell, metadata, footer and padding only; active editor keeps wide layout and original document.",
+      "receipt-ocr": "Same active-editor shell and padding changes; OCR fields, source rows, original and actions retained.",
+      "reports": "Centered report list, heading and flatter container; footer reflow and unchanged filter/actions.",
+      "reports-empty": "Same report list shell and footer reflow; empty-state message and actions retained.",
+      "reports-error": "Centered reading shell and footer reflow; error message and retry control retained."
+    }
+  },
+  "reviewedVisual": {
+    "file": "ui-refresh-reviewed-stage3-cumulative.txt",
+    "referenceCommit": "bc49c9cc5f099079933da616763747a6ee46ee6b",
+    "candidateCommit": "76651e1e67696a1714c5006901802c7f85f72b2b",
+    "runId": 47614059296,
+    "artifactId": 15973617246,
+    "reasons": {
+      "admin": "Centered workspace, compact-density toggle, flatter account filters and accessible footer reflow. Administration hub and breadcrumb; same account-management controls.",
+      "approval-modal": "Report background spacing and footer reflow; the same confirmation dialog and actions remain. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "auditor-audit": "Centered audit workspace, compact-density toggle, unchanged filters, rows and audit actions. Status/audit hub links and breadcrumb; audit filter and row actions unchanged.",
+      "dashboard": "Reading-width cap, heading hierarchy and flatter report-list surface; footer links reflow. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "detail": "Reading-width cap, separated report metadata and responsive footer; manual-document panel remains available. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "finance": "Centered workspace, density control and spacing; unchanged queue contents and actions. Five operational hub groups, sidebar grouping and breadcrumb; the queue and actions are unchanged.",
+      "finance-preview": "Centered report detail and metadata spacing; original document and preview controls remain. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "login": "Legal footer reflow removes narrow broken links; resulting centered login card/artwork repositioning is intentional.",
+      "login-focus": "Same login footer reflow and card repositioning; password focus-visible ring preserved.",
+      "login-pointer": "Same login footer reflow and card repositioning; pointer/touch interaction appearance preserved.",
+      "notifications": "Report list layout changes under the unchanged notification popover; notification actions remain. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "receipt": "Report shell, metadata, footer and padding only; active editor keeps wide layout and original document. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "receipt-ocr": "Same active-editor shell and padding changes; OCR fields, source rows, original and actions retained. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "reports": "Centered report list, heading and flatter container; footer reflow and unchanged filter/actions. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "reports-empty": "Same report list shell and footer reflow; empty-state message and actions retained. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "reports-error": "Centered reading shell and footer reflow; error message and retry control retained. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged."
+    }
   }
 }

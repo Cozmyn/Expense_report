@@ -6,8 +6,9 @@ import { buildVisualPair,captureVisual,comparePixels } from './ui-refresh-visual
 import { candidateScope,policy } from './ui-refresh-git.mjs';
 import { visualScreens } from './ui-refresh-demo.mjs';
 import { expectedPages } from './navigation-contract-fixture.mjs';
+import { loadReviewedVisual, reviewedFingerprint } from './ui-refresh-reviewed.mjs';
 
-const pinned='1e29560fde25eb52ee556380abb2efb439d5b66d';
+const pinned='82d3a9f31d53cf3c4e38032be389a727267ec2b1';
 // Same validated software raster path as the foundation. The full PNGs,
 // transcripts, hashes and measurements are retained instead of duplicate
 // visual-only trace archives. Functional browser traces are unchanged.
@@ -35,6 +36,8 @@ const cases=[
   {id:'auditor-hub',scenario:visualScreens['auditor-audit'],oldCount:6,newIds:['dashboard','reports','reporting','profile','finance-overview'],
     expectedHub:['finance-overview','audit'],groups:1},
 ];
+const reviewed=loadReviewedVisual(gate.reviewedVisual,pinned,
+  cases.flatMap(item=>[1920,390].map(width=>item.id+'-'+width)));
 const keys=cases.flatMap(item=>[1920,390].flatMap(width=>['light','dark'].flatMap(theme=>
   ['ro','en'].map(lang=>[item.id,width,theme,lang].join('-')))));
 for(const [key,value] of Object.entries(gate.approvedVisualChanges||{}) as [string,any][]){
@@ -67,7 +70,9 @@ test.describe('stage 3 independent navigation evidence',()=>{
         const a=await captureVisual(browser,builds.before,item.id,width,theme,language,info.outputPath(key+'-before.png'),item.scenario);
         const b=await captureVisual(browser,builds.after,item.id,width,theme,language,info.outputPath(key+'-after.png'),item.scenario);
         const diff=await comparePixels(browser,a.buffer,b.buffer);
-        const approval=gate.approvedVisualChanges[key];
+        const reviewedCase=reviewed?.cases.get(key);
+        if(reviewed&&!reviewedCase)throw Error('Missing reviewed navigation case: '+key);
+        const approval=reviewedCase??gate.approvedVisualChanges[key];
         const limit=approval?.maxChangedRatio??0;
         const menuCase=item.id.endsWith('-menu')||item.id==='admin-search';
         const menuMeasurement=menuCase?{
@@ -76,7 +81,7 @@ test.describe('stage 3 independent navigation evidence',()=>{
             ?1-b.state.visiblePrimaryIds.length/a.state.visiblePrimaryIds.length:null,
         }:null;
         results.push({key,limit,...diff,beforeSha256:sha256(a.buffer),afterSha256:sha256(b.buffer),
-          beforeState:a.state,afterState:b.state,menuMeasurement});
+          beforeState:a.state,afterState:b.state,menuMeasurement,reviewedCase});
         writeFileSync(info.outputPath('stage3-hubs-results.json'),JSON.stringify({stage:3,referenceCommit:builds.referenceCommit,candidateCommit,rasterArgs,results},null,2));
         expect(b.path,key+' exact route').toBe(a.path);
         expect(b.calls,key+' API method URL body and multiplicity').toEqual(a.calls);
@@ -101,6 +106,12 @@ test.describe('stage 3 independent navigation evidence',()=>{
           expect.soft(diff.after,key+' approved candidate dimensions').toEqual(approval.expectedDimensions.after);
         }else expect.soft(diff.before,key+' dimensions unchanged until reviewed').toEqual(diff.after);
         expect.soft(diff.ratio,key+' unapproved visual change remains an error').toBeLessThanOrEqual(limit);
+        if(reviewedCase)expect.soft(diff.changed,key+' exact reviewed changed pixel count').toBe(reviewedCase.changed);
+      }
+      if(reviewed){
+        const groupKey=item.id+'-'+width,group=reviewed.groups.get(groupKey)!;
+        expect.soft(results.map(r=>r.key),groupKey+' exact review case coverage').toEqual(group.keys);
+        expect.soft(reviewedFingerprint(results),groupKey+' exact reviewed PNG pair fingerprint').toBe(group.sha);
       }
     });
   }
