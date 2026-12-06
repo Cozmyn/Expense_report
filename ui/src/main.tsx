@@ -113,6 +113,7 @@ import './styles/focused-forms.css';
 import './styles/compact-tables-and-inputs.css';
 import './styles/layout-density-v3.css';
 import './styles/navigation-hubs.css';
+import './styles/receipt-ocr-refresh.css';
 import { roleLabel } from './UiLabels';
 import { eventTitle, displayDateTime, displayDate, uiLabel } from './i18n.mjs';
 import { useLanguage } from './useLanguage';

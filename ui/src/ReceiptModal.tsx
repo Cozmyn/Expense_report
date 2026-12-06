@@ -1,7 +1,7 @@
 import { CurrencyPicker } from './components/ui/CurrencyPicker';
 import { numericTextError } from './numericText.mjs';
 import { NumericInput } from './components/ui/NumericInput';
-import { displayDateTime } from './i18n.mjs';
+import { displayDateTime, uiLabel } from './i18n.mjs';
 import { Input } from './components/ui/input';
 import { NativeSelect } from './components/ui/select';
 import { Textarea } from './components/ui/textarea';
@@ -107,6 +107,9 @@ export default function ReceiptModal({
     [focusedToken, FT] = useState(0);
   const [scanField, ScanField] = useState('hasCompanyCui');
   const [scanRequest, ScanRequest] = useState(0);
+  const [proposalHost, ProposalHost] = useState<HTMLDivElement | null>(null);
+  const [sourceOpen, SourceOpen] = useState(false);
+  const sourceDrawerRef = useRef<HTMLDetailsElement>(null);
   const [mappedValues, MappedValues] = useState<Record<string, string>>({});
   const [manualOverrides, ManualOverrides] = useState<string[]>([]);
   const [ocrSelecting, OcrSelecting] = useState(false);
@@ -826,7 +829,11 @@ export default function ReceiptModal({
     const inputKey = key.startsWith('taxVat:') ? 'tax:' + key.slice(7) : key;
     focusOcrField(inputKey);
   };
+  const openSourceDrawer = () => {
+    if(sourceDrawerRef.current) sourceDrawerRef.current.open=true;
+  };
   const openTextField = (key: string) => {
+    openSourceDrawer();
     const target = ocrFields.includes(key) ? key : ocrFields[0];
     ScanField(target);
     ScanRequest(n => n + 1);
@@ -1022,6 +1029,120 @@ export default function ReceiptModal({
               {domestic && companyConfirmation}
               </div>
   );
+  // Same controls and handlers; only their position changes in the OCR editor.
+  const categorySections = <>
+            <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
+              <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Tipul cheltuielii', 'Expense category')}</h3>
+              {ocrTools && expense.ocrCandidate?.categorySuggestions?.length > 0 && (
+                <div className="receipt-hint">
+                  <p>
+                    {t(
+                      'Categorii sugerate — confirmă alegerea',
+                      'Suggested categories — confirm your choice',
+                    )}
+                  </p>
+                  {expense.ocrCandidate.categorySuggestions
+                    .filter((s: Any) => options('expenseTypes').some((m: Any) => m.code === s.code))
+                    .map((s: Any) => (
+                      <button
+                        type="button"
+                        className="secondary"
+                        key={s.code}
+                        onClick={() => set('category', s.code)}
+                      >
+                        {t(s.nameRo, s.nameEn)} · {s.matchedTerms.join(', ')}
+                      </button>
+                    ))}
+                </div>
+              )}
+              <div className="form-grid">
+                <Field name={t('Tip cheltuială', 'Expense category')}
+                  note={!d.date ? t('Poți selecta acum; disponibilitatea se verifică la data bonului după completarea ei.', 'Select now; availability is checked against the receipt date once entered.') : undefined}>
+                  <NativeSelect
+                    data-ocr-field="category"
+                    aria-invalid={saveAttempted && missingFields.some(item => item.key === 'category')}
+                    required
+                    value={d.category}
+                    onChange={(e) => set('category', e.target.value)}
+                  >
+                    <option value="">{t('Selectează', 'Select')}</option>
+                    {options('expenseTypes').map((m: Any) => (
+                      <option key={m.id} value={m.code}>
+                        {label(m)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+
+
+              </div>
+            </section>
+            {identifiesSupplier && (
+              <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
+                <h3>
+                  {t(
+                    'Furnizor și identificarea documentului',
+                    'Supplier and document details',
+                  )}
+                </h3>
+                <div className="form-grid">
+                  <Field name={t('CUI furnizor', 'Supplier VAT ID')} action={statusAction('cui')}>
+                    <input
+                      data-ocr-field="cui" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'cui')}
+                      required
+                      value={d.cui || ''}
+                      autoComplete="off"
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const value = /^R0/i.test(raw.trim()) ? (ocrReceiptCui(raw) ?? raw) : raw;
+                        D(old => ({ ...old, cui: value,
+                          supplier: receiptCui(old.cui)?.replace(/^RO/, '') === receiptCui(value)?.replace(/^RO/, '') ? old.supplier : '',
+                          supplierConfirmed: false }));
+                      }}
+                    />
+                  </Field>
+
+                  <Field name={t('Număr bon / document', 'Receipt / document number')} action={statusAction('invoice')}>
+                    <input
+                      data-ocr-field="invoice" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'invoice')}
+                      required
+                      value={d.invoice}
+                      onChange={(e) => set('invoice', e.target.value)}
+                    />
+                  </Field>
+                </div>
+                <Field name={t('Denumire furnizor', 'Supplier name')}>
+                  <input data-ocr-field="supplier" required
+                    aria-invalid={saveAttempted && missingFields.some(item => item.key === 'supplier')}
+                    value={officialSupplierName || d.supplier || ''}
+                    readOnly={!!officialSupplierName}
+                    maxLength={256}
+                    onChange={e=>set('supplier',e.target.value)}/>
+                </Field>
+                {looking && !officialSupplierName && <span className="small muted" role="status">{t('Se caută denumirea furnizorului…','Looking up supplier name…')}</span>}
+                {!looking && supplierCode && !supplierIsCompany && !officialSupplierName && !d.supplier && <span className="small muted">{t('Denumirea nu a fost găsită. Poți introduce denumirea verificată manual.','Name not found. Enter the manually verified name.')}</span>}
+              </section>
+            )}
+            {finance && !identifiesSupplier && <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
+              <h3>{t('Furnizor și document', 'Supplier and document')}</h3>
+              <div className="form-grid">
+                <Field name={t('Denumire furnizor', 'Supplier name')}>
+                  <input value={d.supplier || ''} maxLength={256} onChange={e=>set('supplier',e.target.value)}/>
+                </Field>
+                <Field name={t('Număr bon / document', 'Receipt / document number')}>
+                  <input value={d.invoice || ''} maxLength={128} onChange={e=>set('invoice',e.target.value)}/>
+                </Field>
+              </div>
+            </section>}
+  </>;
+  const proposalHints: Record<string, {value:unknown;page?:unknown}> = {...expense.ocrCandidate?.fields};
+  for(const tax of expense.ocrCandidate?.taxes || []){
+    proposalHints['taxVat:'+tax.rate]={value:tax.vat,page:tax.page};
+  }
+  const sourceHighlights = expense.manualCountSlot ? [] : [
+    ...Object.values(expense.ocrCandidate?.fields || {}),
+    ...(expense.ocrCandidate?.taxes || []),
+  ].flatMap((field: any)=>field?.box?[{page:field.page,...field.box}]:[]);
   const fileSection = (
     <section className="receipt-section receipt-evidence-note" data-ui-section="evidence">
       <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Document justificativ', 'Supporting document')}</h3>
@@ -1041,6 +1162,7 @@ export default function ReceiptModal({
     'save'];
   const navigationIssues = saveAttempted && finalBlocked && !submitting ? receiptZoneIssues(missingFields) : null;
   const jumpReceiptZone = (zone: ReceiptZone) => {
+    if(zone==='ocr')openSourceDrawer();
     const target = dialogRef.current?.querySelector<HTMLElement>('[data-receipt-zone="'+zone+'"]');
     if (!target) return;
     ActiveReceiptZone(zone);
@@ -1131,7 +1253,7 @@ export default function ReceiptModal({
         <ReceiptWorkbenchNavigator t={t} zones={visibleReceiptZones}
           current={visibleReceiptZones.includes(activeReceiptZone)?activeReceiptZone:'details'}
           issues={navigationIssues} onJump={jumpReceiptZone}/>
-        <div className={'receipt-editor-layout' + (original && !expense.manualEntry ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor' : '')}
+        <div className={'receipt-editor-layout' + (original && !expense.manualEntry ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor receipt-ocr-refresh' : '')}
           role={canMapText ? 'region' : undefined}
           aria-label={canMapText ? t('Completare din text OCR', 'Fill from OCR text') : undefined}>
           {!canMapText && original && !expense.manualEntry && (
@@ -1142,6 +1264,31 @@ export default function ReceiptModal({
                 focusPage={focusedPage} focusToken={focusedToken} />
             </aside>
           )}
+          {canMapText && <aside className={'receipt-source-workspace' + (original ? ' has-original' : '')}
+            aria-label={t('Text și document original', 'Text and original document')}>
+            {original && <div className="receipt-original" data-receipt-zone="original" tabIndex={-1}>
+              {sourceReturn}
+              <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
+                regions={expense.manualCountSlot ? [] : expense.ocrCandidate?.regions || []} isolateReceipt={!expense.manualCountSlot} focus={focusedSource}
+                highlights={sourceHighlights} focusPage={focusedPage} focusToken={focusedToken} />
+            </div>}
+            <details className="lm-extracted-text-drawer" ref={sourceDrawerRef}
+              onToggle={event=>SourceOpen(event.currentTarget.open)}>
+              <summary>{uiLabel('receiptReview','extractedText',t)}</summary>
+              <div id="receipt-ocr-text" className="receipt-ocr-workspace" data-receipt-zone="ocr" tabIndex={-1}>
+                {sourceReturn}
+                <OcrTextPicker
+                  endpoint={'/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/groups/' + expense.sourceGroupId}
+                  t={t} field={activeScanField} selectionToken={scanRequest}
+                  finance={finance} financeReason={financeReason} fields={ocrFields} companyCui={companyCui}
+                  disabled={busy || !draftReady} onBusyChange={OcrSelecting}
+                  getSelectionContext={getSelectionContext} onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
+                  proposalHost={proposalHost} proposalHints={proposalHints} isMapped={isMapped}
+                  onCorrectField={focusManualField} onOpenSource={openTextField} sourceOpen={sourceOpen}
+                />
+              </div>
+            </details>
+          </aside>}
           <form
             id={receiptFormId}
             ref={formRef}
@@ -1282,6 +1429,8 @@ export default function ReceiptModal({
                   : t('OCR: CUI-ul companiei nu a fost identificat. Confirmă pe original.', 'OCR: company VAT ID was not detected. Confirm on original.')}</p>
               )}
             </section>}
+            {canMapText && categorySections}
+            {canMapText && <div className="lm-ocr-proposal-host" ref={ProposalHost} />}
             {ocrTools && expense.ocrCandidate && !expense.manualCountSlot && !canMapText && (
               <div className={'issue ' + (needsAttention.length ? 'warning' : 'success')}
                 role="status" aria-live="polite">
@@ -1476,109 +1625,7 @@ export default function ReceiptModal({
               <p className="small">{t('Dacă modifici bonul fără un curs nou, reconfirmă suma RON.',
                 'If you change the receipt without a new FX value, reconfirm the RON amount.')}</p>
             </section>}
-            <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
-              <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Tipul cheltuielii', 'Expense category')}</h3>
-              {ocrTools && expense.ocrCandidate?.categorySuggestions?.length > 0 && (
-                <div className="receipt-hint">
-                  <p>
-                    {t(
-                      'Categorii sugerate — confirmă alegerea',
-                      'Suggested categories — confirm your choice',
-                    )}
-                  </p>
-                  {expense.ocrCandidate.categorySuggestions
-                    .filter((s: Any) => options('expenseTypes').some((m: Any) => m.code === s.code))
-                    .map((s: Any) => (
-                      <button
-                        type="button"
-                        className="secondary"
-                        key={s.code}
-                        onClick={() => set('category', s.code)}
-                      >
-                        {t(s.nameRo, s.nameEn)} · {s.matchedTerms.join(', ')}
-                      </button>
-                    ))}
-                </div>
-              )}
-              <div className="form-grid">
-                <Field name={t('Tip cheltuială', 'Expense category')}
-                  note={!d.date ? t('Poți selecta acum; disponibilitatea se verifică la data bonului după completarea ei.', 'Select now; availability is checked against the receipt date once entered.') : undefined}>
-                  <NativeSelect
-                    data-ocr-field="category"
-                    aria-invalid={saveAttempted && missingFields.some(item => item.key === 'category')}
-                    required
-                    value={d.category}
-                    onChange={(e) => set('category', e.target.value)}
-                  >
-                    <option value="">{t('Selectează', 'Select')}</option>
-                    {options('expenseTypes').map((m: Any) => (
-                      <option key={m.id} value={m.code}>
-                        {label(m)}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-
-
-              </div>
-            </section>
-            {identifiesSupplier && (
-              <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
-                <h3>
-                  {t(
-                    'Furnizor și identificarea documentului',
-                    'Supplier and document details',
-                  )}
-                </h3>
-                <div className="form-grid">
-                  <Field name={t('CUI furnizor', 'Supplier VAT ID')} action={statusAction('cui')}>
-                    <input
-                      data-ocr-field="cui" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'cui')}
-                      required
-                      value={d.cui || ''}
-                      autoComplete="off"
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        const value = /^R0/i.test(raw.trim()) ? (ocrReceiptCui(raw) ?? raw) : raw;
-                        D(old => ({ ...old, cui: value,
-                          supplier: receiptCui(old.cui)?.replace(/^RO/, '') === receiptCui(value)?.replace(/^RO/, '') ? old.supplier : '',
-                          supplierConfirmed: false }));
-                      }}
-                    />
-                  </Field>
-
-                  <Field name={t('Număr bon / document', 'Receipt / document number')} action={statusAction('invoice')}>
-                    <input
-                      data-ocr-field="invoice" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'invoice')}
-                      required
-                      value={d.invoice}
-                      onChange={(e) => set('invoice', e.target.value)}
-                    />
-                  </Field>
-                </div>
-                <Field name={t('Denumire furnizor', 'Supplier name')}>
-                  <input data-ocr-field="supplier" required
-                    aria-invalid={saveAttempted && missingFields.some(item => item.key === 'supplier')}
-                    value={officialSupplierName || d.supplier || ''}
-                    readOnly={!!officialSupplierName}
-                    maxLength={256}
-                    onChange={e=>set('supplier',e.target.value)}/>
-                </Field>
-                {looking && !officialSupplierName && <span className="small muted" role="status">{t('Se caută denumirea furnizorului…','Looking up supplier name…')}</span>}
-                {!looking && supplierCode && !supplierIsCompany && !officialSupplierName && !d.supplier && <span className="small muted">{t('Denumirea nu a fost găsită. Poți introduce denumirea verificată manual.','Name not found. Enter the manually verified name.')}</span>}
-              </section>
-            )}
-            {finance && !identifiesSupplier && <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
-              <h3>{t('Furnizor și document', 'Supplier and document')}</h3>
-              <div className="form-grid">
-                <Field name={t('Denumire furnizor', 'Supplier name')}>
-                  <input value={d.supplier || ''} maxLength={256} onChange={e=>set('supplier',e.target.value)}/>
-                </Field>
-                <Field name={t('Număr bon / document', 'Receipt / document number')}>
-                  <input value={d.invoice || ''} maxLength={128} onChange={e=>set('invoice',e.target.value)}/>
-                </Field>
-              </div>
-            </section>}
+            {!canMapText && categorySections}
             <section className="receipt-section" data-receipt-zone="description" tabIndex={-1}>
               <h3><WalletCards className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{vat ? t('Descriere și TVA', 'Description and VAT') : t('Descriere', 'Description')}</h3>
               <Field name={t('Descriere / justificare', 'Description / business justification')}>
@@ -2001,26 +2048,7 @@ export default function ReceiptModal({
               <ArrowUp size={16} aria-hidden="true"/>{t('Înapoi la navigare','Back to navigation')}
             </button>
           </form>
-          {canMapText && <aside className={'receipt-source-workspace' + (original ? ' has-original' : '')}
-            aria-label={t('Text și document original', 'Text and original document')}>
-            <div id="receipt-ocr-text" className="receipt-ocr-workspace" data-receipt-zone="ocr" tabIndex={-1}>
-              {sourceReturn}
-              <OcrTextPicker
-                endpoint={'/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/groups/' + expense.sourceGroupId}
-                t={t} field={activeScanField} selectionToken={scanRequest}
-                finance={finance} financeReason={financeReason} fields={ocrFields} companyCui={companyCui}
-                disabled={busy || !draftReady} onBusyChange={OcrSelecting}
-                getSelectionContext={getSelectionContext} onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
-              />
-            </div>
-            {original && <div className="receipt-original" data-receipt-zone="original" tabIndex={-1}>
-              {sourceReturn}
-              <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
-                regions={expense.manualCountSlot ? [] : expense.ocrCandidate?.regions || []} isolateReceipt={!expense.manualCountSlot} focus={focusedSource}
-                focusPage={focusedPage} focusToken={focusedToken} />
 
-            </div>}
-          </aside>}
         </div>
       </section>
     </div>

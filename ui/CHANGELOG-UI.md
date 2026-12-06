@@ -34,3 +34,7 @@
 - Extensii ale confirmării OCR sau modificări ale contractului de propuneri: în afara modernizării UI.
 
 - Remediere QA Pasul 1: stabilizare independentă a capturilor după focus/tranziții; 0 pixeli rămâne pragul strict. Rulările 05d443d au 141/142 și 138/142 teste Playwright, cu diferențe de rasterizare de 3–13 pixeli în testele noi. Revalidare necesară.
+
+
+## Step 4 — candidat OCR (draft)
+- Original în stânga, formular unic în dreapta, clasificare/categorie înaintea sumelor; text extras extensibil, propuneri confirmate explicit prin asocierea OCR existentă. Porțile de regresie și revalidarea dependențelor rămân obligatorii. Fără merge automat.

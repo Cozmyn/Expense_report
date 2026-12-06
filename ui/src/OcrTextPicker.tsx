@@ -1,4 +1,7 @@
 import { Input } from './components/ui/input';
+import { createPortal } from 'react-dom';
+import { ReceiptOcrProposals } from './ReceiptOcrProposals';
+import { reviewableOcrProposals, type OcrProposalHint } from './receiptOcrPresentation.mjs';
 import { FileText, ListFilter, X } from 'lucide-react';
 import { NativeSelect } from './components/ui/select';
 import { filterOcrLines, ocrLinePages } from './receiptWorkbench.mjs';
@@ -35,11 +38,18 @@ type Props = {
   onLineChosen?: (page: number) => void;
   getSelectionContext: () => Record<string, number>;
   onApplied: (field: string, value: string, context: Record<string, number>) => Promise<boolean>;
+  proposalHost?: HTMLElement | null;
+  proposalHints?: Record<string,OcrProposalHint>;
+  isMapped?: (field:string)=>boolean;
+  onCorrectField?: (field:string)=>void;
+  onOpenSource?: (field:string)=>void;
+  sourceOpen?: boolean;
 };
 export default function OcrTextPicker({
   endpoint, t, field, selectionToken, fields, companyCui,
   finance, financeReason = '', disabled,
   onBusyChange, getSelectionContext, onApplied, onLineChosen,
+  proposalHost, proposalHints, isMapped, onCorrectField, onOpenSource, sourceOpen=true,
 }: Props) {
   const [source, Source] = useState<Source | null>(null);
   const [error, ErrorText] = useState('');
@@ -91,12 +101,13 @@ export default function OcrTextPicker({
   }, [key, selectionToken]);
   // Preserve the server's value indexes even when excluding our own company's
   // CUI from the supplier choices. Never classify based on a generic CUI.
-  const choices = (line: Line) => (line.values[key] || []).map((value, index) => ({ value, index }))
+  const choicesForField = (line: Line, target: string) => (line.values[target] || []).map((value, index) => ({ value, index }))
     .filter(option => {
       const digits = option.value.replace(/\D/g, '');
-      if (classificationField) return !!companyCui && digits === companyCui;
-      return key !== 'cui' || !companyCui || digits !== companyCui;
+      if (target === 'hasCompanyCui') return !!companyCui && digits === companyCui;
+      return target !== 'cui' || !companyCui || digits !== companyCui;
     }).filter((option, i, all) => all.findIndex(other => other.value === option.value) === i);
+  const choices = (line: Line) => choicesForField(line,key);
   const allLines=source?.lines || [];
   const availablePages=ocrLinePages(allLines);
   const visible=filterOcrLines(allLines,search,pageFilter,compatibleOnly,line=>choices(line).length>0);
@@ -114,11 +125,13 @@ export default function OcrTextPicker({
     CorrectionError('');
     CorrectedValue(suggested ?? line.text);
   };
-  const apply = (line: Line, index: number, correction?: string) => {
-    const value = correction === undefined ? line.values[key]?.[index] : correction.trim();
-    if (!source || value == null || !value || locked || !reasonReady ||
-        (correction === undefined && !choices(line).some(option => option.index === index))) return;
-    const field = key;
+  // Both entry points use the same validated queue and exact source indexes.
+  // The legacy picker defaults to its current field; proposal buttons supply
+  // the explicitly named field, not a value or a guessed source.
+  const apply = (line: Line, index: number, correction?: string, field=key) => {
+    const value = correction === undefined ? line.values[field]?.[index] : correction.trim();
+    if (!source || !fields.includes(field) || value == null || !value || locked || !reasonReady ||
+        (correction === undefined && !choicesForField(line,field).some(option => option.index === index))) return;
     if (correction !== undefined) {
       const issue = correctionIssue(field, correction, companyCui);
       if (issue) {
@@ -201,7 +214,22 @@ export default function OcrTextPicker({
     onLineChosen?.(line.page);
     apply(line, index);
   };
-  return <section className="ocr-text-picker ocr-field-first ocr-source-only" data-ui-workflow="ocr-text" aria-label={t('Text extras OCR', 'Extracted OCR text')} aria-busy={busy}>
+  const proposals=reviewableOcrProposals(fields,proposalHints,allLines,choicesForField,companyCui);
+  const confirmProposal=(field:string,line:Line,index:number)=>{
+    if(locked||!reasonReady||!fields.includes(field))return;
+    if(!proposals.some(p=>p.field===field&&p.sources.some(s=>s.line===line&&s.index===index)))return;
+    onLineChosen?.(line.page);
+    apply(line,index,undefined,field);
+  };
+  return <>
+    {proposalHost&&createPortal(<>
+      <ReceiptOcrProposals t={t} proposals={proposals} mapped={isMapped||(()=>false)}
+        disabled={locked} canConfirm={reasonReady} busy={busy} onConfirm={confirmProposal}
+        onCorrect={field=>onCorrectField?.(field)} onOpenSource={field=>onOpenSource?.(field)}/>
+      {!sourceOpen&&error&&<p className="issue blocking" role="alert">{error}</p>}
+      {!sourceOpen&&(busy||feedback)&&<p className="small" role="status">{busy?t('Se salvează asocierile… Poți continua.', 'Saving mappings… You can continue.'):feedback}</p>}
+    </>,proposalHost)}
+    <section className="ocr-text-picker ocr-field-first ocr-source-only" data-ui-workflow="ocr-text" aria-label={t('Text extras OCR', 'Extracted OCR text')} aria-busy={busy}>
     <div className="ocr-source-pane">
       <div className="section-heading">
         <h3 ref={sourceHeadingRef} tabIndex={-1}><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Text OCR', 'OCR text')}</h3>
@@ -295,5 +323,5 @@ export default function OcrTextPicker({
         <div className="ocr-mapping-feedback" role="status">{busy ? t('Se salvează asocierile… Poți continua.', 'Saving mappings… You can continue.') : feedback}</div>
 
     </div>
-  </section>;
+  </section></>;
 }

@@ -243,6 +243,14 @@ export const vocabulary = {
   },
   navigationSearchAliases:{'notification-rules':['notificări','notifications']},
   tableDensity:{compact:['Tabele compacte','Compact tables'],scroll:['Tabel cu derulare','Scrollable table']},
+  receiptReview:{
+    extractedText:['Text extras','Extracted text'],
+    proposals:['Propuneri OCR de verificat','OCR proposals to review'],
+    proposalHint:['Compară cu originalul. Valorile sunt propuneri, nu sunt aplicate fără confirmare.','Compare with the original. These are proposals, not applied until confirmed.'],
+    confirm:['Confirmă','Confirm'], correct:['Corectează în câmp','Correct in field'],
+    source:['Alege sursa','Choose source'],review:['De verificat','Review'],mapped:['Asociat','Mapped'],
+    yes:['Da','Yes'],no:['Nu','No'],
+  },
   status:{
     DRAFT:['Ciornă','Draft'], MANAGER_REVIEW:['La manager','Manager review'], REJECTED:['Respins','Rejected'],
     EMPLOYEE_CORRECTION:['De corectat','Needs correction'], FINANCE_REVIEW:['La Finance','Finance review'],

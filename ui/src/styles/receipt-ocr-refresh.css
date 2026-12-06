@@ -1,0 +1,152 @@
+/* Step 4: presentation of the existing OCR editor only. The source and form
+   are in visual/DOM order, with the original before the extracted text. */
+.receipt-modal .receipt-editor-layout.receipt-ocr-refresh {
+  display:grid;
+  grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+  align-items:start;
+  gap:var(--lm-ui-space-4);
+  min-width:0;
+}
+.receipt-modal .receipt-ocr-refresh > .receipt-source-workspace {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--lm-ui-space-3);
+  min-width:0;
+  position:sticky;
+  top:12px;
+  max-height:calc(100dvh - 24px);
+  overflow:auto;
+  align-content:start;
+}
+.receipt-modal .receipt-ocr-refresh .receipt-source-workspace .receipt-original {
+  min-width:0;
+  max-width:100%;
+  max-height:none;
+  padding:var(--lm-ui-space-3);
+  overflow:visible;
+}
+.receipt-ocr-refresh .receipt-source-workspace .receipt-original .document-image-scroll {
+  max-height:clamp(180px,55dvh,720px);
+}
+.receipt-ocr-refresh .receipt-source-workspace:has(.lm-extracted-text-drawer[open]) .receipt-original .document-image-scroll {
+  max-height:clamp(140px,32dvh,420px);
+}
+.receipt-ocr-refresh .lm-extracted-text-drawer {
+  min-width:0;
+  max-width:100%;
+  border:1px solid var(--lm-border);
+  border-radius:var(--lm-panel-radius);
+  background:var(--lm-surface);
+}
+.receipt-ocr-refresh .lm-extracted-text-drawer > summary {
+  min-height:44px;
+  padding:var(--lm-ui-space-3);
+  cursor:pointer;
+  font-weight:650;
+  overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-extracted-text-drawer > summary:focus-visible,
+.receipt-ocr-refresh .lm-ocr-proposal-actions button:focus-visible {
+  outline:3px solid var(--lm-focus);
+  outline-offset:2px;
+}
+.receipt-ocr-refresh .lm-extracted-text-drawer[open] > summary {
+  border-block-end:1px solid var(--lm-border);
+}
+.receipt-ocr-refresh .receipt-source-workspace .ocr-source-only {
+  max-height:none;
+  min-width:0;
+  overflow:visible;
+}
+.receipt-ocr-refresh .receipt-source-workspace .ocr-source-only .ocr-text-lines {
+  max-height:clamp(144px,26dvh,420px);
+}
+.receipt-ocr-refresh .receipt-source-workspace .receipt-ocr-workspace {
+  padding:var(--lm-ui-space-2);
+}
+.receipt-ocr-refresh .receipt-single-form {min-width:0;max-width:100%;}
+.receipt-ocr-refresh .receipt-single-form .field-label-row {flex-wrap:wrap;}
+.receipt-ocr-refresh .receipt-single-form .ocr-scan-action {
+  min-height:44px;min-width:44px;max-width:100%;overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-ocr-proposal-host:empty {display:none;}
+.receipt-ocr-refresh .lm-ocr-proposals {
+  min-width:0;
+  padding:var(--lm-ui-space-3);
+  border:1px solid var(--lm-border);
+  border-radius:var(--lm-panel-radius);
+  background:var(--lm-surface-subtle);
+}
+.receipt-ocr-refresh .lm-ocr-proposal-list {
+  display:grid;gap:var(--lm-ui-space-2);margin:0;padding:0;list-style:none;
+}
+.receipt-ocr-refresh .lm-ocr-proposal-list > li {
+  min-width:0;
+  border-block-start:1px solid var(--lm-border);
+  padding-block:var(--lm-ui-space-2);
+}
+.receipt-ocr-refresh .lm-ocr-proposal-heading,
+.receipt-ocr-refresh .lm-ocr-proposal-actions {
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--lm-ui-space-2);
+  min-width:0;overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-ocr-proposal-heading > *,
+.receipt-ocr-refresh .lm-ocr-proposal-actions > * {
+  min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-ocr-proposal-state {
+  padding:4px 8px;border-radius:var(--lm-control-radius);
+  color:var(--lm-warning);background:var(--lm-warning-surface);
+}
+.receipt-ocr-refresh .lm-ocr-proposal-state[data-mapped="true"] {
+  color:var(--lm-brand-ink);background:var(--lm-accent-surface);
+}
+.receipt-ocr-refresh .lm-ocr-proposal-actions button {
+  min-height:44px;min-width:44px;
+}
+.receipt-ocr-refresh .receipt-source-workspace :is(.document-toolbar button,.ocr-source-controls .secondary,.ocr-line-edit,.ocr-text-line,.ocr-value-options button) {
+  min-height:44px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+/* Validation feedback remains in normal flow; sticky actions are only used
+   when there is enough space and no error/validation panel to cover fields. */
+@media(min-width:981px) and (min-height:700px) {
+  .receipt-modal .receipt-ocr-refresh .receipt-single-form .receipt-save-footer:has(.receipt-save-status[hidden]) {
+    position:sticky;bottom:0;z-index:3;
+    background:var(--lm-surface);border-block-start:1px solid var(--lm-border);
+    padding:var(--lm-ui-space-3) 0;
+  }
+  .receipt-ocr-refresh .receipt-single-form :is(input,textarea,select,button) {
+    scroll-margin-block-end:100px;
+  }
+}
+@media(min-width:1200px){
+  .receipt-ocr-refresh .receipt-single-form .form-grid,
+  .receipt-ocr-refresh .receipt-single-form .receipt-identity-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+@media(max-width:980px){
+  .receipt-modal .receipt-editor-layout.receipt-ocr-refresh {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .receipt-modal .receipt-ocr-refresh > .receipt-source-workspace {
+    position:static;max-height:none;overflow:visible;
+  }
+  .receipt-ocr-refresh .receipt-source-workspace .receipt-original .document-image-scroll {
+    max-height:42dvh;
+  }
+  .receipt-ocr-refresh .receipt-source-workspace:has(.lm-extracted-text-drawer[open]) .receipt-original .document-image-scroll {
+    max-height:42dvh;
+  }
+  .receipt-ocr-refresh .receipt-single-form .form-grid,
+  .receipt-ocr-refresh .receipt-single-form .receipt-identity-grid {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .receipt-ocr-refresh .lm-extracted-text-drawer,
+  .receipt-ocr-refresh .lm-ocr-proposal-actions button {transition:none;}
+}
+@media(forced-colors:active){
+  .receipt-ocr-refresh .lm-ocr-proposal-state {border:1px solid CanvasText;}
+}
