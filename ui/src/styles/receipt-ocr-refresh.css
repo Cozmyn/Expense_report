@@ -28,9 +28,6 @@
 .receipt-ocr-refresh .receipt-source-workspace .receipt-original .document-image-scroll {
   max-height:clamp(180px,55dvh,720px);
 }
-.receipt-ocr-refresh .receipt-source-workspace:has(.lm-extracted-text-drawer[open]) .receipt-original .document-image-scroll {
-  max-height:clamp(140px,32dvh,420px);
-}
 .receipt-ocr-refresh .lm-extracted-text-drawer {
   min-width:0;
   max-width:100%;
@@ -135,9 +132,6 @@
   .receipt-ocr-refresh .receipt-source-workspace .receipt-original .document-image-scroll {
     max-height:42dvh;
   }
-  .receipt-ocr-refresh .receipt-source-workspace:has(.lm-extracted-text-drawer[open]) .receipt-original .document-image-scroll {
-    max-height:42dvh;
-  }
   .receipt-ocr-refresh .receipt-single-form .form-grid,
   .receipt-ocr-refresh .receipt-single-form .receipt-identity-grid {
     grid-template-columns:minmax(0,1fr);
@@ -149,4 +143,81 @@
 }
 @media(forced-colors:active){
   .receipt-ocr-refresh .lm-ocr-proposal-state {border:1px solid CanvasText;}
+}
+
+/* Step 4 review: mutually exclusive, mounted source panels. Switching text
+   never reduces original-image height or resets the viewer/mapper state. */
+.receipt-ocr-refresh .lm-receipt-source-toolbar {
+  display:flex;flex-wrap:wrap;gap:var(--lm-ui-space-2);min-width:0;
+  padding:var(--lm-ui-space-2);background:var(--lm-surface);
+  border:1px solid var(--lm-border);border-radius:var(--lm-control-radius);
+}
+.receipt-ocr-refresh .lm-receipt-source-toolbar button,.lm-mobile-source-toggle {
+  min-height:44px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-source-tab {flex:1 1 104px;}
+.receipt-ocr-refresh .lm-source-tab[aria-pressed="true"] {
+  border-color:var(--lm-brand-ink);color:var(--lm-brand-ink);background:var(--lm-accent-surface);
+}
+.receipt-ocr-refresh .lm-receipt-source-panel[hidden] {display:none;}
+.receipt-ocr-refresh .receipt-source-workspace .ocr-source-only .ocr-text-lines {
+  max-height:clamp(180px,55dvh,660px);
+}
+.lm-mobile-source-toggle {display:none;}
+.receipt-ocr-refresh .lm-ocr-inline-slot:not(:empty) {display:block;flex:1 0 100%;min-width:0;max-width:100%;}
+.receipt-ocr-refresh .lm-ocr-inline-slot:empty {display:none;}
+.receipt-ocr-refresh .lm-ocr-inline-proposal {
+  display:grid;gap:var(--lm-ui-space-1);min-width:0;max-width:100%;
+  border-inline-start:2px solid var(--lm-border);padding-inline-start:var(--lm-ui-space-2);
+  overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-ocr-batch {display:grid;gap:var(--lm-ui-space-2);margin-block:var(--lm-ui-space-3);}
+.receipt-ocr-refresh .lm-ocr-batch button {
+  min-height:44px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-ocr-inline-proposal:focus-within {border-color:var(--lm-focus);}
+.receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original:not(.unified-ocr-editor) {
+  grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+}
+.receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original > .receipt-original {grid-column:1;grid-row:1;min-width:0;}
+.receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original > form {grid-column:2;grid-row:1;min-width:0;}
+.receipt-modal .receipt-manual-refresh .receipt-classification {
+  padding:var(--lm-ui-space-3);border:1px solid var(--lm-border);border-radius:var(--lm-panel-radius);
+}
+.manual-entry-workspace.lm-manual-refresh {grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);}
+.manual-entry-workspace.lm-manual-refresh > .manual-original-pane {grid-column:1;grid-row:1;}
+.manual-entry-workspace.lm-manual-refresh > .manual-entry-fields {grid-column:2;grid-row:1;}
+@media(max-width:980px) {
+  .receipt-modal .receipt-ocr-refresh > .receipt-source-workspace,
+  .receipt-modal .receipt-manual-refresh > .receipt-original,
+  .manual-entry-workspace.lm-manual-refresh > .manual-original-pane {
+    position:sticky;top:0;align-self:start;z-index:4;
+    max-height:52dvh;overflow:auto;overscroll-behavior:contain;
+    background:var(--lm-surface);padding:var(--lm-ui-space-2);
+    border:1px solid var(--lm-border);border-radius:var(--lm-control-radius);
+  }
+  .receipt-ocr-refresh .lm-receipt-source-toolbar {position:sticky;top:0;z-index:2;}
+  .receipt-ocr-refresh .lm-mobile-source-toggle,
+  .receipt-manual-refresh .lm-mobile-source-toggle,
+  .manual-entry-workspace.lm-manual-refresh .lm-mobile-source-toggle {display:inline-flex;align-items:center;justify-content:center;flex:1 1 100%;width:100%;}
+  .receipt-ocr-refresh [data-source-expanded="false"] .lm-receipt-source-panel,
+  .receipt-ocr-refresh [data-source-expanded="false"] .lm-source-tab,
+  .receipt-manual-refresh [data-source-expanded="false"] .lm-receipt-original-content,
+  .manual-entry-workspace.lm-manual-refresh [data-source-expanded="false"] .lm-manual-preview-body {display:none;}
+  .receipt-ocr-refresh [data-source-expanded="false"] {max-height:none;overflow:visible;}
+  .receipt-ocr-refresh .receipt-source-workspace .receipt-original .document-image-scroll {max-height:42dvh;}
+  .receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original:not(.unified-ocr-editor),
+  .manual-entry-workspace.lm-manual-refresh {grid-template-columns:minmax(0,1fr);}
+  .receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original > form,
+  .manual-entry-workspace.lm-manual-refresh > .manual-entry-fields {grid-column:1;grid-row:2;}
+  .receipt-ocr-refresh .receipt-single-form :is(input,textarea,select,button),
+  .receipt-manual-refresh form :is(input,textarea,select,button) {scroll-margin-block-start:56dvh;}
+  .receipt-ocr-refresh:has([data-source-expanded="false"]) .receipt-single-form :is(input,textarea,select,button),
+  .receipt-manual-refresh:has([data-source-expanded="false"]) form :is(input,textarea,select,button) {scroll-margin-block-start:100px;}
+}
+/* Very short viewports must retain space for the actual form and keyboard. */
+@media(max-width:980px) and (max-height:480px) {
+  .receipt-modal .receipt-ocr-refresh > .receipt-source-workspace,
+  .receipt-modal .receipt-manual-refresh > .receipt-original,
+  .manual-entry-workspace.lm-manual-refresh > .manual-original-pane {position:static;max-height:none;overflow:visible;}
 }

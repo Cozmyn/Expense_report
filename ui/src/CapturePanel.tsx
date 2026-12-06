@@ -1,4 +1,5 @@
 import { NativeSelect } from './components/ui/select';
+import { uiLabel } from './i18n.mjs';
 import { Button } from './components/ui/button';
 import { Upload, Receipt, ScanLine, FileText, Image, AlertCircle, Clock3, ChevronRight } from 'lucide-react';
 import { ReceiptIntakeIllustration } from './components/ui/ReceiptIntakeIllustration';
@@ -138,6 +139,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   const uploadInFlight = React.useRef(false);
   const pendingCards = React.useRef(new Map<string, HTMLDivElement>());
   const [dragActive, DragActive] = useState(false);
+  const [manualPreviewExpanded,ManualPreviewExpanded]=useState(true);
   const [selectionWarning, SelectionWarning] = useState('');
   const [batchTotal, BatchTotal] = useState(0);
   const [working, W] = useState(false),
@@ -442,7 +444,22 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         </div>
       )}
       {openingCandidate && <p role="status">{t('Se completează câmpurile din document…', 'Filling receipt fields from the document…')}</p>}
-      {manualWorkspace ? <div className="manual-entry-workspace">
+      {manualWorkspace ? <div className="manual-entry-workspace lm-manual-refresh">
+        <aside className="manual-original-pane" data-source-expanded={manualPreviewExpanded} aria-label={t('Documente justificative în previzualizare', 'Supporting document previews')}>
+          <button type="button" className="secondary lm-mobile-source-toggle" aria-expanded={manualPreviewExpanded}
+            onClick={()=>ManualPreviewExpanded(v=>!v)}>{uiLabel('receiptReview',manualPreviewExpanded?'hideOriginal':'showOriginal',t)}</button>
+          <div className="lm-manual-preview-body">
+          <label className="field"><span>{t('Document justificativ al cheltuielii', 'Expense supporting document')}</span>
+            <NativeSelect aria-label={t('Document justificativ al cheltuielii', 'Expense supporting document')}
+              disabled={!cleanManualFiles.length || busy || working} value={manualSource?.id || ''}
+              onChange={e => chooseManualSource(e.target.value)}>
+              {!cleanManualFiles.length && <option value="">{t('Încarcă și așteaptă scanarea', 'Upload and wait for scanning')}</option>}
+              {cleanManualFiles.map((f: Any) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </NativeSelect>
+          </label>
+          {manualSource && <DocumentViewer key={manualSource.id} document={manualOriginal(manualSource, report.id) as any} t={t} />}
+          </div>
+        </aside>
         <div className="manual-entry-fields">
           {!editing && <>
             <h3>{t('Documente anterioare fără OCR', 'Earlier documents without OCR')}</h3>
@@ -467,17 +484,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
               }}>{t('Elimină documentul', 'Remove document')}</button>}
           </div>)}
         </div>
-        <aside className="manual-original-pane" aria-label={t('Documente justificative în previzualizare', 'Supporting document previews')}>
-          <label className="field"><span>{t('Document justificativ al cheltuielii', 'Expense supporting document')}</span>
-            <NativeSelect aria-label={t('Document justificativ al cheltuielii', 'Expense supporting document')}
-              disabled={!cleanManualFiles.length || busy || working} value={manualSource?.id || ''}
-              onChange={e => chooseManualSource(e.target.value)}>
-              {!cleanManualFiles.length && <option value="">{t('Încarcă și așteaptă scanarea', 'Upload and wait for scanning')}</option>}
-              {cleanManualFiles.map((f: Any) => <option key={f.id} value={f.id}>{f.name}</option>)}
-            </NativeSelect>
-          </label>
-          {manualSource && <DocumentViewer key={manualSource.id} document={manualOriginal(manualSource, report.id) as any} t={t} />}
-        </aside>
+
       </div> : editor}
       {!editing && pendingFiles.length > 0 && <div className="lm-intake-status-overview" aria-label={t('Documente în lucru', 'Documents in intake')} role="group">
         {([

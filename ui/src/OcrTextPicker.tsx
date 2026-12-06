@@ -1,7 +1,8 @@
 import { Input } from './components/ui/input';
 import { createPortal } from 'react-dom';
-import { ReceiptOcrProposals } from './ReceiptOcrProposals';
-import { reviewableOcrProposals, type OcrProposalHint } from './receiptOcrPresentation.mjs';
+import { ReceiptOcrProposal, ReceiptOcrBatch } from './ReceiptOcrProposals';
+import { uiLabel } from './i18n.mjs';
+import { reviewableOcrProposals, selectBatchProposals, type OcrProposal, type OcrProposalHint } from './receiptOcrPresentation.mjs';
 import { FileText, ListFilter, X } from 'lucide-react';
 import { NativeSelect } from './components/ui/select';
 import { filterOcrLines, ocrLinePages } from './receiptWorkbench.mjs';
@@ -41,19 +42,24 @@ type Props = {
   proposalHost?: HTMLElement | null;
   proposalHints?: Record<string,OcrProposalHint>;
   isMapped?: (field:string)=>boolean;
-  onCorrectField?: (field:string)=>void;
-  onOpenSource?: (field:string)=>void;
+  proposalSlots?: Record<string,HTMLElement>;
+  proposalCurrency?: string;
+  allowBatch?: (proposal:OcrProposal)=>boolean;
+  onPreviewField?: (field:string)=>void;
   sourceOpen?: boolean;
 };
 export default function OcrTextPicker({
   endpoint, t, field, selectionToken, fields, companyCui,
   finance, financeReason = '', disabled,
   onBusyChange, getSelectionContext, onApplied, onLineChosen,
-  proposalHost, proposalHints, isMapped, onCorrectField, onOpenSource, sourceOpen=true,
+  proposalHost, proposalHints, isMapped, proposalSlots, proposalCurrency, allowBatch, onPreviewField, sourceOpen=true,
 }: Props) {
   const [source, Source] = useState<Source | null>(null);
   const [error, ErrorText] = useState('');
   const [busy, Busy] = useState(false);
+  const [batchRunning,BatchRunning]=useState(false);
+  const [batchProgress,BatchProgress]=useState<{done:number;total:number;stopped:boolean}|null>(null);
+  const batchRef=useRef<{done:number;total:number;stopped:boolean}|null>(null);
   const [chosen, Chosen] = useState<Line | null>(null);
   const [editingValue, EditingValue] = useState(false);
   const [correctedValue, CorrectedValue] = useState('');
@@ -75,7 +81,7 @@ export default function OcrTextPicker({
   const linesRef = useRef<HTMLDivElement>(null);
   const sourceHeadingRef = useRef<HTMLHeadingElement>(null);
   const key = fields.includes(field) ? field : fields[0];
-  const locked = !!disabled;
+  const locked = !!disabled || batchRunning;
   const reasonReady = !finance || financeReason.trim().length >= 3;
   const label = (id: string) => id === 'amount' ? t('Total bon', 'Receipt total')
     : id === 'hasCompanyCui' ? t('CUI companie pe bon?', 'Company VAT ID printed?') : ocrFieldLabel(id, t);
@@ -128,7 +134,7 @@ export default function OcrTextPicker({
   // Both entry points use the same validated queue and exact source indexes.
   // The legacy picker defaults to its current field; proposal buttons supply
   // the explicitly named field, not a value or a guessed source.
-  const apply = (line: Line, index: number, correction?: string, field=key) => {
+  const apply = (line: Line, index: number, correction?: string, field=key, batch?:{done:number;total:number;stopped:boolean}) => {
     const value = correction === undefined ? line.values[field]?.[index] : correction.trim();
     if (!source || !fields.includes(field) || value == null || !value || locked || !reasonReady ||
         (correction === undefined && !choicesForField(line,field).some(option => option.index === index))) return;
@@ -149,6 +155,7 @@ export default function OcrTextPicker({
       }
     }
     CorrectionError('');
+    if(!batch)BatchProgress(null);
     const context = getSelectionContext();
     const attempt = source.attemptId;
     const reason = finance ? financeReason : null;
@@ -156,7 +163,12 @@ export default function OcrTextPicker({
     pendingCount.current++;
     Busy(true); onBusyChange?.(true); ErrorText(''); Feedback('');
     queue.current = queue.current.then(async () => {
-      if (!mounted.current) return;
+      if (!mounted.current || batch?.stopped) return;
+      if(batch){
+        const current=getSelectionContext();
+        if([...new Set([...Object.keys(current),...Object.keys(context)])].some(k=>(current[k]||0)!==(context[k]||0)))
+          throw new Error(uiLabel('receiptReview','batchChanged',t));
+      }
       const latest = sourceRef.current;
       if (!latest || latest.attemptId !== attempt)
         throw new Error(t('Textul OCR s-a schimbat. Selectează din nou.', 'OCR text changed. Choose again.'));
@@ -171,6 +183,11 @@ export default function OcrTextPicker({
       Source(sourceRef.current);
       const applied = await onApplied(field, result.value, context);
       if (!mounted.current) return;
+      if(batch){
+        if(applied)batch.done++;else batch.stopped=true;
+        BatchProgress({...batch});
+        if(!applied)ErrorText(uiLabel('receiptReview','batchChanged',t));
+      }
       if (serial === interaction.current) {
         Chosen(null); EditingValue(false); CorrectedValue('');
       }
@@ -179,11 +196,13 @@ export default function OcrTextPicker({
           (result.prefixCorrected ? ' · ' + t('Prefix OCR corectat: R0 → RO', 'OCR prefix corrected: R0 → RO') : '')
         : t('Valoarea manuală a fost păstrată', 'Manual value preserved')));
     }).catch(e => {
+      if(batch){batch.stopped=true;if(mounted.current)BatchProgress({...batch});}
       if (mounted.current) ErrorText(label(field) + ': ' + (e as Error).message);
     }).finally(() => {
       pendingCount.current--;
       if (mounted.current && pendingCount.current === 0) {
         Busy(false); onBusyChange?.(false);
+        if(batchRef.current){BatchProgress({...batchRef.current});batchRef.current=null;BatchRunning(false);}
       }
     });
   };
@@ -214,21 +233,38 @@ export default function OcrTextPicker({
     onLineChosen?.(line.page);
     apply(line, index);
   };
-  const proposals=reviewableOcrProposals(fields,proposalHints,allLines,choicesForField,companyCui);
+  const proposals=reviewableOcrProposals(fields,proposalHints,allLines,choicesForField,companyCui,proposalCurrency);
+  const mapped=isMapped||(()=>false);
+  const allowed=(p:OcrProposal)=>!!proposalSlots?.[p.field]&&!!allowBatch?.(p);
+  const eligible=selectBatchProposals(proposals,mapped,allowed);
   const confirmProposal=(field:string,line:Line,index:number)=>{
     if(locked||!reasonReady||!fields.includes(field))return;
     if(!proposals.some(p=>p.field===field&&p.sources.some(s=>s.line===line&&s.index===index)))return;
     onLineChosen?.(line.page);
     apply(line,index,undefined,field);
   };
+  const confirmAll=()=>{
+    if(locked||!reasonReady||pendingCount.current||batchRef.current||!eligible.length)return;
+    const batch={done:0,total:eligible.length,stopped:false};
+    batchRef.current=batch;BatchRunning(true);BatchProgress({...batch});
+    // Exactly one explicit click authorizes this fixed list. The original
+    // serialized apply path owns every individual versioned API operation.
+    for(const p of eligible){
+      const choice=p.sources[0];
+      apply(choice.line,choice.index,undefined,p.field,batch);
+    }
+  };
   return <>
     {proposalHost&&createPortal(<>
-      <ReceiptOcrProposals t={t} proposals={proposals} mapped={isMapped||(()=>false)}
-        disabled={locked} canConfirm={reasonReady} busy={busy} onConfirm={confirmProposal}
-        onCorrect={field=>onCorrectField?.(field)} onOpenSource={field=>onOpenSource?.(field)}/>
+      <ReceiptOcrBatch t={t} proposals={proposals} eligible={eligible}
+        disabled={locked||!reasonReady} busy={busy} progress={batchProgress} onConfirm={confirmAll}/>
       {!sourceOpen&&error&&<p className="issue blocking" role="alert">{error}</p>}
       {!sourceOpen&&(busy||feedback)&&<p className="small" role="status">{busy?t('Se salvează asocierile… Poți continua.', 'Saving mappings… You can continue.'):feedback}</p>}
     </>,proposalHost)}
+    {proposals.map(p=>proposalSlots?.[p.field]?createPortal(
+      <ReceiptOcrProposal t={t} proposal={p} mapped={mapped(p.field)} batchAllowed={p.batchSafe&&allowed(p)}
+        disabled={locked} canConfirm={reasonReady} onConfirm={confirmProposal} onPreview={field=>onPreviewField?.(field)}/>,
+      proposalSlots[p.field],p.field):null)}
     <section className="ocr-text-picker ocr-field-first ocr-source-only" data-ui-workflow="ocr-text" aria-label={t('Text extras OCR', 'Extracted OCR text')} aria-busy={busy}>
     <div className="ocr-source-pane">
       <div className="section-heading">
