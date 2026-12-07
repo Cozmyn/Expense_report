@@ -1,4 +1,5 @@
 import { test, expect, request, APIRequestContext, Page } from '@playwright/test';
+import { openPage } from './navigation-contract-helpers';
 import { createHash } from 'node:crypto';
 
 async function chooseCurrency(page: Page, control: import('@playwright/test').Locator, code: string) {
@@ -765,7 +766,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   ).toBeVisible();
   const financeMenu = financePage.getByRole('button', { name: 'Deschide meniul', exact: true });
   if (await financeMenu.isVisible()) await financeMenu.click();
-  await financePage.getByRole('button', { name: 'Finance', exact: true }).click();
+  await openPage(financePage,'finance');
   await expect(financePage.getByRole('heading',{name:/Deconturi active/})).toBeVisible();
   await expect(financePage.getByRole('heading',{name:/Deconturi închise în perioadă/})).toHaveCount(0);
   await financePage.getByText('Filtre suplimentare',{exact:true}).click();
@@ -921,7 +922,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const ctx = await browser.newContext({ storageState: await fin.storageState() });
     const fp = await ctx.newPage();
     await fp.goto('/');
-    await fp.getByRole('button', { name: 'Finance', exact: true }).click();
+    await openPage(fp,'finance');
     await expect(fp.getByRole('heading', { name: 'Activități Finance',exact:true })).toBeVisible();
     await shot(fp, '06-finance-queue');
     await fp.locator('.report-link:visible').filter({ hasText: report.purpose }).first().click();
@@ -931,7 +932,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await fp.getByText('Fișierul Import — toate cele 24 de coloane', { exact: true }).click();
     await expect(fp.getByRole('cell', { name: 'TEST-GL', exact: true }).first()).toBeVisible();
     await shot(fp, '08-erp-preview');
-    await fp.getByRole('button', { name: 'Carduri și tranzacții', exact: true }).click();
+    await openPage(fp,'cards');
     await expect(
       fp.getByRole('heading', { name: 'Carduri și tranzacții', exact: true }),
     ).toBeVisible();
@@ -946,12 +947,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   const pp = await postingContext.newPage();
   await pp.goto('/');
   await expect(pp.getByRole('heading', { name: 'Privire de ansamblu', exact: true })).toBeVisible();
-  const postingNav = async (label: string) => {
-    const menu = pp.getByRole('button', { name: 'Deschide meniul', exact: true });
-    if (await menu.isVisible()) await menu.click();
-    await pp.getByRole('button', { name: label, exact: true }).click();
-  };
-  await postingNav('Situație contabilă');
+  await openPage(pp,'posting');
   await expect(pp.getByRole('heading', { name: 'Situație contabilă', exact: true })).toBeVisible();
   const batchRow = pp
     .getByRole('row')
@@ -1451,6 +1447,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await dialog.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
     await dialog.getByLabel('Data bonului / documentului',{exact:true}).fill('2026-10-15');
     await chooseCurrency(page, dialog.getByLabel('Moneda bonului',{exact:true}), 'RON');
+    // Open the actual alternative source panel before the existing assertion.
+    await dialog.locator('[data-receipt-source-tab="text"]').click();
     const textPane = dialog.getByRole('region',{name:'Text extras OCR',exact:true});
     await expect(textPane.locator('.ocr-text-line').filter({hasText:/TOTAL\s+12[.,]00/i})).toBeVisible();
     if (index < 2) {
@@ -1657,7 +1655,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await expect(originalPane).toBeVisible();
     const picture=await originalPane.boundingBox();
     const fields=await form.locator('form').boundingBox();
-    if(suffix==='chromium') expect(picture!.x).toBeGreaterThanOrEqual(fields!.x+fields!.width-2);
+    if(suffix==='chromium') expect(fields!.x).toBeGreaterThanOrEqual(picture!.x+picture!.width-2);
     else expect(picture!.y).toBeLessThan(fields!.y);
     if(index===0){
       const beforeSave=await standardClient.get('/api/reports/'+standardReport.id);
@@ -1781,12 +1779,12 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const ctx = await browser.newContext({ storageState: await admin.storageState() });
     const ap = await ctx.newPage();
     await ap.goto('/');
-    await ap.getByRole('button', { name: 'Utilizatori și acces', exact: true }).click();
+    await openPage(ap,'users');
     await expect(
       ap.getByRole('heading', { name: 'Utilizatori și acces', exact: true }),
     ).toBeVisible();
     await shot(ap, '10-users');
-    await ap.getByRole('button', { name: 'Master Data', exact: true }).click();
+    await openPage(ap,'settings');
     await expect(ap.getByRole('heading', { name: 'Master Data',exact:true })).toBeVisible();
     await shot(ap, '11-master-data');
     await ctx.close();

@@ -1,4 +1,5 @@
 import { test, expect, request, APIRequestContext } from '@playwright/test';
+import { openPage } from './navigation-contract-helpers';
 const initial = 'Valid-test-Password1!',
   changed = 'Changed-test-Password2!';
 async function csrf(c: APIRequestContext) {
@@ -34,11 +35,6 @@ async function openReport(p: any, purpose: string) {
   await expect(p.getByRole('heading', { name: 'Deconturi', exact: true })).toBeVisible();
   await p.locator('.report-link:visible').filter({ hasText: purpose }).first().click();
   await expect(p.getByRole('heading', { name: purpose, exact: true })).toBeVisible();
-}
-async function navigate(p: any, label: string) {
-  const menu = p.getByRole('button', { name: 'Deschide meniul', exact: true });
-  if (await menu.isVisible()) await menu.click();
-  await p.getByRole('button', { name: label, exact: true }).click();
 }
 test('Reversible reset, statement charges and independent Finance policy approval', async ({
   browser,
@@ -209,8 +205,8 @@ test('Reversible reset, statement charges and independent Finance policy approva
   const fp = await financeContext.newPage();
   await fp.goto('/');
   await expect(fp.getByRole('heading', { name: 'Privire de ansamblu', exact: true })).toBeVisible();
-  await navigate(fp, 'Carduri și tranzacții');
-  await fp.getByRole('link',{name:'Excepții: comisioane, adaos FX și reversări',exact:true}).click();
+  await openPage(fp,'cards');
+  await fp.getByRole('link',{name:'Excepții bancare',exact:true}).click();
   await expect(fp).toHaveURL(/\/card-exceptions$/);
   await fp
     .getByLabel('Tranzacție de clasificat', { exact: true })
@@ -268,7 +264,7 @@ test('Reversible reset, statement charges and independent Finance policy approva
   await expect(fxRow.getByText('Prima versiune acceptată.', { exact: true })).toBeVisible();
   await fp.screenshot({ path: info.outputPath('03-calculation-provenance.png'), fullPage: true });
   // Global Finance policy editors were intentionally moved out of the per-report calculation tab.
-  await navigate(fp, 'Configurare financiară');
+  await openPage(fp,'finance-settings');
   await fp.locator('.lm-directory-grid a[href="/finance-tax"]').click();
   await expect(fp).toHaveURL(/\/finance-tax$/);
   await fp.getByLabel('Companie', { exact: true }).fill('CI-' + tag);
@@ -305,7 +301,7 @@ test('Reversible reset, statement charges and independent Finance policy approva
   const reviewerContext = await browser.newContext({ storageState: await reviewer.storageState() });
   const rp = await reviewerContext.newPage();
   await openReport(rp, report.purpose);
-  await navigate(rp, 'Configurare financiară');
+  await openPage(rp,'finance-settings');
   await rp.locator('.lm-directory-grid a[href="/finance-tax"]').click();
   await expect(rp).toHaveURL(/\/finance-tax$/);
   await rp
@@ -330,7 +326,7 @@ test('Reversible reset, statement charges and independent Finance policy approva
     path: info.outputPath('05-policy-independent-approval.png'),
     fullPage: true,
   });
-  await navigate(rp, 'Configurare ERP');
+  await openPage(rp,'erp-settings');
   await expect(rp.getByRole('heading', { name: 'Configurare ERP', exact: true })).toBeVisible();
   await rp.getByRole('link',{name:'Acceptanță Finance și ERP',exact:true}).click();
   await expect(rp).toHaveURL(/\/erp-acceptance$/);

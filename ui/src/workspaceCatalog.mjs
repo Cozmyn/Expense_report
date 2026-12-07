@@ -1,4 +1,5 @@
 import { canVisit } from './routes.mjs';
+import { vocabulary } from './i18n.mjs';
 
 // Each destination corresponds to an existing operation, not a new
 // permission. Only canVisit decides who can see or enter a route.
@@ -43,6 +44,45 @@ export const administrationGroups = Object.freeze([
   {id:'communication',title:['Comunicare și sistem','Communication & system'],description:['Notificări, sănătate sistem și șabloane OCR.','Notifications, system health and OCR layouts.'],ids:['email-settings','notification-rules','jobs','ocr-templates']},
   {id:'controls',title:['Monitorizare și control','Monitoring & control'],description:['Monitorizare organizațională și audit.','Organizational monitoring and audit.'],ids:['finance-overview','audit']},
 ]);
+// Sidebar hubs reuse real routes. These are presentation groups, never
+// permission rules. A shared destination has one preferred sidebar hub,
+// but can remain linked from another authorized directory.
+const navLabel = key => vocabulary.navigation[key];
+export const financeHubGroups = Object.freeze([
+  {id:'activities',title:navLabel('finance-activities'),ids:['finance']},
+  {id:'suppliers',title:navLabel('finance-suppliers'),ids:['finance-suppliers']},
+  {id:'cards',title:navLabel('finance-cards'),ids:['cards','card-exceptions']},
+  {id:'accounting',title:navLabel('finance-accounting'),ids:['posting']},
+  {id:'status',title:navLabel('finance-status'),ids:['finance-overview','audit']},
+]);
+export const auditorHubGroups = Object.freeze([
+  {id:'status',title:navLabel('finance-status'),ids:['finance-overview','audit']},
+]);
+
+export function workspaceHub(page,roles) {
+  if(!canVisit({page},roles))return null;
+  if(financeWorkspaceIds.includes(page)){
+    if(canVisit({page:'finance'},roles))return 'finance';
+    if(canVisit({page:'administration'},roles))return 'administration';
+    if(canVisit({page:'finance-overview'},roles))return 'finance-overview';
+  }
+  if((page==='administration'||administrationGroups.some(group=>group.ids.includes(page)))&&
+     canVisit({page:'administration'},roles))return 'administration';
+  return null;
+}
+export function workspaceHubSections(hub,roles) {
+  if(!canVisit({page:hub},roles))return [];
+  const groups=hub==='finance'?financeHubGroups:
+    hub==='finance-overview'?auditorHubGroups:
+    hub==='administration'?administrationGroups.map(group=>({...group,title:navLabel('admin-'+group.id)})):[];
+  return groups.map(group=>({...group,entries:accessibleWorkspaceEntries(group.ids,roles)}))
+    .filter(group=>group.entries.length>0);
+}
+// Keep the legacy catalog labels/descriptions for search compatibility.
+export function workspaceDestinationLabel(entry) {
+  return entry.id==='card-exceptions'?navLabel('card-exceptions'):entry.label;
+}
+
 const related = [
   financeWorkspaceIds,
   ['users','employee-import','assignments','cost-centre-owners','delegations'],

@@ -1,4 +1,6 @@
 import { useResponsiveTables } from './useResponsiveTables';
+import { useTableDensity } from './useTableDensity';
+import { supportsTableDensity } from './tableDensity.mjs';
 import { NativeSelect } from './components/ui/select';
 import { Textarea } from './components/ui/textarea';
 import { VehicleSettings, PostingPreview, PostingDashboard } from './PostingPanels';
@@ -39,9 +41,8 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
 import { NotificationCenter, type InboxNotice } from './components/layout/NotificationCenter';
 import { ManagerDecisionPanel } from './components/dashboard/ManagerDecisionPanel';
-import { Breadcrumbs } from './components/layout/Breadcrumbs';
+import { Breadcrumbs, BreadcrumbTrail } from './components/layout/Breadcrumbs';
 import { AdministrationDirectory, FinanceSettingsDirectory, WorkspaceContextNav } from './components/layout/WorkspaceDirectory';
-import { workspaceParent, workspaceEntry, workspaceEntries } from './workspaceCatalog.mjs';
 import { WorkspaceArtwork } from './components/ui/WorkspaceArtwork';
 import { PageHeader } from './components/layout/PageHeader';
 import { AuthLayout } from './components/layout/AuthLayout';
@@ -110,8 +111,11 @@ import './styles/operations-workspaces-v2.css';
 import './styles/final-experience-v2.css';
 import './styles/focused-forms.css';
 import './styles/compact-tables-and-inputs.css';
+import './styles/layout-density-v3.css';
+import './styles/navigation-hubs.css';
+import './styles/receipt-ocr-refresh.css';
 import { roleLabel } from './UiLabels';
-import { eventTitle, displayDateTime, displayDate } from './i18n.mjs';
+import { eventTitle, displayDateTime, displayDate, uiLabel } from './i18n.mjs';
 import { useLanguage } from './useLanguage';
 import { money, stateText } from './ReportDisplay';
 import { approvalCounts, expenseCurrencyTotals, personalOverviewReports, canSeeFinanceOverview } from './expenseOverview.mjs';
@@ -119,7 +123,7 @@ import { Stat, ReportList } from './ReportList';
 import { DashboardCharts } from './components/dashboard/DashboardCharts';
 import type { ChartSelection } from './components/dashboard/reportChartData.mjs';
 import { WorkspaceShortcuts } from './components/dashboard/WorkspaceShortcuts';
-import { navigationMatches, workspaceShortcutIds } from './components/layout/workspaceNavigation.mjs';
+import { buildNavigation, searchNavigation, navigationActiveRoot, navigationPageLabel, navigationTrail, workspaceShortcutIds } from './components/layout/workspaceNavigation.mjs';
 import { FinanceLiveOverview } from './components/dashboard/FinanceLiveOverview';
 import { JobsPage, ReportJobs } from './BackgroundJobs';
 import { useStatusRead } from './useStatusRead';
@@ -149,6 +153,7 @@ function App() {
     [showNotices, SN] = useState(false),
     [sessionExpired, SessionExpired] = useState(false);
   useResponsiveTables(me?.id,loading,me?.changePassword);
+  const tableDensity = useTableDensity(me?.id);
   const [inboxStale, InboxStale] = useState(false);
   const [workspaceReady, WorkspaceReady] = useState(false);
   const [workspaceReadFailed, WorkspaceReadFailed] = useState(false);
@@ -279,11 +284,9 @@ function App() {
   }, [me?.id, me?.changePassword, route, page]);
   // Meaningful browser tab titles, without including personal report purpose.
   useEffect(()=>{
-    const named=workspaceEntry(routePage);
-    const titles:Record<string,[string,string]>={dashboard:['Privire de ansamblu','Overview'],reports:['Deconturi','Expense reports'],approvals:['Aprobări','Approvals'],reporting:['Raportare','Reporting'],profile:['Profilul meu','My profile'],detail:['Detalii decont','Report details'],forbidden:['Acces indisponibil','Access unavailable'],'not-found':['Pagina nu există','Page not found']};
-    const title=!me?t('Autentificare','Sign in'):me.changePassword?t('Schimbare parolă','Password change'):named?t(...named.label):titles[routePage]?t(...titles[routePage]):t('Spațiu de lucru','Workspace');
+    const title=!me?t('Autentificare','Sign in'):me.changePassword?t('Schimbare parolă','Password change'):t(...navigationPageLabel(page));
     document.title=title+' · decont';
-  },[routePage,lang,me?.id,me?.changePassword]);
+  },[routePage,page,lang,me?.id,me?.changePassword]);
   const mobileMenuOpen = useRef<HTMLButtonElement>(null);
   const mobileMenuClose = useRef<HTMLButtonElement>(null);
   const mobileMenuRestoreFocus = useRef<HTMLElement | null>(null);
@@ -647,78 +650,25 @@ function App() {
   const globalOverview = canSeeFinanceOverview(me.roles);
   const ordinaryOverview = role('Employee') && !role('Manager') && !globalOverview;
   const overviewReports = personalOverviewReports(reports, me.id, me.roles);
-  const nav = [
-    ['dashboard', LayoutDashboard, t('Privire de ansamblu', 'Overview')],
-    ['reports', Receipt, t('Deconturi', 'Expense reports')],
-    ['reporting', FileText, t('Raportare', 'Reporting')],
-    ['profile', Users, t('Profilul meu', 'My profile')],
-    ...(role('Manager') ? [['approvals', CheckCheck, t('Aprobări', 'Approvals')]] : []),
-    ...(globalOverview ? [['finance-overview', LayoutDashboard, t('Finance · Status live', 'Finance · Live status')]] : []),
-    ...(role('Finance')
-      ? [
-          ['finance', Building2, 'Finance'],
-          ['finance-suppliers', Database, t('Furnizori și conturi ERP', 'Suppliers & ERP accounts')],
-          ['posting', FileText, t('Situație contabilă', 'Accounting overview')],
-          ['cards', WalletCards, t('Carduri și tranzacții', 'Cards & transactions')],
-        ]
-      : []),
-    ...(role('Admin')
-      ? [
-          ['administration', Settings, t('Centru de administrare', 'Administration centre')],
-          ['settings', Database, t('Master Data', 'Master data')],
-          ['imports', FileUp, t('Importuri și istoric', 'Imports & history')],
-          ['users', Users, t('Utilizatori și acces', 'Users & access')],
-          ['assignments', Network, t('Structură organizațională', 'Organization structure')],
-          ['delegations', Clock, t('Delegări', 'Delegations')],
-          ['email-settings', Mail, t('E-mail și notificări', 'Email & notifications')],
-          ['finance-settings', Settings, t('Configurare financiară', 'Finance settings')],
-          ['erp-settings', FileCog, t('Configurare ERP', 'ERP settings')],
-          ['policy-settings', SlidersHorizontal, t('Politici și reguli', 'Policies & rules')],
-          ['jobs', Activity, t('Stare sistem și OCR', 'System & OCR status')],
-        ]
-      : []),
-    ...(role('Finance') || role('Admin') || role('Auditor')
-      ? [['audit', ShieldCheck, t('Jurnal de audit', 'Audit log')]]
-      : []),
-  ];
-  // Keep the complete role-filtered navigation while making task groups scannable.
-  const navGroups = [
-    {
-      title: t('Zilnic', 'Everyday tasks'),
-      ids: ['dashboard', 'reports', 'approvals', 'finance', 'finance-suppliers', 'cards'],
-    },
-    {
-      title: t('Analiză și control', 'Insights & controls'),
-      ids: ['finance-overview', 'reporting', 'posting', 'audit'],
-    },
-    {
-      title: t('Administrare', 'Administration'),
-      ids: ['administration', 'settings', 'imports', 'users', 'assignments', 'delegations'],
-    },
-    {
-      title: t('Reguli și sistem', 'Rules & system'),
-      ids: ['email-settings', 'finance-settings', 'erp-settings', 'policy-settings', 'jobs'],
-    },
-    {
-      title: t('Contul meu', 'My account'),
-      ids: ['profile'],
-    },
-  ];
-  // Search and shortcuts consume the existing role-filtered navigation;
-  // they cannot create a route or add authority. Short menus need no filter.
-  const navSearchEnabled = nav.length >= 7;
-  const isNavigationMatch = ([id, , label]: any) => !navSearchEnabled || navigationMatches(String(id), String(label), navigationQuery);
-  // Child destinations are searchable without permanently lengthening the rail.
-  const childMatches = navigationQuery.trim() ? workspaceEntries.filter(entry=>
-    entry.parent!==entry.id && canVisit({page:entry.id},me.roles) &&
-    navigationMatches(entry.id,entry.label.join(' '),navigationQuery)
-  ) : [];
-  const matchingNavigationCount = nav.filter(isNavigationMatch).length+childMatches.length;
-  const quickLinks = workspaceShortcutIds(nav.map(([id]) => String(id))).flatMap(id => {
-    const item = nav.find(([key]) => key === id);
+  const navigation = buildNavigation(me.roles);
+  const navigationIcons: Record<string, typeof LayoutDashboard> = { LayoutDashboard, Receipt, FileText, Users, CheckCheck, Building2, Database, WalletCards, Settings, FileUp, Network, Clock, Mail, FileCog, SlidersHorizontal, Activity, ShieldCheck, ArrowUpRight };
+  const navSearchEnabled = navigation.searchEnabled;
+  const searchingNavigation = navSearchEnabled && !!navigationQuery.trim();
+  const searchResults = searchingNavigation ? searchNavigation(navigation,navigationQuery) : [];
+  const visibleNavigation = searchingNavigation ? searchResults : navigation.roots;
+  const nav = visibleNavigation.map(({id,icon,label}) => [id, navigationIcons[icon], t(...label)] as const);
+  const navGroups = searchingNavigation
+    ? [{title:uiLabel('navigation','search-results',t),ids:searchResults.map(entry=>entry.id)}]
+    : navigation.groups.map(group=>({title:t(...group.title),ids:group.ids}));
+  const matchingNavigationCount = searchResults.length;
+  const activeNavigationRoot = navigationActiveRoot(page,me.roles,route.workspace);
+  const crumbs = navigationTrail(page,me.roles,route.workspace,page==='detail'?detail?.report.number:undefined);
+  // Quick access remains based on the complete authorized destination list,
+  // not the shorter rail or the currently filtered search result.
+  const quickLinks = workspaceShortcutIds(navigation.destinations).flatMap(id => {
+    const item = navigation.allEntries.find(entry=>entry.id===id);
     if (!item) return [];
-    const [, Icon, label] = item as any;
-    return [{ id, label: String(label), icon: <LayoutIcon name={id} fallback={Icon} size={22} /> }];
+    return [{id,label:t(...item.label),icon:<LayoutIcon name={id} fallback={navigationIcons[item.icon]} size={22} />}];
   });
   const noticeDestination = () => {
     // A job link must never strand Finance / Employee users in an Admin-only page.
@@ -740,9 +690,11 @@ function App() {
     SN(false);
     if (restoreFocus) inboxTrigger.current?.focus({preventScroll: true});
   };
+  const densityWorkspace = supportsTableDensity(page, me.roles);
   return (
     <AppLayout
       compactSidebar={compactSidebar}
+      tableDensity={densityWorkspace ? tableDensity.density : undefined}
       skipLabel={t('Sari la conținutul principal', 'Skip to main content')}
       footer={<LegalFooter t={t} />}
       sidebar={
@@ -784,7 +736,7 @@ function App() {
             </p>}
           </div>}
           {navGroups.map((group) => {
-            const items = nav.filter(([id]: any) => group.ids.includes(id)).filter(isNavigationMatch);
+            const items = nav.filter(([id]: any) => group.ids.includes(id));
             if (!items.length) return null;
             return (
               <div className="nav-group" key={group.title}>
@@ -794,8 +746,8 @@ function App() {
                     key={id}
                     data-nav-id={id}
                     title={text}
-                    className={workspaceParent(page) === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'active' : ''}
-                    aria-current={workspaceParent(page) === id || (page === 'detail' && id === (route.workspace === 'finance' ? 'finance' : 'reports')) ? 'page' : undefined}
+                    className={(searchingNavigation?page===id:activeNavigationRoot===id) ? 'active' : ''}
+                    aria-current={page===id?'page':!searchingNavigation&&activeNavigationRoot===id?'location':undefined}
                     onClick={() => {
                       P(id);
                       Mobile(false);
@@ -811,15 +763,7 @@ function App() {
               </div>
             );
           })}
-          {!!childMatches.length&&<div className="nav-group">
-            <span className="nav-caption">{t('Pagini dedicate','Focused pages')}</span>
-            {childMatches.map(entry=><button type="button" key={entry.id} data-nav-id={entry.id} title={t(...entry.label)}
-              className={page===entry.id?'active':''} aria-current={page===entry.id?'page':undefined}
-              onClick={()=>{P(entry.id);Mobile(false);SN(false);}}>
-              <span className="lm-nav-icon" aria-hidden="true"><LayoutIcon name={entry.id} fallback={ArrowUpRight}/></span>
-              <span className="lm-nav-label">{t(...entry.label)}</span>
-            </button>)}
-          </div>}
+
         </nav>
 
         <div className="user">
@@ -864,13 +808,7 @@ function App() {
             >
               <Menu />
             </button>
-            <span>{t('Spațiu de lucru', 'Workspace')}</span>
-            <span>/</span>
-            <strong>
-              {page === 'detail'
-                ? (route.workspace === 'finance' ? 'Finance / ' : '') + (detail?.report.number || '')
-                : ((nav.find((n) => n[0] === page)?.[2] as string) || (workspaceEntry(page) ? t(...workspaceEntry(page)!.label) : page==='workspace-unavailable'?t('Date indisponibile','Data unavailable'):page==='forbidden'?t('Acces indisponibil','Access unavailable'):page==='not-found'?t('Pagina nu există','Page not found'):''))}
-            </strong>
+            <BreadcrumbTrail items={crumbs} t={t} onNavigate={P}/>
           </Breadcrumbs>
           <div className="header-actions">
             <ThemeModeButton t={t} compact />
@@ -921,6 +859,10 @@ function App() {
           }} />
       )}
     >
+          {densityWorkspace && <div className="lm-density-controls">
+            <button type="button" className="secondary lm-table-density-toggle" aria-pressed={tableDensity.density === 'compact'}
+              onClick={tableDensity.toggle}>{uiLabel('tableDensity','compact',t)}</button>
+          </div>}
           {sessionExpired && (
             <section className="session-expired-banner" role="alert">
               <AlertCircle size={22} aria-hidden="true" />

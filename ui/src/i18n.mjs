@@ -139,6 +139,140 @@ export function eventTitle(code,t) {
   return pick(eventLabels,String(code??'').split(':')[0],t,t('Altă acțiune înregistrată','Other recorded action'));
 }
 export const vocabulary = {
+  navigation:{
+    "finance": [
+      "Finance",
+      "Finance"
+    ],
+    "administration": [
+      "Administrare",
+      "Administration"
+    ],
+    "finance-overview": [
+      "Status și audit",
+      "Status & audit"
+    ],
+    "finance-activities": [
+      "Activități",
+      "Activities"
+    ],
+    "finance-suppliers": [
+      "Furnizori",
+      "Suppliers"
+    ],
+    "finance-cards": [
+      "Carduri",
+      "Cards"
+    ],
+    "finance-accounting": [
+      "Contabilitate",
+      "Accounting"
+    ],
+    "finance-status": [
+      "Status",
+      "Status"
+    ],
+    "admin-people": [
+      "Persoane",
+      "People"
+    ],
+    "admin-configuration": [
+      "Date și reguli",
+      "Data & rules"
+    ],
+    "admin-finance": [
+      "Financiar și ERP",
+      "Finance & ERP"
+    ],
+    "admin-communication": [
+      "Sistem",
+      "System"
+    ],
+    "admin-controls": [
+      "Monitorizare și control",
+      "Monitoring & control"
+    ],
+    "card-exceptions": [
+      "Excepții bancare",
+      "Bank exceptions"
+    ],
+    "group-everyday": [
+      "Zilnic",
+      "Everyday tasks"
+    ],
+    "group-insights": [
+      "Analiză",
+      "Insights"
+    ],
+    "group-workspaces": [
+      "Spații de lucru",
+      "Workspaces"
+    ],
+    "group-account": [
+      "Contul meu",
+      "My account"
+    ],
+    "search-results": [
+      "Rezultatele căutării",
+      "Search results"
+    ],
+    "breadcrumb": [
+      "Fir de navigare",
+      "Breadcrumb"
+    ],
+    "workspace": [
+      "Spațiu de lucru",
+      "Workspace"
+    ],
+    "page-detail": [
+      "Detalii decont",
+      "Report details"
+    ],
+    "page-forbidden": [
+      "Acces indisponibil",
+      "Access unavailable"
+    ],
+    "page-not-found": [
+      "Pagina nu există",
+      "Page not found"
+    ],
+    "page-workspace-unavailable": [
+      "Date indisponibile",
+      "Data unavailable"
+    ]
+  },
+  navigationSearchAliases:{'notification-rules':['notificări','notifications']},
+  tableDensity:{compact:['Tabele compacte','Compact tables'],scroll:['Tabel cu derulare','Scrollable table']},
+  receiptReview:{
+    extractedText:['Text extras','Extracted text'],
+    proposals:['Propuneri OCR de verificat','OCR proposals to review'],
+    proposalHint:['Compară cu originalul. Valorile sunt propuneri, nu sunt aplicate fără confirmare.','Compare with the original. These are proposals, not applied until confirmed.'],
+    confirm:['Confirmă','Confirm'], reconfirm:['Confirmă din nou','Confirm again'], correct:['Corectează în câmp','Correct in field'],
+    source:['Alege sursa','Choose source'],review:['De verificat','Review'],mapped:['Asociat','Mapped'],
+    yes:['Da','Yes'],no:['Nu','No'],
+    proposedValue:['Propunere OCR','OCR proposal'],
+    individualReview:['Verifică individual','Review individually'],
+    noMatchingSource:['Alege rândul sursă sau corectează în câmp.','Choose the source row or correct the field.'],
+    batchHeading:['Verificare rapidă OCR','Quick OCR review'],
+    batchHint:['Verifică valorile lângă câmpuri. Un click confirmă doar sursele fără ambiguitate, fără a înlocui corecțiile manuale.','Review values next to their fields. One click confirms only unambiguous sources, without replacing manual corrections.'],
+    confirmAll:['Confirmă toate propunerile fără ambiguitate','Confirm all unambiguous proposals'],
+    batchProgress:['asocieri confirmate','mappings confirmed'],
+    batchStopped:['asocieri confirmate — lot oprit','mappings confirmed — batch stopped'],
+    batchChanged:['Datele au fost modificate în timpul confirmării. Verifică propunerile rămase.','Values changed during confirmation. Review the remaining proposals.'],
+    batchResult:['Rezultatul ultimului lot','Last batch result'],
+    batchStatus_pending:['În așteptare','Pending'],batchStatus_sending:['În curs','In progress'],
+    batchStatus_confirmed:['Confirmat în lot','Confirmed in batch'],
+    batchStatus_failed:['Eroare — verifică individual','Error — review individually'],
+    batchStatus_manual:['Asociere acceptată; valoare manuală păstrată','Mapping accepted; manual value preserved'],
+    batchStatus_notProcessed:['Neprocesat','Not processed'],
+    batchStatus_acceptedReview:['Asociere acceptată; verifică formularul','Mapping accepted; review the form'],
+    batchHistorical:['Acesta este rezultatul lotului, nu starea curentă a câmpurilor. Asocierile cu eroare se verifică individual. Bonul nu este salvat automat.','This is the batch result, not the current field state. Review failed mappings individually. The receipt is not saved automatically.'],
+    originalTab:['Original','Original'],
+    showOriginal:['Vezi originalul','View original'],
+    hideOriginal:['Ascunde originalul','Hide original'],
+    hideSource:['Restrânge sursa','Collapse source'],
+    inlineHint:['Verifică propunerile lângă câmpuri, confirmă-le sau corectează direct valorile.','Review proposals next to their fields, confirm them or correct values directly.'],
+  },
   status:{
     DRAFT:['Ciornă','Draft'], MANAGER_REVIEW:['La manager','Manager review'], REJECTED:['Respins','Rejected'],
     EMPLOYEE_CORRECTION:['De corectat','Needs correction'], FINANCE_REVIEW:['La Finance','Finance review'],

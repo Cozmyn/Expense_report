@@ -31,7 +31,7 @@
   height: 46px;
   flex: 0 0 46px;
   background: var(--lm-green-primary);
-  color: #fff;
+  color: var(--lm-white);
   border-radius: 14px;
 }
 .lm-brand-copy {
@@ -124,7 +124,7 @@
 }
 .lm-sidebar .nav-group button[aria-current="page"] .lm-nav-icon {
   background: var(--lm-green-primary);
-  color: #fff;
+  color: var(--lm-white);
 }
 .lm-sidebar .user {
   margin: 0;
@@ -203,14 +203,14 @@
     border-radius: 22px;
     overflow: hidden;
     background: var(--lm-green-deep);
-    color: #fff;
+    color: var(--lm-white);
     isolation: isolate;
   }
   .lm-auth-landscape { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
   .lm-auth-story-content { padding: clamp(28px, 4vw, 56px); }
-  .lm-auth-mark { display: flex; align-items: center; gap: 12px; font-size: 1.75rem; font-weight: 750; color: #fff; }
+  .lm-auth-mark { display: flex; align-items: center; gap: 12px; font-size: 1.75rem; font-weight: 750; color: var(--lm-white); }
   .lm-auth-story-label { margin-top: clamp(42px, 9vh, 100px); font-size: var(--font-ui); color: var(--lm-green-spring); font-weight: 650; }
-  .lm-auth-story-content p { max-width: 11em; font-size: clamp(2.2rem, 3.6vw, 3.6rem); line-height: 1.15; font-weight: 700; color: #fff; margin: 12px 0 0; }
+  .lm-auth-story-content p { max-width: 11em; font-size: clamp(2.2rem, 3.6vw, 3.6rem); line-height: 1.15; font-weight: 700; color: var(--lm-white); margin: 12px 0 0; }
   .lm-auth .internal-login-panel { width: min(100%, 560px); justify-self: center; padding: 34px; }
 }
 @media (min-width: 761px) and (max-width: 1099px) {

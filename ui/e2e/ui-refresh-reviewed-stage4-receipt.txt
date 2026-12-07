@@ -1,0 +1,14 @@
+# Reviewed exact visual evidence, stage 4 independent
+# Reference: 2a4cbaaffbc8373f8800f8a3644c36e7ee891abf
+# Candidate: 7bd216ff036280ee6f2e12d52ca58b5d965e0f70
+# Explicit owner approval in conversation: "aprob tot, fale verzi" (2026-12-07).
+# Push run 47818572860 / artifact 16061799094 (SHA256 ffb0dfb2b3ea60c074968f63655047ed2946f1767f107a0f85bd1f82596ac2e4).
+# PR run 47818584525 / artifact 16062206614; checkout merge 7866b6e76de337b99330935bd10d1e7894a4b8d6 has the identical tree.
+# Fixed case order: light-ro light-en dark-ro dark-en.
+# Columns: screen width group_sha256 [beforeHeight,afterHeight,changedPixels] x4.
+# SHA256 of JSON.stringify([[key,beforeSha256,afterSha256,before,after,changed],...]).
+# Only exact observed PNG pairs approved. No tolerance, retry-based acceptance or current-run approval generation.
+# All 12 pairs use the exact green step 3 candidate PNGs as reference; the mobile report-pack pointer state is explicitly reproduced.
+receipt-ocr 390 d8bcd552b3a521a040f2881db9bb2dfd6a777f8a0a37a9933421c7f508db4dfb 7760,8854,1848368 7817,8807,1832486 7760,8854,1894318 7817,8807,1877543
+receipt-ocr 1024 8539e5faf2bb51b7b9ad7eccb098b3aa7e54aa84241f270559cb579c3ad42c1b 5612,6593,2801508 5723,6609,2742938 5612,6593,2802576 5723,6609,2763821
+receipt-ocr 1440 02f58484d8ea0bdaac50fb4d192770380366522a2d3e0c62064ff7029c6f9ff5 5052,5417,3033547 5052,5412,2993678 5052,5417,3117381 5052,5412,3101275

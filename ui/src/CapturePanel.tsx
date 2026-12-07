@@ -1,4 +1,5 @@
 import { NativeSelect } from './components/ui/select';
+import { uiLabel } from './i18n.mjs';
 import { Button } from './components/ui/button';
 import { Upload, Receipt, ScanLine, FileText, Image, AlertCircle, Clock3, ChevronRight } from 'lucide-react';
 import { ReceiptIntakeIllustration } from './components/ui/ReceiptIntakeIllustration';
@@ -10,6 +11,7 @@ import CountedReceiptIntake from './CountedReceiptIntake';
 import OcrProcessingProgress from './OcrProcessingProgress';
 import DocumentViewer from './DocumentViewer';
 import React, { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { api, upload as transfer } from './api';
 import { newReceipt } from './ReceiptModal';
 import { ocrReceiptCui } from './ocrCorrection.mjs';
@@ -138,6 +140,8 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
   const uploadInFlight = React.useRef(false);
   const pendingCards = React.useRef(new Map<string, HTMLDivElement>());
   const [dragActive, DragActive] = useState(false);
+  const [manualPreviewExpanded,ManualPreviewExpanded]=useState(true);
+  const manualPreviewRef=React.useRef<HTMLElement>(null);
   const [selectionWarning, SelectionWarning] = useState('');
   const [batchTotal, BatchTotal] = useState(0);
   const [working, W] = useState(false),
@@ -334,6 +338,26 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
     }
   };
   if (compactFinance && editing) return <section data-ui-workflow="capture" className="capture-panel finance-focused-receipt" ref={sectionRef}>{editor}</section>;
+  const manualPreviewBody=<>
+          <label className="field"><span>{t('Document justificativ al cheltuielii', 'Expense supporting document')}</span>
+            <NativeSelect aria-label={t('Document justificativ al cheltuielii', 'Expense supporting document')}
+              disabled={!cleanManualFiles.length || busy || working} value={manualSource?.id || ''}
+              onChange={e => chooseManualSource(e.target.value)}>
+              {!cleanManualFiles.length && <option value="">{t('Încarcă și așteaptă scanarea', 'Upload and wait for scanning')}</option>}
+              {cleanManualFiles.map((f: Any) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </NativeSelect>
+          </label>
+          {manualSource && <DocumentViewer key={manualSource.id} document={manualOriginal(manualSource, report.id) as any} t={t} />}
+  </>;
+  // Keep the preview keyed across its position change and the body mounted across edit mode changes.
+  // Only a new document ID should reset the existing DocumentViewer state.
+  const manualPreview=<aside key="manual-preview" className="manual-original-pane" ref={editing?manualPreviewRef:undefined}
+    tabIndex={editing?-1:undefined} data-source-expanded={editing?manualPreviewExpanded:undefined}
+    aria-label={t('Documente justificative în previzualizare', 'Supporting document previews')}>
+    {editing&&<button type="button" className="secondary lm-mobile-source-toggle" aria-expanded={manualPreviewExpanded}
+        onClick={()=>ManualPreviewExpanded(v=>!v)}>{uiLabel('receiptReview',manualPreviewExpanded?'hideOriginal':'showOriginal',t)}</button>}
+    <div className="lm-manual-preview-body" style={editing?undefined:{display:'contents'}}>{manualPreviewBody}</div>
+  </aside>;
   return (
     <section data-ui-workflow="capture" className="panel capture-panel" ref={sectionRef} tabIndex={-1}
       aria-label={t('Documente și bonuri', 'Documents & receipts')}>
@@ -442,8 +466,14 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
         </div>
       )}
       {openingCandidate && <p role="status">{t('Se completează câmpurile din document…', 'Filling receipt fields from the document…')}</p>}
-      {manualWorkspace ? <div className="manual-entry-workspace">
-        <div className="manual-entry-fields">
+      {manualWorkspace ? <div className={'manual-entry-workspace'+(editing?' lm-manual-refresh':'')}>
+        {editing&&manualPreview}
+        <div key="manual-fields" className="manual-entry-fields">
+          {editing&&<div className="lm-mobile-form-source"><button type="button" className="secondary" onClick={()=>{
+            flushSync(()=>ManualPreviewExpanded(true));
+            manualPreviewRef.current?.focus({preventScroll:true});
+            manualPreviewRef.current?.scrollIntoView({block:'start',behavior:'instant'});
+          }}>{uiLabel('receiptReview','showOriginal',t)}</button></div>}
           {!editing && <>
             <h3>{t('Documente anterioare fără OCR', 'Earlier documents without OCR')}</h3>
             <p>{t('Poți continua completarea cheltuielilor din documentele deja încărcate. Documentele noi folosesc întotdeauna OCR.', 'You can finish entering expenses from documents already uploaded. New documents always use OCR.')}</p>
@@ -467,17 +497,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
               }}>{t('Elimină documentul', 'Remove document')}</button>}
           </div>)}
         </div>
-        <aside className="manual-original-pane" aria-label={t('Documente justificative în previzualizare', 'Supporting document previews')}>
-          <label className="field"><span>{t('Document justificativ al cheltuielii', 'Expense supporting document')}</span>
-            <NativeSelect aria-label={t('Document justificativ al cheltuielii', 'Expense supporting document')}
-              disabled={!cleanManualFiles.length || busy || working} value={manualSource?.id || ''}
-              onChange={e => chooseManualSource(e.target.value)}>
-              {!cleanManualFiles.length && <option value="">{t('Încarcă și așteaptă scanarea', 'Upload and wait for scanning')}</option>}
-              {cleanManualFiles.map((f: Any) => <option key={f.id} value={f.id}>{f.name}</option>)}
-            </NativeSelect>
-          </label>
-          {manualSource && <DocumentViewer key={manualSource.id} document={manualOriginal(manualSource, report.id) as any} t={t} />}
-        </aside>
+        {!editing&&manualPreview}
       </div> : editor}
       {!editing && pendingFiles.length > 0 && <div className="lm-intake-status-overview" aria-label={t('Documente în lucru', 'Documents in intake')} role="group">
         {([

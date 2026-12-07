@@ -1,4 +1,5 @@
 import { expect,test } from '@playwright/test';
+import { openPage } from './navigation-contract-helpers';
 
 test('Finance payment and ERP controls and manual master administration are equivalent in both languages',async({page})=>{
   const id='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -110,6 +111,6 @@ test('Administration pages and sidebar are restricted to Admin, including direct
   await page.getByRole('navigation',{name:'Navigare în spațiul de lucru',exact:true}).getByRole('link',{name:'Reguli de notificare',exact:true}).click();
   await expect(page).toHaveURL(/\/notification-rules$/);
   await expect(page.getByRole('heading',{name:'Reguli de notificare',exact:true})).toBeVisible();
-  for(const path of roots)await expect(page.locator('[data-nav-id="'+path+'"]')).toHaveCount(1);
+  for(const path of roots)await openPage(page,path);
   await expect(page.locator('[data-nav-id="finance"]')).toHaveCount(0);
 });
