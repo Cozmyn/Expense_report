@@ -17,7 +17,7 @@ const runtime = [...sourceFiles(join(ui, 'src')), ...sourceFiles(join(ui, 'publi
 const css = read('src/styles/tokens.css');
 const definitions = new Map([...css.matchAll(/^\s*(--lm-compat-color-[0-9a-f]+):\s*(#[0-9a-f]+);\s*$/gmi)]
   .map(([,name,value]) => [name, value.toLowerCase()]));
-const retired = new Set(mapping.compatibilityTokens.filter(token => token.declarationStatus === 'retired-in-lot-3').map(token => token.token));
+const retired = new Set(mapping.compatibilityTokens.filter(token => ['retired-in-lot-3','retired-in-5a-candidate'].includes(token.declarationStatus)).map(token => token.token));
 
 test('Step 5A preserves the full historical inventory and every retired token mapping', () => {
   const historical = Object.values(inventory.colors).filter(entry => entry.token.startsWith('--lm-compat-color-'));
@@ -54,4 +54,45 @@ test('Step 5A retired compatibility properties have no runtime consumers', () =>
   }
   assert.equal(compatReferences, mapping.summary.remainingCompatReferences);
   assert.equal(legacyReferences, mapping.summary.remainingLegacyReferences);
+});
+
+test('Step 5A complete candidate has no compatibility or legacy declarations or consumers in runtime', () => {
+  assert.equal(retired.size, 261);
+  assert.equal(definitions.size, 0);
+  assert.equal(mapping.summary.remainingCompatReferences, 0);
+  assert.equal(mapping.summary.remainingLegacyReferences, 0);
+  for (const file of runtime) assert.doesNotMatch(file.text, /--lm-(?:compat-color|legacy)-/, file.path);
+  assert.equal(mapping.lot4.replacements.length, 281);
+  assert.equal(mapping.lot4.retiredCompatibilityDeclarations.length, 239);
+  assert.equal(mapping.lot4.retiredLegacyDeclarations.length, 17);
+  for (const replacement of mapping.lot4.replacements) {
+    assert.ok(replacement.reason.trim(), replacement.selector);
+    assert.ok(replacement.role.startsWith('--lm-'), replacement.selector);
+    assert.doesNotMatch(replacement.role, /compat-color|legacy/);
+    assert.match(replacement.newLight, /^#[0-9a-f]{6}$/i);
+    assert.match(replacement.newDark, /^#[0-9a-f]{6}$/i);
+  }
+});
+test('Step 5A semantic token contrast meets the explicitly enumerated pairs in light and dark', () => {
+  const declarations = block => Object.fromEntries([...block.matchAll(/(--lm-[\w-]+):\s*([^;]+);/g)].map(([,name,value]) => [name,value.trim()]));
+  const light = declarations(css.match(/:root\s*\{([\s\S]*?)\}/)[1]);
+  const dark = {...light,...declarations(css.match(/:root\[data-theme="dark"\]\s*\{([\s\S]*?)\}/)[1])};
+  function value(name,theme,seen=new Set()) {
+    assert.ok(!seen.has(name), 'Cyclic token '+name);seen.add(name);
+    const raw=theme[name];assert.ok(raw,'Missing token '+name);
+    const alias=raw.match(/^var\((--lm-[\w-]+)\)$/);
+    return alias?value(alias[1],theme,seen):raw;
+  }
+  function luminance(hex) {
+    assert.match(hex,/^#[0-9a-f]{6}$/i);
+    return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)
+      .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+      .reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+  }
+  const pairs=[["--lm-text","--lm-canvas",4.5],["--lm-text","--lm-surface",4.5],["--lm-text","--lm-surface-subtle",4.5],["--lm-text","--lm-accent-surface",4.5],["--lm-text","--lm-success-surface",4.5],["--lm-text","--lm-warning-surface",4.5],["--lm-text","--lm-danger-surface",4.5],["--lm-text","--lm-info-surface",4.5],["--lm-text","--lm-review-surface",4.5],["--lm-muted","--lm-canvas",4.5],["--lm-muted","--lm-surface",4.5],["--lm-muted","--lm-surface-subtle",4.5],["--lm-muted","--lm-accent-surface",4.5],["--lm-muted","--lm-success-surface",4.5],["--lm-muted","--lm-warning-surface",4.5],["--lm-muted","--lm-danger-surface",4.5],["--lm-muted","--lm-info-surface",4.5],["--lm-muted","--lm-review-surface",4.5],["--lm-brand-ink","--lm-canvas",4.5],["--lm-brand-ink","--lm-surface",4.5],["--lm-brand-ink","--lm-surface-subtle",4.5],["--lm-brand-ink","--lm-accent-surface",4.5],["--lm-brand-ink","--lm-success-surface",4.5],["--lm-brand-ink","--lm-warning-surface",4.5],["--lm-brand-ink","--lm-danger-surface",4.5],["--lm-brand-ink","--lm-info-surface",4.5],["--lm-brand-ink","--lm-review-surface",4.5],["--lm-success","--lm-success-surface",4.5],["--lm-warning","--lm-warning-surface",4.5],["--lm-danger","--lm-danger-surface",4.5],["--lm-info","--lm-info-surface",4.5],["--lm-review","--lm-review-surface",4.5],["--lm-control-border","--lm-canvas",3],["--lm-control-border","--lm-surface",3],["--lm-control-border","--lm-surface-subtle",3],["--lm-control-border","--lm-accent-surface",3],["--lm-focus","--lm-canvas",3],["--lm-focus","--lm-surface",3],["--lm-focus","--lm-surface-subtle",3],["--lm-focus","--lm-accent-surface",3],["--lm-primary-foreground","--lm-primary",4.5],["--lm-primary-foreground","--lm-primary-hover",4.5],["--lm-auth-story-text","--lm-auth-story-surface",4.5],["--lm-auth-story-muted","--lm-auth-story-surface",4.5],["--lm-auth-mark-ink","--lm-auth-mark-surface",4.5],["--lm-print-text","--lm-white",4.5]];
+  for(const [mode,theme] of Object.entries({light,dark}))for(const [fg,bg,min] of pairs){
+    const a=luminance(value(fg,theme)),b=luminance(value(bg,theme));
+    const ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    assert.ok(ratio>=min,mode+' '+fg+' / '+bg+': '+ratio.toFixed(3)+' < '+min);
+  }
 });

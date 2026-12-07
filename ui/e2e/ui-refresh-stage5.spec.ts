@@ -78,6 +78,20 @@ for(const item of cases){
       const a=await captureVisual(browser,builds.before,item.id,width,theme,language,beforePath,item.scenario,options);
       const b=await captureVisual(browser,builds.after,item.id,width,theme,language,afterPath,item.scenario,options);
       const diff=await comparePixels(browser,a.buffer,b.buffer);
+      // Independent A/A and B/B for the previously unstable mobile preview.
+      // Keep the original comparison; repeats never replace a failed PNG.
+      if(item.id==='finance-preview'&&width===390){
+        for(const [side,dist,first] of [
+          ['reference',builds.before,a],['candidate',builds.after,b],
+        ] as const){
+          const again=await captureVisual(browser,dist,item.id,width,theme,language,info.outputPath(key+'-'+side+'-control.png'),item.scenario,options);
+          const repeat=await comparePixels(browser,first.buffer,again.buffer);
+          expect(again.path,key+' '+side+' repeat route').toBe(first.path);
+          expect(again.calls,key+' '+side+' repeat API calls').toEqual(first.calls);
+          expect.soft(repeat.before,key+' '+side+' repeat dimensions').toEqual(repeat.after);
+          expect.soft(repeat.changed,key+' '+side+' independently rendered zero pixels').toBe(0);
+        }
+      }
       const beforeSha256=digest(a.buffer),afterSha256=digest(b.buffer);
       // Independently render both. Only if the actual PNG bytes are identical
       // retain one shared PNG to avoid duplicating exact evidence in CI.

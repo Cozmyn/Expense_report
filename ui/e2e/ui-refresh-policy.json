@@ -94,6 +94,7 @@
     "referenceCommit": "82d3a9f31d53cf3c4e38032be389a727267ec2b1",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
+      "ui/DESIGN-TOKENS.md",
       "ui/UI-REFRESH-STEP2.md",
       "ui/UI-REFRESH-STEP3-PREP.md",
       "ui/UI-REFRESH-STEP3.md",
@@ -230,6 +231,7 @@
     "referenceCommit": "2a4cbaaffbc8373f8800f8a3644c36e7ee891abf",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
+      "ui/DESIGN-TOKENS.md",
       "ui/UI-REFRESH-STEP4.md",
       "ui/UI-REFRESH-STEP5.md",
       "ui/design-token-map-step5a.json",
@@ -300,12 +302,15 @@
   "stage5Candidate": {
     "referenceCommit": "2f5d71b61b32fb68c723004ed20d645f5ce582df",
     "sourceAcceptedCommit": "dde34fcb5b89a7d489e87b6dc7c1efc1e3cfcde4",
-    "phase": "5A-lot-3-retire-unused-definitions",
+    "phase": "5A-complete-palette-candidate-pending-exact-review",
     "allowedChanges": [
+      "ui/CHANGELOG-UI.md",
+      "ui/DESIGN-TOKENS.md",
       "ui/UI-REFRESH-STEP5.md",
       "ui/design-token-map-step5a.json",
       "ui/e2e/ui-refresh-policy.json",
       "ui/e2e/ui-refresh-stage5.spec.ts",
+      "ui/e2e/ui-refresh-visual.mjs",
       "ui/src/style.css",
       "ui/src/styles/compact-tables-and-inputs.css",
       "ui/src/styles/legal.css",
@@ -315,6 +320,6 @@
     ],
     "approvedVisualChanges": {},
     "maxBundleGrowthPercent": 10,
-    "activation": "Independent strict zero-RGBA baseline at accepted main. Historical visual tests, manifests, references and inherited assertions remain active and unchanged. Color unifications require separate explicit per-case review; never accept them through this pure-refactor gate."
+    "activation": "Complete intentional palette candidate. Keep independent strict zero-RGBA comparisons and every historical assertion/manifest unchanged pending actual screenshot review. No visual exception until reviewed exact evidence; pure refactors remain zero pixels."
   }
 }

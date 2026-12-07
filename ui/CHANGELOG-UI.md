@@ -40,3 +40,8 @@
 - Original în stânga, formular unic în dreapta, clasificare/categorie înaintea sumelor; text extras extensibil, propuneri confirmate explicit prin asocierea OCR existentă. Porțile de regresie și revalidarea dependențelor rămân obligatorii. Fără merge automat.
 
 - Revizuire Step 4: confirmare în lot a surselor unice, egalitate exactă tolerantă, propuneri lângă câmp, panouri sursă alternative și acces mobil persistent, layout manual; rezultatele reale rămân de validat.
+
+## Pasul 5A — consolidare semantică (candidat, 07.12.2026)
+- Finalizat codul candidatului cromatic: 281 expresii migrate, zero utilizări și declarații compat/legacy în runtime; toate 261 mapările, declarațiile istorice și inventarul păstrate până la review. Reclasificate etichete și text neutru separat de succes; statusurile și focusul au roluri specifice.
+- Corectată instabilitatea pointerului în captura Finance preview mobil, cu două randări independente de control și aserțiuni exacte.
+- Adăugate verificări de inventar/runtime și 92 perechi de contrast light/dark. Nicio modificare de logică, layout, API ori date; culorile intenționate necesită review, CI complet și baseline acceptat înaintea 5B.
