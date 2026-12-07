@@ -349,14 +349,14 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
           </label>
           {manualSource && <DocumentViewer key={manualSource.id} document={manualOriginal(manualSource, report.id) as any} t={t} />}
   </>;
-  const manualPreview=<aside className="manual-original-pane" ref={editing?manualPreviewRef:undefined}
+  // Keep the preview keyed across its position change and the body mounted across edit mode changes.
+  // Only a new document ID should reset the existing DocumentViewer state.
+  const manualPreview=<aside key="manual-preview" className="manual-original-pane" ref={editing?manualPreviewRef:undefined}
     tabIndex={editing?-1:undefined} data-source-expanded={editing?manualPreviewExpanded:undefined}
     aria-label={t('Documente justificative în previzualizare', 'Supporting document previews')}>
-    {editing?<>
-      <button type="button" className="secondary lm-mobile-source-toggle" aria-expanded={manualPreviewExpanded}
-        onClick={()=>ManualPreviewExpanded(v=>!v)}>{uiLabel('receiptReview',manualPreviewExpanded?'hideOriginal':'showOriginal',t)}</button>
-      <div className="lm-manual-preview-body">{manualPreviewBody}</div>
-    </>:manualPreviewBody}
+    {editing&&<button type="button" className="secondary lm-mobile-source-toggle" aria-expanded={manualPreviewExpanded}
+        onClick={()=>ManualPreviewExpanded(v=>!v)}>{uiLabel('receiptReview',manualPreviewExpanded?'hideOriginal':'showOriginal',t)}</button>}
+    <div className="lm-manual-preview-body" style={editing?undefined:{display:'contents'}}>{manualPreviewBody}</div>
   </aside>;
   return (
     <section data-ui-workflow="capture" className="panel capture-panel" ref={sectionRef} tabIndex={-1}
@@ -468,7 +468,7 @@ export default function CapturePanel({ report, t, run, refresh, reason, edit, ed
       {openingCandidate && <p role="status">{t('Se completează câmpurile din document…', 'Filling receipt fields from the document…')}</p>}
       {manualWorkspace ? <div className={'manual-entry-workspace'+(editing?' lm-manual-refresh':'')}>
         {editing&&manualPreview}
-        <div className="manual-entry-fields">
+        <div key="manual-fields" className="manual-entry-fields">
           {editing&&<div className="lm-mobile-form-source"><button type="button" className="secondary" onClick={()=>{
             flushSync(()=>ManualPreviewExpanded(true));
             manualPreviewRef.current?.focus({preventScroll:true});
