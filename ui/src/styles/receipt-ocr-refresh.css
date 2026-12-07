@@ -295,3 +295,12 @@
     position:static;bottom:auto;z-index:auto;
   }
 }
+
+/* Both source panes share the second row, so the controls are always first.
+   The inherited mobile .receipt-original grid-row:1 predates the toolbar. */
+.receipt-ocr-refresh > .receipt-source-workspace > .lm-receipt-source-toolbar {
+  grid-column:1;grid-row:1;
+}
+.receipt-ocr-refresh > .receipt-source-workspace > .lm-receipt-source-panel {
+  grid-column:1;grid-row:2;min-width:0;
+}

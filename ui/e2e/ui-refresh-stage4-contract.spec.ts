@@ -184,6 +184,21 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
       const source=editor.locator('form .lm-mobile-form-source');
       const returnButton=source.getByRole('button',{name:tr('Vezi originalul','View original'),exact:true});
       const original=editor.locator('.receipt-original img');
+      const toolbar=editor.locator('.lm-receipt-source-toolbar');
+      const sourceOrder=async (selector:string)=>{
+        await expect(toolbar).toBeVisible();
+        await expect(editor.locator('.lm-receipt-source-panel:visible')).toHaveCount(1);
+        await expect(editor.locator(selector)).toBeVisible();
+        const order=await toolbar.evaluate((node,selector)=>{
+          const panel=node.parentElement!.querySelector<HTMLElement>(selector)!;
+          const controls=node.getBoundingClientRect(),content=panel.getBoundingClientRect();
+          return {domBefore:!!(node.compareDocumentPosition(panel)&Node.DOCUMENT_POSITION_FOLLOWING),
+            toolbarBottom:controls.bottom,panelTop:content.top,gap:content.top-controls.bottom};
+        },selector);
+        expect.soft(order.domBefore).toBe(true);
+        expect.soft(order.gap,JSON.stringify({width,language,theme,selector,order})).toBeGreaterThanOrEqual(0);
+        return order;
+      };
       const fields=[
         editor.getByLabel(tr('CUI furnizor','Supplier VAT ID'),{exact:true}),
         editor.getByLabel(tr('Data bonului / documentului','Receipt / document date'),{exact:true}),
@@ -197,6 +212,7 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
         await page.setViewportSize({width,height:size.height});
         await page.evaluate(font=>{document.documentElement.style.fontSize=font+'%';},size.font);
         await expect(returnButton).toBeVisible();
+        const originalOrder=await sourceOrder('.receipt-original.lm-receipt-source-panel');
         const layout=await page.evaluate(()=>{
           const root=document.documentElement;
           const bar=document.querySelector<HTMLElement>('.lm-mobile-form-source')!;
@@ -225,7 +241,7 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
           expect.soft(measured.reachable,JSON.stringify({width,size,index,measured})).toBe(true);
           expect.soft(measured.sourceCovers).toBe(false);
         }
-        geometry.push({width,...size,layout,checks});
+        geometry.push({width,...size,layout,checks,originalOrder});
         writeFileSync(info.outputPath('stage4-mobile-access-results.json'),JSON.stringify({language,theme,geometry},null,2));
         await page.screenshot({path:info.outputPath('access-'+width+'-'+size.height+'-'+size.font+'.png'),animations:'disabled',caret:'hide'});
       }
@@ -241,6 +257,24 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
       await expect(original).toBeVisible();
       await editor.locator('.receipt-original').getByRole('button',{name:tr('Înapoi la câmpuri','Back to fields'),exact:true}).click();
       await expect(amount).toBeFocused();
+      // Keep the existing round trip intact. Independently reopen the source
+      // and assert both tabs precede the active panel in DOM and visual order.
+      await returnButton.click();
+      await expect(original).toBeVisible();
+      const originalOrder=await sourceOrder('.receipt-original.lm-receipt-source-panel');
+      await toolbar.locator('[data-receipt-source-tab="text"]').click();
+      await expect(original).toBeHidden();
+      const textOrder=await sourceOrder('.lm-extracted-text-drawer');
+      await expect(editor.locator('.ocr-text-line').first()).toBeVisible();
+      await toolbar.scrollIntoViewIfNeeded();
+      await page.screenshot({path:info.outputPath('source-text-order-'+width+'.png'),animations:'disabled',caret:'hide'});
+      await toolbar.locator('[data-receipt-source-tab="original"]').click();
+      await expect(original).toBeVisible();
+      await expect(drawer).toBeHidden();
+      const restoredOrder=await sourceOrder('.receipt-original.lm-receipt-source-panel');
+      writeFileSync(info.outputPath('stage4-source-order-results.json'),JSON.stringify({
+        width,language,theme,originalOrder,textOrder,restoredOrder
+      },null,2));
       expect(selections).toEqual([]);expect(saves).toEqual([]);
       expect(unexpected).toEqual([]);expect(errors).toEqual([]);
       return {path:new URL(page.url()).pathname,controls:null,clicks:[],selections,saves,journal,geometry};
