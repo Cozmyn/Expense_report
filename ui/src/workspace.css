@@ -685,16 +685,16 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 @media(max-width:650px){.finance-payment-row{flex-direction:column}.finance-payment-row .actions{justify-content:flex-start}.finance-payment-tabs button{flex:1 1 125px}}
 
 /* Focused operational screens: no decorative controls, colour always paired with text. */
-.workflow-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:8px;background:var(--lm-legacy-subtle,var(--lm-compat-color-eef2f6));color:var(--lm-primary,var(--lm-compat-color-1e5266))}
+.workflow-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:8px;background:var(--lm-legacy-subtle,var(--lm-compat-color-eef2f6));color:var(--lm-primary)}
 .finance-tab-label{display:flex;align-items:center;gap:7px;min-width:0;white-space:normal}
-.finance-focus-tab[data-worklist="review"] .workflow-icon,.finance-focus-tab[data-worklist="waiting"] .workflow-icon{background:var(--lm-warning-surface,var(--lm-compat-color-fff3d4));color:var(--lm-warning,var(--lm-compat-color-854d0e))}
-.finance-focus-tab[data-worklist="payment"] .workflow-icon,.finance-focus-tab[data-worklist="finish"] .workflow-icon{background:var(--lm-success-surface,var(--lm-compat-color-e2f5eb));color:var(--lm-success,var(--lm-compat-color-166534))}
+.finance-focus-tab[data-worklist="review"] .workflow-icon,.finance-focus-tab[data-worklist="waiting"] .workflow-icon{background:var(--lm-warning-surface);color:var(--lm-warning)}
+.finance-focus-tab[data-worklist="payment"] .workflow-icon,.finance-focus-tab[data-worklist="finish"] .workflow-icon{background:var(--lm-success-surface);color:var(--lm-success)}
 .finance-focus-tab.is-current{outline-color:var(--lm-primary,currentColor)}
 .finance-payment-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:normal}
 .finance-payment-status,.user-activity{display:inline-flex;align-items:center;width:fit-content;max-width:100%;padding:3px 8px;border-radius:6px;background:var(--lm-legacy-subtle,var(--lm-compat-color-eef2f6));color:var(--text);font-size:var(--font-secondary,14px);font-weight:600;white-space:normal}
-.finance-payment-status[data-state="Paid"],.finance-payment-status[data-state="ExternalPaid"],.finance-payment-status[data-state="Released"],.user-activity[data-active="true"]{background:var(--lm-success-surface,var(--lm-compat-color-e2f5eb));color:var(--lm-success,var(--lm-compat-color-166534))}
-.finance-payment-status[data-state="Rejected"],.finance-payment-status[data-state="RetryRequested"],.finance-payment-status[data-state="Prepared"]{background:var(--lm-warning-surface,var(--lm-compat-color-fff3d4));color:var(--lm-warning,var(--lm-compat-color-854d0e))}
-.finance-payment-status[data-state="Exported"],.finance-payment-status[data-state="Submitted"]{background:var(--lm-legacy-subtle,var(--lm-compat-color-eef2f6));color:var(--lm-primary,var(--lm-compat-color-1e5266))}
+.finance-payment-status[data-state="Paid"],.finance-payment-status[data-state="ExternalPaid"],.finance-payment-status[data-state="Released"],.user-activity[data-active="true"]{background:var(--lm-success-surface);color:var(--lm-success)}
+.finance-payment-status[data-state="Rejected"],.finance-payment-status[data-state="RetryRequested"],.finance-payment-status[data-state="Prepared"]{background:var(--lm-warning-surface);color:var(--lm-warning)}
+.finance-payment-status[data-state="Exported"],.finance-payment-status[data-state="Submitted"]{background:var(--lm-legacy-subtle,var(--lm-compat-color-eef2f6));color:var(--lm-primary)}
 .workflow-next-card{padding:14px;border:1px solid var(--border);border-radius:8px;display:grid;gap:8px;margin:10px 0}
 .workflow-next-card>button{justify-self:start}
 .workflow-next-card p{margin:0}
@@ -707,10 +707,10 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 .import-progress{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 16px}
 .import-progress li{display:flex;align-items:center;gap:7px;padding:8px;border:1px solid var(--border);border-radius:8px;min-width:0;font-size:var(--font-secondary,14px)}
 .import-progress li[data-progress="current"]{border-color:var(--lm-primary);font-weight:700}
-.import-progress li[data-progress="done"] .workflow-icon,.import-count[data-tone="success"]{background:var(--lm-success-surface,var(--lm-compat-color-e2f5eb));color:var(--lm-success,var(--lm-compat-color-166534))}
+.import-progress li[data-progress="done"] .workflow-icon,.import-count[data-tone="success"]{background:var(--lm-success-surface);color:var(--lm-success)}
 .import-count{padding:12px;border:1px solid var(--border);border-radius:8px;margin:0}
 .import-count strong{font-size:1.35rem}
-.import-count[data-tone="danger"]{background:var(--lm-danger-surface,var(--lm-compat-color-fee2e2));color:var(--lm-danger,var(--lm-compat-color-991b1b))}
+.import-count[data-tone="danger"]{background:var(--lm-danger-surface);color:var(--lm-danger)}
 .admin-users-layout:not(.has-editor){grid-template-columns:minmax(0,1fr)}
 .admin-users-layout.has-editor{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
 .admin-users-list{border:0;padding:0}
@@ -726,15 +726,15 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 /* Bank statement coverage: desktop ledger, accessible status cues and mobile scroll. */
 .statement-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin:12px 0}
 .statement-kpis .import-count{display:grid;gap:4px;align-content:start}
-.statement-kpis .import-count[data-tone="warning"]{background:var(--lm-warning-surface,var(--lm-compat-color-fff3d4));color:var(--lm-warning,var(--lm-compat-color-854d0e))}
+.statement-kpis .import-count[data-tone="warning"]{background:var(--lm-warning-surface);color:var(--lm-warning)}
 .statement-ledger{min-width:760px}
 .statement-ledger td{vertical-align:top}
 .statement-ledger small{display:block;color:var(--muted);margin:4px 0}
 .statement-description{display:block;white-space:normal;overflow-wrap:anywhere;max-width:320px}
 .statement-status{display:inline-flex;font-weight:600;white-space:normal;padding:5px 8px;border-radius:6px;max-width:100%;background:var(--lm-legacy-subtle,var(--lm-compat-color-eef2f6))}
-.statement-status[data-status="matched"]{background:var(--lm-success-surface,var(--lm-compat-color-e2f5eb));color:var(--lm-success,var(--lm-compat-color-166534))}
-.statement-status[data-status="partial"]{background:var(--lm-warning-surface,var(--lm-compat-color-fff3d4));color:var(--lm-warning,var(--lm-compat-color-854d0e))}
-.statement-status[data-status="unmatched"]{background:var(--lm-danger-surface,var(--lm-compat-color-fee2e2));color:var(--lm-danger,var(--lm-compat-color-991b1b))}
+.statement-status[data-status="matched"]{background:var(--lm-success-surface);color:var(--lm-success)}
+.statement-status[data-status="partial"]{background:var(--lm-warning-surface);color:var(--lm-warning)}
+.statement-status[data-status="unmatched"]{background:var(--lm-danger-surface);color:var(--lm-danger)}
 .statement-allocation{margin:0 0 8px;padding:0 0 6px;border-bottom:1px solid var(--border)}
 .statement-allocation .text-button{white-space:normal;text-align:left}
 .statement-candidates{display:grid;gap:8px;margin:10px 0}

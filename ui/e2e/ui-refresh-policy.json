@@ -8,6 +8,8 @@
     "ui/UI-REFRESH-STEP3-PREP.md",
     "ui/UI-REFRESH-STEP3.md",
     "ui/UI-REFRESH-STEP4.md",
+    "ui/UI-REFRESH-STEP5.md",
+    "ui/design-token-map-step5a.json",
     "ui/e2e/finance-masterdata.spec.ts",
     "ui/e2e/navigation-contract-fixture.mjs",
     "ui/e2e/navigation-contract-helpers.ts",
@@ -29,6 +31,7 @@
     "ui/e2e/ui-refresh-stage3.spec.ts",
     "ui/e2e/ui-refresh-stage4-contract.spec.ts",
     "ui/e2e/ui-refresh-stage4.spec.ts",
+    "ui/e2e/ui-refresh-stage5.spec.ts",
     "ui/e2e/ui-refresh-visual.mjs",
     "ui/e2e/ui-refresh-visual.spec.ts",
     "ui/e2e/z-finance-controls.spec.ts",
@@ -53,6 +56,7 @@
     "ui/src/tableDensity.mjs",
     "ui/src/useResponsiveTables.ts",
     "ui/src/useTableDensity.ts",
+    "ui/src/workspace.css",
     "ui/src/workspaceCatalog.d.mts",
     "ui/src/workspaceCatalog.mjs",
     "ui/tests/table-density.test.mjs",
@@ -90,6 +94,8 @@
       "ui/UI-REFRESH-STEP3-PREP.md",
       "ui/UI-REFRESH-STEP3.md",
       "ui/UI-REFRESH-STEP4.md",
+      "ui/UI-REFRESH-STEP5.md",
+      "ui/design-token-map-step5a.json",
       "ui/e2e/ocr-demo.spec.ts",
       "ui/e2e/platform.spec.ts",
       "ui/e2e/ui-refresh-git.mjs",
@@ -102,6 +108,7 @@
       "ui/e2e/ui-refresh-stage3.spec.ts",
       "ui/e2e/ui-refresh-stage4-contract.spec.ts",
       "ui/e2e/ui-refresh-stage4.spec.ts",
+      "ui/e2e/ui-refresh-stage5.spec.ts",
       "ui/e2e/ui-refresh-visual.mjs",
       "ui/e2e/ui-refresh-visual.spec.ts",
       "ui/e2e/z-finance-controls.spec.ts",
@@ -120,6 +127,7 @@
       "ui/src/styles/layout-density-v3.css",
       "ui/src/styles/navigation-hubs.css",
       "ui/src/styles/receipt-ocr-refresh.css",
+      "ui/src/workspace.css",
       "ui/src/workspaceCatalog.d.mts",
       "ui/src/workspaceCatalog.mjs",
       "ui/tests/ui-refresh-hubs.test.mjs",
@@ -214,6 +222,8 @@
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP4.md",
+      "ui/UI-REFRESH-STEP5.md",
+      "ui/design-token-map-step5a.json",
       "ui/e2e/ocr-demo.spec.ts",
       "ui/e2e/platform.spec.ts",
       "ui/e2e/ui-refresh-policy.json",
@@ -221,6 +231,7 @@
       "ui/e2e/ui-refresh-reviewed-stage4-receipt.txt",
       "ui/e2e/ui-refresh-stage4-contract.spec.ts",
       "ui/e2e/ui-refresh-stage4.spec.ts",
+      "ui/e2e/ui-refresh-stage5.spec.ts",
       "ui/e2e/ui-refresh-visual.mjs",
       "ui/src/CapturePanel.tsx",
       "ui/src/OcrTextPicker.tsx",
@@ -231,6 +242,7 @@
       "ui/src/receiptOcrPresentation.d.mts",
       "ui/src/receiptOcrPresentation.mjs",
       "ui/src/styles/receipt-ocr-refresh.css",
+      "ui/src/workspace.css",
       "ui/tests/ui-refresh-ocr-proposals.test.mjs"
     ],
     "approvedVisualChanges": {},
@@ -270,5 +282,20 @@
       "reports-empty": "Same report list shell and footer reflow; empty-state message and actions retained. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
       "reports-error": "Centered reading shell and footer reflow; error message and retry control retained. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged."
     }
+  },
+  "stage5Candidate": {
+    "referenceCommit": "2f5d71b61b32fb68c723004ed20d645f5ce582df",
+    "sourceAcceptedCommit": "dde34fcb5b89a7d489e87b6dc7c1efc1e3cfcde4",
+    "phase": "5A-lot-1-pure-refactor",
+    "allowedChanges": [
+      "ui/UI-REFRESH-STEP5.md",
+      "ui/design-token-map-step5a.json",
+      "ui/e2e/ui-refresh-policy.json",
+      "ui/e2e/ui-refresh-stage5.spec.ts",
+      "ui/src/workspace.css"
+    ],
+    "approvedVisualChanges": {},
+    "maxBundleGrowthPercent": 10,
+    "activation": "Independent strict zero-RGBA baseline at accepted main. Historical visual tests, manifests, references and inherited assertions remain active and unchanged. Color unifications require separate explicit per-case review; never accept them through this pure-refactor gate."
   }
 }
