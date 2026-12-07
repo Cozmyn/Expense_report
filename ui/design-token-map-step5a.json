@@ -2,7 +2,7 @@
   "schema": 1,
   "referenceCommit": "2f5d71b61b32fb68c723004ed20d645f5ce582df",
   "inventorySource": "ui/design-token-inventory.json",
-  "state": "Lot 1 verified exact; lot 2 candidate exact-value migration. No color unification approved; preserve temporary declarations and historic inventory.",
+  "state": "Lots 1 and 2 verified exact; lot 3 candidate removes only unreferenced declarations. No color consolidation approved; historical inventory and literal/asset values retained.",
   "semanticFamilies": {
     "canvas": [
       "--lm-canvas"
@@ -195,7 +195,10 @@
     "remainingCompatReferences": 279,
     "remainingLegacyReferences": 271,
     "lot2CompatReferencesRemoved": 18,
-    "lot2LegacyReferencesRemoved": 12
+    "lot2LegacyReferencesRemoved": 12,
+    "compatibilityDeclarationsRemaining": 239,
+    "legacyDeclarationsRemaining": 17,
+    "retiredCompatibilityDeclarations": 22
   },
   "lot1": {
     "path": "ui/src/workspace.css",
@@ -3608,7 +3611,8 @@
           "mode": "static-asset-deferred",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-10251e33",
@@ -3633,7 +3637,8 @@
           "mode": "css-replaced",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-111111",
@@ -3713,7 +3718,8 @@
           "mode": "css-replaced",
           "count": 6
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-141d17",
@@ -3734,7 +3740,8 @@
           "mode": "literal-required-deferred",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-152a2366",
@@ -3759,7 +3766,8 @@
           "mode": "css-replaced",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-162b37",
@@ -3795,7 +3803,8 @@
           "mode": "css-replaced",
           "count": 2
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-164679",
@@ -3940,7 +3949,8 @@
           "mode": "literal-required-deferred",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-174f3b",
@@ -4102,7 +4112,8 @@
           "mode": "css-replaced",
           "count": 2
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-204e3b",
@@ -4227,7 +4238,8 @@
           "mode": "css-replaced",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-25432820",
@@ -4252,7 +4264,8 @@
           "mode": "css-replaced",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-2563eb",
@@ -4273,7 +4286,8 @@
           "mode": "literal-required-deferred",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-264938",
@@ -4884,7 +4898,8 @@
           "mode": "css-replaced",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-526373",
@@ -6100,7 +6115,8 @@
           "mode": "css-replaced",
           "count": 4
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-859588",
@@ -6586,7 +6602,8 @@
           "mode": "css-replaced",
           "count": 2
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-9aab9d",
@@ -8342,7 +8359,8 @@
           "mode": "css-replaced",
           "count": 4
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-e4e8ec",
@@ -8453,7 +8471,8 @@
           "mode": "css-replaced",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-e5e9ec",
@@ -8478,7 +8497,8 @@
           "mode": "css-replaced",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-e5ecdd",
@@ -9467,7 +9487,8 @@
           "mode": "css-replaced",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-f1f7f2",
@@ -10247,7 +10268,8 @@
           "mode": "css-replaced",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-f7fbf9",
@@ -10297,7 +10319,8 @@
           "mode": "css-replaced",
           "count": 1
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-f8faf7",
@@ -10566,7 +10589,8 @@
           "mode": "css-replaced",
           "count": 2
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-fef2f2",
@@ -10699,7 +10723,8 @@
           "mode": "css-replaced",
           "count": 4
         }
-      ]
+      ],
+      "declarationStatus": "retired-in-lot-3"
     },
     {
       "token": "--lm-compat-color-fff4df",
@@ -11230,6 +11255,668 @@
     ],
     "compatibilityDeclarationsRemaining": 261,
     "legacyDeclarationsRemaining": 17,
-    "status": "candidate; full CI and exact artifact audit required"
+    "status": "verified; full CI and actual visual evidence audited",
+    "verified": {
+      "commit": "8110bb03549231a48850d0de114b558438c10392",
+      "prRun": 47897429617,
+      "pushRun": 47897411669,
+      "prArtifact": 16097114009,
+      "pushArtifact": 16095394437,
+      "archiveSha256": {
+        "pr": "6d29489e12c3d5add45d1824e7f737c4d65d3dc7c5cec26a9eb506524a65ec10",
+        "push": "3abdbc3852d52bd190e992e448ae45bed1000c99e6c3dd0885f09c46958e3f99"
+      },
+      "testsPerRun": 334,
+      "visualPairsPerRun": 336,
+      "allZeroPixels": true,
+      "pngAndApiMetadataIdenticalAcrossRuns": 336,
+      "referenceBundle": {
+        "bytes": 1391602,
+        "gzipBytes": 371299
+      },
+      "candidateBundle": {
+        "bytes": 1390957,
+        "gzipBytes": 371267
+      },
+      "prCheckout": "1405dfeaa864fb7c3cc0926638371049d2def0d9",
+      "prTreeIdentical": true
+    }
+  },
+  "lot3": {
+    "baseCommit": "8110bb03549231a48850d0de114b558438c10392",
+    "status": "candidate; full CI and audit required",
+    "operation": "Remove only the 22 compatibility CSS declarations with no remaining consumers, after verified exact captures of lots 1 and 2.",
+    "runtimeAudit": {
+      "applicationArtifact": 16095231803,
+      "archiveSha256": "9224de8b37243e21306c994804f427f2771681a70b740a92105dd63fd7cd1e62",
+      "runtimeTextFiles": 5,
+      "definitions": 261,
+      "references": 279,
+      "unused": 22,
+      "sourceCssFilesChecked": 20,
+      "sourceCssReferences": 279
+    },
+    "retired": [
+      {
+        "token": "--lm-compat-color-075e50",
+        "value": "#075e50",
+        "previousConsumers": [],
+        "literalOrAssetConsumers": [
+          {
+            "path": "ui/src/DocumentViewer.tsx",
+            "mode": "literal-required-deferred",
+            "count": 1,
+            "role": "--lm-document-region",
+            "decision": "retain-exact-value-until-reviewed"
+          },
+          {
+            "path": "ui/index.html",
+            "mode": "static-asset-deferred",
+            "count": 1,
+            "role": "brand metadata (fixed)",
+            "decision": "retain-exact-value-until-reviewed"
+          },
+          {
+            "path": "ui/public/favicon.svg",
+            "mode": "static-asset-deferred",
+            "count": 1,
+            "role": "brand asset (fixed)",
+            "decision": "retain-exact-value-until-reviewed"
+          }
+        ],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-10251e33",
+        "value": "#10251e33",
+        "previousConsumers": [
+          {
+            "path": "ui/src/style.css",
+            "line": 962,
+            "property": "box-shadow",
+            "role": "--lm-shadow-modal",
+            "oldLight": "#10251e33",
+            "oldDark": "#10251e33",
+            "proposedLight": "#10251e33",
+            "proposedDark": "#10251e33",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-111111",
+        "value": "#111111",
+        "previousConsumers": [
+          {
+            "path": "ui/src/styles/legal.css",
+            "line": 55,
+            "property": "color",
+            "role": "--lm-print-text",
+            "oldLight": "#111111",
+            "oldDark": "#111111",
+            "proposedLight": "#111111",
+            "proposedDark": "#111111",
+            "decision": "lot-2-exact-fixed-role"
+          },
+          {
+            "path": "ui/src/styles/legal.css",
+            "line": 136,
+            "property": "color",
+            "role": "--lm-print-text",
+            "oldLight": "#111111",
+            "oldDark": "#111111",
+            "proposedLight": "#111111",
+            "proposedDark": "#111111",
+            "decision": "lot-2-exact-fixed-role"
+          },
+          {
+            "path": "ui/src/styles/legal.css",
+            "line": 138,
+            "property": "color",
+            "role": "--lm-print-text",
+            "oldLight": "#111111",
+            "oldDark": "#111111",
+            "proposedLight": "#111111",
+            "proposedDark": "#111111",
+            "decision": "lot-2-exact-fixed-role"
+          },
+          {
+            "path": "ui/src/styles/legal.css",
+            "line": 139,
+            "property": "color",
+            "role": "--lm-print-text",
+            "oldLight": "#111111",
+            "oldDark": "#111111",
+            "proposedLight": "#111111",
+            "proposedDark": "#111111",
+            "decision": "lot-2-exact-fixed-role"
+          },
+          {
+            "path": "ui/src/styles/legal.css",
+            "line": 140,
+            "property": "color",
+            "role": "--lm-print-text",
+            "oldLight": "#111111",
+            "oldDark": "#111111",
+            "proposedLight": "#111111",
+            "proposedDark": "#111111",
+            "decision": "lot-2-exact-fixed-role"
+          },
+          {
+            "path": "ui/src/styles/legal.css",
+            "line": 141,
+            "property": "color",
+            "role": "--lm-print-text",
+            "oldLight": "#111111",
+            "oldDark": "#111111",
+            "proposedLight": "#111111",
+            "proposedDark": "#111111",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-141d17",
+        "value": "#141d17",
+        "previousConsumers": [],
+        "literalOrAssetConsumers": [
+          {
+            "path": "ui/src/components/theme/ThemeProvider.tsx",
+            "mode": "literal-required-deferred",
+            "count": 1,
+            "role": "--lm-canvas (dark browser chrome)",
+            "decision": "retain-exact-value-until-reviewed"
+          }
+        ],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-152a2366",
+        "value": "#152a2366",
+        "previousConsumers": [
+          {
+            "path": "ui/src/style.css",
+            "line": 947,
+            "property": "background",
+            "role": "--lm-overlay",
+            "oldLight": "#152a2366",
+            "oldDark": "#152a2366",
+            "proposedLight": "#152a2366",
+            "proposedDark": "#152a2366",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-162b37",
+        "value": "#162b37",
+        "previousConsumers": [
+          {
+            "path": "ui/src/styles/compact-tables-and-inputs.css",
+            "line": 3,
+            "property": "background",
+            "role": "--lm-auth-story-surface",
+            "oldLight": "#162b37",
+            "oldDark": "#162b37",
+            "proposedLight": "#162b37",
+            "proposedDark": "#162b37",
+            "decision": "lot-2-exact-fixed-role"
+          },
+          {
+            "path": "ui/src/styles/compact-tables-and-inputs.css",
+            "line": 10,
+            "property": "color",
+            "role": "--lm-auth-mark-ink",
+            "oldLight": "#162b37",
+            "oldDark": "#162b37",
+            "proposedLight": "#162b37",
+            "proposedDark": "#162b37",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-16a34a",
+        "value": "#16a34a",
+        "previousConsumers": [],
+        "literalOrAssetConsumers": [
+          {
+            "path": "ui/src/DocumentViewer.tsx",
+            "mode": "literal-required-deferred",
+            "count": 1,
+            "role": "--lm-document-recognized",
+            "decision": "retain-exact-value-until-reviewed"
+          }
+        ],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-1e5266",
+        "value": "#1e5266",
+        "previousConsumers": [
+          {
+            "path": "ui/src/workspace.css",
+            "line": 688,
+            "property": "color",
+            "role": "--lm-primary",
+            "oldLight": "#1e6e37",
+            "oldDark": "#1e6e37",
+            "proposedLight": "#1e6e37",
+            "proposedDark": "#1e6e37",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 697,
+            "property": "color",
+            "role": "--lm-primary",
+            "oldLight": "#1e6e37",
+            "oldDark": "#1e6e37",
+            "proposedLight": "#1e6e37",
+            "proposedDark": "#1e6e37",
+            "decision": "lot-1-remove-unreachable-fallback"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-24452920",
+        "value": "#24452920",
+        "previousConsumers": [
+          {
+            "path": "ui/src/style.css",
+            "line": 1297,
+            "property": "box-shadow",
+            "role": "--lm-shadow-sidebar",
+            "oldLight": "#24452920",
+            "oldDark": "#24452920",
+            "proposedLight": "#24452920",
+            "proposedDark": "#24452920",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-25432820",
+        "value": "#25432820",
+        "previousConsumers": [
+          {
+            "path": "ui/src/style.css",
+            "line": 1093,
+            "property": "box-shadow",
+            "role": "--lm-shadow-notifications",
+            "oldLight": "#25432820",
+            "oldDark": "#25432820",
+            "proposedLight": "#25432820",
+            "proposedDark": "#25432820",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-2563eb",
+        "value": "#2563eb",
+        "previousConsumers": [],
+        "literalOrAssetConsumers": [
+          {
+            "path": "ui/src/DocumentViewer.tsx",
+            "mode": "literal-required-deferred",
+            "count": 1,
+            "role": "--lm-document-keyboard",
+            "decision": "retain-exact-value-until-reviewed"
+          }
+        ],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-50372820",
+        "value": "#50372820",
+        "previousConsumers": [
+          {
+            "path": "ui/src/style.css",
+            "line": 1460,
+            "property": "box-shadow",
+            "role": "--lm-shadow-error",
+            "oldLight": "#50372820",
+            "oldDark": "#50372820",
+            "proposedLight": "#50372820",
+            "proposedDark": "#50372820",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-854d0e",
+        "value": "#854d0e",
+        "previousConsumers": [
+          {
+            "path": "ui/src/workspace.css",
+            "line": 690,
+            "property": "color",
+            "role": "--lm-warning",
+            "oldLight": "#965028",
+            "oldDark": "#fae68c",
+            "proposedLight": "#965028",
+            "proposedDark": "#fae68c",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 696,
+            "property": "color",
+            "role": "--lm-warning",
+            "oldLight": "#965028",
+            "oldDark": "#fae68c",
+            "proposedLight": "#965028",
+            "proposedDark": "#fae68c",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 729,
+            "property": "color",
+            "role": "--lm-warning",
+            "oldLight": "#965028",
+            "oldDark": "#fae68c",
+            "proposedLight": "#965028",
+            "proposedDark": "#fae68c",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 736,
+            "property": "color",
+            "role": "--lm-warning",
+            "oldLight": "#965028",
+            "oldDark": "#fae68c",
+            "proposedLight": "#965028",
+            "proposedDark": "#fae68c",
+            "decision": "lot-1-remove-unreachable-fallback"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-991b1b",
+        "value": "#991b1b",
+        "previousConsumers": [
+          {
+            "path": "ui/src/workspace.css",
+            "line": 713,
+            "property": "color",
+            "role": "--lm-danger",
+            "oldLight": "#7d2328",
+            "oldDark": "#e1a591",
+            "proposedLight": "#7d2328",
+            "proposedDark": "#e1a591",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 737,
+            "property": "color",
+            "role": "--lm-danger",
+            "oldLight": "#7d2328",
+            "oldDark": "#e1a591",
+            "proposedLight": "#7d2328",
+            "proposedDark": "#e1a591",
+            "decision": "lot-1-remove-unreachable-fallback"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-e2f5eb",
+        "value": "#e2f5eb",
+        "previousConsumers": [
+          {
+            "path": "ui/src/workspace.css",
+            "line": 691,
+            "property": "background",
+            "role": "--lm-success-surface",
+            "oldLight": "#e3efda",
+            "oldDark": "#293d2c",
+            "proposedLight": "#e3efda",
+            "proposedDark": "#293d2c",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 695,
+            "property": "background",
+            "role": "--lm-success-surface",
+            "oldLight": "#e3efda",
+            "oldDark": "#293d2c",
+            "proposedLight": "#e3efda",
+            "proposedDark": "#293d2c",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 710,
+            "property": "background",
+            "role": "--lm-success-surface",
+            "oldLight": "#e3efda",
+            "oldDark": "#293d2c",
+            "proposedLight": "#e3efda",
+            "proposedDark": "#293d2c",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 735,
+            "property": "background",
+            "role": "--lm-success-surface",
+            "oldLight": "#e3efda",
+            "oldDark": "#293d2c",
+            "proposedLight": "#e3efda",
+            "proposedDark": "#293d2c",
+            "decision": "lot-1-remove-unreachable-fallback"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-e5e8e3",
+        "value": "#e5e8e3",
+        "previousConsumers": [
+          {
+            "path": "ui/src/style.css",
+            "line": 213,
+            "property": "box-shadow",
+            "role": "--lm-shadow-avatar",
+            "oldLight": "#e5e8e3",
+            "oldDark": "#e5e8e3",
+            "proposedLight": "#e5e8e3",
+            "proposedDark": "#e5e8e3",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-e5e9ec",
+        "value": "#e5e9ec",
+        "previousConsumers": [
+          {
+            "path": "ui/src/styles/compact-tables-and-inputs.css",
+            "line": 7,
+            "property": "color",
+            "role": "--lm-auth-story-muted",
+            "oldLight": "#e5e9ec",
+            "oldDark": "#e5e9ec",
+            "proposedLight": "#e5e9ec",
+            "proposedDark": "#e5e9ec",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-f1f4f6",
+        "value": "#f1f4f6",
+        "previousConsumers": [
+          {
+            "path": "ui/src/styles/compact-tables-and-inputs.css",
+            "line": 9,
+            "property": "color",
+            "role": "--lm-auth-story-text",
+            "oldLight": "#f1f4f6",
+            "oldDark": "#f1f4f6",
+            "proposedLight": "#f1f4f6",
+            "proposedDark": "#f1f4f6",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-f7fafb",
+        "value": "#f7fafb",
+        "previousConsumers": [
+          {
+            "path": "ui/src/styles/compact-tables-and-inputs.css",
+            "line": 10,
+            "property": "background",
+            "role": "--lm-auth-mark-surface",
+            "oldLight": "#f7fafb",
+            "oldDark": "#f7fafb",
+            "proposedLight": "#f7fafb",
+            "proposedDark": "#f7fafb",
+            "decision": "lot-2-exact-fixed-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-f8faf5",
+        "value": "#f8faf5",
+        "previousConsumers": [
+          {
+            "path": "ui/src/style.css",
+            "line": 1702,
+            "property": "background",
+            "role": "--lm-surface-subtle",
+            "oldLight": "#f8faf5",
+            "oldDark": "#27372b",
+            "proposedLight": "#f8faf5",
+            "proposedDark": "#27372b",
+            "decision": "lot-2-exact-existing-role"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-fee2e2",
+        "value": "#fee2e2",
+        "previousConsumers": [
+          {
+            "path": "ui/src/workspace.css",
+            "line": 713,
+            "property": "background",
+            "role": "--lm-danger-surface",
+            "oldLight": "#f9e4df",
+            "oldDark": "#462e2d",
+            "proposedLight": "#f9e4df",
+            "proposedDark": "#462e2d",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 737,
+            "property": "background",
+            "role": "--lm-danger-surface",
+            "oldLight": "#f9e4df",
+            "oldDark": "#462e2d",
+            "proposedLight": "#f9e4df",
+            "proposedDark": "#462e2d",
+            "decision": "lot-1-remove-unreachable-fallback"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      },
+      {
+        "token": "--lm-compat-color-fff3d4",
+        "value": "#fff3d4",
+        "previousConsumers": [
+          {
+            "path": "ui/src/workspace.css",
+            "line": 690,
+            "property": "background",
+            "role": "--lm-warning-surface",
+            "oldLight": "#faedcc",
+            "oldDark": "#403626",
+            "proposedLight": "#faedcc",
+            "proposedDark": "#403626",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 696,
+            "property": "background",
+            "role": "--lm-warning-surface",
+            "oldLight": "#faedcc",
+            "oldDark": "#403626",
+            "proposedLight": "#faedcc",
+            "proposedDark": "#403626",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 729,
+            "property": "background",
+            "role": "--lm-warning-surface",
+            "oldLight": "#faedcc",
+            "oldDark": "#403626",
+            "proposedLight": "#faedcc",
+            "proposedDark": "#403626",
+            "decision": "lot-1-remove-unreachable-fallback"
+          },
+          {
+            "path": "ui/src/workspace.css",
+            "line": 736,
+            "property": "background",
+            "role": "--lm-warning-surface",
+            "oldLight": "#faedcc",
+            "oldDark": "#403626",
+            "proposedLight": "#faedcc",
+            "proposedDark": "#403626",
+            "decision": "lot-1-remove-unreachable-fallback"
+          }
+        ],
+        "literalOrAssetConsumers": [],
+        "decision": "retired unused CSS declaration; literal/asset consumers unchanged"
+      }
+    ],
+    "remaining": {
+      "compatibilityDeclarations": 239,
+      "compatibilityReferences": 279,
+      "legacyDeclarations": 17,
+      "legacyReferences": 271
+    }
   }
 }

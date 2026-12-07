@@ -66,6 +66,7 @@
     "ui/tests/ui-refresh-hubs.test.mjs",
     "ui/tests/ui-refresh-ocr-proposals.test.mjs",
     "ui/tests/ui-refresh-reviewed.test.mjs",
+    "ui/tests/ui-refresh-step5a-tokens.test.mjs",
     "ui/tests/ui-v2-role-workspaces.test.mjs"
   ],
   "approvedVisualChanges": {},
@@ -138,7 +139,8 @@
       "ui/src/workspaceCatalog.d.mts",
       "ui/src/workspaceCatalog.mjs",
       "ui/tests/ui-refresh-hubs.test.mjs",
-      "ui/tests/ui-refresh-ocr-proposals.test.mjs"
+      "ui/tests/ui-refresh-ocr-proposals.test.mjs",
+      "ui/tests/ui-refresh-step5a-tokens.test.mjs"
     ],
     "approvedVisualChanges": {},
     "activation": "Draft only. Independent comparison to old menu; acceptance requires green steps 1/2/3A and reviewed visual evidence. Active step 2 policy unchanged.",
@@ -254,7 +256,8 @@
       "ui/src/styles/receipt-ocr-refresh.css",
       "ui/src/styles/tokens.css",
       "ui/src/workspace.css",
-      "ui/tests/ui-refresh-ocr-proposals.test.mjs"
+      "ui/tests/ui-refresh-ocr-proposals.test.mjs",
+      "ui/tests/ui-refresh-step5a-tokens.test.mjs"
     ],
     "approvedVisualChanges": {},
     "activation": "Draft at explicit user request. Step 4 independent exact gate; previous visual manifests unchanged. Acceptance blocked until dependency CI and five full regression flows.",
@@ -297,7 +300,7 @@
   "stage5Candidate": {
     "referenceCommit": "2f5d71b61b32fb68c723004ed20d645f5ce582df",
     "sourceAcceptedCommit": "dde34fcb5b89a7d489e87b6dc7c1efc1e3cfcde4",
-    "phase": "5A-lot-2-exact-semantic-roles",
+    "phase": "5A-lot-3-retire-unused-definitions",
     "allowedChanges": [
       "ui/UI-REFRESH-STEP5.md",
       "ui/design-token-map-step5a.json",
@@ -307,7 +310,8 @@
       "ui/src/styles/compact-tables-and-inputs.css",
       "ui/src/styles/legal.css",
       "ui/src/styles/tokens.css",
-      "ui/src/workspace.css"
+      "ui/src/workspace.css",
+      "ui/tests/ui-refresh-step5a-tokens.test.mjs"
     ],
     "approvedVisualChanges": {},
     "maxBundleGrowthPercent": 10,
