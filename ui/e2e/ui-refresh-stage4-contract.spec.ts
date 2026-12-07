@@ -16,7 +16,7 @@ let builds:Awaited<ReturnType<typeof buildVisualPair>>;
 test.beforeAll(async()=>{builds=await buildVisualPair(gate.referenceCommit);});
 test.afterAll(()=>builds?.cleanup());
 type Selection={field:string;page:number;line:number;valueIndex:number;value:string;text:string};
-type Presentation={language:'ro'|'en';theme:'light'|'dark';mobileAudit?:boolean};
+type Presentation={language:'ro'|'en';theme:'light'|'dark';mobileAudit?:boolean;desktopFooterAudit?:boolean};
 const basic:Selection[]=[
   {field:'amount',page:1,line:8,valueIndex:0,value:'121.00',text:'TOTAL 121.00 RON'},
   {field:'date',page:1,line:4,valueIndex:0,value:'2026-02-01',text:'01.02.2026'},
@@ -26,7 +26,7 @@ const vat:Selection={field:'taxVat:21',page:1,line:7,valueIndex:0,value:'21.00',
 const supplier:Selection={field:'cui',page:1,line:2,valueIndex:0,value:'RO9000000011',text:'RO9000000011'};
 const invoice:Selection={field:'invoice',page:1,line:3,valueIndex:0,value:'DEMO-001',text:'DEMO-001'};
 async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'ro-no-cui'|'ro-company-cui'|'foreign',info:any,bulk=false,failAt=0,race?:'same'|'dependent',presentation:Presentation={language:'ro',theme:'light'}){
-  const {language,theme,mobileAudit}=presentation;
+  const {language,theme,mobileAudit,desktopFooterAudit}=presentation;
   const tr=(ro:string,en:string)=>language==='ro'?ro:en;
   const scenario=structuredClone(visualScreens['receipt-ocr']);
   const group=scenario.detail.sourceGroups[0],report=scenario.detail.report;
@@ -110,6 +110,74 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
       await expect(editor.locator('.lm-ocr-proposals')).toBeVisible();
     }
     expect(selections,'Classification or viewing the proposals does not select OCR text').toEqual([]);
+    if(desktopFooterAudit){
+      // A bottom-sticky footer in an inline editor on the long report page
+      // is pulled over the first fields before its natural position enters
+      // the viewport. Check overlap throughout scrolling, not just computed
+      // position or a screenshot at one convenient scroll offset.
+      const footer=editor.locator('form .receipt-save-footer');
+      const heading=editor.locator('.receipt-classification h3');
+      const save=footer.getByRole('button',{name:tr('Salvează bonul','Save receipt'),exact:true});
+      const cancel=footer.getByRole('button',{name:tr('Anulează','Cancel'),exact:true});
+      await expect(editor.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
+      await expect(editor.locator('.receipt-save-status')).toBeHidden();
+      await expect(editor.locator('.receipt-source-workspace')).toHaveCSS('position','sticky');
+      await expect(save).toBeEnabled();
+      await expect(cancel).toBeEnabled();
+      const geometry=await editor.evaluate(root=>{
+        const form=root.querySelector('form')!;
+        const footer=form.querySelector<HTMLElement>('.receipt-save-footer')!;
+        const targets=Array.from(form.querySelectorAll<HTMLElement>('h3,label,input,select,button,textarea,[role="combobox"]'))
+          .filter(el=>!footer.contains(el));
+        const start=form.getBoundingClientRect().top+scrollY;
+        const end=form.getBoundingClientRect().bottom+scrollY;
+        const initial=scrollY,overlaps=[];
+        let samples=0;
+        for(let y=Math.max(0,start-innerHeight);y<=end;y+=32){
+          window.scrollTo({top:y,behavior:'instant'});
+          const f=footer.getBoundingClientRect();
+          samples++;
+          for(const el of targets){
+            const r=el.getBoundingClientRect();
+            if(!r.width||!r.height)continue;
+            // Intersections outside the visible viewport do not hide controls.
+            if(Math.min(f.right,r.right,innerWidth)>Math.max(f.left,r.left,0)&&
+               Math.min(f.bottom,r.bottom,innerHeight)>Math.max(f.top,r.top,0)){
+              overlaps.push({scrollY,tag:el.tagName,label:el.textContent?.trim().slice(0,100),
+                target:[r.x,r.y,r.width,r.height],footer:[f.x,f.y,f.width,f.height]});
+              break;
+            }
+          }
+        }
+        window.scrollTo({top:initial,behavior:'instant'});
+        return {width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth,
+          footerPosition:getComputedStyle(footer).position,samples,overlaps};
+      });
+      writeFileSync(info.outputPath('stage4-desktop-footer-'+width+'.json'),JSON.stringify({language,theme,...geometry},null,2));
+      expect.soft(geometry.width).toBe(width);
+      expect.soft(geometry.samples).toBeGreaterThan(10);
+      expect.soft(geometry.scrollWidth).toBeLessThanOrEqual(width+1);
+      expect.soft(geometry.overlaps,JSON.stringify(geometry.overlaps.slice(0,3))).toEqual([]);
+      await heading.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      await expect(heading).toBeInViewport();
+      await page.screenshot({path:info.outputPath('desktop-heading-'+width+'.png'),animations:'disabled',caret:'hide'});
+      for(const button of [cancel,save]){
+        await button.scrollIntoViewIfNeeded();
+        await expect(button).toBeInViewport();
+        const hit=await button.evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          const target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          return {width:r.width,height:r.height,reachable:!!target&&(target===el||el.contains(target))};
+        });
+        expect.soft(hit.width).toBeGreaterThanOrEqual(44);
+        expect.soft(hit.height).toBeGreaterThanOrEqual(44);
+        expect.soft(hit.reachable).toBe(true);
+      }
+      await page.screenshot({path:info.outputPath('desktop-footer-'+width+'.png'),animations:'disabled',caret:'hide'});
+      expect(selections).toEqual([]);expect(saves).toEqual([]);
+      expect(unexpected).toEqual([]);expect(errors).toEqual([]);
+      return {path:new URL(page.url()).pathname,controls:null,clicks:[],selections,saves,journal,desktopFooter:geometry};
+    }
     if(mobileAudit){
       // Check the actual scrollable application, not innerWidth alone (mobile
       // Chromium can expand its layout viewport when content overflows).
@@ -376,5 +444,18 @@ for(const language of ['ro','en'] as const)for(const theme of ['light','dark'] a
     const result=await run(browser,builds.after,true,width,'ro-company-cui',info,false,0,undefined,{language,theme,mobileAudit:true});
     expect(result.selections).toEqual([]);expect(result.saves).toEqual([]);
     expect('geometry' in result&&result.geometry).toHaveLength(3);
+  });
+}
+
+ 
+// Exercise all original desktop visual widths across both browser projects.
+for(const language of ['ro','en'] as const)for(const theme of ['light','dark'] as const){
+  test('stage 4 desktop save actions do not cover the inline receipt form — '+language+'/'+theme,async({browser},info)=>{
+    const widths=info.project.name==='mobile'?[1024]:[1440,1920];
+    for(const width of widths){
+      const result=await run(browser,builds.after,true,width,'ro-company-cui',info,false,0,undefined,{language,theme,desktopFooterAudit:true});
+      expect(result.selections).toEqual([]);expect(result.saves).toEqual([]);
+      expect('desktopFooter' in result&&result.desktopFooter?.width).toBe(width);
+    }
   });
 }

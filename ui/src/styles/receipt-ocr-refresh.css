@@ -284,3 +284,14 @@
     flex:1 1 100%;
   }
 }
+
+/* The inline receipt editor shares the long report page's scrollport.
+   A bottom-sticky footer is pulled above its natural position and covers
+   the classification heading and other controls during scrolling. Keep
+   the actions at the end of the form; the existing Save navigator and
+   sticky source pane remain available. The modal and mobile rules remain. */
+@media(min-width:981px) {
+  .receipt-modal-inline .receipt-ocr-refresh .receipt-single-form .receipt-save-footer:has(.receipt-save-status[data-save-ready="true"][hidden]) {
+    position:static;bottom:auto;z-index:auto;
+  }
+}
