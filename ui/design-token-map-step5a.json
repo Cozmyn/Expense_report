@@ -2,7 +2,7 @@
   "schema": 1,
   "referenceCommit": "2f5d71b61b32fb68c723004ed20d645f5ce582df",
   "inventorySource": "ui/design-token-inventory.json",
-  "state": "proposal; no color unification approved; preserve all compatibility declarations and historic inventory",
+  "state": "Lot 1 verified exact; lot 2 candidate exact-value migration. No color unification approved; preserve temporary declarations and historic inventory.",
   "semanticFamilies": {
     "canvas": [
       "--lm-canvas"
@@ -192,7 +192,10 @@
     "cssReferencesAtBaseline": 319,
     "legacyReferencesAtBaseline": 283,
     "lot1RedundantFallbacksRemoved": 22,
-    "remainingCompatReferences": 297
+    "remainingCompatReferences": 279,
+    "remainingLegacyReferences": 271,
+    "lot2CompatReferencesRemoved": 18,
+    "lot2LegacyReferencesRemoved": 12
   },
   "lot1": {
     "path": "ui/src/workspace.css",
@@ -352,7 +355,30 @@
         "dark": "#e1a591",
         "fallback": "--lm-compat-color-991b1b"
       }
-    ]
+    ],
+    "verified": {
+      "commit": "2958c92e959349f9fa9b9691ba78a85a1e95f170",
+      "prRun": 47846161608,
+      "pushRun": 47846145575,
+      "prArtifact": 16075831829,
+      "pushArtifact": 16081151396,
+      "archiveSha256": {
+        "pr": "08121b0d4801678d4a844e618d4bbf38b87702f186ddf9ed2981dddbe66764aa",
+        "push": "b2fc92e5b455ab48416442dbb7fb3e3314d5112d97e42db28cf39b45ccda4d1c"
+      },
+      "testsPerRun": 334,
+      "visualPairsPerRun": 336,
+      "allZeroPixels": true,
+      "pngAndApiMetadataIdenticalAcrossRuns": 336,
+      "referenceBundle": {
+        "bytes": 1391602,
+        "gzipBytes": 371299
+      },
+      "candidateBundle": {
+        "bytes": 1390942,
+        "gzipBytes": 371209
+      }
+    }
   },
   "legacyAliases": {
     "--lm-legacy-surface": "--lm-surface",
@@ -625,7 +651,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/style.css",
@@ -867,7 +893,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/style.css",
@@ -1318,7 +1344,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/style.css",
@@ -1835,7 +1861,7 @@
       "role": "--lm-surface-subtle",
       "light": "#f8faf5",
       "dark": "#27372b",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/style.css",
@@ -2055,7 +2081,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/style.css",
@@ -2231,7 +2257,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/style.css",
@@ -2275,7 +2301,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/style.css",
@@ -2451,7 +2477,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/style.css",
@@ -2715,7 +2741,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/style.css",
@@ -2990,7 +3016,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/workspace.css",
@@ -3023,7 +3049,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/workspace.css",
@@ -3067,7 +3093,7 @@
       "role": "--lm-surface",
       "light": "#ffffff",
       "dark": "#202b23",
-      "decision": "pending-visual-review"
+      "decision": "lot-2-exact-existing-role"
     },
     {
       "path": "ui/src/workspace.css",
@@ -3595,9 +3621,9 @@
           "role": "--lm-shadow-modal",
           "oldLight": "#10251e33",
           "oldDark": "#10251e33",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#10251e33",
+          "proposedDark": "#10251e33",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -3620,9 +3646,9 @@
           "role": "--lm-print-text",
           "oldLight": "#111111",
           "oldDark": "#111111",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#111111",
+          "proposedDark": "#111111",
+          "decision": "lot-2-exact-fixed-role"
         },
         {
           "path": "ui/src/styles/legal.css",
@@ -3631,9 +3657,9 @@
           "role": "--lm-print-text",
           "oldLight": "#111111",
           "oldDark": "#111111",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#111111",
+          "proposedDark": "#111111",
+          "decision": "lot-2-exact-fixed-role"
         },
         {
           "path": "ui/src/styles/legal.css",
@@ -3642,9 +3668,9 @@
           "role": "--lm-print-text",
           "oldLight": "#111111",
           "oldDark": "#111111",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#111111",
+          "proposedDark": "#111111",
+          "decision": "lot-2-exact-fixed-role"
         },
         {
           "path": "ui/src/styles/legal.css",
@@ -3653,9 +3679,9 @@
           "role": "--lm-print-text",
           "oldLight": "#111111",
           "oldDark": "#111111",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#111111",
+          "proposedDark": "#111111",
+          "decision": "lot-2-exact-fixed-role"
         },
         {
           "path": "ui/src/styles/legal.css",
@@ -3664,9 +3690,9 @@
           "role": "--lm-print-text",
           "oldLight": "#111111",
           "oldDark": "#111111",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#111111",
+          "proposedDark": "#111111",
+          "decision": "lot-2-exact-fixed-role"
         },
         {
           "path": "ui/src/styles/legal.css",
@@ -3675,9 +3701,9 @@
           "role": "--lm-print-text",
           "oldLight": "#111111",
           "oldDark": "#111111",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#111111",
+          "proposedDark": "#111111",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -3721,9 +3747,9 @@
           "role": "--lm-overlay",
           "oldLight": "#152a2366",
           "oldDark": "#152a2366",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#152a2366",
+          "proposedDark": "#152a2366",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -3746,9 +3772,9 @@
           "role": "--lm-auth-story-surface",
           "oldLight": "#162b37",
           "oldDark": "#162b37",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#162b37",
+          "proposedDark": "#162b37",
+          "decision": "lot-2-exact-fixed-role"
         },
         {
           "path": "ui/src/styles/compact-tables-and-inputs.css",
@@ -3757,9 +3783,9 @@
           "role": "--lm-auth-mark-ink",
           "oldLight": "#162b37",
           "oldDark": "#162b37",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#162b37",
+          "proposedDark": "#162b37",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -4189,9 +4215,9 @@
           "role": "--lm-shadow-sidebar",
           "oldLight": "#24452920",
           "oldDark": "#24452920",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#24452920",
+          "proposedDark": "#24452920",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -4214,9 +4240,9 @@
           "role": "--lm-shadow-notifications",
           "oldLight": "#25432820",
           "oldDark": "#25432820",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#25432820",
+          "proposedDark": "#25432820",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -4846,9 +4872,9 @@
           "role": "--lm-shadow-error",
           "oldLight": "#50372820",
           "oldDark": "#50372820",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#50372820",
+          "proposedDark": "#50372820",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -8415,9 +8441,9 @@
           "role": "--lm-shadow-avatar",
           "oldLight": "#e5e8e3",
           "oldDark": "#e5e8e3",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#e5e8e3",
+          "proposedDark": "#e5e8e3",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -8440,9 +8466,9 @@
           "role": "--lm-auth-story-muted",
           "oldLight": "#e5e9ec",
           "oldDark": "#e5e9ec",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#e5e9ec",
+          "proposedDark": "#e5e9ec",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -9429,9 +9455,9 @@
           "role": "--lm-auth-story-text",
           "oldLight": "#f1f4f6",
           "oldDark": "#f1f4f6",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#f1f4f6",
+          "proposedDark": "#f1f4f6",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -10209,9 +10235,9 @@
           "role": "--lm-auth-mark-surface",
           "oldLight": "#f7fafb",
           "oldDark": "#f7fafb",
-          "proposedLight": null,
-          "proposedDark": null,
-          "decision": "pending-fixed-role-review"
+          "proposedLight": "#f7fafb",
+          "proposedDark": "#f7fafb",
+          "decision": "lot-2-exact-fixed-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -10261,7 +10287,7 @@
           "oldDark": "#27372b",
           "proposedLight": "#f8faf5",
           "proposedDark": "#27372b",
-          "decision": "pending-visual-review"
+          "decision": "lot-2-exact-existing-role"
         }
       ],
       "literalOrAssetConsumers": [],
@@ -10810,5 +10836,400 @@
         }
       ]
     }
+  },
+  "lot2": {
+    "baseCommit": "2958c92e959349f9fa9b9691ba78a85a1e95f170",
+    "operation": "Migrate exact computed values to existing or fixed semantic roles; no new color values, no removed declarations.",
+    "replacements": [
+      {
+        "path": "ui/src/style.css",
+        "line": 463,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, white)",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 647,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, var(--lm-white))",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 956,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, white)",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 1702,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-subtle, var(--lm-compat-color-f8faf5))",
+        "to": "var(--lm-surface-subtle)",
+        "light": "#f8faf5",
+        "dark": "#27372b"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 2260,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, white)",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 2751,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, var(--lm-white))",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 2781,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, var(--lm-white))",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 2822,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, white)",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 3033,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, var(--lm-white))",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 962,
+        "property": "box-shadow",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-10251e33)",
+        "to": "var(--lm-shadow-modal)",
+        "light": "#10251e33",
+        "dark": "#10251e33"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 947,
+        "property": "background",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-152a2366)",
+        "to": "var(--lm-overlay)",
+        "light": "#152a2366",
+        "dark": "#152a2366"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 1297,
+        "property": "box-shadow",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-24452920)",
+        "to": "var(--lm-shadow-sidebar)",
+        "light": "#24452920",
+        "dark": "#24452920"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 1093,
+        "property": "box-shadow",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-25432820)",
+        "to": "var(--lm-shadow-notifications)",
+        "light": "#25432820",
+        "dark": "#25432820"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 1460,
+        "property": "box-shadow",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-50372820)",
+        "to": "var(--lm-shadow-error)",
+        "light": "#50372820",
+        "dark": "#50372820"
+      },
+      {
+        "path": "ui/src/style.css",
+        "line": 213,
+        "property": "box-shadow",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-e5e8e3)",
+        "to": "var(--lm-shadow-avatar)",
+        "light": "#e5e8e3",
+        "dark": "#e5e8e3"
+      },
+      {
+        "path": "ui/src/workspace.css",
+        "line": 152,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, var(--lm-white))",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/workspace.css",
+        "line": 166,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, white)",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/workspace.css",
+        "line": 174,
+        "property": "background",
+        "kind": "existing-semantic-role",
+        "from": "var(--lm-legacy-surface, var(--lm-white))",
+        "to": "var(--lm-surface)",
+        "light": "#ffffff",
+        "dark": "#202b23"
+      },
+      {
+        "path": "ui/src/styles/legal.css",
+        "line": 55,
+        "property": "color",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-111111)",
+        "to": "var(--lm-print-text)",
+        "light": "#111111",
+        "dark": "#111111"
+      },
+      {
+        "path": "ui/src/styles/legal.css",
+        "line": 136,
+        "property": "color",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-111111)",
+        "to": "var(--lm-print-text)",
+        "light": "#111111",
+        "dark": "#111111"
+      },
+      {
+        "path": "ui/src/styles/legal.css",
+        "line": 138,
+        "property": "color",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-111111)",
+        "to": "var(--lm-print-text)",
+        "light": "#111111",
+        "dark": "#111111"
+      },
+      {
+        "path": "ui/src/styles/legal.css",
+        "line": 139,
+        "property": "color",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-111111)",
+        "to": "var(--lm-print-text)",
+        "light": "#111111",
+        "dark": "#111111"
+      },
+      {
+        "path": "ui/src/styles/legal.css",
+        "line": 140,
+        "property": "color",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-111111)",
+        "to": "var(--lm-print-text)",
+        "light": "#111111",
+        "dark": "#111111"
+      },
+      {
+        "path": "ui/src/styles/legal.css",
+        "line": 141,
+        "property": "color",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-111111)",
+        "to": "var(--lm-print-text)",
+        "light": "#111111",
+        "dark": "#111111"
+      },
+      {
+        "path": "ui/src/styles/compact-tables-and-inputs.css",
+        "line": 3,
+        "property": "background",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-162b37)",
+        "to": "var(--lm-auth-story-surface)",
+        "light": "#162b37",
+        "dark": "#162b37"
+      },
+      {
+        "path": "ui/src/styles/compact-tables-and-inputs.css",
+        "line": 10,
+        "property": "color",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-162b37)",
+        "to": "var(--lm-auth-mark-ink)",
+        "light": "#162b37",
+        "dark": "#162b37"
+      },
+      {
+        "path": "ui/src/styles/compact-tables-and-inputs.css",
+        "line": 7,
+        "property": "color",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-e5e9ec)",
+        "to": "var(--lm-auth-story-muted)",
+        "light": "#e5e9ec",
+        "dark": "#e5e9ec"
+      },
+      {
+        "path": "ui/src/styles/compact-tables-and-inputs.css",
+        "line": 9,
+        "property": "color",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-f1f4f6)",
+        "to": "var(--lm-auth-story-text)",
+        "light": "#f1f4f6",
+        "dark": "#f1f4f6"
+      },
+      {
+        "path": "ui/src/styles/compact-tables-and-inputs.css",
+        "line": 10,
+        "property": "background",
+        "kind": "fixed-semantic-role",
+        "from": "var(--lm-compat-color-f7fafb)",
+        "to": "var(--lm-auth-mark-surface)",
+        "light": "#f7fafb",
+        "dark": "#f7fafb"
+      }
+    ],
+    "newFixedRoles": {
+      "--lm-shadow-modal": {
+        "light": "#10251e33",
+        "dark": "#10251e33",
+        "declaration": "#10251e33"
+      },
+      "--lm-print-text": {
+        "light": "#111111",
+        "dark": "#111111",
+        "declaration": "#111111"
+      },
+      "--lm-overlay": {
+        "light": "#152a2366",
+        "dark": "#152a2366",
+        "declaration": "#152a2366"
+      },
+      "--lm-auth-story-surface": {
+        "light": "#162b37",
+        "dark": "#162b37",
+        "declaration": "#162b37"
+      },
+      "--lm-auth-mark-ink": {
+        "light": "#162b37",
+        "dark": "#162b37",
+        "declaration": "var(--lm-auth-story-surface)"
+      },
+      "--lm-shadow-sidebar": {
+        "light": "#24452920",
+        "dark": "#24452920",
+        "declaration": "#24452920"
+      },
+      "--lm-shadow-notifications": {
+        "light": "#25432820",
+        "dark": "#25432820",
+        "declaration": "#25432820"
+      },
+      "--lm-shadow-error": {
+        "light": "#50372820",
+        "dark": "#50372820",
+        "declaration": "#50372820"
+      },
+      "--lm-shadow-avatar": {
+        "light": "#e5e8e3",
+        "dark": "#e5e8e3",
+        "declaration": "#e5e8e3"
+      },
+      "--lm-auth-story-muted": {
+        "light": "#e5e9ec",
+        "dark": "#e5e9ec",
+        "declaration": "#e5e9ec"
+      },
+      "--lm-auth-story-text": {
+        "light": "#f1f4f6",
+        "dark": "#f1f4f6",
+        "declaration": "#f1f4f6"
+      },
+      "--lm-auth-mark-surface": {
+        "light": "#f7fafb",
+        "dark": "#f7fafb",
+        "declaration": "#f7fafb"
+      }
+    },
+    "contrastEvidence": [
+      {
+        "name": "auth story text",
+        "foreground": "#f1f4f6",
+        "background": "#162b37",
+        "light": 13.25,
+        "dark": 13.25,
+        "min": 4.5
+      },
+      {
+        "name": "auth story muted",
+        "foreground": "#e5e9ec",
+        "background": "#162b37",
+        "light": 11.986,
+        "dark": 11.986,
+        "min": 4.5
+      },
+      {
+        "name": "auth mark ink",
+        "foreground": "#162b37",
+        "background": "#f7fafb",
+        "light": 13.954,
+        "dark": 13.954,
+        "min": 4.5
+      },
+      {
+        "name": "print text",
+        "foreground": "#111111",
+        "background": "#ffffff",
+        "light": 18.883,
+        "dark": 18.883,
+        "min": 4.5
+      }
+    ],
+    "compatibilityDeclarationsRemaining": 261,
+    "legacyDeclarationsRemaining": 17,
+    "status": "candidate; full CI and exact artifact audit required"
   }
 }

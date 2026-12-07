@@ -210,7 +210,7 @@ nav button.active {
   justify-content: center;
   background: var(--lm-legacy-warning-bg, var(--lm-compat-color-f3e5c7));
   border: 2px solid var(--lm-legacy-border, white);
-  box-shadow: 0 0 0 1px var(--lm-compat-color-e5e8e3);
+  box-shadow: 0 0 0 1px var(--lm-shadow-avatar);
   width: 37px;
   height: 37px;
   border-radius: 50%;
@@ -460,7 +460,7 @@ main {
   width: auto;
   font-size:var(--font-secondary);
   padding: 7px 10px;
-  background: var(--lm-legacy-surface, white);
+  background: var(--lm-surface);
 }
 .table-wrap {
   overflow: auto;
@@ -644,7 +644,7 @@ select,
 textarea {
   width: 100%;
   color: var(--lm-legacy-success-ink, var(--lm-compat-color-335341));
-  background: var(--lm-legacy-surface, var(--lm-white));
+  background: var(--lm-surface);
   border: 1px solid var(--lm-legacy-border, var(--lm-compat-color-dce5da));
   border-radius: 6px;
   padding: 11px 12px;
@@ -944,7 +944,7 @@ textarea {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: var(--lm-compat-color-152a2366);
+  background: var(--lm-overlay);
   z-index: 100;
   display: flex;
   align-items: center;
@@ -953,13 +953,13 @@ textarea {
   backdrop-filter: blur(3px);
 }
 .modal {
-  background: var(--lm-legacy-surface, white);
+  background: var(--lm-surface);
   width: 780px;
   max-width: 100%;
   max-height: 92vh;
   overflow: auto;
   border-radius: 15px;
-  box-shadow: 0 20px 100px var(--lm-compat-color-10251e33);
+  box-shadow: 0 20px 100px var(--lm-shadow-modal);
   padding: 28px;
 }
 .form-section {
@@ -1090,7 +1090,7 @@ textarea {
   right: 30px;
   top: 68px;
   width: 360px;
-  box-shadow: 0 10px 35px var(--lm-compat-color-25432820);
+  box-shadow: 0 10px 35px var(--lm-shadow-notifications);
 }
 .notifications button {
   display: flex;
@@ -1294,7 +1294,7 @@ footer {
     transform: translateX(-100%);
     width: 260px;
     transition: transform 0.2s;
-    box-shadow: 10px 0 40px var(--lm-compat-color-24452920);
+    box-shadow: 10px 0 40px var(--lm-shadow-sidebar);
   }
   .sidebar.open {
     transform: translateX(0);
@@ -1457,7 +1457,7 @@ main > .error {
   right: 20px;
   z-index: 120;
   max-width: min(620px, calc(100vw - 40px));
-  box-shadow: 0 4px 20px var(--lm-compat-color-50372820);
+  box-shadow: 0 4px 20px var(--lm-shadow-error);
 }
 
 .with-document {
@@ -1699,7 +1699,7 @@ main > .error {
 .receipt-section input[type='file'],
 .combined-documents input[type='file'] {
   padding: 12px;
-  background: var(--lm-legacy-subtle, var(--lm-compat-color-f8faf5));
+  background: var(--lm-surface-subtle);
 }
 .combined-documents {
   margin-top: 24px;
@@ -2257,7 +2257,7 @@ textarea {
   justify-content: center;
   text-align: left;
   border: 1px solid var(--lm-legacy-border, var(--lm-compat-color-b7d4c4));
-  background: var(--lm-legacy-surface, white);
+  background: var(--lm-surface);
   border-radius: 8px;
   color: var(--text);
   min-width: 0;
@@ -2748,7 +2748,7 @@ textarea:focus-visible,
   max-height: 78vh;
   overflow-y: auto;
   padding: 16px;
-  background: var(--surface, var(--lm-legacy-surface, var(--lm-white)));
+  background: var(--surface, var(--lm-surface));
   border: 1px solid var(--border, var(--lm-legacy-border, var(--lm-compat-color-dce4dc)));
   border-radius: 12px;
 }
@@ -2778,7 +2778,7 @@ textarea:focus-visible,
   height: auto;
   overflow: visible;
   padding: 16px;
-  background: var(--surface, var(--lm-legacy-surface, var(--lm-white)));
+  background: var(--surface, var(--lm-surface));
   box-shadow: none;
   border: 1px solid var(--border, var(--lm-legacy-border, var(--lm-compat-color-dce4dc)));
   border-radius: 12px;
@@ -2819,7 +2819,7 @@ textarea:focus-visible,
 .receipt-modal-inline .modal-footer {
   position: sticky;
   bottom: 0;
-  background: var(--lm-legacy-surface, white);
+  background: var(--lm-surface);
   z-index: 5;
   border-top: 1px solid var(--border, var(--lm-legacy-border, var(--lm-compat-color-dce4dc)));
   padding: 12px 0;
@@ -3030,7 +3030,7 @@ nav button { font-size: var(--font-secondary); }
 .admin-user-search, .admin-password-reset {
   margin-top: 20px; padding: 18px;
   border-radius: 10px; border: 1px solid var(--border, var(--lm-legacy-border, var(--lm-compat-color-dce4dc)));
-  background: var(--surface, var(--lm-legacy-surface, var(--lm-white)));
+  background: var(--surface, var(--lm-surface));
 }
 .admin-user-search .actions { align-items: center; justify-content: space-between; }
 .admin-user-search .actions p { margin: 0; }

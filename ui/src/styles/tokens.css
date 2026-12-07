@@ -71,6 +71,23 @@
   --lm-danger: var(--lm-chart-red-1);
   --lm-danger-surface: #F9E4DF;
 
+  /* Fixed presentation roles (both themes). The auth story uses the same
+     artwork palette; print uses dark ink on paper. Effects retain their
+     original alpha and color, independently of theme surfaces.
+     Step 5A: exact-value migration, not a palette unification. */
+  --lm-auth-story-surface: #162b37;
+  --lm-auth-story-text: #f1f4f6;
+  --lm-auth-story-muted: #e5e9ec;
+  --lm-auth-mark-surface: #f7fafb;
+  --lm-auth-mark-ink: var(--lm-auth-story-surface);
+  --lm-overlay: #152a2366;
+  --lm-shadow-avatar: #e5e8e3;
+  --lm-shadow-modal: #10251e33;
+  --lm-shadow-notifications: #25432820;
+  --lm-shadow-sidebar: #24452920;
+  --lm-shadow-error: #50372820;
+  --lm-print-text: #111111;
+
   --lm-panel-radius: 14px;
   --lm-control-radius: 9px;
   --lm-panel-shadow: 0 3px 14px rgb(32 30 26 / 5%);
