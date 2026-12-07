@@ -29,9 +29,25 @@ for(const width of widths){
     const candidateCommit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
     for(const theme of ['light','dark'])for(const language of ['ro','en']){
       const key=[screen,width,theme,language].join('-');
-      const a=await captureVisual(browser,builds.before,screen,width,theme,language,info.outputPath(key+'-before.png'));
-      const b=await captureVisual(browser,builds.after,screen,width,theme,language,info.outputPath(key+'-after.png'));
+      const options={reportPackPointer:width===390};
+      const a=await captureVisual(browser,builds.before,screen,width,theme,language,info.outputPath(key+'-before.png'),undefined,options);
+      const b=await captureVisual(browser,builds.after,screen,width,theme,language,info.outputPath(key+'-after.png'),undefined,options);
       const diff=await comparePixels(browser,a.buffer,b.buffer);
+      // Independent A/A and B/B for the formerly unstable mobile reference.
+      // Keep every original exact comparison and fingerprint; a repeat
+      // mismatch fails independently, never selects a replacement PNG.
+      if(width===390){
+        for(const [side,dist,first] of [
+          ['reference',builds.before,a],['candidate',builds.after,b],
+        ] as const){
+          const second=await captureVisual(browser,dist,screen,width,theme,language,info.outputPath(key+'-'+side+'-control.png'),undefined,options);
+          const control=await comparePixels(browser,first.buffer,second.buffer);
+          expect(second.path,key+' '+side+' control route').toBe(first.path);
+          expect(second.calls,key+' '+side+' control API calls').toEqual(first.calls);
+          expect.soft(control.before,key+' '+side+' control dimensions').toEqual(control.after);
+          expect.soft(control.changed,key+' '+side+' independent render exact equality').toBe(0);
+        }
+      }
       const review=reviewed?.cases.get(key);
       if(reviewed&&!review)throw Error('Missing reviewed Step 4 visual case: '+key);
       const sha=(buffer:Buffer)=>createHash('sha256').update(buffer).digest('hex');

@@ -22,6 +22,8 @@
     "ui/e2e/ui-refresh-reviewed-stage2.txt",
     "ui/e2e/ui-refresh-reviewed-stage3-cumulative.txt",
     "ui/e2e/ui-refresh-reviewed-stage3-hubs.txt",
+    "ui/e2e/ui-refresh-reviewed-stage4-cumulative.txt",
+    "ui/e2e/ui-refresh-reviewed-stage4-receipt.txt",
     "ui/e2e/ui-refresh-reviewed.mjs",
     "ui/e2e/ui-refresh-stage2.spec.ts",
     "ui/e2e/ui-refresh-stage3.spec.ts",
@@ -94,6 +96,8 @@
       "ui/e2e/ui-refresh-policy.json",
       "ui/e2e/ui-refresh-reviewed-stage3-cumulative.txt",
       "ui/e2e/ui-refresh-reviewed-stage3-hubs.txt",
+      "ui/e2e/ui-refresh-reviewed-stage4-cumulative.txt",
+      "ui/e2e/ui-refresh-reviewed-stage4-receipt.txt",
       "ui/e2e/ui-refresh-stage2.spec.ts",
       "ui/e2e/ui-refresh-stage3.spec.ts",
       "ui/e2e/ui-refresh-stage4-contract.spec.ts",
@@ -181,6 +185,68 @@
     }
   },
   "reviewedVisual": {
+    "file": "ui-refresh-reviewed-stage4-cumulative.txt",
+    "referenceCommit": "bc49c9cc5f099079933da616763747a6ee46ee6b",
+    "candidateCommit": "7bd216ff036280ee6f2e12d52ca58b5d965e0f70",
+    "runId": 47818572860,
+    "artifactId": 16061799094,
+    "reasons": {
+      "admin": "Centered workspace, compact-density toggle, flatter account filters and accessible footer reflow. Administration hub and breadcrumb; same account-management controls.",
+      "approval-modal": "Report background spacing and footer reflow; the same confirmation dialog and actions remain. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "auditor-audit": "Centered audit workspace, compact-density toggle, unchanged filters, rows and audit actions. Status/audit hub links and breadcrumb; audit filter and row actions unchanged.",
+      "dashboard": "Reading-width cap, heading hierarchy and flatter report-list surface; footer links reflow. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "detail": "Reading-width cap, separated report metadata and responsive footer; manual-document panel remains available. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "finance": "Centered workspace, density control and spacing; unchanged queue contents and actions. Five operational hub groups, sidebar grouping and breadcrumb; the queue and actions are unchanged.",
+      "finance-preview": "Centered report detail and metadata spacing; original document and preview controls remain. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "login": "Legal footer reflow removes narrow broken links; resulting centered login card/artwork repositioning is intentional.",
+      "login-focus": "Same login footer reflow and card repositioning; password focus-visible ring preserved.",
+      "login-pointer": "Same login footer reflow and card repositioning; pointer/touch interaction appearance preserved.",
+      "notifications": "Report list layout changes under the unchanged notification popover; notification actions remain. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "receipt": "Report shell, metadata, footer and padding only; active editor keeps wide layout and original document. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged. Stage 4 owner-approved original/form order, classification and mobile reflow; preserve all data and controls.",
+      "receipt-ocr": "Same active-editor shell and padding changes; OCR fields, source rows, original and actions retained. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged. Stage 4 owner-approved inline proposals and explicit batch journal, alternate original/text panes, responsive reflow and safe save action placement.",
+      "reports": "Centered report list, heading and flatter container; footer reflow and unchanged filter/actions. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "reports-empty": "Same report list shell and footer reflow; empty-state message and actions retained. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
+      "reports-error": "Centered reading shell and footer reflow; error message and retry control retained. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged."
+    }
+  },
+  "stage4Candidate": {
+    "referenceCommit": "2a4cbaaffbc8373f8800f8a3644c36e7ee891abf",
+    "allowedChanges": [
+      "ui/CHANGELOG-UI.md",
+      "ui/UI-REFRESH-STEP4.md",
+      "ui/e2e/ocr-demo.spec.ts",
+      "ui/e2e/platform.spec.ts",
+      "ui/e2e/ui-refresh-policy.json",
+      "ui/e2e/ui-refresh-reviewed-stage4-cumulative.txt",
+      "ui/e2e/ui-refresh-reviewed-stage4-receipt.txt",
+      "ui/e2e/ui-refresh-stage4-contract.spec.ts",
+      "ui/e2e/ui-refresh-stage4.spec.ts",
+      "ui/e2e/ui-refresh-visual.mjs",
+      "ui/src/CapturePanel.tsx",
+      "ui/src/OcrTextPicker.tsx",
+      "ui/src/ReceiptModal.tsx",
+      "ui/src/ReceiptOcrProposals.tsx",
+      "ui/src/i18n.mjs",
+      "ui/src/main.tsx",
+      "ui/src/receiptOcrPresentation.d.mts",
+      "ui/src/receiptOcrPresentation.mjs",
+      "ui/src/styles/receipt-ocr-refresh.css",
+      "ui/tests/ui-refresh-ocr-proposals.test.mjs"
+    ],
+    "approvedVisualChanges": {},
+    "activation": "Draft at explicit user request. Step 4 independent exact gate; previous visual manifests unchanged. Acceptance blocked until dependency CI and five full regression flows.",
+    "reviewedVisual": {
+      "file": "ui-refresh-reviewed-stage4-receipt.txt",
+      "referenceCommit": "2a4cbaaffbc8373f8800f8a3644c36e7ee891abf",
+      "candidateCommit": "7bd216ff036280ee6f2e12d52ca58b5d965e0f70",
+      "runId": 47818572860,
+      "artifactId": 16061799094,
+      "reasons": {
+        "receipt-ocr": "Owner-approved Step 4 presentation: original left, one form, alternate source panes with controls first, inline OCR proposals and explicit per-field results, accessible mobile reflow and unobstructed save actions. Exact evidence only."
+      }
+    }
+  },
+  "inheritedStage3Review": {
     "file": "ui-refresh-reviewed-stage3-cumulative.txt",
     "referenceCommit": "bc49c9cc5f099079933da616763747a6ee46ee6b",
     "candidateCommit": "76651e1e67696a1714c5006901802c7f85f72b2b",
@@ -204,29 +270,5 @@
       "reports-empty": "Same report list shell and footer reflow; empty-state message and actions retained. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged.",
       "reports-error": "Centered reading shell and footer reflow; error message and retry control retained. Reviewed sidebar group labels and breadcrumb, with resulting shell reflow; existing content and actions unchanged."
     }
-  },
-  "stage4Candidate": {
-    "referenceCommit": "2a4cbaaffbc8373f8800f8a3644c36e7ee891abf",
-    "allowedChanges": [
-      "ui/CHANGELOG-UI.md",
-      "ui/UI-REFRESH-STEP4.md",
-      "ui/e2e/ocr-demo.spec.ts",
-      "ui/e2e/platform.spec.ts",
-      "ui/e2e/ui-refresh-policy.json",
-      "ui/e2e/ui-refresh-stage4-contract.spec.ts",
-      "ui/e2e/ui-refresh-stage4.spec.ts",
-      "ui/src/CapturePanel.tsx",
-      "ui/src/OcrTextPicker.tsx",
-      "ui/src/ReceiptModal.tsx",
-      "ui/src/ReceiptOcrProposals.tsx",
-      "ui/src/i18n.mjs",
-      "ui/src/main.tsx",
-      "ui/src/receiptOcrPresentation.d.mts",
-      "ui/src/receiptOcrPresentation.mjs",
-      "ui/src/styles/receipt-ocr-refresh.css",
-      "ui/tests/ui-refresh-ocr-proposals.test.mjs"
-    ],
-    "approvedVisualChanges": {},
-    "activation": "Draft at explicit user request. Step 4 independent exact gate; previous visual manifests unchanged. Acceptance blocked until dependency CI and five full regression flows."
   }
 }

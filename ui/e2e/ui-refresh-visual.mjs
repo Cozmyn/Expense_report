@@ -68,7 +68,7 @@ async function settledScreenshot(page,output,fullPage) {
   writeFileSync(output,prior);
   throw Error('Unstable screenshot within one build: '+output);
 }
-export async function captureVisual(browser, dist, screenName, width, theme, language, output, scenario=visualScreens[screenName]) {
+export async function captureVisual(browser, dist, screenName, width, theme, language, output, scenario=visualScreens[screenName], captureOptions={}) {
   const screen=scenario;
   const ro=language==='ro';
   const context=await browser.newContext({viewport:{width,height:width===1920?1080:844},deviceScaleFactor:1,
@@ -216,6 +216,19 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
     // Regular page captures start at the top and include full content.
     const interaction=['notifications','approval','preview','focus','pointer','menu','menu-search'].includes(screen.action);
     if(!interaction) await page.evaluate(()=>window.scrollTo(0,0));
+    if(captureOptions.reportPackPointer){
+      // The Step 4 independent mobile screenshots historically leave the
+      // mouse pointer over the report-pack link after opening the editor and
+      // scrolling to the top. One reference render lost that hover (8,525
+      // pixels). Reproduce the observed interaction explicitly in both builds;
+      // do not mask, restyle, click, or change any other capture scenario.
+      if(screen.action!=='ocr'||width!==390||interaction)throw Error('Report-pack pointer is only for the independent mobile OCR capture');
+      const pack=page.getByRole('link',{name:ro?'Dosar decont':'Report pack',exact:true});
+      await expect(pack).toBeInViewport({ratio:1});
+      await pack.hover();
+      await expect.poll(()=>pack.evaluate(el=>el.matches(':hover'))).toBe(true);
+      await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(0);
+    }
     const state=await page.locator('html').evaluate(el=>{
       const main=document.querySelector('#lm-main-content');
       const workspace=main?.parentElement;
