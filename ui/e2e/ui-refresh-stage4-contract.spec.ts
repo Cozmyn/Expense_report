@@ -44,7 +44,13 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
     await context.addInitScript(({language,theme})=>{
       localStorage.setItem('decont.language',language);localStorage.setItem('decont.theme',theme);
       (window as any).__stage4Clicks=[];
+      (window as any).__stage4FullClicks=[];
       document.addEventListener('click',event=>{
+        const node=event.target instanceof Element?event.target:null;
+        if(event.isTrusted){const control=node?.closest('button,input,select,textarea,[role="button"],[role="option"],label,a');
+          (window as any).__stage4FullClicks.push({tag:control?.tagName||node?.tagName||null,
+            field:control?.getAttribute('data-ocr-target')||control?.getAttribute('data-ocr-confirm-field')||null,
+            text:control?.matches('button,[role="button"],[role="option"]')?control.textContent?.trim().slice(0,120)||null:null});}
         const el=(event.target as Element|null)?.closest('button');
         if(el)(window as any).__stage4Clicks.push({
           text:el.textContent?.trim(),field:el.getAttribute('data-ocr-target')||el.getAttribute('data-ocr-confirm-field')});
@@ -389,7 +395,9 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
     await expect(editor.locator('.receipt-save-status')).toBeVisible();
     expect(saves).toHaveLength(1);
     expect(unexpected).toEqual([]);expect(errors).toEqual([]);
-    return {path:new URL(page.url()).pathname,controls,clicks,selections,saves,journal};
+    const fullReceiptClicks=await page.evaluate(()=>(window as any).__stage4FullClicks);
+    expect(fullReceiptClicks.length).toBeGreaterThan(clicks.length);
+    return {path:new URL(page.url()).pathname,controls,clicks,fullReceiptClicks,selections,saves,journal};
   }finally{releaseThird();await context.close();}
 }
 for(const kind of ['ro-no-cui','ro-company-cui','foreign'] as const){
@@ -400,6 +408,7 @@ for(const kind of ['ro-no-cui','ro-company-cui','foreign'] as const){
     const reduction=1-after.clicks.length/before.clicks.length;
     writeFileSync(info.outputPath('stage4-transport-results.json'),JSON.stringify({
       referenceCommit:builds.referenceCommit,kind,width,before,after,associationClickReduction:reduction,
+      fullClickScope:'trusted DOM clicks from opening the existing demo receipt through attempted save, including source review; not a successful save or real pilot',
       saveOutcome:'deliberately rejected by isolated browser fixture; no real backend write'
     },null,2));
     expect(after.path).toBe(before.path);
@@ -418,6 +427,7 @@ for(const kind of ['ro-no-cui','ro-company-cui','foreign'] as const){
     const reduction=1-after.clicks.length/before.clicks.length;
     writeFileSync(info.outputPath('stage4-bulk-transport-results.json'),JSON.stringify({
       referenceCommit:builds.referenceCommit,kind,width,before,after,associationClickReduction:reduction,
+      fullClickScope:'trusted DOM clicks from opening the existing demo receipt through attempted save, including source review; not a successful save or real pilot',
       scope:'existing demo only; association clicks, not entire receipt or real pilot'
     },null,2));
     expect(after.path).toBe(before.path);

@@ -334,3 +334,61 @@ export async function comparePixels(browser,before,after) {
     },{before:before.toString('base64'),after:after.toString('base64')});
   }finally{await page.close();}
 }
+
+// Record the existing isolated CI receipt flows without changing routing,
+// UI, server responses or save handlers. No auth headers or upload bytes.
+// This is candidate evidence, not a before/after comparison or real pilot.
+export async function captureStage4ReceiptEvidence(page, reportId, output) {
+  const reportPath='/api/reports/'+reportId;
+  const reportOrigin=new URL(page.url()).origin;
+  if(reportOrigin!==origin)throw Error('Receipt evidence requires the isolated local CI application');
+  const requests=[], byRequest=new Map(), checkpoints=[];
+  const onRequest=req=>{
+    const url=new URL(req.url()), method=req.method();
+    if(url.origin!==reportOrigin || !(url.pathname===reportPath || url.pathname.startsWith(reportPath+'/')) ||
+      !['POST','PATCH','PUT','DELETE'].includes(method))return;
+    const type=(req.headers()['content-type']||'').split(';')[0];
+    const record={method,url:url.pathname+url.search,contentType:type,
+      body:type==='application/json'?req.postData():null,status:null};
+    requests.push(record);byRequest.set(req,record);
+  };
+  const onResponse=res=>{
+    const record=byRequest.get(res.request());
+    if(record)record.status=res.status();
+  };
+  const onFailed=req=>{
+    const record=byRequest.get(req);
+    if(record)record.failure=req.failure()?.errorText||'request failed';
+  };
+  await page.evaluate(()=>{
+    const controller=new AbortController(), events=[];
+    const options={capture:true,signal:controller.signal};
+    for(const type of ['click','change'])document.addEventListener(type,event=>{
+      const node=event.target instanceof Element?event.target:null;
+      const control=node?.closest('button,input,select,textarea,[role="button"],[role="option"],label,a');
+      events.push({type:event.type,trusted:event.isTrusted,tag:control?.tagName||node?.tagName||null,
+        field:control?.getAttribute('data-ocr-target')||control?.getAttribute('data-ocr-confirm-field')||null,
+        control:control?.getAttribute('aria-label')||null,
+        text:control?.matches('button,[role="button"],[role="option"]')?control.textContent?.trim().slice(0,120)||null:null});
+    },options);
+    window.__stage4ReceiptEvidence={controller,events};
+  });
+  page.on('request',onRequest);page.on('response',onResponse);page.on('requestfailed',onFailed);
+  return {
+    async checkpoint(label){
+      const events=await page.evaluate(()=>window.__stage4ReceiptEvidence.events);
+      checkpoints.push({label,eventEnd:events.length,
+        trustedClickEnd:events.filter(e=>e.type==='click'&&e.trusted).length,requestEnd:requests.length});
+    },
+    async finish(persistedLines){
+      const events=await page.evaluate(()=>{
+        const state=window.__stage4ReceiptEvidence;
+        state.controller.abort();delete window.__stage4ReceiptEvidence;return state.events;
+      });
+      page.off('request',onRequest);page.off('response',onResponse);page.off('requestfailed',onFailed);
+      writeFileSync(output,JSON.stringify({scope:'existing integrated synthetic CI scenario; candidate only',
+        clickDefinition:'trusted DOM click events; native selectOption/fill are not counted as clicks; change events recorded separately',
+        reportId,events,checkpoints,requests,persistedLines},null,2));
+    },
+  };
+}

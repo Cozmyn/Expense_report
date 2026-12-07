@@ -1,6 +1,7 @@
 import { test, expect, request, APIRequestContext, Page } from '@playwright/test';
 import { openPage } from './navigation-contract-helpers';
 import { createHash } from 'node:crypto';
+import { captureStage4ReceiptEvidence } from './ui-refresh-visual.mjs';
 
 async function chooseCurrency(page: Page, control: import('@playwright/test').Locator, code: string) {
   await control.click();
@@ -441,6 +442,9 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     else
       await route.fulfill({json:{state:'Verified',valid:true,name:'Synthetic CI supplier',provider:'ANAF v9',queryDate:input.date,vatRegistered:false,inactive:true,messageRo:'Furnizor găsit.',messageEn:'Supplier found.'}});
   });
+  const step4ReportId=new URL(reportUrl).pathname.split('/').pop()!;
+  const step4Evidence=await captureStage4ReceiptEvidence(page,step4ReportId,info.outputPath('stage4-mixed-vat-real-candidate.json'));
+  await step4Evidence.checkpoint('before first receipt upload');
   await begin();
   // Once confirmed, report-level details are read-only during creation.
   const descriptionDraft = dialog.getByLabel('Descriere / justificare', {exact:true});
@@ -558,6 +562,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await saveButton.click();
   await expect(dialog).not.toBeVisible();
   expect(await receiptCountBeforeRetry()).toBe(beforeRetry + 1);
+  await step4Evidence.checkpoint('mixed VAT receipt saved after rejected save and retry');
   await begin();
   await dialog
     .getByLabel('Bonul are înscris CUI-ul companiei?', { exact: true })
@@ -570,6 +575,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('100');
   await shot(page, '03b-receipt-without-cui');
   await save();
+  await step4Evidence.checkpoint('Romanian receipt without company VAT ID saved');
   await begin();
   await dialog.getByLabel('Furnizorul este din România?', { exact: true }).selectOption('no');
   await expect(
@@ -583,6 +589,10 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
   await dialog.getByLabel('Total bon în moneda documentului', { exact: true }).fill('10');
   await shot(page, '03c-foreign-receipt');
   await save();
+  await step4Evidence.checkpoint('foreign receipt saved');
+  const step4SavedResponse=await page.request.get('/api'+new URL(reportUrl).pathname);
+  expect(step4SavedResponse.ok(),await step4SavedResponse.text()).toBeTruthy();
+  await step4Evidence.finish((await step4SavedResponse.json()).report.lines);
   const savedRows = page.locator('.saved-expense-row');
   await expect(savedRows).toHaveCount(3);
   await readableFont(savedRows.first().locator('td').first(),17);

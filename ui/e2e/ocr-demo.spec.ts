@@ -1,4 +1,5 @@
 import { test, expect, request, APIRequestContext } from '@playwright/test';
+import { captureStage4ReceiptEvidence } from './ui-refresh-visual.mjs';
 const original = process.env.E2E_ADMIN_PASSWORD!,
   changed = 'Changed-test-Password2!',
   temporary = 'Valid-test-Password1!';
@@ -208,6 +209,9 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     invoice('TEN'),
     ['COVER SHEET', 'Non-expense supporting paper'],
   ];
+  await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).waitFor({state:'visible'});
+  const step4Evidence=await captureStage4ReceiptEvidence(page,report.id,info.outputPath('stage4-pdf02-real-candidate.json'));
+  await step4Evidence.checkpoint('before PDF02 upload');
   await page.getByRole('combobox', {name:'Ce conține documentul?', exact:true}).selectOption('Multiple');
   await page
     .getByLabel('Adaugă PDF sau fotografie', { exact: true })
@@ -622,6 +626,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   ]);
   expect(savedDraft.ok(), await savedDraft.text()).toBeTruthy();
   await expect(dialog).not.toBeVisible();
+  await step4Evidence.checkpoint('first receipt draft saved');
   const draft = (await review()).candidates.find((g: any) => g.pages.includes(1)).correctedExpense;
   expect(draft.description).toBe('');
   expect(draft.taxes.find((tax: any) => Number(tax.printedRate) === 21)).toMatchObject({
@@ -642,6 +647,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
   await expect(dialog).not.toBeVisible();
+  await step4Evidence.checkpoint('first receipt saved');
   // Reopen the authorized trainer's existing saved receipt.
   await page.getByRole('button', {name:'Editează', exact:true}).first().click();
   await expect(textMapper).toBeVisible();
@@ -659,6 +665,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
   await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
   await dialog.getByRole('button', {name:'Salvează bonul', exact:true}).click();
   await expect(dialog).not.toBeVisible();
+  await step4Evidence.checkpoint('first receipt reopened and saved');
   let checkedMultiPageFilter=false;
   for (let step = 1; step < 9; step++) {
     const state = await review();
@@ -733,6 +740,7 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     await expect(dialog.locator('.receipt-save-status')).toHaveAttribute('data-save-ready', 'true');
   await dialog.getByRole('button', { name: 'Salvează bonul', exact: true }).click();
     await expect(dialog).not.toBeVisible();
+    await step4Evidence.checkpoint('source group '+step+' saved');
   }
   expect(checkedMultiPageFilter, 'The fixture must exercise a real multi-page OCR text group').toBe(true);
   const verified = await detail();
@@ -774,6 +782,8 @@ test('PDF02 recorded source-to-expense walkthrough', async ({ browser }, info) =
     ),
   ).toBeTruthy();
   await screenshot('05-verified-values-and-history');
+  await step4Evidence.checkpoint('all nine receipts saved and coverage confirmed');
+  await step4Evidence.finish(verified.lines);
   const beforeRetry = (await review()).attempts;
   await mutate(employee, '/reports/' + report.id + '/documents/' + source.id + '/extract', {
     version: (await detail()).version, reason: 'CI verifies OCR retries preserve saved evidence',
