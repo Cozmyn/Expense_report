@@ -16,6 +16,7 @@ let builds:Awaited<ReturnType<typeof buildVisualPair>>;
 test.beforeAll(async()=>{builds=await buildVisualPair(gate.referenceCommit);});
 test.afterAll(()=>builds?.cleanup());
 type Selection={field:string;page:number;line:number;valueIndex:number;value:string;text:string};
+type Presentation={language:'ro'|'en';theme:'light'|'dark';mobileAudit?:boolean};
 const basic:Selection[]=[
   {field:'amount',page:1,line:8,valueIndex:0,value:'121.00',text:'TOTAL 121.00 RON'},
   {field:'date',page:1,line:4,valueIndex:0,value:'2026-02-01',text:'01.02.2026'},
@@ -24,7 +25,9 @@ const basic:Selection[]=[
 const vat:Selection={field:'taxVat:21',page:1,line:7,valueIndex:0,value:'21.00',text:'TVA 21% 21.00 RON'};
 const supplier:Selection={field:'cui',page:1,line:2,valueIndex:0,value:'RO9000000011',text:'RO9000000011'};
 const invoice:Selection={field:'invoice',page:1,line:3,valueIndex:0,value:'DEMO-001',text:'DEMO-001'};
-async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'ro-no-cui'|'ro-company-cui'|'foreign',info:any,bulk=false,failAt=0,race?:'same'|'dependent'){
+async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'ro-no-cui'|'ro-company-cui'|'foreign',info:any,bulk=false,failAt=0,race?:'same'|'dependent',presentation:Presentation={language:'ro',theme:'light'}){
+  const {language,theme,mobileAudit}=presentation;
+  const tr=(ro:string,en:string)=>language==='ro'?ro:en;
   const scenario=structuredClone(visualScreens['receipt-ocr']);
   const group=scenario.detail.sourceGroups[0],report=scenario.detail.report;
   const selectionPath='/api/reports/'+report.id+'/documents/'+group.bundleId+'/groups/'+group.id+'/select-text';
@@ -35,18 +38,18 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
   let releaseThird=()=>{};
   const thirdResponse=new Promise<void>(resolve=>{releaseThird=resolve;});
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,
-    isMobile:width===390,hasTouch:width===390,locale:'ro-RO',colorScheme:'light',
+    isMobile:width<=390,hasTouch:width<=390,locale:tr('ro-RO','en-GB'),colorScheme:theme,
     timezoneId:'UTC',reducedMotion:'reduce',serviceWorkers:'block'});
   try{
-    await context.addInitScript(()=>{
-      localStorage.setItem('decont.language','ro');localStorage.setItem('decont.theme','light');
+    await context.addInitScript(({language,theme})=>{
+      localStorage.setItem('decont.language',language);localStorage.setItem('decont.theme',theme);
       (window as any).__stage4Clicks=[];
       document.addEventListener('click',event=>{
         const el=(event.target as Element|null)?.closest('button');
         if(el)(window as any).__stage4Clicks.push({
           text:el.textContent?.trim(),field:el.getAttribute('data-ocr-target')||el.getAttribute('data-ocr-confirm-field')});
       },true);
-    });
+    },{language,theme});
     await context.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if(url.origin!==origin){unexpected.push({external:url.origin});return route.abort();}
@@ -83,19 +86,21 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
     const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
     await page.clock.setFixedTime(new Date('2026-02-02T10:00:00Z'));
     await page.goto(origin+scenario.path);
-    await page.locator('.saved-expense-row').getByRole('button',{name:'Editează',exact:true}).click();
+    await page.locator('.saved-expense-row').getByRole('button',{name:tr('Editează','Edit'),exact:true}).click();
     const editor=page.locator('.unified-ocr-editor');
     await expect(editor).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang',language);
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
     await expect(editor.locator('form')).toHaveCount(1);
     await expect(editor.locator('.ocr-text-line')).toHaveCount(8);
     await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
     await expect(editor.locator('.receipt-original img')).toBeVisible();
     expect(selections,'No automatic association while opening the receipt').toEqual([]);
     if(kind==='foreign'){
-      await editor.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
+      await editor.getByLabel(tr('Furnizorul este din România?','Is the supplier from Romania?'),{exact:true}).selectOption('no');
     }else{
-      await editor.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('yes');
-      const classification=editor.getByLabel('Bonul are înscris CUI-ul companiei?',{exact:true});
+      await editor.getByLabel(tr('Furnizorul este din România?','Is the supplier from Romania?'),{exact:true}).selectOption('yes');
+      const classification=editor.getByLabel(tr('Bonul are înscris CUI-ul companiei?','Does the receipt show the company VAT ID?'),{exact:true});
       if(bulk&&kind==='ro-company-cui')await classification.selectOption('');
       await classification.selectOption(kind==='ro-company-cui'?'yes':'no');
     }
@@ -105,6 +110,73 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
       await expect(editor.locator('.lm-ocr-proposals')).toBeVisible();
     }
     expect(selections,'Classification or viewing the proposals does not select OCR text').toEqual([]);
+    if(mobileAudit){
+      // Check the actual scrollable application, not innerWidth alone (mobile
+      // Chromium can expand its layout viewport when content overflows).
+      const source=editor.locator('form .lm-mobile-form-source');
+      const returnButton=source.getByRole('button',{name:tr('Vezi originalul','View original'),exact:true});
+      const original=editor.locator('.receipt-original img');
+      const fields=[
+        editor.getByLabel(tr('CUI furnizor','Supplier VAT ID'),{exact:true}),
+        editor.getByLabel(tr('Data bonului / documentului','Receipt / document date'),{exact:true}),
+        editor.getByLabel(tr('Moneda bonului','Receipt currency'),{exact:true}),
+        editor.getByLabel(tr('Total bon în moneda documentului','Receipt total in document currency'),{exact:true}),
+      ];
+      const geometry=[];
+      // Check nominal and enlarged text and the short mobile/keyboard viewport.
+      // Keep failure evidence even if the first size is broken.
+      for(const size of [{height:844,font:100},{height:844,font:200},{height:440,font:200}]){
+        await page.setViewportSize({width,height:size.height});
+        await page.evaluate(font=>{document.documentElement.style.fontSize=font+'%';},size.font);
+        await expect(returnButton).toBeVisible();
+        const layout=await page.evaluate(()=>{
+          const root=document.documentElement;
+          const bar=document.querySelector<HTMLElement>('.lm-mobile-form-source')!;
+          const button=bar.querySelector('button')!;
+          const rect=button.getBoundingClientRect();
+          return {innerWidth,clientWidth:root.clientWidth,scrollWidth:root.scrollWidth,
+            position:getComputedStyle(bar).position,buttonWidth:rect.width,buttonHeight:rect.height};
+        });
+        expect.soft(Math.max(layout.innerWidth,layout.clientWidth,layout.scrollWidth),JSON.stringify({width,size,layout})).toBeLessThanOrEqual(width+1);
+        expect.soft(layout.position).toBe(size.height<=480?'static':'sticky');
+        expect.soft(layout.buttonWidth).toBeGreaterThanOrEqual(44);
+        expect.soft(layout.buttonHeight).toBeGreaterThanOrEqual(44);
+        const checks=[];
+        for(const [index,field] of fields.entries()){
+          await expect(field).toBeVisible();
+          await field.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+          const measured=await field.evaluate(el=>{
+            const r=el.getBoundingClientRect();
+            const x=r.left+r.width/2,y=r.top+r.height/2;
+            const hit=x>=0&&x<innerWidth&&y>=0&&y<innerHeight?document.elementFromPoint(x,y):null;
+            const bar=document.querySelector<HTMLElement>('.lm-mobile-form-source')!.getBoundingClientRect();
+            return {rect:[r.x,r.y,r.width,r.height],source:[bar.x,bar.y,bar.width,bar.height],
+              reachable:!!hit&&(hit===el||el.contains(hit)),sourceCovers:!!hit&&!!hit.closest('.lm-mobile-form-source')};
+          });
+          checks.push({index,...measured});
+          expect.soft(measured.reachable,JSON.stringify({width,size,index,measured})).toBe(true);
+          expect.soft(measured.sourceCovers).toBe(false);
+        }
+        geometry.push({width,...size,layout,checks});
+        writeFileSync(info.outputPath('stage4-mobile-access-results.json'),JSON.stringify({language,theme,geometry},null,2));
+        await page.screenshot({path:info.outputPath('access-'+width+'-'+size.height+'-'+size.font+'.png'),animations:'disabled',caret:'hide'});
+      }
+      // Restore the ordinary viewport and verify the actual round trip:
+      // source button opens the original, Back to fields restores focus.
+      await page.setViewportSize({width,height:844});
+      await page.evaluate(()=>{document.documentElement.style.fontSize='100%';});
+      const amount=fields[3];
+      await amount.focus();
+      await amount.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      await expect(returnButton).toBeInViewport();
+      await returnButton.click();
+      await expect(original).toBeVisible();
+      await editor.locator('.receipt-original').getByRole('button',{name:tr('Înapoi la câmpuri','Back to fields'),exact:true}).click();
+      await expect(amount).toBeFocused();
+      expect(selections).toEqual([]);expect(saves).toEqual([]);
+      expect(unexpected).toEqual([]);expect(errors).toEqual([]);
+      return {path:new URL(page.url()).pathname,controls:null,clicks:[],selections,saves,journal,geometry};
+    }
     // Count only the same field-association journey, not the whole receipt.
     // The full save/click acceptance remains a separate release requirement.
     await page.evaluate(()=>{(window as any).__stage4Clicks=[];});
@@ -131,8 +203,8 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
       if(race){
         await expect.poll(()=>selections.length).toBe(3);
         await expect(state('cui')).toHaveAttribute('data-batch-status','sending');
-        const cui=editor.getByLabel('CUI furnizor',{exact:true});
-        const currency=editor.getByLabel('Moneda bonului',{exact:true});
+        const cui=editor.getByLabel(tr('CUI furnizor','Supplier VAT ID'),{exact:true});
+        const currency=editor.getByLabel(tr('Moneda bonului','Receipt currency'),{exact:true});
         try{
           if(race==='same'){await cui.fill('');await expect(cui).toHaveValue('');}
           else{
@@ -142,7 +214,7 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
           }
         }finally{releaseThird();}
         await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
-        await expect(batch).toContainText((race==='same'?2:3)+'/'+safeCount+' asocieri confirmate — lot oprit');
+        await expect(batch).toContainText((race==='same'?2:3)+'/'+safeCount+tr(' asocieri confirmate — lot oprit',' mappings confirmed — batch stopped'));
         await expect(state('amount')).toHaveAttribute('data-batch-status','confirmed');
         await expect(state('date')).toHaveAttribute('data-batch-status','confirmed');
         await expect(state('cui')).toHaveAttribute('data-batch-status',race==='same'?'manual':'confirmed');
@@ -157,8 +229,8 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
       if(failAt){
         await expect.poll(()=>selections.length).toBe(failAt);
         await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
-        await expect(editor.locator('.lm-ocr-batch')).toContainText((failAt-1)+'/'+safeCount+' asocieri confirmate — lot oprit');
-        await expect(editor.locator('.lm-ocr-proposal-host')).toContainText('Eroare controlată DEMO');
+        await expect(editor.locator('.lm-ocr-batch')).toContainText((failAt-1)+'/'+safeCount+tr(' asocieri confirmate — lot oprit',' mappings confirmed — batch stopped'));
+        await expect(editor.locator('.lm-ocr-proposal-host')).toContainText(tr('Eroare controlată DEMO','Controlled demo error'));
         expect(selections).toHaveLength(failAt);
         expect(saves).toHaveLength(0);
         expect(unexpected).toEqual([]);expect(errors).toEqual([]);
@@ -171,7 +243,7 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
       }
       await expect.poll(()=>selections.length).toBe(safeCount);
       await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
-      for(const step of mappings.slice(0,safeCount))await expect(editor.locator('[data-ocr-target="'+step.field+'"]')).toContainText('Asociat');
+      for(const step of mappings.slice(0,safeCount))await expect(editor.locator('[data-ocr-target="'+step.field+'"]')).toContainText(tr('Asociat','Mapped'));
     }
     for(const step of after&&bulk?mappings.slice(safeCount):mappings){
       const target=editor.locator('[data-ocr-target="'+step.field+'"]');
@@ -185,7 +257,7 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
         await editor.locator('.ocr-text-line').filter({hasText:step.text}).click();
       }
       expect((await response).ok()).toBe(true);
-      await expect(target).toContainText('Asociat');
+      await expect(target).toContainText(tr('Asociat','Mapped'));
       await expect(editor.locator('.ocr-text-picker')).toHaveAttribute('aria-busy','false');
     }
     const clicks=await page.evaluate(()=>(window as any).__stage4Clicks);
@@ -201,15 +273,15 @@ async function run(browser:Browser,dist:string,after:boolean,width:number,kind:'
       await expect(drawer).toBeHidden();
     }
     const controls={
-      amount:await editor.getByLabel('Total bon în moneda documentului',{exact:true}).inputValue(),
-      date:await editor.getByLabel('Data bonului / documentului',{exact:true}).inputValue(),
-      currency:await editor.getByLabel('Moneda bonului',{exact:true}).getAttribute('data-value'),
+      amount:await editor.getByLabel(tr('Total bon în moneda documentului','Receipt total in document currency'),{exact:true}).inputValue(),
+      date:await editor.getByLabel(tr('Data bonului / documentului','Receipt / document date'),{exact:true}).inputValue(),
+      currency:await editor.getByLabel(tr('Moneda bonului','Receipt currency'),{exact:true}).getAttribute('data-value'),
     };
     expect(controls.amount).toBe('121.00');expect(controls.date).toBe('2026-02-01');expect(controls.currency).toBe('RON');
     await page.screenshot({path:info.outputPath(kind+'-'+(after?'after':'before')+'.png'),fullPage:true,animations:'disabled',caret:'hide'});
     await expect(editor.locator('.receipt-save-status')).toHaveAttribute('data-save-ready','true');
     const saveResponse=page.waitForResponse(r=>new URL(r.url()).pathname===savePath&&r.request().method()==='PATCH');
-    await editor.getByRole('button',{name:'Salvează bonul',exact:true}).click();
+    await editor.getByRole('button',{name:tr('Salvează bonul','Save receipt'),exact:true}).click();
     expect((await saveResponse).status()).toBe(409);
     await expect(editor).toBeVisible();
     await expect(editor.locator('.receipt-save-status')).toBeVisible();
@@ -274,5 +346,35 @@ for(const race of ['same','dependent'] as const){
     const result=await run(browser,builds.after,true,width,'ro-company-cui',info,true,0,race);
     expect(result.selections).toHaveLength(3);expect(result.saves).toEqual([]);
     writeFileSync(info.outputPath('stage4-manual-'+race+'-results.json'),JSON.stringify(result,null,2));
+  });
+}
+
+ 
+// The original RO/light tests above remain unchanged in coverage and
+// assertions. Repeat the same actual 3/5 failure and both in-flight edits
+// in the other three language/theme combinations; retain exact API and UI
+// status assertions, full-page captures and per-field journal evidence.
+for(const presentation of [
+  {language:'ro',theme:'dark'}, {language:'en',theme:'light'}, {language:'en',theme:'dark'},
+] as const){
+  for(const scenario of ['third-failure','same','dependent'] as const){
+    test('stage 4 localized partial batch '+scenario+' — '+presentation.language+'/'+presentation.theme,async({browser},info)=>{
+      const width=info.project.name==='mobile'?390:1440;
+      const result=await run(browser,builds.after,true,width,'ro-company-cui',info,true,
+        scenario==='third-failure'?3:0,scenario==='third-failure'?undefined:scenario,presentation);
+      expect(result.selections).toHaveLength(3);
+      expect(result.saves).toEqual([]);
+      writeFileSync(info.outputPath('stage4-localized-batch-results.json'),JSON.stringify({
+        presentation,scenario,width,...result
+      },null,2));
+    });
+  }
+}
+for(const language of ['ro','en'] as const)for(const theme of ['light','dark'] as const){
+  test('stage 4 source access and no covered controls at mobile widths — '+language+'/'+theme,async({browser},info)=>{
+    const width=info.project.name==='mobile'?390:320;
+    const result=await run(browser,builds.after,true,width,'ro-company-cui',info,false,0,undefined,{language,theme,mobileAudit:true});
+    expect(result.selections).toEqual([]);expect(result.saves).toEqual([]);
+    expect('geometry' in result&&result.geometry).toHaveLength(3);
   });
 }
