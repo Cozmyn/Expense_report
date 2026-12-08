@@ -685,16 +685,16 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 @media(max-width:650px){.finance-payment-row{flex-direction:column}.finance-payment-row .actions{justify-content:flex-start}.finance-payment-tabs button{flex:1 1 125px}}
 
 /* Focused operational screens: no decorative controls, colour always paired with text. */
-.workflow-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:8px;background:var(--lm-info-surface);color:var(--lm-primary)}
+.workflow-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:8px;background:var(--lm-info-surface);color:var(--lm-info)}
 .finance-tab-label{display:flex;align-items:center;gap:7px;min-width:0;white-space:normal}
 .finance-focus-tab[data-worklist="review"] .workflow-icon,.finance-focus-tab[data-worklist="waiting"] .workflow-icon{background:var(--lm-warning-surface);color:var(--lm-warning)}
 .finance-focus-tab[data-worklist="payment"] .workflow-icon,.finance-focus-tab[data-worklist="finish"] .workflow-icon{background:var(--lm-success-surface);color:var(--lm-success)}
-.finance-focus-tab.is-current{outline-color:var(--lm-primary,currentColor)}
+.finance-focus-tab.is-current{outline-color:var(--lm-brand-ink,currentColor)}
 .finance-payment-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:normal}
 .finance-payment-status,.user-activity{display:inline-flex;align-items:center;width:fit-content;max-width:100%;padding:3px 8px;border-radius:6px;background:var(--lm-surface-subtle);color:var(--text);font-size:var(--font-secondary,14px);font-weight:600;white-space:normal}
 .finance-payment-status[data-state="Paid"],.finance-payment-status[data-state="ExternalPaid"],.finance-payment-status[data-state="Released"],.user-activity[data-active="true"]{background:var(--lm-success-surface);color:var(--lm-success)}
 .finance-payment-status[data-state="Rejected"],.finance-payment-status[data-state="RetryRequested"],.finance-payment-status[data-state="Prepared"]{background:var(--lm-warning-surface);color:var(--lm-warning)}
-.finance-payment-status[data-state="Exported"],.finance-payment-status[data-state="Submitted"]{background:var(--lm-info-surface);color:var(--lm-primary)}
+.finance-payment-status[data-state="Exported"],.finance-payment-status[data-state="Submitted"]{background:var(--lm-info-surface);color:var(--lm-info)}
 .workflow-next-card{padding:14px;border:1px solid var(--border);border-radius:8px;display:grid;gap:8px;margin:10px 0}
 .workflow-next-card>button{justify-self:start}
 .workflow-next-card p{margin:0}
@@ -706,7 +706,7 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 .payment-secondary-actions[open]{display:grid;gap:8px}
 .import-progress{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 16px}
 .import-progress li{display:flex;align-items:center;gap:7px;padding:8px;border:1px solid var(--border);border-radius:8px;min-width:0;font-size:var(--font-secondary,14px)}
-.import-progress li[data-progress="current"]{border-color:var(--lm-primary);font-weight:700}
+.import-progress li[data-progress="current"]{border-color:var(--lm-brand-ink);font-weight:700}
 .import-progress li[data-progress="done"] .workflow-icon,.import-count[data-tone="success"]{background:var(--lm-success-surface);color:var(--lm-success)}
 .import-count{padding:12px;border:1px solid var(--border);border-radius:8px;margin:0}
 .import-count strong{font-size:1.35rem}
@@ -716,7 +716,7 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 .admin-users-list{border:0;padding:0}
 .admin-users-editor{border-left:1px solid var(--border);padding-left:16px}
 .account-fields{border:0;margin:0;padding:0;min-width:0}
-.user-account-row.is-selected{outline:2px solid var(--lm-primary);outline-offset:-2px;border-radius:8px}
+.user-account-row.is-selected{outline:2px solid var(--lm-brand-ink);outline-offset:-2px;border-radius:8px}
 .user-account-row{min-width:0}
 .user-account-row strong{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .employee-import-content{min-width:0;padding:12px 0 0}
@@ -739,7 +739,7 @@ th,.saved-expense-table thead th{font-size:var(--font-secondary);font-weight:650
 .statement-allocation .text-button{white-space:normal;text-align:left}
 .statement-candidates{display:grid;gap:8px;margin:10px 0}
 .statement-candidates button{display:flex;justify-content:space-between;gap:12px;white-space:normal;text-align:left}
-.statement-candidates .is-current{outline:2px solid var(--lm-primary);outline-offset:-2px}
+.statement-candidates .is-current{outline:2px solid var(--lm-brand-ink);outline-offset:-2px}
 .statement-tabs{flex-wrap:wrap}
 
 /* Receipt form: no floating validation or action footer. Keep source geometry untouched. */

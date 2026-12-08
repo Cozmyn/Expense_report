@@ -96,3 +96,14 @@ test('Step 5A semantic token contrast meets the explicitly enumerated pairs in l
     assert.ok(ratio>=min,mode+' '+fg+' / '+bg+': '+ratio.toFixed(3)+' < '+min);
   }
 });
+
+
+test('5A informational icons, status text and selection affordances use theme-aware semantic ink', () => {
+  const workspace = read('src/workspace.css');
+  assert.match(workspace, /\.workflow-icon\{[^}]*background:var\(--lm-info-surface\);color:var\(--lm-info\)\}/);
+  assert.match(workspace, /\.finance-payment-status\[data-state="Exported"\],\.finance-payment-status\[data-state="Submitted"\]\{background:var\(--lm-info-surface\);color:var\(--lm-info\)\}/);
+  assert.match(workspace, /\.finance-focus-tab\.is-current\{outline-color:var\(--lm-brand-ink,currentColor\)\}/);
+  assert.match(workspace, /\.import-progress li\[data-progress="current"\]\{border-color:var\(--lm-brand-ink\);font-weight:700\}/);
+  assert.match(workspace, /\.user-account-row\.is-selected\{outline:2px solid var\(--lm-brand-ink\)/);
+  assert.match(workspace, /\.statement-candidates \.is-current\{outline:2px solid var\(--lm-brand-ink\)/);
+});

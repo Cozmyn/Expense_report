@@ -311,7 +311,7 @@
   "stage5Candidate": {
     "referenceCommit": "2f5d71b61b32fb68c723004ed20d645f5ce582df",
     "sourceAcceptedCommit": "dde34fcb5b89a7d489e87b6dc7c1efc1e3cfcde4",
-    "phase": "5A-complete-palette-candidate-pending-exact-review",
+    "phase": "5A-contrast-corrections-pending-exact-palette-review",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/DESIGN-TOKENS.md",
@@ -332,6 +332,6 @@
     ],
     "approvedVisualChanges": {},
     "maxBundleGrowthPercent": 10,
-    "activation": "Complete intentional palette candidate. Keep independent strict zero-RGBA comparisons and every historical assertion/manifest unchanged pending actual screenshot review. No visual exception until reviewed exact evidence; pure refactors remain zero pixels."
+    "activation": "No palette approval yet: exact zero RGBA and geometry remain active. A future complete exact review manifest must pin original reference, corrected candidate, CI artifact, dimensions, changed count, ratio and SHA256 pair fingerprint for every case; no loose thresholds. Historical manifest files and original tests remain unchanged."
   }
 }

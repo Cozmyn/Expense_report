@@ -7,14 +7,18 @@ import { gzipSync } from 'node:zlib';
 import { buildVisualPair, captureVisual, comparePixels } from './ui-refresh-visual.mjs';
 import { candidateScope, policy } from './ui-refresh-git.mjs';
 import { visualScreens } from './ui-refresh-demo.mjs';
+import { loadReviewedVisual, reviewedFingerprint } from './ui-refresh-reviewed.mjs';
 
 // Independent Step 5 baseline: the accepted, merged Step 4 tree.
 // Keep the original stage 1–4 suites, manifests and assertions intact.
 const pinned='2f5d71b61b32fb68c723004ed20d645f5ce582df';
 const gate=policy.stage5Candidate;
 if(!gate||gate.referenceCommit!==pinned||gate.maxBundleGrowthPercent!==10||
-    !gate.approvedVisualChanges||Object.keys(gate.approvedVisualChanges).length!==0||
-    gate.reviewedVisual!==undefined)throw Error('Pure Step 5 requires an immutable reference and zero visual exceptions');
+    !gate.approvedVisualChanges||Object.keys(gate.approvedVisualChanges).length!==0)
+  throw Error('Step 5 requires an immutable reference and no loose visual thresholds');
+// Without an explicitly reviewed, complete, immutable palette manifest, the
+// existing zero-pixel gate remains active. An approved palette is checked
+// with exact counts AND fingerprints, not a numeric tolerance.
 const rasterArgs=['--disable-gpu','--disable-partial-raster'];
 test.use({launchOptions:{args:rasterArgs},trace:'off'});
 let builds:Awaited<ReturnType<typeof buildVisualPair>>;
@@ -66,6 +70,16 @@ const cases=[
   ...Object.entries(visualScreens).map(([id,scenario])=>({id,scenario,navigation:false})),
   ...navigation.map(item=>({...item,navigation:true})),
 ];
+const widthsFor=(navigation:boolean)=>navigation?[1920,390]:[1920,1440,1024,390];
+const reviewed=loadReviewedVisual(gate.reviewedVisual,pinned,
+  cases.flatMap(item=>widthsFor(item.navigation).map(width=>item.id+'-'+width)));
+if(reviewed){
+  for(const [key,approval] of reviewed.cases){
+    if(approval.expectedDimensions.before[0]!==approval.expectedDimensions.after[0]||
+       approval.expectedDimensions.before[1]!==approval.expectedDimensions.after[1])
+      throw Error('Palette-only approval must preserve exact dimensions: '+key);
+  }
+}
 for(const item of cases){
   test('stage 5 zero pixels: '+item.id,async({browser},info)=>{
     const widths=info.project.name==='mobile'?[390]:item.navigation?[1920]:[1920,1440,1024];
@@ -107,9 +121,27 @@ for(const item of cases){
       expect(b.path,key+' exact route').toBe(a.path);
       expect(b.calls,key+' exact API method URL body and multiplicity').toEqual(a.calls);
       expect.soft(diff.before,key+' identical dimensions').toEqual(diff.after);
-      expect.soft(diff.changed,key+' zero changed RGBA pixels').toBe(0);
-      expect.soft(diff.ratio,key+' exact zero ratio').toBe(0);
+      const approval=reviewed?.cases.get(key);
+      if(reviewed&&!approval)throw Error('Missing reviewed Step 5 palette case: '+key);
+      if(approval){
+        expect.soft(diff.before,key+' exact reviewed reference dimensions').toEqual(approval.expectedDimensions.before);
+        expect.soft(diff.after,key+' exact reviewed candidate dimensions').toEqual(approval.expectedDimensions.after);
+        expect.soft(diff.changed,key+' exact reviewed changed RGBA pixels').toBe(approval.changed);
+        expect.soft(diff.ratio,key+' exact reviewed ratio').toBe(approval.maxChangedRatio);
+      }else{
+        expect.soft(diff.changed,key+' zero changed RGBA pixels').toBe(0);
+        expect.soft(diff.ratio,key+' exact zero ratio').toBe(0);
+      }
     }
     expect(results).toHaveLength(widths.length*4);
+    if(reviewed){
+      for(const width of widths){
+        const groupKey=item.id+'-'+width;
+        const group=reviewed.groups.get(groupKey)!;
+        const captured=results.filter(result=>group.keys.includes(result.key));
+        expect.soft(captured.map(result=>result.key),groupKey+' exact palette review coverage').toEqual(group.keys);
+        expect.soft(reviewedFingerprint(captured),groupKey+' exact reviewed PNG pair fingerprint').toBe(group.sha);
+      }
+    }
   });
 }
