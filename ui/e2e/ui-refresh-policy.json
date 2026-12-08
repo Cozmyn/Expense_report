@@ -48,6 +48,7 @@
     "ui/src/components/layout/workspaceNavigation.d.mts",
     "ui/src/components/layout/workspaceNavigation.mjs",
     "ui/src/features/receipts/ReceiptSourcePanel.tsx",
+    "ui/src/features/receipts/receiptDraftLifecycle.ts",
     "ui/src/features/receipts/receiptModel.ts",
     "ui/src/i18n.mjs",
     "ui/src/main.tsx",
@@ -71,6 +72,7 @@
     "ui/tests/ui-refresh-hubs.test.mjs",
     "ui/tests/ui-refresh-ocr-proposals.test.mjs",
     "ui/tests/ui-refresh-reviewed.test.mjs",
+    "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
     "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
     "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
     "ui/tests/ui-v2-role-workspaces.test.mjs"
@@ -134,6 +136,7 @@
       "ui/src/components/layout/workspaceNavigation.d.mts",
       "ui/src/components/layout/workspaceNavigation.mjs",
       "ui/src/features/receipts/ReceiptSourcePanel.tsx",
+      "ui/src/features/receipts/receiptDraftLifecycle.ts",
       "ui/src/features/receipts/receiptModel.ts",
       "ui/src/i18n.mjs",
       "ui/src/main.tsx",
@@ -151,6 +154,7 @@
       "ui/src/workspaceCatalog.mjs",
       "ui/tests/ui-refresh-hubs.test.mjs",
       "ui/tests/ui-refresh-ocr-proposals.test.mjs",
+      "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-source.test.mjs"
     ],
@@ -262,6 +266,7 @@
       "ui/src/ReceiptModal.tsx",
       "ui/src/ReceiptOcrProposals.tsx",
       "ui/src/features/receipts/ReceiptSourcePanel.tsx",
+      "ui/src/features/receipts/receiptDraftLifecycle.ts",
       "ui/src/features/receipts/receiptModel.ts",
       "ui/src/i18n.mjs",
       "ui/src/main.tsx",
@@ -274,6 +279,7 @@
       "ui/src/styles/tokens.css",
       "ui/src/workspace.css",
       "ui/tests/ui-refresh-ocr-proposals.test.mjs",
+      "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-source.test.mjs"
     ],
@@ -318,7 +324,7 @@
   "stage5Candidate": {
     "referenceCommit": "2f5d71b61b32fb68c723004ed20d645f5ce582df",
     "sourceAcceptedCommit": "dde34fcb5b89a7d489e87b6dc7c1efc1e3cfcde4",
-    "phase": "5B-parallel-receipt-source-panel",
+    "phase": "5B-parallel-receipt-draft-lifecycle",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP5.md",
@@ -330,6 +336,7 @@
       "ui/scripts/run-e2e.mjs",
       "ui/src/ReceiptModal.tsx",
       "ui/src/features/receipts/ReceiptSourcePanel.tsx",
+      "ui/src/features/receipts/receiptDraftLifecycle.ts",
       "ui/src/features/receipts/receiptModel.ts",
       "ui/src/main.tsx",
       "ui/src/style.css",
@@ -337,6 +344,7 @@
       "ui/src/styles/legal.css",
       "ui/src/styles/tokens.css",
       "ui/src/workspace.css",
+      "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-source.test.mjs"
     ],
