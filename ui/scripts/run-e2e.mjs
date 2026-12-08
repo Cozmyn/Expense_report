@@ -17,6 +17,10 @@ if (process.env.GITHUB_ACTIONS === 'true' && !inspection) {
   // After all tests AND reporters have finished, compact success/failure evidence.
   const pack = spawnSync('python3', [
     join(ui, 'scripts', 'compact-browser-evidence.py'), 'pack', join(ui, 'test-results'),
+    // Passing suites may run close to the job deadline. Retain all original
+    // PNG bytes via fast SHA-256 deduplication; failed suites need the smaller
+    // lossless WebP review archive. Neither path changes test results.
+    ...(code === 0 ? ['--png-only'] : []),
   ], { cwd: ui, stdio: 'inherit' });
   if (pack.error || pack.status !== 0) {
     console.error('Browser evidence packaging failed; original evidence retained.', pack.error ?? '');
