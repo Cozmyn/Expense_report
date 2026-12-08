@@ -6,8 +6,8 @@ import { Input } from './components/ui/input';
 import { NativeSelect } from './components/ui/select';
 import { Textarea } from './components/ui/textarea';
 import { add, sub, sum, formatMoney, compare, receiptVatPreview } from './decimal.mjs';
-import DocumentViewer from './DocumentViewer';
-import OcrTextPicker, { receiptOcrFields } from './OcrTextPicker';
+import ReceiptSourcePanel from './features/receipts/ReceiptSourcePanel';
+import { receiptOcrFields } from './OcrTextPicker';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import { ReceiptOcrSlot } from './ReceiptOcrProposals';
@@ -1267,52 +1267,15 @@ export default function ReceiptModal({
         <div className={'receipt-editor-layout' + (original && !expense.manualEntry ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor receipt-ocr-refresh' : ' receipt-manual-refresh')}
           role={canMapText ? 'region' : undefined}
           aria-label={canMapText ? t('Completare din text OCR', 'Fill from OCR text') : undefined}>
-          {!canMapText && original && !expense.manualEntry && (
-            <aside className="receipt-original" data-receipt-zone="original" tabIndex={-1} data-source-expanded={sourceExpanded}>
-              <button type="button" className="secondary lm-mobile-source-toggle" aria-expanded={sourceExpanded}
-                onClick={()=>SourceExpanded(v=>!v)}>{uiLabel('receiptReview',sourceExpanded?'hideOriginal':'showOriginal',t)}</button>
-              <div className="lm-receipt-original-content">
-              {sourceReturn}
-              <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
-                regions={expense.manualCountSlot ? [] : expense.ocrCandidate?.regions || []} isolateReceipt={!expense.manualCountSlot} focus={focusedSource}
-                focusPage={focusedPage} focusToken={focusedToken} />
-              </div>
-            </aside>
-          )}
-          {canMapText && <aside className={'receipt-source-workspace' + (original ? ' has-original' : '')}
-            aria-label={t('Text și document original', 'Text and original document')} data-source-expanded={sourceExpanded}>
-            <div className="lm-receipt-source-toolbar">
-              <button type="button" className="secondary lm-mobile-source-toggle" aria-expanded={sourceExpanded}
-                onClick={()=>{if(sourceExpanded)SourceExpanded(false);else showReceiptSource(!original);}}>
-                {uiLabel('receiptReview',sourceExpanded?'hideSource':original?'showOriginal':'extractedText',t)}
-              </button>
-              {original&&<button type="button" className="secondary lm-source-tab" data-receipt-source-tab="original"
-                aria-pressed={!sourceOpen} onClick={()=>showReceiptSource(false)}>{uiLabel('receiptReview','originalTab',t)}</button>}
-              <button type="button" className="secondary lm-source-tab" data-receipt-source-tab="text"
-                aria-pressed={sourceOpen||!original} onClick={()=>showReceiptSource(true)}>{uiLabel('receiptReview','extractedText',t)}</button>
-            </div>
-            {original && <div className="receipt-original lm-receipt-source-panel" data-receipt-zone="original" tabIndex={-1} hidden={sourceOpen}>
-              {sourceReturn}
-              <DocumentViewer key={original.url} document={{ ...original, reportId: expense.reportId }} t={t}
-                regions={expense.manualCountSlot ? [] : expense.ocrCandidate?.regions || []} isolateReceipt={!expense.manualCountSlot} focus={focusedSource}
-                highlights={sourceHighlights} focusPage={focusedPage} focusToken={focusedToken} />
-            </div>}
-            <div className="lm-extracted-text-drawer lm-receipt-source-panel" hidden={!!original&&!sourceOpen}>
-              <div id="receipt-ocr-text" className="receipt-ocr-workspace" data-receipt-zone="ocr" tabIndex={-1}>
-                {sourceReturn}
-                <OcrTextPicker
-                  endpoint={'/reports/' + expense.reportId + '/documents/' + expense.sourceAttachmentId + '/groups/' + expense.sourceGroupId}
-                  t={t} field={activeScanField} selectionToken={scanRequest}
-                  finance={finance} financeReason={financeReason} fields={ocrFields} companyCui={companyCui}
-                  disabled={busy || !draftReady} onBusyChange={OcrSelecting}
-                  getSelectionContext={getSelectionContext} onApplied={applyText} onLineChosen={(page) => { FP(page); FT(n => n + 1); }}
-                  proposalHost={proposalHost} proposalHints={proposalHints} isMapped={isMapped} proposalSlots={proposalSlots}
-                  proposalCurrency={proposalCurrency} allowBatch={allowBatchProposal} onPreviewField={previewOcrField}
-                  sourceOpen={(sourceOpen||!original)&&sourceExpanded}
-                />
-              </div>
-            </div>
-          </aside>}
+          <ReceiptSourcePanel
+            canMapText={canMapText} original={original} expense={expense} sourceExpanded={sourceExpanded}
+            SourceExpanded={SourceExpanded} sourceReturn={sourceReturn} t={t} focusedSource={focusedSource}
+            focusedPage={focusedPage} focusedToken={focusedToken} sourceOpen={sourceOpen} showReceiptSource={showReceiptSource} sourceHighlights={sourceHighlights}
+            activeScanField={activeScanField} scanRequest={scanRequest} finance={finance} financeReason={financeReason} ocrFields={ocrFields}
+            companyCui={companyCui} busy={busy} draftReady={draftReady} OcrSelecting={OcrSelecting} getSelectionContext={getSelectionContext}
+            applyText={applyText} FP={FP} FT={FT} proposalHost={proposalHost} proposalHints={proposalHints}
+            isMapped={isMapped} proposalSlots={proposalSlots} proposalCurrency={proposalCurrency} allowBatchProposal={allowBatchProposal} previewOcrField={previewOcrField}
+          />
           <form
             id={receiptFormId}
             ref={formRef}

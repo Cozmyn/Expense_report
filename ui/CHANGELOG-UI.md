@@ -42,3 +42,5 @@
 - Revizuire Step 4: confirmare în lot a surselor unice, egalitate exactă tolerantă, propuneri lângă câmp, panouri sursă alternative și acces mobil persistent, layout manual; rezultatele reale rămân de validat.
 
 - 5B (draft paralel): extragere textuală newReceipt/receiptWithSource în features/receipts/receiptModel.ts, cu test de reconstrucție exactă a bloburilor sursă; CI neconfirmat.
+
+- 5B modul 2: extras textual panoul original/text OCR în ReceiptSourcePanel, fără logică mutată sau wrapper DOM nou; test de identitate a markup-ului și prop-urilor, CI în curs.

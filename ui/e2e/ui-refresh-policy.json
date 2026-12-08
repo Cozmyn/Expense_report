@@ -47,6 +47,7 @@
     "ui/src/components/layout/WorkspaceDirectory.tsx",
     "ui/src/components/layout/workspaceNavigation.d.mts",
     "ui/src/components/layout/workspaceNavigation.mjs",
+    "ui/src/features/receipts/ReceiptSourcePanel.tsx",
     "ui/src/features/receipts/receiptModel.ts",
     "ui/src/i18n.mjs",
     "ui/src/main.tsx",
@@ -71,6 +72,7 @@
     "ui/tests/ui-refresh-ocr-proposals.test.mjs",
     "ui/tests/ui-refresh-reviewed.test.mjs",
     "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
+    "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
     "ui/tests/ui-v2-role-workspaces.test.mjs"
   ],
   "approvedVisualChanges": {},
@@ -131,6 +133,7 @@
       "ui/src/components/layout/WorkspaceDirectory.tsx",
       "ui/src/components/layout/workspaceNavigation.d.mts",
       "ui/src/components/layout/workspaceNavigation.mjs",
+      "ui/src/features/receipts/ReceiptSourcePanel.tsx",
       "ui/src/features/receipts/receiptModel.ts",
       "ui/src/i18n.mjs",
       "ui/src/main.tsx",
@@ -148,7 +151,8 @@
       "ui/src/workspaceCatalog.mjs",
       "ui/tests/ui-refresh-hubs.test.mjs",
       "ui/tests/ui-refresh-ocr-proposals.test.mjs",
-      "ui/tests/ui-refresh-step5b-receipt-model.test.mjs"
+      "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
+      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs"
     ],
     "approvedVisualChanges": {},
     "activation": "Draft only. Independent comparison to old menu; acceptance requires green steps 1/2/3A and reviewed visual evidence. Active step 2 policy unchanged.",
@@ -257,6 +261,7 @@
       "ui/src/OcrTextPicker.tsx",
       "ui/src/ReceiptModal.tsx",
       "ui/src/ReceiptOcrProposals.tsx",
+      "ui/src/features/receipts/ReceiptSourcePanel.tsx",
       "ui/src/features/receipts/receiptModel.ts",
       "ui/src/i18n.mjs",
       "ui/src/main.tsx",
@@ -269,7 +274,8 @@
       "ui/src/styles/tokens.css",
       "ui/src/workspace.css",
       "ui/tests/ui-refresh-ocr-proposals.test.mjs",
-      "ui/tests/ui-refresh-step5b-receipt-model.test.mjs"
+      "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
+      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs"
     ],
     "approvedVisualChanges": {},
     "activation": "Draft at explicit user request. Step 4 independent exact gate; previous visual manifests unchanged. Acceptance blocked until dependency CI and five full regression flows.",
@@ -312,7 +318,7 @@
   "stage5Candidate": {
     "referenceCommit": "2f5d71b61b32fb68c723004ed20d645f5ce582df",
     "sourceAcceptedCommit": "dde34fcb5b89a7d489e87b6dc7c1efc1e3cfcde4",
-    "phase": "5B-parallel-receipt-model-textual-move",
+    "phase": "5B-parallel-receipt-source-panel",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/UI-REFRESH-STEP5.md",
@@ -323,6 +329,7 @@
       "ui/scripts/compact-browser-evidence.py",
       "ui/scripts/run-e2e.mjs",
       "ui/src/ReceiptModal.tsx",
+      "ui/src/features/receipts/ReceiptSourcePanel.tsx",
       "ui/src/features/receipts/receiptModel.ts",
       "ui/src/main.tsx",
       "ui/src/style.css",
@@ -330,7 +337,8 @@
       "ui/src/styles/legal.css",
       "ui/src/styles/tokens.css",
       "ui/src/workspace.css",
-      "ui/tests/ui-refresh-step5b-receipt-model.test.mjs"
+      "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
+      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs"
     ],
     "approvedVisualChanges": {},
     "maxBundleGrowthPercent": 10,
