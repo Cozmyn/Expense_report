@@ -25,31 +25,7 @@ import { receiptCurrencyOptions } from './receiptCurrencies.mjs';
 import { stageEncryptedDraft, recoverEncryptedDrafts, clearOwnEncryptedDraftIfMatch,
   discardEncryptedDraft } from './encryptedDraft.mjs';
 type Any = Record<string, any>;
-export function newReceipt() {
-  return {
-    draftKey: crypto.randomUUID(),
-    data: {
-      supplier: '',
-      cui: null,
-      invoice: '',
-      date: new Date().toISOString().slice(0, 10),
-      country: 'RO',
-      documentType: 'Receipt',
-      hasCompanyCui: null,
-      supplierConfirmed: false,
-      category: '',
-      description: '',
-      payment: 'Personal',
-      cardId: null,
-      costCenter: '',
-      project: '',
-      amount: 0,
-      currency: 'RON',
-      taxCurrency: 'RON',
-      taxes: [],
-    },
-  };
-}
+export { newReceipt } from './features/receipts/receiptModel';
 export default function ReceiptModal({
   expense,
   reportPayment,
