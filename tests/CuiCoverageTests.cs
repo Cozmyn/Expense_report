@@ -1,0 +1,203 @@
+using System.Text.Json;
+using Decont;
+using Xunit;
+
+namespace Decont.Tests;
+
+[Collection("OCR timing process state")]
+public class CuiCoverageTests
+{
+    // Deliberately artificial leading-zero identities. No real documents.
+    const string Seller = "0000000027";
+    const string Company = "0000000019";
+    const string Other = "0000000035";
+    const string NearCompany = "0000000018";
+    const string Invalid = "0000000028";
+    const string Danish = "00000001";
+    const string Flag = "Ocr__CuiCoverage";
+
+    static OcrResult Parse(string mode, string body, string? company = Company)
+    {
+        var old = Environment.GetEnvironmentVariable(Flag);
+        try
+        {
+            Environment.SetEnvironmentVariable(Flag, mode);
+            return ReceiptParser.Parse([new OcrPage(1,
+                "FIRMA FICTIVA TEST\nFACTURA NR TEST-1\nDATA EMITERII 15.01.2026\n" + body + "\nTOTAL 10,00 RON")], company);
+        }
+        finally { Environment.SetEnvironmentVariable(Flag, old); }
+    }
+
+    static OcrCandidate Candidate(string mode, string body, string? company = Company) =>
+        Assert.Single(Parse(mode, body, company).Candidates);
+
+    [Theory]
+    [InlineData("COD IDENTIFICARE FISCALA")]
+    [InlineData("Cod inreg. fiscala")]
+    [InlineData("Cod plătitor TVA")]
+    [InlineData("Cod de înregistrare fiscală")]
+    public void ExpandedRomanianLabels(string label)
+    {
+        Assert.True(Rules.ValidCui(Seller));
+        var body = label + ": RO " + Seller;
+        Assert.False(Candidate("off", body).Fields.ContainsKey("cui"));
+        var result = Candidate("on", body);
+        Assert.Equal("RO" + Seller, result.Fields["cui"].Value);
+        Assert.Equal("ReviewRequired", result.Fields["cui"].State);
+        Assert.DoesNotContain(result.Warnings, w => w.StartsWith("CUI_OCR_CHECKSUM:"));
+    }
+
+    [Fact]
+    public void DanishCvrDoesNotUseRomanianChecksum()
+    {
+        Assert.False(Rules.ValidCui(Danish));
+        var body = "CVR-nu\nCVR nr.: " + Danish;
+        Assert.False(Candidate("off", body).Fields.ContainsKey("cui"));
+        var result = Candidate("on", body);
+        Assert.Equal(Danish, result.Fields["cui"].Value);
+        Assert.Equal("DK", result.Fields["country"].Value);
+        Assert.DoesNotContain(result.Warnings, w => w.StartsWith("CUI_OCR_CHECKSUM:"));
+    }
+
+    [Theory]
+    [InlineData("RO ")]
+    [InlineData("R0 ")]
+    public void PrefixNormalizedWithoutDigitChanges(string prefix)
+    {
+        var result = Candidate("on", "CUI: " + prefix + Seller);
+        Assert.Equal("RO" + Seller, result.Fields["cui"].Value);
+    }
+
+    [Fact]
+    public void InvalidRomanianChecksumPreservesPrintedDigitsAndReview()
+    {
+        Assert.False(Rules.ValidCui(Invalid));
+        var result = Candidate("on", "CUI RO" + Invalid);
+        Assert.Equal("RO" + Invalid, result.Fields["cui"].Value);
+        Assert.Equal("ReviewRequired", result.Fields["cui"].State);
+        Assert.Contains(result.Warnings, w => w.StartsWith("CUI_OCR_CHECKSUM:"));
+    }
+
+    [Theory]
+    [InlineData("CLIENT: CUI RO")]
+    [InlineData("CIF CLIENT: RO")]
+    [InlineData("BENEFICIAR: CUI RO")]
+    [InlineData("CUI BENEFICIAR: RO")]
+    [InlineData("CLIENT:\nCIF RO")]
+    public void BuyerBeforeSupplierDoesNotWin(string label)
+    {
+        var result = Candidate("on", label + Other + "\nFURNIZOR: CUI RO" + Seller);
+        Assert.Equal("RO" + Seller, result.Fields["cui"].Value);
+    }
+
+    [Fact]
+    public void BuyerOnlyDoesNotBecomeSupplier()
+    {
+        var result = Candidate("on", "CIF CLIENT: RO" + Other);
+        Assert.False(result.Fields.ContainsKey("cui"));
+    }
+
+    [Fact]
+    public void ConfiguredBuyerIdentityRemainsPositiveOnlyWhenExact()
+    {
+        var result = Candidate("on", "COD IDENTIFICARE FISCALA CLIENT: RO" + Company +
+            "\nFURNIZOR: CUI RO" + Seller);
+        Assert.Equal("RO" + Seller, result.Fields["cui"].Value);
+        Assert.Equal("true", result.Fields["hasCompanyCui"].Value);
+    }
+
+    [Fact]
+    public void NearCompanyNeverBecomesSupplierOrExactCompany()
+    {
+        Assert.True(Rules.ValidCui(Company));
+        var result = Candidate("on", "CUI RO" + NearCompany + "\nCUI RO" + Seller);
+        Assert.Equal("RO" + Seller, result.Fields["cui"].Value);
+        Assert.Equal("false", result.Fields["hasCompanyCui"].Value);
+        Assert.Contains(result.Warnings, w => w.StartsWith("CUI_OCR_NEAR_COMPANY:"));
+        var only = Candidate("on", "CUI RO" + NearCompany);
+        Assert.False(only.Fields.ContainsKey("cui"));
+        Assert.NotEqual("true", only.Fields.GetValueOrDefault("hasCompanyCui")?.Value);
+    }
+
+    [Fact]
+    public void CompetingSellerIdsAreNotResolvedByChecksumOrOrder()
+    {
+        var result = Candidate("on", "FURNIZOR CUI RO" + Seller + "\nFURNIZOR CUI RO" + Other);
+        Assert.False(result.Fields.ContainsKey("cui"));
+        Assert.Contains(result.Warnings, w => w.StartsWith("CUI_OCR_CONFLICT:"));
+    }
+
+    [Fact]
+    public void ConflictingExplicitRolesAreNotSupplierEvidence()
+    {
+        var result = Candidate("on", "FURNIZOR CIF CLIENT RO" + Seller);
+        Assert.False(result.Fields.ContainsKey("cui"));
+        Assert.Contains(result.Warnings, w => w.StartsWith("CUI_OCR_CONFLICT:"));
+    }
+
+    [Fact]
+    public void ForeignVatIdDoesNotUseRomanianChecksumOrNearCompanyRule()
+    {
+        var result = Candidate("on", "GERMANY\nVAT ID: " + NearCompany);
+        Assert.Equal(NearCompany, result.Fields["cui"].Value);
+        Assert.Equal("DE", result.Fields["country"].Value);
+        Assert.DoesNotContain(result.Warnings, w => w.StartsWith("CUI_OCR_CHECKSUM:") ||
+            w.StartsWith("CUI_OCR_NEAR_COMPANY:"));
+        Assert.NotEqual("true", result.Fields.GetValueOrDefault("hasCompanyCui")?.Value);
+    }
+
+    [Fact]
+    public void CvrWithContradictoryCountryIsNotProposed()
+    {
+        var result = Candidate("on", "GERMANY\nCVR: " + Danish);
+        Assert.False(result.Fields.ContainsKey("cui"));
+        Assert.Contains(result.Warnings, w => w.StartsWith("CUI_OCR_CONFLICT:"));
+    }
+
+    [Fact]
+    public void AdjacentValueLineWorksWithoutChangingContract()
+    {
+        Assert.Equal("RO" + Seller, Candidate("on", "COD IDENTIFICARE FISCALA:\nRO " + Seller).Fields["cui"].Value);
+    }
+
+    [Fact]
+    public void ShadowAndInvalidModeKeepLegacyByteForByteAndLogNoIdentifiers()
+    {
+        var oldOut = Console.Out;
+        using var output = new StringWriter();
+        Console.SetOut(output);
+        try
+        {
+            var fixtures = new[] { "COD IDENTIFICARE FISCALA: RO" + Seller,
+                "CLIENT CUI RO" + Other + "\nFURNIZOR CUI RO" + Seller,
+                "CUI RO" + NearCompany, "CVR " + Danish, "CUI RO" + Invalid,
+                "CUI RO" + Seller, "GERMANY\nVAT ID: " + Invalid };
+            foreach (var fixture in fixtures)
+                Assert.Equal(JsonSerializer.Serialize(Parse("off", fixture)),
+                    JsonSerializer.Serialize(Parse("shadow", fixture)));
+            Assert.Equal(JsonSerializer.Serialize(Parse("off", fixtures[0])),
+                JsonSerializer.Serialize(Parse("SYNTHETIC_FLAG_SENTINEL", fixtures[0])));
+            var log = output.ToString();
+            Assert.Contains("ocr_cui_coverage", log);
+            Assert.Contains("INVALID_CUI_COVERAGE_MODE", log);
+            foreach (var id in new[] { Seller, Company, Other, NearCompany, Invalid, Danish, "SYNTHETIC_FLAG_SENTINEL", "FIRMA FICTIVA TEST" })
+                Assert.DoesNotContain(id, log);
+        }
+        finally { Console.SetOut(oldOut); }
+    }
+
+    [Fact]
+    public void SyntheticLabelCoverageGate()
+    {
+        // This is a deliberately bounded fixture check, not an estimate of real OCR accuracy.
+        var fixtures = new[] { ("CUI RO" + Seller, "RO" + Seller), ("CIF RO" + Seller, "RO" + Seller),
+            ("COD IDENTIFICARE FISCALA: RO" + Seller, "RO" + Seller), ("Cod inreg. fiscala RO" + Seller, "RO" + Seller),
+            ("Cod platitor TVA RO" + Seller, "RO" + Seller), ("CVR: " + Danish, Danish) };
+        var baseline = fixtures.Select(f => Candidate("off", f.Item1).Fields.GetValueOrDefault("cui")?.Value).ToArray();
+        var improved = fixtures.Select(f => Candidate("on", f.Item1).Fields.GetValueOrDefault("cui")?.Value).ToArray();
+        Assert.Equal(2, baseline.Count(v => v != null));
+        Assert.Equal(6, improved.Count(v => v != null));
+        Assert.Equal(2, baseline.Where((v, i) => v == fixtures[i].Item2).Count());
+        Assert.Equal(6, improved.Where((v, i) => v == fixtures[i].Item2).Count());
+    }
+}
