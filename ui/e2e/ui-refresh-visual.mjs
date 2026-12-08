@@ -216,13 +216,34 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
     // Regular page captures start at the top and include full content.
     const interaction=['notifications','approval','preview','focus','pointer','menu','menu-search'].includes(screen.action);
     if(!interaction) await page.evaluate(()=>window.scrollTo(0,0));
+    // Preserve the reviewed real pointer state after opening mobile preview.
+    // The trigger's old mouse position could land on zoom-out after layout;
+    // RO historically has that hover, EN a neutral pointer. Make it explicit
+    // in both builds and themes. No masks, focus changes or tolerance.
+    if(screen.action==='preview'&&width===390){
+      const zoomOut=page.locator('#finance-inline-preview').getByRole('button',{name:ro?'Micșorează':'Zoom out',exact:true});
+      await expect(zoomOut).toBeInViewport({ratio:1});
+      const previewScroll=await page.evaluate(()=>window.scrollY);
+      if(ro){
+        await zoomOut.hover();
+        await expect.poll(()=>zoomOut.evaluate(el=>el.matches(':hover'))).toBe(true);
+      }else{
+        await page.mouse.move(1,1);
+        await expect.poll(()=>zoomOut.evaluate(el=>el.matches(':hover'))).toBe(false);
+      }
+      await expect.poll(()=>page.evaluate(()=>window.scrollY),{message:'Preview pointer normalization must not scroll the page'}).toBe(previewScroll);
+    }
     if(captureOptions.reportPackPointer){
       // The Step 4 independent mobile screenshots historically leave the
       // mouse pointer over the report-pack link after opening the editor and
       // scrolling to the top. One reference render lost that hover (8,525
       // pixels). Reproduce the observed interaction explicitly in both builds;
       // do not mask, restyle, click, or change any other capture scenario.
-      if(screen.action!=='ocr'||width!==390||interaction)throw Error('Report-pack pointer is only for the independent mobile OCR capture');
+      // The independent Step 5 manual-receipt capture has the same reviewed
+      // hover state. Its reference lost exactly 7,968 pixels in one CI run.
+      // Keep every historical capture unchanged unless its caller opts in.
+      if(!['ocr','edit'].includes(screen.action)||width!==390||interaction)
+        throw Error('Report-pack pointer is only for independent mobile receipt captures');
       const pack=page.getByRole('link',{name:ro?'Dosar decont':'Report pack',exact:true});
       await expect(pack).toBeInViewport({ratio:1});
       await pack.hover();

@@ -40,3 +40,16 @@
 - Original în stânga, formular unic în dreapta, clasificare/categorie înaintea sumelor; text extras extensibil, propuneri confirmate explicit prin asocierea OCR existentă. Porțile de regresie și revalidarea dependențelor rămân obligatorii. Fără merge automat.
 
 - Revizuire Step 4: confirmare în lot a surselor unice, egalitate exactă tolerantă, propuneri lângă câmp, panouri sursă alternative și acces mobil persistent, layout manual; rezultatele reale rămân de validat.
+
+## Pasul 5A — consolidare semantică (candidat, 07.12.2026)
+- Finalizat codul candidatului cromatic: 281 expresii migrate, zero utilizări și declarații compat/legacy în runtime; toate 261 mapările, declarațiile istorice și inventarul păstrate până la review. Reclasificate etichete și text neutru separat de succes; statusurile și focusul au roluri specifice.
+- Corectată instabilitatea pointerului în captura Finance preview mobil, cu două randări independente de control și aserțiuni exacte.
+- Adăugate verificări de inventar/runtime și 92 perechi de contrast light/dark. Nicio modificare de logică, layout, API ori date; culorile intenționate necesită review, CI complet și baseline acceptat înaintea 5B.
+
+- 5A — compactare post-test a capturilor prin deduplicare SHA256 și WebP lossless verificat RGBA; index complet și galerie de review, fără modificarea testelor, pragurilor sau baseline-urilor. Candidat, CI în așteptare.
+
+- 5A: remediere contrast pentru iconuri/status informațional și selecții; poarta de review cromatică exactă pregătită, zero aprobări până la capturi noi. CI în așteptare.
+
+- 5A: review cromatic pentru 336 cazuri, 696 recalculări exacte și 4 manifeste noi pinned; păstrate toate referințele/testele istorice. CI integral de acceptare în curs; fast PNG dedup după suite verzi.
+
+- 5A: corecție deterministă a hover-ului Report pack în captura independentă de bon manual mobil; 7.968 pixeli doar în referința intermitentă, candidat identic. Manifeste neschimbate; control A/A și B/B strict pentru cazul dark EN. Revalidare CI.

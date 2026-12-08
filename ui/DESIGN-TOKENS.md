@@ -1,6 +1,6 @@
 # Design tokens — Decont UI
 
-**Pasul 1 / draft.** Referință: `324d9630464676bdb8658b4df8ebe2be7c94ca51`. Nicio paletă vizuală nouă. Validarea CI și review-ul vizual sunt obligatorii.
+**Pasul 1 / istoric.** Referință: `324d9630464676bdb8658b4df8ebe2be7c94ca51`. Nicio paletă vizuală nouă. Validarea CI și review-ul vizual sunt obligatorii.
 
 ## Sursa unică
 - `src/styles/tokens.css`: paleta de brand, rolurile semantice light/dark, culorile de stare, valorile compatibile, spațierea, razele, umbrele și motion.
@@ -60,3 +60,17 @@ Matricea Playwright compară originalul înghețat și candidatul în același b
 - **Touch/coarse și stacked**: păstrăm țintele de minimum 44 × 44 px și aspectul normal, inclusiv la lățimi mici. Comutatorul însuși are minimum 44 px în toate modurile. Nu schimbăm focus-visible, reduced motion sau culorile de stare.
 - Tabelele compacte lungi folosesc scroll-ul paginii și antet sticky la viewport; fallback de scroll orizontal focusabil numai când există overflow real, fără plafon vertical. Dacă un tabel necesită fallback orizontal, antetul poate fi limitat la containerul de scroll: se preferă reflow-ul stacked deja existent.
 - Conținutul de lectură are max-width 1440 px, dar editorul activ de bon și workspace-ul manual/OCR păstrează lățimea disponibilă pentru document. Nicio schimbare de geometrie.
+
+
+## Pasul 5A — paleta semantică consolidată (candidat pentru review)
+
+Sursa runtime este `src/styles/tokens.css`. Candidatul 5A elimină puntea temporară din runtime, nu din dovezile istorice: 261 mapări păstrate, 17 aliasuri inventariate, lista exactă per selector/proprietate și declarațiile retrase în `design-token-map-step5a.json`. Inventarul original rămâne până la acceptare. Cele 19 familii semantice sunt canvas, surface, text, muted, border, control, brand, primary, focus, accent, success, warning, info, review, danger, effects, print, evidence și chart. Variantele light/dark sunt definite la rădăcină; brand/chart/document evidence și culorile fixe de autentificare/print au semnificație proprie. Nu introduceți nuanțe de compatibilitate sub nume noi.
+
+Folosiți text pentru conținut și label, muted pentru text secundar, brand-ink pentru acțiuni/navigare; success numai pentru confirmat/valid/complet. Background neutru: surface/surface-subtle, selecție: accent-surface, feedback: perechea status/surface; border pentru separatoare, control-border pentru contururi interactive, focus pentru indicator. Nu folosiți culoarea singură pentru semnificația stării.
+
+92 verificări calculate ale contrastului pe perechi de tokeni, prin testul `ui-refresh-step5a-tokens.test.mjs`; nu substituie verificarea DOM și QA manual. Pentru o culoare nouă, identificați rolul și contrastul în ambele teme; nu adăugați un hex local. Pentru o componentă nouă, folosiți tokenii și primitivele existente. Pentru un test vizual, capturați buildurile exacte în aceeași matrice RO/EN light/dark, cu interacțiuni și API deterministe. Zero pixeli pentru refactorurile pure; modificări cromatice intenționate necesită review exact pe capturi reale. Candidatul este încă neacceptat, fără excepții vizuale automate.
+
+
+### Review 5A (08.12.2026)
+
+Paleta capturată a fost aprobată individual pentru toate cele 336 de cazuri (254 modificări de culoare, 82 identice), cu dovezi exacte în `e2e/ui-refresh-reviewed-stage5a-palette.txt` și raportul `UI-REFRESH-STEP5.md`. Așteptările includ SHA256, dimensiuni și count exact; nu sunt praguri aproximative. Pentru 5B/5C refactorurile pure trebuie să rămână cu zero diferențe față de paleta acceptată. Folosiți info pe info-surface, brand-ink pentru selecție și focus pentru focus-visible; primary este fundal de acțiune, nu text dark. Maparea completă/inventarul rămân până la acceptarea CI și cleanup fără pierderea testelor. QA axe/manual și stările neacoperite rămân deschise.
