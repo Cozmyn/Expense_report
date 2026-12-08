@@ -53,11 +53,19 @@ def encode_webp(source, target):
                    "-define", "webp:lossless=true", "-define", "webp:method=1",
                    "-define", "webp:exact=true", str(target)])
 
-def compact_one(source, digest, blobs):
+def compact_one(source, digest, blobs, png_only=False):
     original = source.read_bytes()
     if sha(original) != digest:
         raise ValueError(f"PNG changed during packaging: {source}")
     size = dimensions(original)
+    if png_only:
+        # Fast path: exact original PNG bytes, no external process or decode.
+        # Every unique original is still checked against SHA-256 and indexed.
+        destination = blobs / (digest + ".png")
+        destination.write_bytes(original)
+        return {"pngSha256": digest, "pngBytes": len(original), "size": size,
+                "rgbaSha256": None, "blob": destination.name, "blobSha256": digest,
+                "blobBytes": len(original), "fallback": "fast exact PNG deduplication"}
     data, extension, pixel_hash, fallback = original, "png", None, None
     with tempfile.TemporaryDirectory() as temp:
         target = Path(temp) / "image.webp"
@@ -194,7 +202,7 @@ def verify(root, restore=False):
           f'{len(index["comparisons"])} exact comparison records')
     return index
 
-def pack(root):
+def pack(root, png_only=False):
     root = root.resolve()
     evidence = root / "evidence"
     if evidence.exists():
@@ -213,7 +221,7 @@ def pack(root):
         blobs.mkdir(parents=True)
         with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as workers:
             records = dict(zip(unique, workers.map(
-                lambda item: compact_one(item[1], item[0], blobs), unique.items())))
+                lambda item: compact_one(item[1], item[0], blobs, png_only), unique.items())))
         files = {key: records[digest] for key, digest in by_path.items()}
         rows = comparison_rows(root, files)
         index = {"format": 1, "files": files, "comparisons": rows,
@@ -266,9 +274,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["pack", "verify", "restore", "recompare"])
     parser.add_argument("root", type=Path)
+    parser.add_argument("--png-only", action="store_true", help="Fast exact original PNG deduplication for successful CI runs")
     args = parser.parse_args()
     if args.command == "pack":
-        pack(args.root)
+        pack(args.root, png_only=args.png_only)
     elif args.command == "recompare":
         recompare(args.root)
     else:

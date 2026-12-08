@@ -2,7 +2,7 @@
   "schema": 1,
   "referenceCommit": "2f5d71b61b32fb68c723004ed20d645f5ce582df",
   "inventorySource": "ui/design-token-inventory.json",
-  "state": "Complete 5A runtime consolidation draft; intentional palette candidate requires actual visual review and acceptance; historical mapping and exact retired declarations retained.",
+  "state": "Runtime consolidation complete; captured palette reviewed case by case on corrected candidate. Exact review manifests pinned; full CI acceptance and cleanup pending.",
   "semanticFamilies": {
     "canvas": [
       "--lm-canvas"
@@ -14396,7 +14396,7 @@
   "lot4": {
     "baseCommit": "dbdee25d2b30e68932a7a43903f062a1925bfeed",
     "operation": "One consolidated draft implementation; retire runtime bridge reversibly, retain inventory until approval; intentional color changes are not pure refactors.",
-    "status": "implemented; visual review and full CI pending",
+    "status": "implemented; exact captured palette approved; full CI pending",
     "replacements": [
       {
         "path": "ui/src/style.css",
@@ -22219,9 +22219,74 @@
       "legacyDeclarations": 0
     },
     "review": {
-      "state": "pending",
+      "state": "reviewed-exact-captured-matrix-pending-ci",
+      "candidateCommit": "1cbdb5fa74d6fafa8d6be58f2a069dea28a921dc",
+      "referenceCommit": "2f5d71b61b32fb68c723004ed20d645f5ce582df",
+      "pushRunId": 48035734846,
+      "pushArtifactId": 16159633601,
+      "prRunId": 48035745755,
+      "prArtifactId": 16160371230,
+      "manifest": "ui/e2e/ui-refresh-reviewed-stage5a-palette.txt",
+      "manifestBlobSha": "fc655a9220787e424a76d25830e4ddbb759fbacf",
+      "caseCount": 336,
+      "changedCases": 254,
+      "zeroCases": 82,
+      "fullResolutionRecount": 696,
+      "geometryIdentical": 336,
+      "controlGeometryAndTypographyIdentical": 336,
+      "apiAndRoutesIdentical": 696,
       "approvedVisualChanges": {},
-      "note": "No visual differences have been approved; all old exact comparison gates retained. Actual screenshots must be inspected per case before updating references. Inventory is not deleted."
-    }
+      "note": "Reviewed each captured case via paired contact sheets, targeted full-resolution regions of OCR/Finance and independently recomputed exact RGBA pixel counts. Every case binds geometry and hashes, no arbitrary threshold or unreviewed difference. Off-screen/unexercised states still require 5C DOM/manual checks. Retain historical inventory until full green and cleanup; no existing test removed."
+    },
+    "postReviewCorrections": [
+      {
+        "path": "ui/src/workspace.css",
+        "selector": ".workflow-icon",
+        "property": "color",
+        "from": "--lm-primary",
+        "to": "--lm-info",
+        "reason": "Informational foreground contrast on info surface in dark"
+      },
+      {
+        "path": "ui/src/workspace.css",
+        "selector": ".finance-payment-status[data-state=\"Exported\"],.finance-payment-status[data-state=\"Submitted\"]",
+        "property": "color",
+        "from": "--lm-primary",
+        "to": "--lm-info",
+        "reason": "Informational text contrast in both themes"
+      },
+      {
+        "path": "ui/src/workspace.css",
+        "selector": ".finance-focus-tab.is-current",
+        "property": "outline-color",
+        "from": "--lm-primary",
+        "to": "--lm-brand-ink",
+        "reason": "Visible current selection in dark"
+      },
+      {
+        "path": "ui/src/workspace.css",
+        "selector": ".import-progress li[data-progress=\"current\"]",
+        "property": "border-color",
+        "from": "--lm-primary",
+        "to": "--lm-brand-ink",
+        "reason": "Theme-adaptive active import step"
+      },
+      {
+        "path": "ui/src/workspace.css",
+        "selector": ".user-account-row.is-selected",
+        "property": "outline",
+        "from": "--lm-primary",
+        "to": "--lm-brand-ink",
+        "reason": "Theme-adaptive selected account"
+      },
+      {
+        "path": "ui/src/workspace.css",
+        "selector": ".statement-candidates .is-current",
+        "property": "outline",
+        "from": "--lm-primary",
+        "to": "--lm-brand-ink",
+        "reason": "Theme-adaptive selected statement"
+      }
+    ]
   }
 }

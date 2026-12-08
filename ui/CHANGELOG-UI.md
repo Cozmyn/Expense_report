@@ -49,3 +49,5 @@
 - 5A — compactare post-test a capturilor prin deduplicare SHA256 și WebP lossless verificat RGBA; index complet și galerie de review, fără modificarea testelor, pragurilor sau baseline-urilor. Candidat, CI în așteptare.
 
 - 5A: remediere contrast pentru iconuri/status informațional și selecții; poarta de review cromatică exactă pregătită, zero aprobări până la capturi noi. CI în așteptare.
+
+- 5A: review cromatic pentru 336 cazuri, 696 recalculări exacte și 4 manifeste noi pinned; păstrate toate referințele/testele istorice. CI integral de acceptare în curs; fast PNG dedup după suite verzi.
