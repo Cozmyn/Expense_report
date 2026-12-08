@@ -74,7 +74,8 @@ for(const item of cases){
     for(const width of widths)for(const theme of ['light','dark'])for(const language of ['ro','en']){
       const key=[item.id,width,theme,language].join('-');
       const beforePath=info.outputPath(key+'-before.png'),afterPath=info.outputPath(key+'-after.png');
-      const options={reportPackPointer:item.id==='receipt-ocr'&&width===390};
+      const options={reportPackPointer:item.id==='receipt-ocr'&&width===390,
+        financePreviewPointer:item.id==='finance-preview'&&width===390&&language==='ro'};
       const a=await captureVisual(browser,builds.before,item.id,width,theme,language,beforePath,item.scenario,options);
       const b=await captureVisual(browser,builds.after,item.id,width,theme,language,afterPath,item.scenario,options);
       const diff=await comparePixels(browser,a.buffer,b.buffer);

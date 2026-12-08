@@ -331,6 +331,7 @@
       "ui/design-token-map-step5a.json",
       "ui/e2e/ui-refresh-policy.json",
       "ui/e2e/ui-refresh-stage5.spec.ts",
+      "ui/e2e/ui-refresh-visual.mjs",
       "ui/package.json",
       "ui/scripts/compact-browser-evidence.py",
       "ui/scripts/run-e2e.mjs",

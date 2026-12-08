@@ -229,6 +229,22 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
       await expect.poll(()=>pack.evaluate(el=>el.matches(':hover'))).toBe(true);
       await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(0);
     }
+    // The existing independent RO mobile Finance preview ends with the
+    // pointer over Zoom out. A reference render intermittently lost that
+    // hover (1,436 pixels); the candidate and the green PR were identical.
+    // Reproduce the same observed state, without changing any other suite.
+    const previewZoomOut=captureOptions.financePreviewPointer
+      ? page.locator('#finance-inline-preview').getByRole('button',{name:'Micșorează',exact:true})
+      : null;
+    if(previewZoomOut){
+      if(screen.action!=='preview'||width!==390||!ro||!interaction)
+        throw Error('Finance preview pointer is only for the independent RO mobile capture');
+      const scroll=await page.evaluate(()=>window.scrollY);
+      await expect(previewZoomOut).toBeInViewport({ratio:1});
+      await previewZoomOut.hover();
+      await expect.poll(()=>previewZoomOut.evaluate(el=>el.matches(':hover'))).toBe(true);
+      await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBe(scroll);
+    }
     const state=await page.locator('html').evaluate(el=>{
       const main=document.querySelector('#lm-main-content');
       const workspace=main?.parentElement;
@@ -267,6 +283,8 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
     if(state.scrollWidth>width+2)throw Error('Horizontal page overflow: '+JSON.stringify(state));
     const path=new URL(page.url()).pathname;
     const buffer=await settledScreenshot(page,output,!interaction);
+    if(previewZoomOut)
+      expect(await previewZoomOut.evaluate(el=>el.matches(':hover'))).toBe(true);
     // Diagnose differences in actual painted controls without changing the
     // screenshot, stylesheet, focus, thresholds or application data.
     const paintDiagnostics=await page.evaluate(()=>{
