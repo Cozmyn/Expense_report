@@ -1,24 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const ui=fileURLToPath(new URL('../',import.meta.url));
+const read=path=>readFileSync(join(ui,path),'utf8');
 const blob=text=>{const bytes=Buffer.from(text);return createHash('sha1')
   .update('blob '+bytes.length+'\0').update(bytes).digest('hex')};
-test('5B receipt model is a textual move, preserving both original source blobs',()=>{
+const sourceFiles=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>
+  entry.isDirectory()?sourceFiles(join(dir,entry.name)):
+    entry.isFile()&&/\.[cm]?[jt]sx?$/.test(entry.name)?[join(dir,entry.name)]:[]);
+test('5B extracted receipt model remains byte-identical and has one implementation',()=>{
   const model=read('src/features/receipts/receiptModel.ts');
-  const prefix='type Any = Record<string, any>;\n\n';
-  assert.ok(model.startsWith(prefix));
-  const split=model.indexOf('\nexport function receiptWithSource(');
-  assert.ok(split>prefix.length);
-  const fresh=model.slice(prefix.length,split);
-  const source=model.slice(split+1).replace(/^export /,'');
-  assert.match(fresh,/^export function newReceipt\(\)/);
-  assert.match(source,/^function receiptWithSource\(/);
-  const main=read('src/main.tsx').replace("import { receiptWithSource } from './features/receipts/receiptModel';\n",'')
-    .replace('function ReportDetail({',source+'function ReportDetail({');
-  const receipt=read('src/ReceiptModal.tsx').replace("export { newReceipt } from './features/receipts/receiptModel';\n",fresh);
-  assert.equal(blob(main),'affd75fe8276e51b7f9dd86d8b507813596bc75c');
-  assert.equal(blob(receipt),'4808dd43a32fc142375591250a08ae3a4ef178c2');
+  // The initial module commit 808ff05 reconstructed the complete original
+  // main.tsx and ReceiptModal.tsx Git blobs; its reconstruction test passed
+  // npm test. Pin the extracted module itself so later independent textual
+  // moves of unrelated code do not invalidate that proof.
+  assert.equal(blob(model),'3573ff77a8fb0ccc2abdc89f7005c5cd7b7f0ee1');
+  assert.match(model,/^export function newReceipt\(\)/m);
+  assert.match(model,/^export function receiptWithSource\(/m);
   assert.ok(model.split('\n').length<300);
+  const all=sourceFiles(join(ui,'src')).map(path=>readFileSync(path,'utf8')).join('\n');
+  assert.equal([...all.matchAll(/\bfunction newReceipt\(/g)].length,1);
+  assert.equal([...all.matchAll(/\bfunction receiptWithSource\(/g)].length,1);
+  assert.equal([...all.matchAll(/\breceiptWithSource\(editing, r, detail\)/g)].length,2);
+  assert.match(read('src/ReceiptModal.tsx'),/export \{ newReceipt \} from '\.\/features\/receipts\/receiptModel';/);
 });
