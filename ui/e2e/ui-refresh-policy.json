@@ -4,6 +4,7 @@
   "allowedChanges": [
     "ui/CHANGELOG-UI.md",
     "ui/DESIGN-TOKENS.md",
+    "ui/README-UI.md",
     "ui/UI-REFRESH-STEP2.md",
     "ui/UI-REFRESH-STEP3-PREP.md",
     "ui/UI-REFRESH-STEP3.md",
@@ -81,6 +82,7 @@
     "baseCommit": "79051cd884166a5900cff22ab458e6f3a4509af1",
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
+      "ui/README-UI.md",
       "ui/UI-REFRESH-STEP3-PREP.md",
       "ui/e2e/finance-masterdata.spec.ts",
       "ui/e2e/navigation-contract-fixture.mjs",
@@ -102,6 +104,7 @@
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/DESIGN-TOKENS.md",
+      "ui/README-UI.md",
       "ui/UI-REFRESH-STEP2.md",
       "ui/UI-REFRESH-STEP3-PREP.md",
       "ui/UI-REFRESH-STEP3.md",
@@ -263,6 +266,7 @@
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/DESIGN-TOKENS.md",
+      "ui/README-UI.md",
       "ui/UI-REFRESH-STEP4.md",
       "ui/UI-REFRESH-STEP5.md",
       "ui/design-token-map-step5a.json",
@@ -353,6 +357,7 @@
     "allowedChanges": [
       "ui/CHANGELOG-UI.md",
       "ui/DESIGN-TOKENS.md",
+      "ui/README-UI.md",
       "ui/UI-REFRESH-STEP5.md",
       "ui/design-token-map-step5a.json",
       "ui/e2e/ui-refresh-policy.json",
