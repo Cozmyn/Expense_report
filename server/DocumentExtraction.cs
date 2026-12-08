@@ -146,6 +146,7 @@ public static class ReceiptParser
 
     public static OcrResult Parse(List<OcrPage> pages, string? companyCui)
     {
+        using var timing = OcrTiming.Measure(OcrTiming.Stage.Parser);
         List<OcrCandidate> candidates = [];
         foreach (var page in pages.SelectMany(DocumentSegmentation.Panels))
         {

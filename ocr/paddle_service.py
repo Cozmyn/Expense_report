@@ -17,6 +17,7 @@ MAX_BODY = 25 * 1024 * 1024
 MODEL_NAME = "PP-OCRv6"
 _LOCK = threading.Lock()
 _PIPELINE = None
+_INVALID_TIMING_REPORTED = False
 
 
 def normalize_result(result: dict, width: int, height: int, padding: int = 0) -> list[dict]:
@@ -189,7 +190,7 @@ def overlap_fraction(a, b):
     return x*y/area if area else 0.
 
 
-def recognize_image(image, predict, *, single_region=False, include_review=False):
+def recognize_image(image, predict, *, single_region=False, include_review=False, timings=None):
     """Bounded recursive XY partition using both paper edges and OCR geometry.
 
     Unequal, horizontal, vertical and mixed arrangements are considered. Every
@@ -207,8 +208,14 @@ def recognize_image(image, predict, *, single_region=False, include_review=False
         if box not in cache:
             if len(cache) >= max_reads or time.monotonic() - start > 100:
                 raise TimeoutError("Segmentation budget exhausted")
-            padded, (w, h), pad = prepare_image(image.crop(box))
-            items = list(predict(np.array(padded)))
+            started = time.monotonic() if timings is not None else None
+            try:
+                padded, (w, h), pad = prepare_image(image.crop(box))
+                pixels = np.array(padded)
+            finally:
+                if timings is not None:
+                    timings["preprocessSeconds"] += time.monotonic() - started
+            items = list(predict(pixels))
             if len(items) != 1:
                 raise ValueError("Expected one image prediction")
             cache[box] = normalize_result(items[0].json, w, h, padding=pad)
@@ -340,6 +347,30 @@ class TimedPrediction:
             self.seconds += time.monotonic() - start
 
 
+def emit_timing(event):
+    try:
+        print(json.dumps(event), flush=True)
+    except Exception:
+        # A diagnostic sink failure must not change the OCR result.
+        pass
+
+
+def timing_enabled():
+    global _INVALID_TIMING_REPORTED
+    mode = os.environ.get("OCR_TIMING_LOGS", "off")
+    if mode in ("on", "shadow", "1"):
+        return True
+    if mode not in ("off", "0", "") and not _INVALID_TIMING_REPORTED:
+        _INVALID_TIMING_REPORTED = True
+        emit_timing({"event": "ocr_timing_configuration", "schemaVersion": 2,
+                     "code": "INVALID_TIMING_MODE"})
+    return False
+
+
+def elapsed_ms(started):
+    return round((time.monotonic() - started) * 1000)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "ExpensePaddleOCR/1"
 
@@ -358,7 +389,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            self.respond(200, {"status": "Ready", "engine": MODEL_NAME, "languages": ["ro", "en"]})
+            started = time.monotonic() if timing_enabled() else None
+            try:
+                self.respond(200, {"status": "Ready", "engine": MODEL_NAME, "languages": ["ro", "en"]})
+            finally:
+                if started is not None:
+                    emit_timing({"event": "ocr_health_timing", "schemaVersion": 2,
+                                 "healthResponseMs": elapsed_ms(started)})
         else:
             self.respond(404, {"error": "Not found"})
 
@@ -373,44 +410,71 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/octet-stream":
             self.respond(415, {"error": "Expected image bytes"})
             return
+        timing = timing_enabled()
+        request_started = time.monotonic() if timing else None
+        metrics = {"preprocessSeconds": 0.0} if timing else None
+        outcome = "incomplete"
         try:
             from PIL import Image, ImageOps
 
+            read_started = time.monotonic() if timing else None
             source = self.rfile.read(int(length))
+            if timing:
+                metrics["bodyReadMs"] = elapsed_ms(read_started)
+            decode_started = time.monotonic() if timing else None
             with Image.open(BytesIO(source)) as raw:
                 # Check dimensions *before* decoding pixels to avoid decompression bombs.
                 if raw.width * raw.height > 45_000_000:
+                    outcome = "rejected"
                     self.respond(413, {"error": "Image too large"})
                     return
                 image = ImageOps.exif_transpose(raw).convert("RGB")
                 size = image.size
+            if timing:
+                metrics["decodeMs"] = elapsed_ms(decode_started)
+            lock_started = time.monotonic() if timing else None
             with _LOCK:
+                if timing:
+                    metrics["lockWaitProxyMs"] = elapsed_ms(lock_started)
                 start = time.monotonic()
                 prediction = TimedPrediction(_PIPELINE.predict)
                 try:
                     words, panels, boundary_review = recognize_image(image, prediction,
-                        single_region=self.headers.get("X-OCR-Single-Region") == "1", include_review=True)
+                        single_region=self.headers.get("X-OCR-Single-Region") == "1",
+                        include_review=True, timings=metrics)
                 finally:
-                    if os.environ.get("OCR_TIMING_LOGS") == "1":
-                        print(json.dumps({
-                            "event": "ocr_timing",
+                    if timing:
+                        metrics.update({
                             "predictionCalls": prediction.calls,
                             "predictionMs": round(prediction.seconds * 1000),
-                            "recognitionMs": round((time.monotonic() - start) * 1000),
-                        }), flush=True)
+                            "recognitionMs": elapsed_ms(start),
+                        })
+                        # Preserve the old event's names and boundaries.
+                        emit_timing({"event": "ocr_timing", **{
+                            key: metrics[key] for key in
+                            ("predictionCalls", "predictionMs", "recognitionMs")}})
             self.respond(200, {
                 "engine": MODEL_NAME, "width": size[0], "height": size[1],
                 "words": words, "panels": panels, "boundaryReview": boundary_review,
             })
+            outcome = "success"
         except (BrokenPipeError, ConnectionResetError):
+            outcome = "disconnected"
             # The caller timed out or disconnected; never write a second response.
             print(json.dumps({"event":"ocr_client_disconnected"}), flush=True)
         except Exception as error:
+            outcome = "failed"
             # Emit only a bounded exception category, never its message or
             # stack trace, filename, recognized text or document bytes.
             print(json.dumps({"event":"ocr_recognition_failed",
                               "kind":type(error).__name__}), flush=True)
             self.respond(422, {"error": "Image recognition failed"})
+        finally:
+            if timing:
+                metrics["preprocessMs"] = round(metrics.pop("preprocessSeconds") * 1000)
+                emit_timing({"event": "ocr_timing_v2", "schemaVersion": 2,
+                             "outcome": outcome, "requestMs": elapsed_ms(request_started),
+                             **metrics})
 
 
 def main():

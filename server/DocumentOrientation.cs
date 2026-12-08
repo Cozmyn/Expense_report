@@ -32,6 +32,7 @@ public static class DocumentOrientation
         bool singleRegion = false
     )
     {
+        using var timing = OcrTiming.MeasureRotation();
         var rank = Rank(baseline);
         if (rank >= 15)
             return baseline;
@@ -39,6 +40,8 @@ public static class DocumentOrientation
         List<OrientationEvidence> evidence = [new(0, baseline.Text, "PaddleOCR")];
         foreach (var degrees in new[] { 90, 270, 180 })
         {
+            if (timing != null) timing.Attempts++;
+            using var attemptTiming = OcrTiming.Measure(OcrTiming.Stage.RotationAttempt);
             var output = Path.Combine(Path.GetDirectoryName(image)!, "orientation-" + Guid.NewGuid() + ".png");
             try
             {
@@ -81,6 +84,7 @@ public static class DocumentOrientation
                 var next = Rank(page);
                 if (next > rank)
                 {
+                    if (timing != null) timing.Wins++;
                     best = page;
                     rank = next;
                 }

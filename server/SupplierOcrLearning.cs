@@ -143,6 +143,7 @@ public static class SupplierOcrLearning
 
     public static async Task<OcrResult> Suggest(Db db, OcrResult result)
     {
+        using var timing = OcrTiming.Measure(OcrTiming.Stage.SupplierGeometry);
         if (!result.Candidates.Any(c => !string.IsNullOrWhiteSpace(c.Fields.GetValueOrDefault("cui")?.Value)))
             return result;
         // Select verified history by vendor before bounding any result set.
