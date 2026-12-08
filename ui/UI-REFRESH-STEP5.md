@@ -57,3 +57,12 @@ Owner-ul cere finalizarea întregii implementări 5A înaintea unei noi rulări 
 - Testul de inventar este extins să acopere statutul de retragere din candidatul complet; toate verificările vechi păstrate, plus zero referințe/declarații runtime și contrast pe perechi. Nu modificăm CI, workflow, backend sau manifestele de test istorice.
 
 Stare: implementarea runtime 5A este completă în candidat, validarea și review-ul vizual sunt deschise.
+
+
+## 5A — Dovezi vizuale compacte, fără relaxarea testelor (08.12.2026)
+
+- Auditul arhivei verzi lot 2: 1.476 PNG-uri ocupau aproximativ 400 MB comprimați din 449 MB; duplicatele identice reprezentau aproximativ 120 MB. Arhiva roșie lot 4 depășește limita integrării (750 MB).
+- `npm run test:e2e` lansează aceeași comandă Playwright cu aceleași argumente, proiecte, aserțiuni și cod de ieșire. Numai după încheierea suitei și reporterelor, în GitHub Actions, se compactează PNG-urile din test-results. Discovery și rulările locale rămân neatinse.
+- Fiecare PNG original este hash-uit; duplicatele sunt stocate o singură dată. WebP lossless numai dacă decodarea RGBA este identică octet cu octet și fișierul este mai mic; altfel se păstrează PNG original. Indexul include toate căile, dimensiunile, SHA256 original, SHA256 RGBA și SHA256 blob. Se verifică toate bloburile și toate referințele din rapoartele comparative înainte de a elimina copiile PNG. Nicio decupare, mască, redimensionare sau prag nou. Fișierele JSON, jurnalele API, rapoartele HTML, trace-urile, filmările și contextul erorilor nu se modifică. PNG-urile din raportul HTML rămân la locul lor.
+- Deschideți `ui/test-results/evidence/review.html` din arhiva browser-results pentru toate perechile înainte/după și filtrare. `python3 ui/scripts/compact-browser-evidence.py verify ui/test-results` verifică indexul și imaginile; `recompare` recalculează exact numărul pixelilor modificați în fiecare pereche; `restore` reconstruiește PNG-urile la căile vechi cu pixeli identici. WebP păstrează pixelii, nu fluxul PNG comprimat: SHA256 PNG original este verificat înaintea compactării și păstrat în raport; SHA256 RGBA poate fi verificat independent după. PNG-urile care nu sunt convertite rămân byte-identice. Nicio aprobare automată a culorilor.
+- Acest commit schimbă exclusiv infrastructura de evidență în ui/; se adaugă trei căi explicite la porțile de scope active. Niciun test existent, manifest vizual, baseline, cod runtime, workflow sau modul protejat modificat. 5A rămâne DRAFT și roșu până la review-ul real; 5B/5C rămân blocate.
