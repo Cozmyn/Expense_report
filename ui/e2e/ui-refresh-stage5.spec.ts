@@ -88,13 +88,14 @@ for(const item of cases){
     for(const width of widths)for(const theme of ['light','dark'])for(const language of ['ro','en']){
       const key=[item.id,width,theme,language].join('-');
       const beforePath=info.outputPath(key+'-before.png'),afterPath=info.outputPath(key+'-after.png');
-      const options={reportPackPointer:item.id==='receipt-ocr'&&width===390};
+      const options={reportPackPointer:width===390&&['receipt-ocr','receipt'].includes(item.id)};
       const a=await captureVisual(browser,builds.before,item.id,width,theme,language,beforePath,item.scenario,options);
       const b=await captureVisual(browser,builds.after,item.id,width,theme,language,afterPath,item.scenario,options);
       const diff=await comparePixels(browser,a.buffer,b.buffer);
-      // Independent A/A and B/B for the previously unstable mobile preview.
+      // Independent A/A and B/B for the previously unstable mobile preview
+      // and the manual-receipt reference that intermittently lost its hover.
       // Keep the original comparison; repeats never replace a failed PNG.
-      if(item.id==='finance-preview'&&width===390){
+      if(width===390&&(item.id==='finance-preview'||(item.id==='receipt'&&theme==='dark'&&language==='en'))){
         for(const [side,dist,first] of [
           ['reference',builds.before,a],['candidate',builds.after,b],
         ] as const){

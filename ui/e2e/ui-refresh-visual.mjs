@@ -239,7 +239,11 @@ export async function captureVisual(browser, dist, screenName, width, theme, lan
       // scrolling to the top. One reference render lost that hover (8,525
       // pixels). Reproduce the observed interaction explicitly in both builds;
       // do not mask, restyle, click, or change any other capture scenario.
-      if(screen.action!=='ocr'||width!==390||interaction)throw Error('Report-pack pointer is only for the independent mobile OCR capture');
+      // The independent Step 5 manual-receipt capture has the same reviewed
+      // hover state. Its reference lost exactly 7,968 pixels in one CI run.
+      // Keep every historical capture unchanged unless its caller opts in.
+      if(!['ocr','edit'].includes(screen.action)||width!==390||interaction)
+        throw Error('Report-pack pointer is only for independent mobile receipt captures');
       const pack=page.getByRole('link',{name:ro?'Dosar decont':'Report pack',exact:true});
       await expect(pack).toBeInViewport({ratio:1});
       await pack.hover();

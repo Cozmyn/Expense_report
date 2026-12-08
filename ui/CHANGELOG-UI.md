@@ -51,3 +51,5 @@
 - 5A: remediere contrast pentru iconuri/status informațional și selecții; poarta de review cromatică exactă pregătită, zero aprobări până la capturi noi. CI în așteptare.
 
 - 5A: review cromatic pentru 336 cazuri, 696 recalculări exacte și 4 manifeste noi pinned; păstrate toate referințele/testele istorice. CI integral de acceptare în curs; fast PNG dedup după suite verzi.
+
+- 5A: corecție deterministă a hover-ului Report pack în captura independentă de bon manual mobil; 7.968 pixeli doar în referința intermitentă, candidat identic. Manifeste neschimbate; control A/A și B/B strict pentru cazul dark EN. Revalidare CI.
