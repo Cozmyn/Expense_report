@@ -1033,7 +1033,7 @@ public static class ReceiptParser
                 if (fields.GetValueOrDefault("documentType")?.Value == "Receipt")
                 {
                     var exemptRows = lines
-                        .Where(line => Regex.IsMatch(line, @"(?i)^\\s*TOTAL\\s+EXCEPTAT(?:[ĂA])?\\s+S\\b"))
+                        .Where(line => Regex.IsMatch(line, @"(?i)^\s*TOTAL\s+EXCEPTAT(?:[ĂA])?\s+S\b"))
                         .Select(line => new { Line = line, Values = Amounts.Matches(line).Select(m => Number(m.Value))
                             .Where(value => value != null).Select(value => value!.Value).Distinct().ToList() })
                         .Where(row => row.Values.Count == 1)
