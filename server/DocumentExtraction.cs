@@ -221,7 +221,7 @@ public static class ReceiptParser
             var scan = i + 1 < rawLines.Length && CoverageNextValue.IsMatch(rawLines[i + 1])
                 ? line + "\n" + rawLines[i + 1] : line;
             int previousEnd = 0;
-            foreach (Match match in CoverageId.Matches(scan))
+            foreach (System.Text.RegularExpressions.Match match in CoverageId.Matches(scan))
             {
                 var preceding = CoverageRole.Matches(scan[previousEnd..match.Index]);
                 int prefixRole = preceding.Count == 0 ? 0 : FiscalRole(preceding[^1].Value);
