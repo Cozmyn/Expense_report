@@ -30,13 +30,51 @@ test('invalid manifests never authorize wildcards, protected paths, or mutable r
   assert.throws(()=>validateOcrScope({...scope,blobs:[]}),/Exact versioned/);
 });
 
-test('each configured OCR exception binds an exact clean committed blob',()=>{
+// The Docker UI build copies only ui/ and server/Legal/legal-content.json.
+// These unit tests exercise the real verifier with a deterministic command
+// runner; the existing Playwright source-scope tests verify the actual Git tree.
+function gitFixture(p,h,{mode='100644',kind='blob',missing=false,dirty=false,unavailable=false}={}){
+  const calls=[];
+  const run=(args,options)=>{
+    calls.push({args,options});
+    if(unavailable)throw Error('Git unavailable');
+    if(args[0]==='ls-tree')return missing?'':mode+' '+kind+' '+h+'\t'+p+'\n';
+    if(args[0]==='diff'){
+      if(dirty)throw Error('Modified file');
+      return '';
+    }
+    throw Error('Unexpected Git command');
+  };
+  return {run,calls};
+}
+
+test('every configured OCR pin requires the exact clean regular-file blob',()=>{
   const blobs=validateOcrScope(policy.ocrScope);
   assert.ok(blobs.size>0);
   for(const [p,h] of blobs){
-    assert.equal(matchesOcrBlob(p,h),true,p);
+    const fixture=gitFixture(p,h);
+    assert.equal(matchesOcrBlob(p,h,fixture.run),true,p);
+    assert.deepEqual(fixture.calls,[
+      {args:['ls-tree','HEAD','--',p],options:{encoding:'utf8'}},
+      {args:['diff','--quiet','--no-ext-diff','HEAD','--',p],options:{stdio:'ignore'}},
+    ]);
     const wrong=(h[0]==='0'?'1':'0')+h.slice(1);
-    assert.equal(matchesOcrBlob(p,wrong),false,p+' altered blob');
+    assert.equal(matchesOcrBlob(p,wrong,gitFixture(p,h).run),false,p+' altered blob');
   }
-  assert.equal(matchesOcrBlob('server/Domain.cs',hash),false);
+});
+
+test('missing files, dirty files, invalid modes and unavailable Git fail closed',()=>{
+  for(const options of [{missing:true},{dirty:true},{mode:'100755'},{mode:'120000'},{kind:'tree'},{unavailable:true}]){
+    assert.equal(matchesOcrBlob(path,hash,gitFixture(path,hash,options).run),false,JSON.stringify(options));
+  }
+  const fixture=gitFixture(path,hash);
+  assert.equal(matchesOcrBlob('server/Domain.cs',hash,fixture.run),false);
+  assert.equal(matchesOcrBlob(path,'main',fixture.run),false);
+  assert.equal(fixture.calls.length,0);
+});
+
+test('a configured pin is checked even when omitted from a historical diff',()=>{
+  const blobs=validateOcrScope(scope);
+  assert.deepEqual(unexpectedScopePaths([],ui,blobs,()=>false),[path]);
+  assert.deepEqual(unexpectedScopePaths([],ui,blobs,()=>true),[]);
 });
