@@ -19,3 +19,6 @@ Logging is per region/segment per parser invocation, including segments the exis
 27 artificial text fixtures across all eight classes and checks for negation order, conflict, missing/uncertain text, matrix, off/shadow byte-for-byte result identity, fixed categories and log privacy. Fixture matrix assertions are expectations until CI runs; do not report them as observed results. Real per-class confusion matrix and Unknown rate: N/M (private region-level human labels unavailable). No claim of precision or production improvement. D must not activate supplier learning without validated strong invoice evidence and fail-closed checks.
 
 Scope: ReceiptParser only within DocumentExtraction.cs, new synthetic test, this doc, and the previously owner-approved exact CI scope manifest/helper (two new paths and the new parser blob; existing visual/Finance gates unchanged). Full CI and private validation required, no merge/deploy.
+
+
+Revised E dependency: domestic CUI coverage now preserves useful legacy evidence, resolves mixed headers using existing geometry, and omits new foreign fiscal IDs. C stays internal; tests call the pure method via reflection to correct the test assembly accessibility failure without introducing a public API. Revised E and C must pass their new CI runs; the older E green result applies only to its previous revision.

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Decont;
 using Xunit;
-using static Decont.ReceiptParser;
+using System.Reflection;
 
 namespace Decont.Tests;
 
@@ -11,6 +11,26 @@ public class DocumentTypeClassifierTests
     const string Flag = "Ocr__DocumentTypeClassifier";
     const string InvoiceText = "FACTURA NR TEST-1\nDATA EMITERII 15.01.2026\nTOTAL 10,00 RON";
     const string ReceiptText = "CUI RO0000000019\nTOTAL 10,00 RON\nBON FISCAL";
+
+    // Exercise the pure internal classifier without widening its public API.
+    static readonly MethodInfo Classifier = typeof(ReceiptParser).GetMethod("ClassifyDocument",
+        BindingFlags.NonPublic | BindingFlags.Static, null, [typeof(string), typeof(bool)], null)
+        ?? throw new InvalidOperationException("Internal document classifier not found");
+    static readonly string[] Classes = ["FiscalReceiptRO", "Invoice", "PosSlip", "PaymentNotice",
+        "InvoiceAnnex", "NonFiscalReceipt", "Other", "Unknown"];
+    static readonly string[] Reasons = ["FiscalReceiptEvidence", "InvoiceEvidence", "PosHeading",
+        "PaymentNoticeHeading", "AnnexHeading", "NonFiscalMarker", "OtherHeading",
+        "ConflictingSignals", "ExplicitNegation", "InsufficientEvidence", "MissingText",
+        "UncertainRegion", "DiagnosticFailure"];
+
+    static (string Kind, string Reason) ClassifyDocument(string? text, bool uncertainRegion = false)
+    {
+        var result = Classifier.Invoke(null, [text, uncertainRegion])
+            ?? throw new InvalidOperationException("Missing classification result");
+        var type = result.GetType();
+        return (type.GetProperty("Kind")!.GetValue(result)!.ToString()!,
+            type.GetProperty("Reason")!.GetValue(result)!.ToString()!);
+    }
 
     // Deliberately artificial texts with independently specified expected
     // classes; these are rule fixtures, not a representative OCR corpus.
@@ -49,49 +69,55 @@ public class DocumentTypeClassifierTests
     [MemberData(nameof(Fixtures))]
     public void SyntheticRegionClass(string text, string expected)
     {
-        Assert.Equal(Enum.Parse<DocumentClass>(expected), ClassifyDocument(text).Kind);
+        Assert.Equal(expected, ClassifyDocument(text).Kind);
     }
 
     [Fact]
     public void ConflictsAreOrderIndependentAndNegationsNeverPositive()
     {
-        Assert.Equal(DocumentClassReason.ConflictingSignals,
+        Assert.Equal("ConflictingSignals",
             ClassifyDocument(InvoiceText + "\nBON FISCAL").Reason);
-        Assert.Equal(DocumentClassReason.ConflictingSignals,
+        Assert.Equal("ConflictingSignals",
             ClassifyDocument("BON FISCAL\n" + InvoiceText).Reason);
-        Assert.Equal(DocumentClassReason.ExplicitNegation,
+        Assert.Equal("ExplicitNegation",
             ClassifyDocument("Nu reprezintă o factură fiscală").Reason);
-        Assert.Equal(DocumentClassReason.ExplicitNegation,
+        Assert.Equal("ExplicitNegation",
             ClassifyDocument("Solicitați bonul fiscal").Reason);
-        Assert.Equal(DocumentClassReason.InsufficientEvidence,
+        Assert.Equal("InsufficientEvidence",
             ClassifyDocument("FACTURA").Reason);
-        Assert.Equal(DocumentClassReason.MissingText, ClassifyDocument(null).Reason);
+        Assert.Equal("MissingText", ClassifyDocument(null).Reason);
     }
 
     [Fact]
     public void UncertainRegionAlwaysFailsClosed()
     {
-        Assert.Equal(new DocumentClassification(DocumentClass.Unknown, DocumentClassReason.UncertainRegion),
+        Assert.Equal(("Unknown", "UncertainRegion"),
             ClassifyDocument(InvoiceText, uncertainRegion: true));
     }
 
     [Fact]
     public void SyntheticConfusionMatrixIsDiagonal()
     {
-        var classes = Enum.GetValues<DocumentClass>();
+        var classes = Classes;
         var matrix = new int[classes.Length, classes.Length];
         foreach (var row in Fixtures)
-            matrix[(int)Enum.Parse<DocumentClass>((string)row[1]), (int)ClassifyDocument((string)row[0]).Kind]++;
-        int total = 0, unknown = 0;
-        foreach (var actual in classes)
         {
-            Assert.True(matrix[(int)actual, (int)actual] > 0);
-            foreach (var predicted in classes)
+            int expected = Array.IndexOf(classes, (string)row[1]);
+            int predicted = Array.IndexOf(classes, ClassifyDocument((string)row[0]).Kind);
+            Assert.InRange(expected, 0, classes.Length - 1);
+            Assert.InRange(predicted, 0, classes.Length - 1);
+            matrix[expected, predicted]++;
+        }
+        int total = 0, unknown = 0;
+        for (int actual = 0; actual < classes.Length; actual++)
+        {
+            Assert.True(matrix[actual, actual] > 0);
+            for (int predicted = 0; predicted < classes.Length; predicted++)
             {
-                var count = matrix[(int)actual, (int)predicted];
+                var count = matrix[actual, predicted];
                 if (actual != predicted) Assert.Equal(0, count);
                 total += count;
-                if (predicted == DocumentClass.Unknown) unknown += count;
+                if (classes[predicted] == "Unknown") unknown += count;
             }
         }
         Assert.Equal(Fixtures.Count, total);
@@ -139,8 +165,8 @@ public class DocumentTypeClassifierTests
                 Assert.Equal(1, e.GetProperty("schemaVersion").GetInt32());
                 Assert.Equal(1, e.GetProperty("count").GetInt32());
                 Assert.Equal("shadow", e.GetProperty("mode").GetString());
-                Assert.True(Enum.TryParse<DocumentClass>(e.GetProperty("kind").GetString(), out _));
-                Assert.True(Enum.TryParse<DocumentClassReason>(e.GetProperty("reason").GetString(), out _));
+                Assert.Contains(e.GetProperty("kind").GetString(), Classes);
+                Assert.Contains(e.GetProperty("reason").GetString(), Reasons);
                 Assert.Equal(6, e.EnumerateObject().Count());
             }
             Assert.DoesNotContain(sentinel, output.ToString());

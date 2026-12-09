@@ -472,19 +472,19 @@
     "schemaVersion": 1,
     "baselineCommit": "6be517e031e9ba11ebe13c2f930db7513cce444d",
     "blobs": {
-      "docs/ocr-cui-coverage.md": "c9948e0081691a866b22998a810e861be9faf551",
-      "docs/ocr-document-type-classifier.md": "fc657e19c3a574f1cca28bf7fa610a4370c41769",
+      "docs/ocr-cui-coverage.md": "dd9c928fcba2d9a38e7e9f029888a7fb575b7f90",
+      "docs/ocr-document-type-classifier.md": "516b9e2ebfd2252bd344dfab4ccada01f4ab348e",
       "docs/ocr-orientation-retry-v2.md": "9688e456b350120ad81b24145c950b75192ed44c",
       "docs/ocr-timing-v2.md": "5f96c4fb1944eacc759f97d5bece79e5978ea52d",
       "ocr/paddle_service.py": "b7cd7541fc282d01ab9dc9a1d934e9823ab4bbde",
       "ocr/test_ocr_timing.py": "f85e339c3988035039c99ee45601154bcecba537",
-      "server/DocumentExtraction.cs": "39d9bac1d27abff3019eba5a8b70e5fefa3b6040",
+      "server/DocumentExtraction.cs": "74d481ce2e1db89e659bb9f73111a4e169ef6c49",
       "server/DocumentOrientation.cs": "0a741d7508338ed06641168418716e337b42cad9",
       "server/PaddleOcrClient.cs": "91d03c4d65f95011a8d08c8dee9ba6efe36bcb43",
       "server/SupplierOcrLearning.cs": "f73221680f0f28c2ce4b275afa21a3b7bc5d4ce7",
-      "tests/CuiCoverageTests.cs": "8d0f7a52f82c93e513eb9c966fa350bff4244ee2",
+      "tests/CuiCoverageTests.cs": "3aae629ecb27dd940cd7af56950c1ea8492b0c6d",
       "tests/DocumentOrientationV2Tests.cs": "da1cb6c1ec1b38b35718d1644205ac147ad00f6e",
-      "tests/DocumentTypeClassifierTests.cs": "a74d931ddb382b76491b369cca5f2f0088962f10",
+      "tests/DocumentTypeClassifierTests.cs": "4c9cbb06d1bb16edab52a7af813e4d3e0ae4ee63",
       "tests/OcrTimingTests.cs": "7550eee5dae2afc8959c2c019c2ec539ac438c60"
     }
   }
