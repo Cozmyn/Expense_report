@@ -907,7 +907,7 @@ public static class ReceiptParser
                     );
                 var invoice = Regex.Match(
                     text,
-                    @"(?im)(?:FACTUR[ĂA](?:\s+FISCAL[ĂA])?|INVOICE|BON(?:\s+FISCAL)?|DOCUMENT)\s*(?:NR\.?|NO\.?|NUMBER|#)\s*[:#-]?\s*([A-Z0-9/-]+)"
+                    @"(?im)(?:FACTUR[ĂA](?:\s+FISCAL[ĂA])?|INVOICE|BON(?:\s+FISCAL)?|DOCUMENT)\s*(?:NR\.?|NO\.?|NUMBER|#)\s*[:#-]?\s*(?!FACTUR(?:II|[ĂA])\b)([A-Z0-9/-]+)"
                 );
                 if (invoice.Success)
                     Put("invoice", invoice.Groups[1].Value, invoice.Value);
@@ -961,6 +961,8 @@ public static class ReceiptParser
                 var totalCandidates = lines
                     .Where(l => Regex.IsMatch(l,
                         @"(?i)\b(?:TOTAL|SUMA(?:\s+TOTAL[ĂA])?\s+(?:DE\s+)?(?:PLAT[ĂA]|ACHITAT[ĂA])|VALOARE(?:A)?\s+TOTAL[ĂA]|AMOUNT\s+DUE|GRAND\s+TOTAL)\b")
+                        && !(fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                            && Regex.IsMatch(l, @"(?i)^\s*TOTAL\s+EXCEPTAT(?:[ĂA])?\b"))
                         && !Regex.IsMatch(l,
                             @"(?i)SUB[ -]?TOTAL|TOTAL\s*(?:TVA|TAX|VAT|BAZ[ĂA])|REST|CHANGE|AVANS|ADVANCE|ECHIVALENT|EQUIVALENT|BALANCE\s+BROUGHT"))
                     .Select(l => new
@@ -1044,6 +1046,11 @@ public static class ReceiptParser
                     l.Length >= 3
                     && !Regex.IsMatch(l, @"(?i)BON\s+FISCAL|FACTURA|INVOICE|CUI|CIF|TOTAL|\d{2}[./]\d{2}[./]\d{4}")
                 );
+                // A payment label can share a reconstructed line with the end of the seller name.
+                if (name != null && fields.GetValueOrDefault("documentType")?.Value == "Invoice")
+                    name = Regex.Replace(name,
+                        @"(?<=\bSRL)\s+(?:TERMEN DE PLAT[ĂA]|PAYMENT TERMS)\s*:.*$",
+                        "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
                 Put("supplier", name, name ?? "");
                 if (taxes.Select(t => t.Rate).Distinct().Count() != taxes.Count)
                     warnings.Add(

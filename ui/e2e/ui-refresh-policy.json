@@ -480,7 +480,7 @@
       "docs/ocr-timing-v2.md": "5f96c4fb1944eacc759f97d5bece79e5978ea52d",
       "ocr/paddle_service.py": "b7cd7541fc282d01ab9dc9a1d934e9823ab4bbde",
       "ocr/test_ocr_timing.py": "f85e339c3988035039c99ee45601154bcecba537",
-      "server/DocumentExtraction.cs": "d7238ff8cf91d6a7a92d40c45d96870e4ae6605c",
+      "server/DocumentExtraction.cs": "6ce22b60048daa1bbcd90852f04838cd3a70a092",
       "server/DocumentOrientation.cs": "0a741d7508338ed06641168418716e337b42cad9",
       "server/OcrTextLearning.cs": "a409d258d26b39f6e174d96e5e1dfa79013a7375",
       "server/PaddleOcrClient.cs": "91d03c4d65f95011a8d08c8dee9ba6efe36bcb43",
@@ -488,9 +488,12 @@
       "tests/CuiCoverageTests.cs": "3aae629ecb27dd940cd7af56950c1ea8492b0c6d",
       "tests/DocumentOrientationV2Tests.cs": "da1cb6c1ec1b38b35718d1644205ac147ad00f6e",
       "tests/DocumentTypeClassifierTests.cs": "4c9cbb06d1bb16edab52a7af813e4d3e0ae4ee63",
+      "tests/ExemptReceiptTotalTests.cs": "cb1d808f0af6ce290c5c9324eb201b0d44b0c7f0",
       "tests/InvoiceOnlySupplierLearningTests.cs": "bc797f513b2b863a2dfcc373c59408accf58441a",
-      "tests/OcrCrossChecksTests.cs": "b41b5681e1f78b12f6d0f457bf54a78711a8ead9",
-      "tests/OcrTimingTests.cs": "7550eee5dae2afc8959c2c019c2ec539ac438c60"
+      "tests/OcrCrossChecksTests.cs": "9d69fc25076fb04c762ca7cc4be25b079915a4d3",
+      "tests/OcrTimingTests.cs": "7550eee5dae2afc8959c2c019c2ec539ac438c60",
+      "tests/ReceiptNumberLabelTests.cs": "df342ae6d6f8adcb9191d81a6e550404e99570c2",
+      "tests/SupplierPaymentColumnTests.cs": "d8320624436255aaf69f73242f167f3263d0c535"
     }
   }
 }
