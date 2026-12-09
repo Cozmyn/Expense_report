@@ -12,6 +12,7 @@
     "ui/UI-REFRESH-STEP5.md",
     "ui/design-token-map-step5a.json",
     "ui/e2e/finance-masterdata.spec.ts",
+    "ui/e2e/live-status.spec.ts",
     "ui/e2e/navigation-contract-fixture.mjs",
     "ui/e2e/navigation-contract-helpers.ts",
     "ui/e2e/ocr-demo.spec.ts",
@@ -119,6 +120,7 @@
       "ui/UI-REFRESH-STEP4.md",
       "ui/UI-REFRESH-STEP5.md",
       "ui/design-token-map-step5a.json",
+      "ui/e2e/live-status.spec.ts",
       "ui/e2e/ocr-demo.spec.ts",
       "ui/e2e/platform.spec.ts",
       "ui/e2e/ui-refresh-git.mjs",
@@ -286,6 +288,7 @@
       "ui/UI-REFRESH-STEP4.md",
       "ui/UI-REFRESH-STEP5.md",
       "ui/design-token-map-step5a.json",
+      "ui/e2e/live-status.spec.ts",
       "ui/e2e/ocr-demo.spec.ts",
       "ui/e2e/platform.spec.ts",
       "ui/e2e/ui-refresh-git.mjs",
@@ -385,6 +388,7 @@
       "ui/README-UI.md",
       "ui/UI-REFRESH-STEP5.md",
       "ui/design-token-map-step5a.json",
+      "ui/e2e/live-status.spec.ts",
       "ui/e2e/ui-refresh-git.mjs",
       "ui/e2e/ui-refresh-policy.json",
       "ui/e2e/ui-refresh-reviewed-stage5a-cumulative.txt",
@@ -458,6 +462,7 @@
       "ui/CHANGELOG-UI.md",
       "ui/README-UI.md",
       "ui/UI-REFRESH-STEP5.md",
+      "ui/e2e/live-status.spec.ts",
       "ui/e2e/ui-refresh-git.mjs",
       "ui/e2e/ui-refresh-policy.json",
       "ui/e2e/ui-refresh-stage5.spec.ts",
@@ -506,7 +511,8 @@
       "tests/OcrTimingTests.cs": "7550eee5dae2afc8959c2c019c2ec539ac438c60",
       "tests/ReceiptNumberLabelTests.cs": "df342ae6d6f8adcb9191d81a6e550404e99570c2",
       "tests/SupplierPaymentColumnTests.cs": "d8320624436255aaf69f73242f167f3263d0c535",
-      "ui/src/BackgroundJobs.tsx": "a8119c3bdc26181daeb4b3d6041ac4ffdfcced83"
+      "ui/e2e/live-status.spec.ts": "5e3a912aac35b0bbf45ed411ff044d93250d98b8",
+      "ui/src/BackgroundJobs.tsx": "087b4642b120ffb4f7caf6467e9520b31dd2eb9d"
     }
   }
 }
