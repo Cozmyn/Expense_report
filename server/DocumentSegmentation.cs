@@ -22,6 +22,18 @@ public static class DocumentSegmentation
     static bool IndependentDocument(string text) => TotalMarker.IsMatch(text) &&
         (FiscalMarker.IsMatch(text) || IdentityMarker.IsMatch(text) && DateMarker.IsMatch(text));
 
+    // A one-pass full-page OCR read is safe for multiple-receipt intake only
+    // when the existing parser can account for every text section. Ambiguous
+    // pages are retried through the established recursive OCR path.
+    public static bool NeedsRecursiveOcr(OcrPage page, int parsedCandidates)
+    {
+        if (page.BoundaryReview || parsedCandidates == 0)
+            return true;
+        var sections = TextSections(page.Text).Count;
+        var panels = Panels(page).Count;
+        return sections > Math.Max(parsedCandidates, panels);
+    }
+
     public static List<OcrPage> Panels(OcrPage page)
     {
         if (page.Region != null || page.Words == null || page.Words.Count < 8)
