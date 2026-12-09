@@ -313,9 +313,9 @@ public static class ReceiptParser
                 var label = match.Groups["label"].Value;
                 var digits = match.Groups["digits"].Value;
                 var prefix = match.Groups["prefix"].Value;
-                var value = Rules.OcrReceiptCui(prefix + digits);
-                if (value == null) continue;
-                hits.Add(new(value, digits, match.Value, role, prefix.Length != 0,
+                var printedValue = Rules.OcrReceiptCui(prefix + digits);
+                if (printedValue == null) continue;
+                hits.Add(new(printedValue, digits, match.Value, role, prefix.Length != 0,
                     !label.StartsWith("VAT", StringComparison.OrdinalIgnoreCase)));
             }
         }
