@@ -951,6 +951,8 @@ public static class ReceiptParser
                 var totalCandidates = lines
                     .Where(l => Regex.IsMatch(l,
                         @"(?i)\b(?:TOTAL|SUMA(?:\s+TOTAL[ĂA])?\s+(?:DE\s+)?(?:PLAT[ĂA]|ACHITAT[ĂA])|VALOARE(?:A)?\s+TOTAL[ĂA]|AMOUNT\s+DUE|GRAND\s+TOTAL)\b")
+                        && !(fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                            && Regex.IsMatch(l, @"(?i)^\s*TOTAL\s+EXCEPTAT(?:[ĂA])?\b"))
                         && !Regex.IsMatch(l,
                             @"(?i)SUB[ -]?TOTAL|TOTAL\s*(?:TVA|TAX|VAT|BAZ[ĂA])|REST|CHANGE|AVANS|ADVANCE|ECHIVALENT|EQUIVALENT|BALANCE\s+BROUGHT"))
                     .Select(l => new
