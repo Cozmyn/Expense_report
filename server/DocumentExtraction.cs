@@ -157,7 +157,7 @@ public static class ReceiptParser
 
     static CuiCoverageMode ReadCuiCoverageMode()
     {
-        var mode = Environment.GetEnvironmentVariable("Ocr__CuiCoverage");
+        var mode = OcrRuntimeSettings.Current ?? Environment.GetEnvironmentVariable("Ocr__CuiCoverage");
         if (mode == "on") return CuiCoverageMode.On;
         if (mode == "shadow") return CuiCoverageMode.Shadow;
         if (mode is not (null or "" or "off") &&
@@ -483,7 +483,10 @@ public static class ReceiptParser
 
     static bool ReadDocumentClassifierShadow()
     {
-        var mode = Environment.GetEnvironmentVariable("Ocr__DocumentTypeClassifier");
+        // C remains diagnostic-only, even when the global mode is ON.
+        var mode = OcrRuntimeSettings.Current is string active
+            ? (active == "on" ? "shadow" : active)
+            : Environment.GetEnvironmentVariable("Ocr__DocumentTypeClassifier");
         if (mode == "shadow") return true;
         if (mode is not (null or "" or "off") &&
             Interlocked.Exchange(ref invalidDocumentClassifierFlagReported, 1) == 0)
@@ -515,7 +518,7 @@ public static class ReceiptParser
 
     static CrossChecksMode ReadCrossChecksMode()
     {
-        var mode = Environment.GetEnvironmentVariable("Ocr__CrossChecks");
+        var mode = OcrRuntimeSettings.Current ?? Environment.GetEnvironmentVariable("Ocr__CrossChecks");
         if (mode == "shadow") return CrossChecksMode.Shadow;
         if (mode == "on") return CrossChecksMode.On;
         if (mode is not (null or "" or "off") &&
@@ -673,6 +676,9 @@ public static class ReceiptParser
         var cuiCoverageMode = ReadCuiCoverageMode();
         var classifierShadow = ReadDocumentClassifierShadow();
         var crossChecksMode = ReadCrossChecksMode();
+        // Keep the #83 label-guard regression fix permanent. The three
+        // development parser improvements #84-86 follow the runtime mode.
+        var extraMode = OcrRuntimeSettings.Current ?? "on";
         List<OcrCandidate> candidates = [];
         foreach (var page in pages.SelectMany(DocumentSegmentation.Panels))
         {
@@ -905,13 +911,15 @@ public static class ReceiptParser
                     warnings.Add(
                         "CUI-ul companiei nu a fost detectat; confirmă pe original. / Company VAT ID was not detected; check the original."
                     );
+                int receiptNumberCandidate = 0, exemptCategoryRows = 0, supplierTrimCandidate = 0;
                 var invoice = Regex.Match(
                     text,
                     @"(?im)(?:FACTUR[ĂA](?:\s+FISCAL[ĂA])?|INVOICE|BON(?:\s+FISCAL)?|DOCUMENT)\s*(?:NR\.?|NO\.?|NUMBER|#)\s*[:#-]?\s*(?!FACTUR(?:II|[ĂA])\b)([A-Z0-9/-]+)"
                 );
                 if (invoice.Success)
                     Put("invoice", invoice.Groups[1].Value, invoice.Value);
-                else if (fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                else if (extraMode != "off" && fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                    && page.Error == null && page.FailureReason == null
                     && !page.BoundaryReview && segments.Count == 1
                     && lines.Any(line => Regex.IsMatch(line, @"(?i)^BON\s+FISCAL\s*$")))
                 {
@@ -919,7 +927,11 @@ public static class ReceiptParser
                         @"(?i)^NUM[ĂA]R\s+BON\s*[:#]\s*(?<number>[0-9]{1,20})\s*$"))
                         .Where(match => match.Success).ToList();
                     if (receiptNumbers.Select(match => match.Groups["number"].Value).Distinct().Count() == 1)
-                        Put("invoice", receiptNumbers[0].Groups["number"].Value, receiptNumbers[0].Value);
+                    {
+                        receiptNumberCandidate = 1;
+                        if (extraMode == "on")
+                            Put("invoice", receiptNumbers[0].Groups["number"].Value, receiptNumbers[0].Value);
+                    }
                 }
                 var currency = Regex.Match(
                     text,
@@ -958,11 +970,14 @@ public static class ReceiptParser
                 // A last matching number can be change, an advance, or a RON
                 // equivalent. Prefer labelled payable/gross totals; ambiguous
                 // alternatives need a human choice rather than a silent guess.
+                bool ExemptCategory(string row) => fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                    && Regex.IsMatch(row, @"(?i)^\s*TOTAL\s+EXCEPTAT(?:[ĂA])?\b");
+                if (extraMode == "shadow")
+                    exemptCategoryRows = lines.Count(ExemptCategory);
                 var totalCandidates = lines
                     .Where(l => Regex.IsMatch(l,
                         @"(?i)\b(?:TOTAL|SUMA(?:\s+TOTAL[ĂA])?\s+(?:DE\s+)?(?:PLAT[ĂA]|ACHITAT[ĂA])|VALOARE(?:A)?\s+TOTAL[ĂA]|AMOUNT\s+DUE|GRAND\s+TOTAL)\b")
-                        && !(fields.GetValueOrDefault("documentType")?.Value == "Receipt"
-                            && Regex.IsMatch(l, @"(?i)^\s*TOTAL\s+EXCEPTAT(?:[ĂA])?\b"))
+                        && !(extraMode == "on" && ExemptCategory(l))
                         && !Regex.IsMatch(l,
                             @"(?i)SUB[ -]?TOTAL|TOTAL\s*(?:TVA|TAX|VAT|BAZ[ĂA])|REST|CHANGE|AVANS|ADVANCE|ECHIVALENT|EQUIVALENT|BALANCE\s+BROUGHT"))
                     .Select(l => new
@@ -1047,10 +1062,17 @@ public static class ReceiptParser
                     && !Regex.IsMatch(l, @"(?i)BON\s+FISCAL|FACTURA|INVOICE|CUI|CIF|TOTAL|\d{2}[./]\d{2}[./]\d{4}")
                 );
                 // A payment label can share a reconstructed line with the end of the seller name.
-                if (name != null && fields.GetValueOrDefault("documentType")?.Value == "Invoice")
-                    name = Regex.Replace(name,
+                if (extraMode != "off" && name != null && fields.GetValueOrDefault("documentType")?.Value == "Invoice")
+                {
+                    var trimmedName = Regex.Replace(name,
                         @"(?<=\bSRL)\s+(?:TERMEN DE PLAT[ĂA]|PAYMENT TERMS)\s*:.*$",
                         "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                    supplierTrimCandidate = trimmedName != name ? 1 : 0;
+                    if (extraMode == "on") name = trimmedName;
+                }
+                if (extraMode == "shadow")
+                    CrossChecksLog(new { @event = "ocr_field_refinements", schemaVersion = 1, mode = "shadow",
+                        receiptNumberCandidate, exemptCategoryRows, supplierTrimCandidate });
                 Put("supplier", name, name ?? "");
                 if (taxes.Select(t => t.Rate).Distinct().Count() != taxes.Count)
                     warnings.Add(

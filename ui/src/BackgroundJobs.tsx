@@ -1,5 +1,6 @@
 import { displayDateTime, uiLabel } from './i18n.mjs';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useVerifiedRead } from './useVerifiedRead';
 import { useStatusRead } from './useStatusRead';
 import { api } from './api';
 import { Field, validateFields } from './Fields';
@@ -13,6 +14,63 @@ function jobFeedback(j:Any,t:(ro:string,en:string)=>string){
   if(j.state==='Failed')return t('Operațiunea necesită intervenție. Consultă istoricul și reîncearcă după verificare.','The operation needs attention. Review the history and retry after checking.');
   if(j.error&&j.state==='Pending')return t('Operațiunea va fi reîncercată automat.','The operation will be retried automatically.');
   return '';
+}
+
+
+type OcrMode = 'off'|'shadow'|'on';
+type OcrModeSetting = {mode:OcrMode;source:'default'|'saved'|'invalid'};
+function OcrModeControl({t,run,statusEnabled}:Any){
+  const gate=useVerifiedRead();
+  const [saved,Saved]=useState<OcrModeSetting|null>(null);
+  const [mode,Mode]=useState<OcrMode>('on');
+  const [reason,Reason]=useState('');
+  const [confirmed,Confirmed]=useState(false);
+  const valid=(data:OcrModeSetting)=>data&&['off','shadow','on'].includes(data.mode)&&['default','saved','invalid'].includes(data.source);
+  const load=()=>gate.read(async()=>{
+    const result=await api<OcrModeSetting>('/admin/ocr-runtime-mode');
+    if(!valid(result))throw new Error(t('Setarea OCR nu este validă.','The OCR setting is invalid.'));
+    return result;
+  },data=>{Saved(data);Mode(data.mode);Reason('');Confirmed(false);});
+  useEffect(()=>{if(statusEnabled)run(load);},[statusEnabled]);
+  const label=(value:OcrMode)=>value==='off'?t('Oprit','Off'):value==='shadow'?t('Shadow — doar evaluare','Shadow — evaluation only'):t('Activ','On');
+  const disabled=!statusEnabled||gate.blocked;
+  const save=(event:React.FormEvent)=>{event.preventDefault();if(disabled||!saved||!reason.trim()||(mode===saved.mode&&saved.source!=='invalid'))return;
+    run(()=>gate.write(async()=>{
+      Confirmed(false);
+      try{
+        const result=await api<OcrModeSetting>('/admin/ocr-runtime-mode','PUT',{mode,expectedMode:saved.mode,reason:reason.trim()});
+        if(!valid(result))throw new Error(t('Răspuns OCR invalid.','Invalid OCR response.'));
+        Saved(result);Mode(result.mode);Reason('');Confirmed(true);
+      }catch(error){await load().catch(()=>{});throw error;}
+    }));
+  };
+  return <details className="lm-operation-disclosure">
+    <summary>{t('Setări OCR — mod de funcționare','OCR settings — operating mode')}{saved?' · '+label(saved.mode):''}</summary>
+    <p>{t('Controlează îmbunătățirile OCR pentru toate procesările noi. Motorul OCR și verificarea umană rămân active în toate modurile.','Controls OCR improvements for all new processing. The OCR engine and human review remain active in every mode.')}</p>
+    {gate.state==='loading'&&<p role="status">{t('Se încarcă setarea…','Loading setting…')}</p>}
+    {gate.state==='failed'&&<p role="alert">{t('Setarea nu a putut fi citită. Actualizează înainte de modificare.','The setting could not be read. Refresh before changing it.')}</p>}
+    {saved?.source==='invalid'&&<p role="alert">{t('Setarea salvată este nevalidă; îmbunătățirile sunt oprite.','The saved setting is invalid; improvements are off.')}</p>}
+    <form onSubmit={save}>
+      <div className="form-grid">
+        <Field name={t('Mod OCR','OCR mode')}>
+          <select value={mode} disabled={disabled} onChange={event=>{Mode(event.target.value as OcrMode);Confirmed(false);}}>
+            <option value="off">{label('off')}</option>
+            <option value="shadow">{label('shadow')}</option>
+            <option value="on">{label('on')}</option>
+          </select>
+        </Field>
+        <Field name={t('Motivul modificării','Reason for change')}>
+          <input value={reason} disabled={disabled} required maxLength={500} onChange={event=>{Reason(event.target.value);Confirmed(false);}}/>
+        </Field>
+      </div>
+      <p className="small muted">{mode==='off'?t('Folosește citirea anterioară; păstrează corecția permanentă a etichetei numărului de document.','Uses previous extraction; keeps the permanent document-number label fix.'):mode==='shadow'?t('Evaluează noile reguli fără să aplice propunerile lor.','Evaluates new rules without applying their proposals.'):t('Aplică regulile noi. Precizia pe un lot independent de documente reale rămâne de validat.','Applies the new rules. Accuracy on an independent real-document set remains to be validated.')}</p>
+      <div className="actions">
+        <button type="submit" className="primary" disabled={disabled||!saved||!reason.trim()||(mode===saved.mode&&saved.source!=='invalid')}>{t('Salvează modul OCR','Save OCR mode')}</button>
+        <button type="button" className="secondary" disabled={!statusEnabled||gate.saving||gate.state==='loading'} onClick={()=>run(load)}>{t('Actualizează setarea','Refresh setting')}</button>
+      </div>
+      {confirmed&&<p role="status" className="success">{t('Setarea OCR a fost salvată. Se aplică procesărilor noi.','OCR setting saved. Applies to new processing.')}</p>}
+    </form>
+  </details>;
 }
 
 export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
@@ -37,6 +95,7 @@ export function JobsPage({ t, run, busy, statusEnabled = true }: Any) {
   return (
     <section className="panel lm-data-view lm-jobs-view">
       <h1>{t('Stare sistem și OCR', 'System & OCR status')}</h1>
+      <OcrModeControl t={t} run={run} statusEnabled={statusEnabled}/>
       {metrics && (
         <details className="lm-operation-disclosure">
           <summary>{t('Procesarea documentelor', 'Document processing')}</summary>

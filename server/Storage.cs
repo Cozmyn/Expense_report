@@ -481,6 +481,7 @@ public class Worker(
             Guard.Require(evidence.Scan == "Clean", "scan", "Document neverificat.", "Document is not scanned.");
             var policies = await db.Masters.Where(m => m.Kind == "policies" && m.Code == "company").ToListAsync(ct);
             var policy = policies.FirstOrDefault(m => Rules.Effective(m, DateOnly.FromDateTime(DateTime.UtcNow)));
+            using var ocrMode = OcrRuntimeSettings.Enter(await OcrRuntimeSettings.ForOperation(db, ct));
             var result = await extractor.ExtractIntake(
                 bytes,
                 evidence.Name,

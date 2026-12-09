@@ -12,6 +12,14 @@ const validSha = value => typeof value==='string' && /^[a-f0-9]{40}$/.test(value
 // Owner-authorized OCR integration scope: exact paths and immutable blobs only.
 // These are draft versions allowed to enter CI, not production acceptance.
 const ocrPaths = new Set([
+  "server/Admin.cs",
+  "server/Storage.cs",
+  "server/OcrRegionRecognition.cs",
+  "server/FinanceReceiptOcr.cs",
+  "ui/src/BackgroundJobs.tsx",
+  "server/OcrRuntimeSettings.cs",
+  "tests/OcrRuntimeSettingsTests.cs",
+  "docs/ocr-runtime-mode.md",
   "tests/ReceiptNumberLabelTests.cs",
   "tests/ExemptReceiptTotalTests.cs",
   "tests/SupplierPaymentColumnTests.cs",

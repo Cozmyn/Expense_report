@@ -355,9 +355,9 @@ def emit_timing(event):
         pass
 
 
-def timing_enabled():
+def timing_enabled(request_mode=None):
     global _INVALID_TIMING_REPORTED
-    mode = os.environ.get("OCR_TIMING_LOGS", "off")
+    mode = os.environ.get("OCR_TIMING_LOGS", "off") if request_mode is None else request_mode
     if mode in ("on", "shadow", "1"):
         return True
     if mode not in ("off", "0", "") and not _INVALID_TIMING_REPORTED:
@@ -410,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/octet-stream":
             self.respond(415, {"error": "Expected image bytes"})
             return
-        timing = timing_enabled()
+        timing = timing_enabled(self.headers.get("X-OCR-Timing-Mode"))
         request_started = time.monotonic() if timing else None
         metrics = {"preprocessSeconds": 0.0} if timing else None
         outcome = "incomplete"
