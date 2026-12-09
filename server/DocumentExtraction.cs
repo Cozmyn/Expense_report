@@ -911,6 +911,16 @@ public static class ReceiptParser
                 );
                 if (invoice.Success)
                     Put("invoice", invoice.Groups[1].Value, invoice.Value);
+                else if (fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                    && !page.BoundaryReview && segments.Count == 1
+                    && lines.Any(line => Regex.IsMatch(line, @"(?i)^BON\s+FISCAL\s*$")))
+                {
+                    var receiptNumbers = lines.Select(line => Regex.Match(line,
+                        @"(?i)^NUM[ĂA]R\s+BON\s*[:#]\s*(?<number>[0-9]{1,20})\s*$"))
+                        .Where(match => match.Success).ToList();
+                    if (receiptNumbers.Select(match => match.Groups["number"].Value).Distinct().Count() == 1)
+                        Put("invoice", receiptNumbers[0].Groups["number"].Value, receiptNumbers[0].Value);
+                }
                 var currency = Regex.Match(
                     text,
                     @"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK|MDL|TRY)\b",
