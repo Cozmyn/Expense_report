@@ -1369,12 +1369,19 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                             await progress(new("Extracting", i, images.Count, pages.Count(p => p.Error != null)));
                         }
                         var raster = await DocumentOrientation.Recover(
-                            await PaddleOcrClient.Recognize(config, images[i], i + 1, ct, singleRegion: singleReceipt),
+                            await PaddleOcrClient.Recognize(config, images[i], i + 1, ct, singleRegion: singleReceipt || fastMultiple),
                             images[i],
                             config,
                             ct,
-                            singleRegion: singleReceipt
+                            singleRegion: singleReceipt || fastMultiple
                         );
+                        if (fastMultiple && DocumentSegmentation.NeedsRecursiveOcr(
+                            raster, ReceiptParser.Parse([raster], companyCui).Candidates.Count))
+                        {
+                            raster = await DocumentOrientation.Recover(
+                                await PaddleOcrClient.Recognize(config, images[i], i + 1, ct),
+                                images[i], config, ct);
+                        }
                         page = native == null ? raster : PreferCompletePage(native, raster, companyCui);
                         }
                         catch (Exception) when (native != null && !ct.IsCancellationRequested)
