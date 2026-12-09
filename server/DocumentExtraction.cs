@@ -168,7 +168,7 @@ public static class ReceiptParser
 
     const string FiscalRolePattern = @"FURNIZOR|EMITENT|V[ÂA]NZ[ĂA]TOR|SUPPLIER|SELLER|CLIENT|BENEFICIAR|CUMP[ĂA]R[ĂA]TOR|CUSTOMER|BUYER";
     const string FiscalLabelPattern =
-        @"C[ \t]*\.?[ \t]*U[ \t]*\.?[ \t]*I[ \t]*\.?|C[ \t]*\.?[ \t]*I[ \t]*\.?[ \t]*F[ \t]*\.?|COD[ \t]+FISCAL|VAT[ \t]*(?:ID|NO)|COD[ \t]+(?:DE[ \t]+)?IDENTIFICARE[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?[ÎI]NREG(?:ISTRARE|\.?)?[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?PL[ĂA]TITOR[ \t]+TVA|CVR(?:[ \t]*(?:NR\.?|NO\.?|NUMBER))?";
+        @"C[ \t]*\.?[ \t]*U[ \t]*\.?[ \t]*I[ \t]*\.?|C[ \t]*\.?[ \t]*I[ \t]*\.?[ \t]*F[ \t]*\.?|COD[ \t]+FISCAL|VAT[ \t]*(?:ID|NO)|COD[ \t]+(?:DE[ \t]+)?IDENTIFICARE[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?[ÎI]NREG(?:ISTRARE|\.?)?[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?PL[ĂA]TITOR[ \t]+TVA";
     static readonly Regex CoverageId = new(
         @"\b(?<label>(?:" + FiscalLabelPattern + @"))(?!\p{L})(?:[ \t\u00a0\u202f]+(?<suffix>" + FiscalRolePattern
         + @")\b)?[ \t\u00a0\u202f]*[:#-]?\s*(?<prefix>R[O0][ \u00a0\u202f]*)?(?<digits>[0-9]+)(?![\p{L}\d.,/-])",
@@ -182,111 +182,201 @@ public static class ReceiptParser
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex CoverageNextValue = new(@"^\s*(?:R[O0][ \u00a0\u202f]*)?[0-9]+\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex CoverageToken = new(@"\S+");
 
-    // Role: 0 unlabelled, 1 supplier, 2 buyer, 3 conflicting/unclear.
+    // Role: 0 unlabelled, 1 supplier, 2 buyer, 3 contradictory/unclear.
     static int FiscalRole(string value) =>
         string.IsNullOrEmpty(value) ? 0 : CoverageBuyerRole.IsMatch(value) ? 2 : 1;
 
     sealed record FiscalIdHit(string Value, string Digits, string Evidence, int Role,
-        bool Cvr, bool ExplicitRo, bool RomanianLabel);
-    sealed record CuiCoverageResult(string? Value, string? Evidence, string? Country,
-        string? CompanyEvidence, List<string> RomanianIds, int BuyerExcluded, int NearCompanyExcluded,
-        bool Conflict, bool InvalidChecksum);
+        bool ExplicitRo, bool RomanianLabel);
+    sealed record CuiCoverageResult(string? Value, string? Evidence, string? CompanyEvidence,
+        int BuyerExcluded, int NearCompany, bool LegacyExcluded, bool Conflict, bool InvalidChecksum);
 
-    static bool OneDigitDifferent(string first, string second)
+    // Exactly one substitution, insertion or deletion. Never synthesize a corrected ID.
+    static bool OneDigitEdit(string first, string second)
     {
-        if (first.Length != second.Length || first.Length == 0) return false;
-        int differences = 0;
-        for (int i = 0; i < first.Length; i++)
-            if (first[i] != second[i] && ++differences > 1) return false;
-        return differences == 1;
+        if (first.Length == 0 || second.Length == 0 || Math.Abs(first.Length - second.Length) > 1)
+            return false;
+        if (first.Length == second.Length)
+        {
+            int differences = 0;
+            for (int i = 0; i < first.Length; i++)
+                if (first[i] != second[i] && ++differences > 1) return false;
+            return differences == 1;
+        }
+        if (first.Length > second.Length) (first, second) = (second, first);
+        int a = 0, b = 0, skipped = 0;
+        while (a < first.Length)
+        {
+            if (first[a] == second[b]) { a++; b++; }
+            else if (++skipped > 1) return false;
+            else b++;
+        }
+        return true;
     }
 
-    static CuiCoverageResult AssessCuiCoverage(string text, string company, string? foreignCountry)
+    static CuiCoverageResult AssessCuiCoverage(OcrPage page, string text, int wordOffset,
+        string company, string? foreignCountry, string? legacyValue, string? legacyEvidence)
     {
+        // Foreign fiscal IDs are not required for this form. Preserve the existing
+        // foreign path; do not add country-specific IDs or infer a new country.
+        if (foreignCountry != null)
+            return new(legacyValue, legacyEvidence, null, 0, 0, false, false, false);
+
         List<FiscalIdHit> hits = [];
         var rawLines = text.Split('\n');
-        int section = 0;
+        int section = 0, sectionUntil = -1, columnsUntil = -1;
+        decimal? supplierX = null, buyerX = null;
         bool conflict = false;
+        bool geometry = page.Words != null && page.RecognitionRotation == 0 && !page.BoundaryReview;
+        decimal regionWidth = page.Region?.Width ?? 1m;
+        int offset = wordOffset;
         for (int i = 0; i < rawLines.Length; i++)
         {
             var line = rawLines[i];
+            var tokens = geometry ? CoverageToken.Matches(line) : null;
+            int lineOffset = offset;
+            if (tokens != null) offset += tokens.Count;
+            bool aligned = tokens != null && lineOffset + tokens.Count <= page.Words!.Count;
+            if (aligned)
+                for (int j = 0; j < tokens!.Count; j++)
+                    if (tokens[j].Value != page.Words![lineOffset + j].Text) { aligned = false; break; }
+            decimal? XAt(int index)
+            {
+                if (!aligned) return null;
+                for (int j = 0; j < tokens!.Count; j++)
+                    if (index >= tokens[j].Index && index < tokens[j].Index + tokens[j].Length)
+                    {
+                        var box = page.Words![lineOffset + j].Box;
+                        if (box.Width <= 0 || box.X < 0 || box.X + box.Width > 1) return null;
+                        return box.X + box.Width / 2;
+                    }
+                return null;
+            }
+
+            // A mixed heading is not a permanent ambiguous section. Use its
+            // two clearly separated column anchors when aligned word geometry
+            // is available; otherwise rely on explicit labels and exact IDs.
+            if (i > sectionUntil) section = 0;
+            if (i > columnsUntil) { supplierX = null; buyerX = null; }
             var heading = CoverageHeading.Match(line);
             if (heading.Success)
             {
-                var roles = CoverageRole.Matches(line).Select(m => FiscalRole(m.Value)).Distinct().ToList();
-                section = roles.Count > 1 ? 3 : FiscalRole(heading.Groups["role"].Value);
+                var roles = CoverageRole.Matches(line).Cast<System.Text.RegularExpressions.Match>().ToList();
+                var sellers = roles.Where(m => FiscalRole(m.Value) == 1).ToList();
+                var buyers = roles.Where(m => FiscalRole(m.Value) == 2).ToList();
+                supplierX = null; buyerX = null; columnsUntil = -1;
+                if (sellers.Count > 0 && buyers.Count > 0)
+                {
+                    section = 0; sectionUntil = -1;
+                    if (sellers.Count == 1 && buyers.Count == 1)
+                    {
+                        supplierX = XAt(sellers[0].Index);
+                        buyerX = XAt(buyers[0].Index);
+                        if (supplierX.HasValue && buyerX.HasValue &&
+                            Math.Abs(supplierX.Value - buyerX.Value) >= .20m * regionWidth)
+                            columnsUntil = i + 12;
+                        else { supplierX = null; buyerX = null; }
+                    }
+                }
+                else
+                {
+                    section = FiscalRole(heading.Groups["role"].Value);
+                    sectionUntil = i + 12;
+                }
             }
-            // Only a directly adjacent, value-only line can complete an ID label.
+
+            int ColumnRole(int index)
+            {
+                var x = XAt(index);
+                if (i > columnsUntil || !x.HasValue || !supplierX.HasValue || !buyerX.HasValue) return 0;
+                decimal middle = (supplierX.Value + buyerX.Value) / 2;
+                if (Math.Abs(x.Value - middle) < .04m * regionWidth) return 0;
+                return Math.Abs(x.Value - supplierX.Value) < Math.Abs(x.Value - buyerX.Value) ? 1 : 2;
+            }
+
+            // Only a directly adjacent value-only line may complete an ID label.
             var scan = i + 1 < rawLines.Length && CoverageNextValue.IsMatch(rawLines[i + 1])
                 ? line + "\n" + rawLines[i + 1] : line;
             int previousEnd = 0;
             foreach (System.Text.RegularExpressions.Match match in CoverageId.Matches(scan))
             {
-                var preceding = CoverageRole.Matches(scan[previousEnd..match.Index]);
-                int prefixRole = preceding.Count == 0 ? 0 : FiscalRole(preceding[^1].Value);
+                var preceding = CoverageRole.Matches(scan[previousEnd..match.Index])
+                    .Select(m => FiscalRole(m.Value)).Distinct().ToList();
+                int columnRole = ColumnRole(match.Groups["label"].Index);
+                int prefixRole = preceding.Count == 1 ? preceding[0] : preceding.Count > 1 ? (columnRole == 0 ? 3 : columnRole) : 0;
                 int suffixRole = FiscalRole(match.Groups["suffix"].Value);
                 int role = prefixRole != 0 && suffixRole != 0 && prefixRole != suffixRole
-                    ? 3 : suffixRole != 0 ? suffixRole : prefixRole != 0 ? prefixRole : section;
+                    ? 3 : suffixRole != 0 ? suffixRole : prefixRole != 0 ? prefixRole : columnRole != 0 ? columnRole : section;
                 previousEnd = match.Index + match.Length;
                 var label = match.Groups["label"].Value;
                 var digits = match.Groups["digits"].Value;
                 var prefix = match.Groups["prefix"].Value;
-                bool cvr = label.StartsWith("CVR", StringComparison.OrdinalIgnoreCase);
-                // The existing receipt ID contract accepts digits or RO+digits only.
-                // Do not reinterpret a malformed CVR as a Romanian fiscal number.
-                if (cvr && (digits.Length != 8 || prefix.Length != 0))
-                {
-                    conflict = true;
-                    continue;
-                }
                 var value = Rules.OcrReceiptCui(prefix + digits);
                 if (value == null) continue;
-                hits.Add(new(value, digits, match.Value, role, cvr, prefix.Length != 0,
-                    !cvr && !label.StartsWith("VAT", StringComparison.OrdinalIgnoreCase)));
+                hits.Add(new(value, digits, match.Value, role, prefix.Length != 0,
+                    !label.StartsWith("VAT", StringComparison.OrdinalIgnoreCase)));
             }
         }
 
-        bool CouldBeCompany(FiscalIdHit hit) => !hit.Cvr && (hit.ExplicitRo || foreignCountry == null);
-        var companyEvidence = company.Length == 0 ? null : hits.FirstOrDefault(h =>
-            h.Role != 3 && CouldBeCompany(h) && h.Digits == company)?.Evidence;
-        int buyers = 0, near = 0;
+        // A literal, exact company ID is positive evidence even if seller/buyer
+        // attribution is unclear. Never infer an exact match from one edit.
+        var companyEvidence = company.Length == 0 ? null : hits.FirstOrDefault(h => h.Digits == company)?.Evidence;
+        bool validCompany = Rules.ValidCui(company);
+        int buyersExcluded = 0, near = 0;
         List<FiscalIdHit> eligible = [];
+        HashSet<string> excluded = new(StringComparer.Ordinal);
         foreach (var hit in hits)
         {
+            if (company.Length > 0 && hit.Digits == company)
+            {
+                excluded.Add(hit.Digits);
+                continue;
+            }
+            bool nearCompany = validCompany && OneDigitEdit(hit.Digits, company);
+            if (nearCompany) near++;
+            if (hit.Role == 2)
+            {
+                buyersExcluded++;
+                excluded.Add(hit.Digits);
+                continue;
+            }
+            // A valid explicitly labelled seller may genuinely differ from the
+            // company by one digit; keep that printed value with a review warning.
+            if (nearCompany && !(hit.Role == 1 && Rules.ValidCui(hit.Value)))
+            {
+                excluded.Add(hit.Digits);
+                continue;
+            }
             if (hit.Role == 3) { conflict = true; continue; }
-            if (hit.Role == 2) { buyers++; continue; }
-            if (CouldBeCompany(hit) && company.Length > 0 && hit.Digits == company) continue;
-            if (CouldBeCompany(hit) && Rules.ValidCui(company) && OneDigitDifferent(hit.Digits, company))
-            {
-                near++;
-                continue;
-            }
-            if (hit.Cvr && foreignCountry is not (null or "DK"))
-            {
-                conflict = true;
-                continue;
-            }
             eligible.Add(hit);
         }
 
-        // Explicit seller labels outrank unlabelled IDs. Never use checksum alone
-        // to resolve competing identities, or silently repair any printed digits.
+        string legacyDigits = Rules.Cui(legacyValue);
+        bool legacyExcluded = legacyValue != null && excluded.Contains(legacyDigits) &&
+            !eligible.Any(h => h.Digits == legacyDigits);
         var explicitSeller = eligible.Where(h => h.Role == 1).ToList();
         var pool = explicitSeller.Count > 0 ? explicitSeller : eligible;
-        var identities = pool.Select(h => (h.Digits, h.Cvr)).Distinct().ToList();
+        var identities = pool.Select(h => h.Digits).Distinct().ToList();
         if (identities.Count > 1) conflict = true;
-        var selected = identities.Count == 1
-            ? pool.OrderByDescending(h => h.ExplicitRo).First() : null;
-        if (selected == null)
-            return new(null, null, null, companyEvidence, [], buyers, near, conflict, false);
+        var selected = identities.Count == 1 ? pool.OrderByDescending(h => h.ExplicitRo).First() : null;
 
-        var country = selected.Cvr ? "DK" : foreignCountry ?? "RO";
-        bool romanianChecksum = !selected.Cvr &&
-            (selected.ExplicitRo || (foreignCountry == null && selected.RomanianLabel));
-        bool invalid = romanianChecksum && !Rules.ValidCui(selected.Value);
-        return new(selected.Value, selected.Evidence, country, companyEvidence,
-            country == "RO" ? [selected.Digits] : [], buyers, near, conflict, invalid);
+        // A weak new reading must not overwrite a different existing candidate.
+        // On conflict, retain legacy for review unless positively excluded as
+        // buyer/company-like. No first-match resolution of competing new IDs.
+        if (selected != null && legacyValue != null && !legacyExcluded &&
+            selected.Digits != legacyDigits && selected.Role != 1)
+        {
+            conflict = true;
+            selected = null;
+        }
+        string? value = selected?.Value ?? (legacyExcluded ? null : legacyValue);
+        string? evidence = selected?.Evidence ?? (legacyExcluded ? null : legacyEvidence);
+        bool romanianChecksum = value != null && (value.StartsWith("RO", StringComparison.Ordinal) ||
+            hits.Any(h => h.Digits == Rules.Cui(value) && h.RomanianLabel));
+        bool invalid = romanianChecksum && !Rules.ValidCui(value);
+        return new(value, evidence, companyEvidence, buyersExcluded, near, legacyExcluded, conflict, invalid);
     }
 
     public static OcrResult Parse(List<OcrPage> pages, string? companyCui)
@@ -454,35 +544,41 @@ public static class ReceiptParser
                 var foreign = countryClues
                     .Select(c => (c.Code, Evidence: Regex.Match(supplierBlock, c.Pattern)))
                     .FirstOrDefault(c => c.Evidence.Success);
+                bool companyUncertain = false;
                 if (cuiCoverageMode != CuiCoverageMode.Off)
                 {
                     var foreignCountry = foreign.Evidence?.Success == true ? foreign.Code : null;
-                    if (foreignCountry == null && Regex.IsMatch(supplierBlock,
-                        @"(?i)\b(?:DENMARK|DANMARK|DANEMARCA|COPENHAGEN|KØBENHAVN)\b"))
-                        foreignCountry = "DK";
-                    var proposed = AssessCuiCoverage(text, company, foreignCountry);
+                    var proposed = AssessCuiCoverage(page, text, currentOffset, company, foreignCountry, selectedCui, selectedEvidence);
                     CuiCoverageLog(new
                     {
-                        @event = "ocr_cui_coverage", schemaVersion = 1,
+                        @event = "ocr_cui_coverage", schemaVersion = 2,
                         mode = cuiCoverageMode == CuiCoverageMode.Shadow ? "shadow" : "on",
                         legacyPresent = selectedCui == null ? 0 : 1,
                         v2Present = proposed.Value == null ? 0 : 1,
                         valueChanged = string.Equals(selectedCui, proposed.Value, StringComparison.Ordinal) ? 0 : 1,
-                        buyerExcluded = proposed.BuyerExcluded, nearCompanyExcluded = proposed.NearCompanyExcluded,
+                        buyerExcluded = proposed.BuyerExcluded, nearCompany = proposed.NearCompany,
+                        legacyExcluded = proposed.LegacyExcluded ? 1 : 0,
                         conflict = proposed.Conflict ? 1 : 0, invalidChecksum = proposed.InvalidChecksum ? 1 : 0
                     });
                     if (cuiCoverageMode == CuiCoverageMode.On)
                     {
                         selectedCui = proposed.Value;
                         selectedEvidence = proposed.Evidence;
-                        selectedCountry = proposed.Country;
-                        cui = proposed.RomanianIds;
-                        companyEvidence = printedCompany?.Success == true ? printedCompany.Value : proposed.CompanyEvidence;
+                        if (foreignCountry == null && selectedCui != null)
+                        {
+                            selectedCountry = "RO";
+                            var selectedDigits = Rules.Cui(selectedCui);
+                            if (!cui.Contains(selectedDigits)) cui.Add(selectedDigits);
+                        }
+                        // Preserve exact legacy evidence; the extended labels may add
+                        // another exact match, never erase a positive one.
+                        companyEvidence ??= proposed.CompanyEvidence;
                         hasCompanyCui = companyEvidence != null;
+                        companyUncertain = !hasCompanyCui && proposed.NearCompany > 0;
                         if (proposed.InvalidChecksum)
                             warnings.Add("CUI_OCR_CHECKSUM: CUI-ul citit nu trece verificarea cifrei de control; confirmă originalul. / Printed fiscal ID fails its checksum; verify the original.");
-                        if (proposed.NearCompanyExcluded > 0)
-                            warnings.Add("CUI_OCR_NEAR_COMPANY: Un identificator diferă cu o cifră de CUI-ul companiei; verifică rolul și originalul. / An identifier differs from the company VAT ID by one digit; verify the role and original.");
+                        if (proposed.NearCompany > 0)
+                            warnings.Add("CUI_OCR_NEAR_COMPANY: Un identificator diferă de CUI-ul companiei printr-o cifră schimbată, lipsă sau în plus; verifică rolul și originalul. / A fiscal ID differs from the company ID by one digit substitution, insertion or deletion; verify the role and original.");
                         if (proposed.Conflict)
                             warnings.Add("CUI_OCR_CONFLICT: Identitatea sau rolul fiscal este ambiguu; verifică originalul. / Fiscal identity or role is ambiguous; verify the original.");
                     }
@@ -500,16 +596,11 @@ public static class ReceiptParser
                     if (hasCompanyCui)
                         warnings.Add("CUI-ul companiei apare într-un document de furnizor străin. Verifică țara. / Company CUI appears on a foreign document; verify supplier country.");
                 }
-                else if (selectedCountry == "DK")
-                {
-                    if (hasCompanyCui)
-                        warnings.Add("CUI-ul companiei apare într-un document de furnizor străin. Verifică țara. / Company CUI appears on a foreign document; verify supplier country.");
-                }
                 else if (hasCompanyCui || cui.Count > 0 || Regex.IsMatch(supplierBlock, @"(?i)\b(?:ROMANIA|ROMÂNIA|BUCUREȘTI|BUCURESTI|CLUJ-NAPOCA|TIMIȘOARA|TIMISOARA|IAȘI|IASI)\b"))
                 {
                     if (!fields.ContainsKey("country"))
                         Put("country", "RO", "Romania / CUI RO");
-                    if (!hasCompanyCui && company.Length > 0)
+                    if (!hasCompanyCui && company.Length > 0 && !companyUncertain)
                     {
                         Put("hasCompanyCui", "false", "Configured company CUI " + company + " not detected");
                         warnings.Add("CUI-ul companiei configurate (" + company + ") nu a fost detectat; confirmă pe document. / Configured company CUI (" + company + ") was not detected; confirm against the source.");
