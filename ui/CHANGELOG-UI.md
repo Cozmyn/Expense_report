@@ -53,3 +53,11 @@
 - 5A: review cromatic pentru 336 cazuri, 696 recalculări exacte și 4 manifeste noi pinned; păstrate toate referințele/testele istorice. CI integral de acceptare în curs; fast PNG dedup după suite verzi.
 
 - 5A: corecție deterministă a hover-ului Report pack în captura independentă de bon manual mobil; 7.968 pixeli doar în referința intermitentă, candidat identic. Manifeste neschimbate; control A/A și B/B strict pentru cazul dark EN. Revalidare CI.
+
+- 5B (draft paralel): extragere textuală newReceipt/receiptWithSource în features/receipts/receiptModel.ts, cu test de reconstrucție exactă a bloburilor sursă; CI neconfirmat.
+
+- 5B modul 2: extras textual panoul original/text OCR în ReceiptSourcePanel, fără logică mutată sau wrapper DOM nou; test de identitate a markup-ului și prop-urilor, CI în curs.
+
+- 5B modul 3: extrase textual persistența, restaurarea, autosave-ul și protecția la închidere/anulare în receiptDraftLifecycle; ordine hook-uri neschimbată, test de identitate a blocurilor; CI în curs.
+
+- Închidere: 5A acceptat și integrat; candidat 5B sincronizat cu main, numai cele trei module existente și testele lor. Exact aceleași culori/manifeste 5A; CI complet nou obligatoriu. Fără modulul 4 sau 5C.

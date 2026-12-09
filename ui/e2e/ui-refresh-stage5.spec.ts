@@ -13,6 +13,9 @@ import { loadReviewedVisual, reviewedFingerprint } from './ui-refresh-reviewed.m
 // Keep the original stage 1–4 suites, manifests and assertions intact.
 const pinned='2f5d71b61b32fb68c723004ed20d645f5ce582df';
 const gate=policy.stage5Candidate;
+const integrationPinned='6be517e031e9ba11ebe13c2f930db7513cce444d';
+if(gate?.integrationReferenceCommit!==integrationPinned||!gate?.reviewedVisual||!Array.isArray(gate?.integrationAllowedChanges))
+  throw Error('Integrated 5B requires the accepted 5A tree, exact palette evidence and explicit integration scope');
 if(!gate||gate.referenceCommit!==pinned||gate.maxBundleGrowthPercent!==10||
     !gate.approvedVisualChanges||Object.keys(gate.approvedVisualChanges).length!==0)
   throw Error('Step 5 requires an immutable reference and no loose visual thresholds');
@@ -42,8 +45,10 @@ function bundle(root:string){
 }
 test('stage 5 exact source scope and JS/CSS budget',async({},info)=>{
   const scope=candidateScope(pinned,gate.allowedChanges);
+  const integrationScope=candidateScope(integrationPinned,gate.integrationAllowedChanges);
+  expect(integrationScope.unexpected,'5B scope relative to accepted 5A main').toEqual([]);
   const reference=bundle(builds.before),candidate=bundle(builds.after);
-  writeFileSync(info.outputPath('stage5-scope-bundle.json'),JSON.stringify({scope,reference,candidate,limitPercent:10},null,2));
+  writeFileSync(info.outputPath('stage5-scope-bundle.json'),JSON.stringify({scope,integrationScope,reference,candidate,limitPercent:10},null,2));
   expect(scope.unexpected).toEqual([]);
   expect(reference.bytes).toBeGreaterThan(0);
   expect(candidate.bytes).toBeGreaterThan(0);
