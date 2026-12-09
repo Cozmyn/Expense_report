@@ -35,7 +35,7 @@ public class InvoiceOnlySupplierLearningTests
     {
         var line = OcrTextSelection.Lines(input, [new SourceRegion(1)]).Single(l => l.Text.StartsWith("TOTAL"));
         Assert.NotNull(line.Anchor);
-        return [new(shared ? "" : Seller, "amount", line.Anchor!, 0, 1, shared)];
+        return [new(shared ? "" : Seller, "amount", shared ? "money:total:TOTAL" : line.Anchor!, 0, 1, shared)];
     }
 
     static T InMode<T>(string mode, Func<T> action)

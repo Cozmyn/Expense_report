@@ -487,7 +487,7 @@
       "tests/CuiCoverageTests.cs": "3aae629ecb27dd940cd7af56950c1ea8492b0c6d",
       "tests/DocumentOrientationV2Tests.cs": "da1cb6c1ec1b38b35718d1644205ac147ad00f6e",
       "tests/DocumentTypeClassifierTests.cs": "4c9cbb06d1bb16edab52a7af813e4d3e0ae4ee63",
-      "tests/InvoiceOnlySupplierLearningTests.cs": "12e1c63f7058018da070d3d0961344436e2851b8",
+      "tests/InvoiceOnlySupplierLearningTests.cs": "bc797f513b2b863a2dfcc373c59408accf58441a",
       "tests/OcrTimingTests.cs": "7550eee5dae2afc8959c2c019c2ec539ac438c60"
     }
   }
