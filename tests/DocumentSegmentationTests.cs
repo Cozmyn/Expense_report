@@ -5,6 +5,22 @@ namespace Decont.Tests;
 
 public class DocumentSegmentationTests
 {
+    [Theory]
+    [InlineData("BON FISCAL NR A\nTOTAL 10.00 RON", 1, false)]
+    [InlineData("BON FISCAL NR A\nTOTAL 10.00 RON\nBON FISCAL NR B\nTOTAL 20.00 RON", 2, false)]
+    [InlineData("BON FISCAL NR A\nTOTAL 10.00 RON\nBON FISCAL NR B\nTOTAL 20.00 RON", 1, true)]
+    public void FastMultipleOcrRetriesWhenSectionsAreUnaccounted(string text, int parsedCandidates, bool expected)
+    {
+        var page = new OcrPage(1, text);
+        Assert.Equal(expected, DocumentSegmentation.NeedsRecursiveOcr(page, parsedCandidates));
+    }
+
+    [Fact]
+    public void FastMultipleOcrRetriesBoundaryReviewPages()
+    {
+        var page = new OcrPage(1, "BON FISCAL NR A\nTOTAL 10.00 RON", BoundaryReview: true);
+        Assert.True(DocumentSegmentation.NeedsRecursiveOcr(page, 1));
+    }
     static List<OcrPage> Batch(bool twoOnPageSeven)
     {
         List<OcrPage> pages = [];
