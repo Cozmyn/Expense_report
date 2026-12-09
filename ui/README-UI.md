@@ -1,13 +1,13 @@
 # UI — ghid de întreținere
 
 ## Ce s-a schimbat
-Starea de referință: main la 2f5d71b61b32fb68c723004ed20d645f5ce582df (8 decembrie 2026). Pașii 1–4 și 5A sunt integrați. Pasul 5B rămâne separat până la CI verde pe candidatul integrat.
+Starea de referință: main la 2f5d71b61b32fb68c723004ed20d645f5ce582df (8 decembrie 2026). Pașii 1–4 și 5A sunt integrați. Starea integrării 5B se verifică în PR #76; merge-ul este condiționat de CI complet verde.
 - **1 — Fundație:** culorile sunt centralizate în tokeni CSS; teste vizuale și contracte de regresie.
 - **2 — Layout:** spațiere și ierarhie mai clare, lățime de lectură limitată, densitate compactă opțională pentru tabele. Editorul păstrează lățimea necesară.
 - **3 — Meniu:** navigare grupată în hub-uri Finance/Admin/Auditor, cu destinațiile și drepturile existente.
 - **4 — Editor:** originalul bonului în stânga pe desktop, formularul în dreapta; propuneri OCR de verificat și aplicat explicit, panou de text extensibil. Calculele și salvarea rămân pe contractele existente.
 - **5A — Paletă:** PR #75 a integrat 19 familii semantice și a eliminat 261 tokeni temporari și 17 aliasuri din runtime. CI verde la ded8d7b și acceptare explicită a proprietarului; merge a49ef4c.
-- **5B — Modularizare:** PR #76 separă modelul bonului, sursa OCR și ciclul ciornei. Stop la modulul 3; CI complet încă neconfirmat la ede0429. 5C nu este acceptat. Nu se adaugă funcții sau module în această închidere.
+- **5B — Modularizare:** PR #76 separă modelul bonului, sursa OCR și ciclul ciornei în cele trei fișiere din `src/features/receipts/`. Stop la modulul 3; fără alte extrageri. 5C nu este acceptat. Nu se adaugă funcții sau module în această închidere.
 
 ## Unde stă codul
 Căile sunt relative la folderul ui/.
