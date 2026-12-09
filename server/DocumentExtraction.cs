@@ -168,7 +168,7 @@ public static class ReceiptParser
 
     const string FiscalRolePattern = @"FURNIZOR|EMITENT|V[ÂA]NZ[ĂA]TOR|SUPPLIER|SELLER|CLIENT|BENEFICIAR|CUMP[ĂA]R[ĂA]TOR|CUSTOMER|BUYER";
     const string FiscalLabelPattern =
-        @"C[ \t]*\.?[ \t]*U[ \t]*\.?[ \t]*I[ \t]*\.?|C[ \t]*\.?[ \t]*I[ \t]*\.?[ \t]*F[ \t]*\.?|COD[ \t]+FISCAL|VAT[ \t]*(?:ID|NO)|COD[ \t]+(?:DE[ \t]+)?IDENTIFICARE[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?[ÎI]NREG(?:ISTRARE|\.?)?[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?PL[ĂA]TITOR[ \t]+TVA";
+        @"C[ \t]*\.?[ \t]*U[ \t]*\.?[ \t]*I[ \t]*\.?|C[ \t]*\.?[ \t]*I[ \t]*\.?[ \t]*F[ \t]*\.?|COD[ \t]+FISCAL|VAT[ \t]*(?:ID|NO)|(?:COD[ \t]+)?(?:DE[ \t]+)?IDENTIFICARE[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?[ÎI]NREG(?:ISTRARE|\.?)?[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?PL[ĂA]TITOR[ \t]+TVA";
     static readonly Regex CoverageId = new(
         @"\b(?<label>(?:" + FiscalLabelPattern + @"))(?!\p{L})(?:[ \t\u00a0\u202f]+(?<suffix>" + FiscalRolePattern
         + @")\b)?[ \t\u00a0\u202f]*[:#-]?\s*(?<prefix>R[O0][ \u00a0\u202f]*)?(?<digits>[0-9]+)(?![\p{L}\d.,/-])",

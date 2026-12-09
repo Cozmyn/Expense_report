@@ -33,6 +33,7 @@ public class CuiCoverageTests
 
     [Theory]
     [InlineData("COD IDENTIFICARE FISCALA")]
+    [InlineData("ID IDENTIFICARE FISCALA")]
     [InlineData("Cod inreg. fiscala")]
     [InlineData("Cod plătitor TVA")]
     [InlineData("Cod de înregistrare fiscală")]
@@ -86,6 +87,14 @@ public class CuiCoverageTests
     public void BuyerBeforeSupplierDoesNotWin(string label)
     {
         var result = Candidate("on", label + Other + "\nFURNIZOR: CUI RO" + Seller);
+        Assert.Equal("RO" + Seller, result.Fields["cui"].Value);
+    }
+
+    [Fact]
+    public void SupplierIdentityLabelBeatsConfiguredBuyerRepeatedAsFiscalCode()
+    {
+        var result = Candidate("on", "ID IDENTIFICARE FISCALA: RO" + Seller +
+            "\nCOD FISCAL: RO" + Company + "\nCUI CLIENT: RO" + Company);
         Assert.Equal("RO" + Seller, result.Fields["cui"].Value);
     }
 
