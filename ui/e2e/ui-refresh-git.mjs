@@ -97,23 +97,28 @@ const invariantFiles=new Set([
 ]);
 // Check the committed file mode and blob, and reject dirty index/worktree
 // content. Deletions, unexpected file modes and different revisions fail closed.
-export function matchesOcrBlob(path,sha) {
+// Inject the command runner only for hermetic unit tests. The default always uses real Git.
+export function matchesOcrBlob(path,sha,runGit=git) {
   if(!ocrPaths.has(path)||!validSha(sha))return false;
   try {
-    const entry=git(['ls-tree','HEAD','--',path],{encoding:'utf8'}).trimEnd();
+    const entry=runGit(['ls-tree','HEAD','--',path],{encoding:'utf8'}).trimEnd();
     if(entry!==`100644 blob ${sha}\t${path}`)return false;
-    git(['diff','--quiet','--no-ext-diff','HEAD','--',path],{stdio:'ignore'});
+    runGit(['diff','--quiet','--no-ext-diff','HEAD','--',path],{stdio:'ignore'});
     return true;
   } catch { return false; }
 }
 
 export function unexpectedScopePaths(changed,allowed,blobs=ocrBlobs,verify=matchesOcrBlob) {
-  return changed.filter(path=>{
+  // Verify every configured pin on the real checkout, not just paths present
+  // in this particular historical diff. Docker's UI-only unit test layer has
+  // no .git or OCR files; the browser scope gates enforce real Git identity.
+  const rejectedPins=new Set([...blobs].filter(([path,sha])=>
+    !ocrPaths.has(path)||!validSha(sha)||!verify(path,sha)).map(([path])=>path));
+  return [...new Set([...changed.filter(path=>{
     if(invariantFiles.has(path))return true;
     if(path.startsWith('ui/'))return !allowed.has(path);
-    const sha=blobs.get(path);
-    return !ocrPaths.has(path)||!validSha(sha)||!verify(path,sha);
-  });
+    return !ocrPaths.has(path)||!blobs.has(path)||rejectedPins.has(path);
+  }),...rejectedPins])];
 }
 
 export function stageScope() {
