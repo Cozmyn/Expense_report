@@ -505,11 +505,174 @@ public static class ReceiptParser
             mode = "shadow", kind = result.Kind.ToString(), reason = result.Reason.ToString(), count = 1 });
     }
 
+
+    // PR F: read-only consistency evidence and missing invoice number recovery.
+    // Never repair a printed digit/rate, derive a new tax base, change a
+    // populated/ambiguous field or create a new candidate from these checks.
+    enum CrossChecksMode { Off, Shadow, On }
+    static int invalidCrossChecksFlagReported;
+    static readonly decimal CrossChecksTolerance = .03m;
+
+    static CrossChecksMode ReadCrossChecksMode()
+    {
+        var mode = Environment.GetEnvironmentVariable("Ocr__CrossChecks");
+        if (mode == "shadow") return CrossChecksMode.Shadow;
+        if (mode == "on") return CrossChecksMode.On;
+        if (mode is not (null or "" or "off") &&
+            Interlocked.Exchange(ref invalidCrossChecksFlagReported, 1) == 0)
+            CrossChecksLog(new { @event = "ocr_cross_checks_configuration", schemaVersion = 1,
+                code = "INVALID_CROSS_CHECKS_MODE" });
+        return CrossChecksMode.Off;
+    }
+
+    static void CrossChecksLog(object diagnostic)
+    {
+        try { Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(diagnostic)); }
+        catch (Exception) { /* Diagnostics do not change extraction. */ }
+    }
+
+    static Regex CrossPattern(string pattern) => new(pattern,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // Label must identify the invoice number, not an order, contract, series
+    // alone or arbitrary ID. A following value must occupy the entire next row.
+    const string CrossNumberLabel =
+        @"(?:(?:NR\.?|NUM[ĂA]R)\s*FACTUR(?:II|[ĂA])|(?:FACTUR[ĂA](?:\s+FISCAL[ĂA])?|(?:TAX\s+)?INVOICE)\s*(?:NR\.?|NO\.?|NUMBER|NUM[ĂA]R|#)|SERIA\s+[A-Z0-9/-]{1,24}\s+NR\.?)";
+    static readonly Regex CrossInvoiceRow = CrossPattern(
+        @"^\s*" + CrossNumberLabel + @"\s*[:#=]?\s*(?<value>[A-Z0-9][A-Z0-9/-]{0,59})?\s*$");
+    static readonly Regex CrossNumberToken = CrossPattern(@"^[A-Z0-9][A-Z0-9/-]{0,59}$");
+    static readonly Regex CrossCurrency = CrossPattern(
+        @"\b(?:RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK|MDL|TRY)\b|€");
+    const string CrossMoneyPattern = @"[-+]?\d+(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{2}";
+    const string CrossCurrencyPattern = @"(?:RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK|MDL|TRY|€)";
+    static readonly Regex CrossBaseTotal = CrossPattern(
+        @"^\s*TOTAL\s+BAZ[ĂA](?:\s+IMPOZABIL[ĂA])?\s*[:=]?\s*(?:" + CrossCurrencyPattern +
+        @"\s*)?(?<amount>" + CrossMoneyPattern + @")\s*(?:" + CrossCurrencyPattern + @")?\s*$");
+    static readonly Regex CrossVatTotal = CrossPattern(
+        @"^\s*TOTAL\s+(?:TVA|VAT)\s*[:=]?\s*(?:" + CrossCurrencyPattern +
+        @"\s*)?(?<amount>" + CrossMoneyPattern + @")\s*(?:" + CrossCurrencyPattern + @")?\s*$");
+    static readonly Regex CrossPartialSettlement = CrossPattern(
+        @"\b(?:AVANS|ADVANCE|DEPOZIT|DEPOSIT|BALANCE BROUGHT|ECHIVALENT|EQUIVALENT|ROUNDING|ROTUNJIRE|DISCOUNT|REDUCERE|PARTIAL PAYMENT)\b");
+    static readonly Regex CrossRate = CrossPattern(@"(?<!\d)(\d{1,2}(?:[.,]\d+)?)\s*%");
+
+    sealed record CrossChecksResult(string? Invoice, string? InvoiceEvidence,
+        bool NumberConflict, bool CuiInvalid, bool CurrencyConflict, bool TotalConflict,
+        bool VatConflict, bool Uncertain);
+
+    static string[] CrossCurrencies(string text) => CrossCurrency.Matches(text)
+        .Select(m => m.Value.ToUpperInvariant() is "LEI" ? "RON"
+            : m.Value == "€" ? "EUR" : m.Value.ToUpperInvariant())
+        .Distinct(StringComparer.Ordinal).ToArray();
+
+    static bool CrossValidInvoiceToken(string token) => CrossNumberToken.IsMatch(token)
+        && token.Any(char.IsAsciiDigit) && OcrTextSelection.DateTokens(token).Count == 0;
+
+    static decimal? CrossExplicitAggregate(string[] rows, Regex label)
+    {
+        var matches = rows.Select(row => label.Match(row)).Where(m => m.Success).ToList();
+        if (matches.Count == 0) return null;
+        var values = matches.Select(m => Number(m.Groups["amount"].Value)).Distinct().ToList();
+        return values.Count == 1 && values[0] >= 0 ? values[0] : null;
+    }
+
+    static bool CrossPrintedVatMismatch(OcrTax tax)
+    {
+        if (tax.Source != "Printed" || tax.Rate is < 0 or > 100 ||
+            tax.Base < 0 || tax.Vat < 0 || CrossCurrencies(tax.Evidence).Length > 1)
+            return false;
+        // A rate or a VAT-only row is not independent printed base evidence.
+        var till = OcrTextSelection.VatLabel(tax.Evidence);
+        var rate = till.Success ? till : CrossRate.Match(tax.Evidence);
+        if (!rate.Success) return false;
+        var printedRate = Number(till.Success ? rate.Groups["rate"].Value : rate.Groups[1].Value);
+        var amounts = Amounts.Matches(tax.Evidence[(rate.Index + rate.Length)..])
+            .Select(m => Number(m.Value)).ToList();
+        if (printedRate != tax.Rate || amounts.Count != 2 || amounts[0] != tax.Base || amounts[1] != tax.Vat)
+            return false;
+        var gross = tax.Base + tax.Vat;
+        if (gross <= 0) return false;
+        var expected = Rules.Money(gross * (tax.Rate / (100m + tax.Rate)));
+        return Math.Abs(expected - tax.Vat) > CrossChecksTolerance;
+    }
+
+    static CrossChecksResult AssessCrossChecks(string text, Dictionary<string, OcrField> fields,
+        List<OcrTax> taxes, bool uncertainRegion)
+    {
+        if (uncertainRegion) return new(null, null, false, false, false, false, false, true);
+        var rows = text.Split('\n').Select(line => line.Trim()).ToArray();
+        List<(string Value, string Evidence)> numbers = [];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var match = CrossInvoiceRow.Match(rows[i]);
+            if (!match.Success) continue;
+            var token = match.Groups["value"].Value;
+            var evidence = rows[i];
+            if (token.Length == 0 && i + 1 < rows.Length)
+            {
+                token = rows[i + 1];
+                evidence += "\n" + token;
+            }
+            if (CrossValidInvoiceToken(token))
+                numbers.Add((token, evidence));
+        }
+        string? invoice = null, invoiceEvidence = null;
+        bool numberConflict = false;
+        // No positive invoice classification => no new number or invoice
+        // warning, even if an auxiliary document mentions a valid number.
+        if (numbers.Count > 0 && ClassifyDocument(text).Kind == DocumentClass.Invoice)
+        {
+            var distinct = numbers.Select(n => n.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var existing = fields.GetValueOrDefault("invoice");
+            if (distinct.Count > 1 ||
+                (existing?.Value != null && !distinct.Contains(existing.Value, StringComparer.OrdinalIgnoreCase)))
+                numberConflict = true;
+            else if (existing == null && distinct.Count == 1)
+            {
+                invoice = numbers[0].Value;
+                invoiceEvidence = numbers[0].Evidence;
+            }
+        }
+
+        // Do not impose a Romanian checksum on foreign numeric identifiers.
+        var cui = fields.GetValueOrDefault("cui")?.Value;
+        bool cuiInvalid = fields.GetValueOrDefault("country")?.Value == "RO" &&
+            !string.IsNullOrWhiteSpace(cui) && !Rules.ValidCui(cui);
+
+        bool currencyConflict = false, totalConflict = false;
+        var amountField = fields.GetValueOrDefault("amount");
+        if (amountField?.State == "ReviewRequired" && amountField.Value != null &&
+            Number(amountField.Value) is decimal gross && gross >= 0)
+        {
+            // Compare only the currency associated with the selected printed
+            // total. Do not select the first currency appearing elsewhere.
+            var printedAmounts = Amounts.Matches(amountField.Evidence)
+                .Select(m => Number(m.Value)).Distinct().ToArray();
+            var totalCurrencies = CrossCurrencies(amountField.Evidence);
+            var proposedCurrency = fields.GetValueOrDefault("currency")?.Value;
+            if (printedAmounts.Length == 1 && printedAmounts[0] == gross &&
+                totalCurrencies.Length == 1 && proposedCurrency != null)
+                currencyConflict = totalCurrencies[0] != proposedCurrency;
+
+            // Compare independent, explicitly printed aggregate base and VAT
+            // totals, not a possibly incomplete set of VAT rows. Ignore mixed
+            // currencies, ambiguous total evidence and partial settlements.
+            var allCurrencies = CrossCurrencies(text);
+            if (printedAmounts.Length == 1 && printedAmounts[0] == gross &&
+                allCurrencies.Length == 1 && !currencyConflict && !CrossPartialSettlement.IsMatch(text) &&
+                CrossExplicitAggregate(rows, CrossBaseTotal) is decimal printedBase &&
+                CrossExplicitAggregate(rows, CrossVatTotal) is decimal printedVat)
+                totalConflict = Math.Abs(gross - (printedBase + printedVat)) > CrossChecksTolerance;
+        }
+        return new(invoice, invoiceEvidence, numberConflict, cuiInvalid, currencyConflict,
+            totalConflict, taxes.Any(CrossPrintedVatMismatch), false);
+    }
+
     public static OcrResult Parse(List<OcrPage> pages, string? companyCui)
     {
         using var timing = OcrTiming.Measure(OcrTiming.Stage.Parser);
         var cuiCoverageMode = ReadCuiCoverageMode();
         var classifierShadow = ReadDocumentClassifierShadow();
+        var crossChecksMode = ReadCrossChecksMode();
         List<OcrCandidate> candidates = [];
         foreach (var page in pages.SelectMany(DocumentSegmentation.Panels))
         {
@@ -899,6 +1062,51 @@ public static class ReceiptParser
                 if (identifiableReceipt && !fields.ContainsKey("amount"))
                     warnings.Add("TOTAL_MISSING: Totalul nu a putut fi citit. Verifică și introdu suma de pe original. / Total could not be read. Check and enter the printed amount.");
                 if (fields.ContainsKey("amount") || fields.ContainsKey("invoice") || taxes.Count > 0 || identifiableReceipt)
+                {
+                    if (crossChecksMode != CrossChecksMode.Off)
+                    {
+                        CrossChecksResult? check = null;
+                        try
+                        {
+                            check = AssessCrossChecks(text, fields, taxes, page.BoundaryReview ||
+                                page.Error != null || page.FailureReason != null || segments.Count > 1);
+                        }
+                        catch (Exception)
+                        {
+                            CrossChecksLog(new { @event = "ocr_cross_checks_diagnostic", schemaVersion = 1,
+                                code = "CROSS_CHECK_EVIDENCE_UNAVAILABLE" });
+                        }
+                        if (check != null)
+                        {
+                            CrossChecksLog(new
+                            {
+                                @event = "ocr_cross_checks", schemaVersion = 1,
+                                mode = crossChecksMode == CrossChecksMode.Shadow ? "shadow" : "on",
+                                invoiceMissingRecovered = check.Invoice != null ? 1 : 0,
+                                numberConflict = check.NumberConflict ? 1 : 0,
+                                cuiInvalid = check.CuiInvalid ? 1 : 0,
+                                currencyConflict = check.CurrencyConflict ? 1 : 0,
+                                totalConflict = check.TotalConflict ? 1 : 0,
+                                vatConflict = check.VatConflict ? 1 : 0,
+                                uncertain = check.Uncertain ? 1 : 0
+                            });
+                            if (crossChecksMode == CrossChecksMode.On)
+                            {
+                                if (check.Invoice != null && !fields.ContainsKey("invoice"))
+                                    Put("invoice", check.Invoice, check.InvoiceEvidence!);
+                                if (check.NumberConflict)
+                                    warnings.Add("OCR_XCHECK_INVOICE_NUMBER: Există numere de factură diferite; confirmă numărul tipărit. / Invoice number evidence differs; verify the printed number.");
+                                if (check.CuiInvalid)
+                                    warnings.Add("OCR_XCHECK_CUI: Verifică CUI-ul românesc pe original; cifra de control nu concordă. / Verify the Romanian fiscal ID; its checksum differs.");
+                                if (check.CurrencyConflict)
+                                    warnings.Add("OCR_XCHECK_CURRENCY: Moneda de lângă total diferă de moneda propusă. Verifică originalul. / Currency next to the total differs from the proposed currency. Check the original.");
+                                if (check.TotalConflict)
+                                    warnings.Add("OCR_XCHECK_TOTAL: Totalul diferă de suma bazei totale și TVA-ului total citite. Verifică originalul. / Printed gross differs from the sum of the extracted aggregate base and VAT. Check the original.");
+                                if (check.VatConflict)
+                                    warnings.Add("OCR_XCHECK_VAT_RATE: Baza, TVA-ul și cota citite nu concordă aritmetic. Verifică valorile tipărite; nu modifica automat cota. / Extracted base, VAT and rate disagree arithmetically. Verify printed values; do not automatically change the rate.");
+                            }
+                        }
+                    }
                     candidates.Add(
                         new(
                             CandidateId(page.Number, text, ordinal, page.Region),
@@ -909,6 +1117,7 @@ public static class ReceiptParser
                             DocumentSegmentation.RegionsFor(page, currentOffset, wordCount, segments.Count > 1)
                         )
                     );
+                }
             }
         }
         candidates = DocumentSegmentation.Group(pages, candidates);
