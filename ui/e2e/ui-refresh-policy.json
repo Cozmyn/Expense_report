@@ -477,7 +477,7 @@
       "docs/ocr-timing-v2.md": "5f96c4fb1944eacc759f97d5bece79e5978ea52d",
       "ocr/paddle_service.py": "b7cd7541fc282d01ab9dc9a1d934e9823ab4bbde",
       "ocr/test_ocr_timing.py": "f85e339c3988035039c99ee45601154bcecba537",
-      "server/DocumentExtraction.cs": "0d7064c38b91ea8f6c8ea54f575b27046ef0b6d0",
+      "server/DocumentExtraction.cs": "0a9d71e73dc66c167a2beb84642eefa27506dbfd",
       "server/DocumentOrientation.cs": "0a741d7508338ed06641168418716e337b42cad9",
       "server/PaddleOcrClient.cs": "91d03c4d65f95011a8d08c8dee9ba6efe36bcb43",
       "server/SupplierOcrLearning.cs": "f73221680f0f28c2ce4b275afa21a3b7bc5d4ce7",
