@@ -83,7 +83,7 @@ public class OcrCrossChecksTests
     [Fact]
     public void NoNewNumberForAuxiliaryOrUncertainRegion()
     {
-        var auxiliary = "ANEXA LA FACTURA\nNr.facturii TEST-0042" + Footer;
+        var auxiliary = "ANEXA LA FACTURA\nREFERINTA DOCUMENT\nNr.facturii TEST-0042" + Footer;
         Assert.False(Candidate("on", auxiliary).Fields.ContainsKey("invoice"));
         var ambiguous = Header + "Nr.facturii TEST-0042" + Footer;
         Assert.False(Candidate("on", ambiguous, boundary: true).Fields.ContainsKey("invoice"));

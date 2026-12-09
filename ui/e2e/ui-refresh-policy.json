@@ -489,7 +489,7 @@
       "tests/DocumentOrientationV2Tests.cs": "da1cb6c1ec1b38b35718d1644205ac147ad00f6e",
       "tests/DocumentTypeClassifierTests.cs": "4c9cbb06d1bb16edab52a7af813e4d3e0ae4ee63",
       "tests/InvoiceOnlySupplierLearningTests.cs": "bc797f513b2b863a2dfcc373c59408accf58441a",
-      "tests/OcrCrossChecksTests.cs": "fd36609bc39c4595cfc07f8941c1902631eb28fc",
+      "tests/OcrCrossChecksTests.cs": "b41b5681e1f78b12f6d0f457bf54a78711a8ead9",
       "tests/OcrTimingTests.cs": "7550eee5dae2afc8959c2c019c2ec539ac438c60"
     }
   }
