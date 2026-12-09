@@ -1034,6 +1034,11 @@ public static class ReceiptParser
                     l.Length >= 3
                     && !Regex.IsMatch(l, @"(?i)BON\s+FISCAL|FACTURA|INVOICE|CUI|CIF|TOTAL|\d{2}[./]\d{2}[./]\d{4}")
                 );
+                // A payment label can share a reconstructed line with the end of the seller name.
+                if (name != null && fields.GetValueOrDefault("documentType")?.Value == "Invoice")
+                    name = Regex.Replace(name,
+                        @"(?<=\bSRL)\s+(?:TERMEN DE PLAT[ĂA]|PAYMENT TERMS)\s*:.*$",
+                        "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
                 Put("supplier", name, name ?? "");
                 if (taxes.Select(t => t.Rate).Distinct().Count() != taxes.Count)
                     warnings.Add(
