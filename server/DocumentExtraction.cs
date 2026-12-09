@@ -1030,6 +1030,19 @@ public static class ReceiptParser
                         );
                     }
                 }
+                if (fields.GetValueOrDefault("documentType")?.Value == "Receipt")
+                {
+                    var exemptRows = lines
+                        .Where(line => Regex.IsMatch(line, @"(?i)^\\s*TOTAL\\s+EXCEPTAT(?:[ĂA])?\\s+S\\b"))
+                        .Select(line => new { Line = line, Values = Amounts.Matches(line).Select(m => Number(m.Value))
+                            .Where(value => value != null).Select(value => value!.Value).Distinct().ToList() })
+                        .Where(row => row.Values.Count == 1)
+                        .ToList();
+                    var exemptValues = exemptRows.SelectMany(row => row.Values).Distinct().ToList();
+                    if (exemptValues.Count == 1
+                        && !taxes.Any(tax => tax.Rate == 0 && tax.Base == exemptValues[0] && tax.Vat == 0))
+                        taxes.Add(new(0, exemptValues[0], 0, page.Number, exemptRows[0].Line));
+                }
                 var name = lines.FirstOrDefault(l =>
                     l.Length >= 3
                     && !Regex.IsMatch(l, @"(?i)BON\s+FISCAL|FACTURA|INVOICE|CUI|CIF|TOTAL|\d{2}[./]\d{2}[./]\d{4}")
