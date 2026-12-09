@@ -1253,8 +1253,10 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
         Func<OcrProgress, Task> progress, CancellationToken ct
     )
     {
-        // Same full-page model; recursive segmentation only for multiple/legacy intake.
+        // Multiple-receipt intake starts with one full-page recognition. Pages
+        // the parser cannot account for are retried through recursive OCR.
         bool singleReceipt = receiptMode == "Single";
+        bool fastMultiple = receiptMode == "Multiple";
         var temp = Path.Combine(Path.GetTempPath(), "decont-ocr-" + Guid.NewGuid());
         Directory.CreateDirectory(temp);
         try
