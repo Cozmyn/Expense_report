@@ -289,10 +289,138 @@ public static class ReceiptParser
             country == "RO" ? [selected.Digits] : [], buyers, near, conflict, invalid);
     }
 
+
+    // PR C: independent region classifier. This is diagnostic only; it never
+    // writes documentType, suggestions, warnings or any other public field.
+    internal enum DocumentClass { FiscalReceiptRO, Invoice, PosSlip, PaymentNotice, InvoiceAnnex, NonFiscalReceipt, Other, Unknown }
+    internal enum DocumentClassReason
+    {
+        FiscalReceiptEvidence, InvoiceEvidence, PosHeading, PaymentNoticeHeading,
+        AnnexHeading, NonFiscalMarker, OtherHeading, ConflictingSignals,
+        ExplicitNegation, InsufficientEvidence, MissingText, UncertainRegion, DiagnosticFailure
+    }
+    internal readonly record struct DocumentClassification(DocumentClass Kind, DocumentClassReason Reason);
+    static int invalidDocumentClassifierFlagReported;
+
+    static Regex DocumentPattern(string pattern) => new(pattern, RegexOptions.CultureInvariant);
+    static readonly Regex InvoiceHeading = DocumentPattern(
+        @"^(?:FACTURA(?: FISCALA)?|(?:TAX )?INVOICE)(?= *(?:$|[:#-]|NR\.?\b|NO\.?\b|NUMBER\b|NUMAR\b|SERIA\b))");
+    static readonly Regex ReceiptHeading = DocumentPattern(@"^BON FISCAL(?= *(?:$|[:#-]|NR\.?\b|NUMAR\b))");
+    static readonly Regex PosHeading = DocumentPattern(
+        @"^(?:(?:SLIP|BON|CHITANTA) POS|POS (?:SLIP|RECEIPT)|CARD PAYMENT RECEIPT|COPIE COMERCIANT|MERCHANT COPY)\b|^POS$");
+    static readonly Regex PaymentNoticeHeading = DocumentPattern(
+        @"^(?:INSTIINTARE(?: DE)? PLATA|NOTIFICARE(?: DE)? PLATA|SOMATIE(?: DE)? PLATA|PAYMENT NOTICE|NOTICE OF PAYMENT)\b");
+    static readonly Regex AnnexHeading = DocumentPattern(
+        @"^(?:ANEXA(?: (?:LA|DE))? (?:FACTURA|FACTURII)|INVOICE ANNEX|ANNEX TO (?:AN )?INVOICE)\b");
+    static readonly Regex NonFiscalMarker = DocumentPattern(
+        @"\b(?:BON NEFISCAL|NON[ -]?FISCAL RECEIPT)\b");
+    static readonly Regex OtherHeading = DocumentPattern(
+        @"^(?:CONTRACT|OFERTA|DEVIZ|AVIZ DE INSOTIRE(?: A MARFII)?|QUOTATION|DELIVERY NOTE)\b");
+    static readonly Regex InvoiceDenial = DocumentPattern(
+        @"\b(?:NU (?:ESTE|REPREZINTA|CONSTITUIE|TINE LOC DE) (?:O )?FACTURA(?: FISCALA)?|NOT (?:AN? )?(?:TAX )?INVOICE|DOES NOT (?:CONSTITUTE|REPRESENT) (?:AN? )?(?:TAX )?INVOICE)\b");
+    static readonly Regex ReceiptDenial = DocumentPattern(
+        @"\b(?:NU (?:ESTE|REPREZINTA|CONSTITUIE|TINE LOC DE) (?:UN )?BON FISCAL|(?:SOLICITATI|CERETI) (?:BONUL|BON) FISCAL|NOT (?:A )?FISCAL RECEIPT|REQUEST (?:THE |A )?FISCAL RECEIPT)\b");
+    static readonly Regex InvoiceNumberEvidence = DocumentPattern(
+        @"^(?:(?:FACTURA(?: FISCALA)?|(?:TAX )?INVOICE) *(?:NR\.?|NO\.?|NUMBER|NUMAR|#)|(?:NR\.?|NUMAR) *(?:FACTURII|FACTURA)) *[:#-]? *[A-Z0-9/-]*[0-9][A-Z0-9/-]*(?:$| )");
+    static readonly Regex IssueDateEvidence = DocumentPattern(
+        @"^(?:DATA (?:EMITERII|EMISIEI|FACTURII)|ISSUE DATE|INVOICE DATE|DATE OF ISSUE) *[:#-]? *(?:[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?:$| )");
+    static readonly Regex TotalEvidence = DocumentPattern(
+        @"^(?:TOTAL(?: GENERAL| FACTURA| DE PLATA| DE ACHITAT)?|GRAND TOTAL|INVOICE TOTAL|AMOUNT DUE)\b *[:=-]? *(?:RON |LEI |EUR |USD |GBP )?[0-9][0-9 .,]*[.,][0-9]{2}(?:$| )");
+    static readonly Regex ReceiptFiscalEvidence = DocumentPattern(
+        @"\b(?:CUI|CIF|COD FISCAL|COD(?: DE)? IDENTIFICARE FISCALA) *[:#-]? *(?:R[O0] *)?[0-9]+\b|^(?:SERIE FISCALA|NR\.? BON|BON NR\.?)\b");
+
+    static string NormalizeDocumentClassText(string text)
+    {
+        // Remove diacritics (including both Romanian comma/cedilla variants)
+        // and normalize whitespace without joining independent headings.
+        var decomposed = text.Normalize(System.Text.NormalizationForm.FormD);
+        var plain = new string(decomposed.Where(c =>
+            CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
+        return plain.ToUpperInvariant().Replace("\r", "");
+    }
+
+    internal static DocumentClassification ClassifyDocument(string? text, bool uncertainRegion = false)
+    {
+        if (uncertainRegion)
+            return new(DocumentClass.Unknown, DocumentClassReason.UncertainRegion);
+        if (string.IsNullOrWhiteSpace(text))
+            return new(DocumentClass.Unknown, DocumentClassReason.MissingText);
+
+        var lines = NormalizeDocumentClassText(text).Split('\n')
+            .Select(line => Regex.Replace(line, @"[^\S\r\n]+", " ").Trim())
+            .Where(line => line.Length > 0).ToArray();
+        // Evaluate negations before headings. A reference inside a denial
+        // cannot serve as positive evidence. Contradictions across lines
+        // are Unknown, never guessed from the first textual match.
+        bool deniesInvoice = lines.Any(InvoiceDenial.IsMatch);
+        bool deniesReceipt = lines.Any(ReceiptDenial.IsMatch);
+        var positive = lines.Where(line => !InvoiceDenial.IsMatch(line) && !ReceiptDenial.IsMatch(line)).ToArray();
+        bool invoice = positive.Any(InvoiceHeading.IsMatch);
+        bool receipt = positive.Any(ReceiptHeading.IsMatch);
+        bool pos = lines.Any(PosHeading.IsMatch);
+        bool payment = lines.Any(PaymentNoticeHeading.IsMatch);
+        bool annex = lines.Any(AnnexHeading.IsMatch);
+        bool nonFiscal = lines.Any(NonFiscalMarker.IsMatch);
+        bool other = lines.Any(OtherHeading.IsMatch);
+        int families = new[] { invoice, receipt, pos, payment, annex, nonFiscal, other }.Count(x => x);
+        if (families > 1 || (invoice && deniesInvoice) || (receipt && (deniesReceipt || nonFiscal)))
+            return new(DocumentClass.Unknown, DocumentClassReason.ConflictingSignals);
+        if (nonFiscal) return new(DocumentClass.NonFiscalReceipt, DocumentClassReason.NonFiscalMarker);
+        if (pos) return new(DocumentClass.PosSlip, DocumentClassReason.PosHeading);
+        if (payment) return new(DocumentClass.PaymentNotice, DocumentClassReason.PaymentNoticeHeading);
+        if (annex) return new(DocumentClass.InvoiceAnnex, DocumentClassReason.AnnexHeading);
+        if (other) return new(DocumentClass.Other, DocumentClassReason.OtherHeading);
+
+        bool total = positive.Any(TotalEvidence.IsMatch);
+        if (invoice)
+        {
+            int anchors = new[] { positive.Any(InvoiceNumberEvidence.IsMatch),
+                positive.Any(IssueDateEvidence.IsMatch), total }.Count(x => x);
+            if (anchors >= 2)
+                return new(DocumentClass.Invoice, DocumentClassReason.InvoiceEvidence);
+        }
+        if (receipt && total && positive.Any(ReceiptFiscalEvidence.IsMatch))
+            return new(DocumentClass.FiscalReceiptRO, DocumentClassReason.FiscalReceiptEvidence);
+        if (deniesInvoice || deniesReceipt)
+            return new(DocumentClass.Unknown, DocumentClassReason.ExplicitNegation);
+        return new(DocumentClass.Unknown, DocumentClassReason.InsufficientEvidence);
+    }
+
+    static void DocumentClassifierLog(object diagnostic)
+    {
+        try { Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(diagnostic)); }
+        catch (Exception) { /* Diagnostic sink cannot change extraction. */ }
+    }
+
+    static bool ReadDocumentClassifierShadow()
+    {
+        var mode = Environment.GetEnvironmentVariable("Ocr__DocumentTypeClassifier");
+        if (mode == "shadow") return true;
+        if (mode is not (null or "" or "off") &&
+            Interlocked.Exchange(ref invalidDocumentClassifierFlagReported, 1) == 0)
+            DocumentClassifierLog(new { @event = "ocr_document_classifier_configuration", schemaVersion = 1,
+                code = "INVALID_DOCUMENT_CLASSIFIER_MODE" });
+        return false;
+    }
+
+    static void ObserveDocumentClass(string text, bool uncertainRegion)
+    {
+        DocumentClassification result;
+        try { result = ClassifyDocument(text, uncertainRegion); }
+        catch (Exception)
+        {
+            // Invalid/unsupported text must never change shadow extraction.
+            result = new(DocumentClass.Unknown, DocumentClassReason.DiagnosticFailure);
+        }
+        DocumentClassifierLog(new { @event = "ocr_document_classifier", schemaVersion = 1,
+            mode = "shadow", kind = result.Kind.ToString(), reason = result.Reason.ToString(), count = 1 });
+    }
+
     public static OcrResult Parse(List<OcrPage> pages, string? companyCui)
     {
         using var timing = OcrTiming.Measure(OcrTiming.Stage.Parser);
         var cuiCoverageMode = ReadCuiCoverageMode();
+        var classifierShadow = ReadDocumentClassifierShadow();
         List<OcrCandidate> candidates = [];
         foreach (var page in pages.SelectMany(DocumentSegmentation.Panels))
         {
@@ -305,6 +433,9 @@ public static class ReceiptParser
                 var currentOffset = wordOffset;
                 var wordCount = Regex.Matches(text, @"\S+").Count;
                 wordOffset += wordCount;
+                if (classifierShadow)
+                    ObserveDocumentClass(text, page.BoundaryReview || page.Error != null ||
+                        page.FailureReason != null || segments.Count > 1);
                 if (segments.Count > 1 && !Regex.IsMatch(text, @"(?i)TOTAL|FACTUR|INVOICE|BON\s+FISCAL"))
                     continue;
                 Dictionary<string, OcrField> fields = [];
