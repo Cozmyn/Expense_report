@@ -57,7 +57,10 @@ public class OcrRuntimeSettingsTests
             previous = next;
         }
         Assert.Equal(HttpStatusCode.Conflict, (await Set(admin, "off", "shadow")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Set(admin, "invalid", "on")).StatusCode);
+        using var invalid = await Set(admin, "invalid", "on");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        var rejected = await invalid.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("ocr_mode", rejected.GetProperty("code").GetString());
         using var final = factory.Services.CreateScope();
         var context = final.ServiceProvider.GetRequiredService<Db>();
         Assert.Equal("on", await OcrRuntimeSettings.ForOperation(context));

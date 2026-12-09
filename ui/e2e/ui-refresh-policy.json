@@ -502,7 +502,7 @@
       "tests/ExemptReceiptTotalTests.cs": "cb1d808f0af6ce290c5c9324eb201b0d44b0c7f0",
       "tests/InvoiceOnlySupplierLearningTests.cs": "bc797f513b2b863a2dfcc373c59408accf58441a",
       "tests/OcrCrossChecksTests.cs": "9d69fc25076fb04c762ca7cc4be25b079915a4d3",
-      "tests/OcrRuntimeSettingsTests.cs": "a060e488ccf9575fc5ed7411d1b8df5eb82b83af",
+      "tests/OcrRuntimeSettingsTests.cs": "c6eca4e79e9d941dbfa4655d96960602ab34a6d5",
       "tests/OcrTimingTests.cs": "7550eee5dae2afc8959c2c019c2ec539ac438c60",
       "tests/ReceiptNumberLabelTests.cs": "df342ae6d6f8adcb9191d81a6e550404e99570c2",
       "tests/SupplierPaymentColumnTests.cs": "d8320624436255aaf69f73242f167f3263d0c535",
