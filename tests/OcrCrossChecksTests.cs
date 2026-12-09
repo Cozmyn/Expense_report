@@ -80,6 +80,18 @@ public class OcrCrossChecksTests
         Warns(result, "OCR_XCHECK_INVOICE_NUMBER");
     }
 
+    [Theory]
+    [InlineData("off")]
+    [InlineData("shadow")]
+    [InlineData("on")]
+    public void InvoiceNumberLabelCannotBecomeTheValue(string mode)
+    {
+        const string reference = "REFERINTA DOCUMENT\nNr.facturii: EX-005";
+        Assert.False(Candidate(mode, "ANEXA LA FACTURA\n" + reference + Footer).Fields.ContainsKey("invoice"));
+        var actual = Candidate(mode, Header + reference + "\nFACTURA NR AB-009" + Footer);
+        Assert.Equal("AB-009", actual.Fields["invoice"].Value);
+    }
+
     [Fact]
     public void NoNewNumberForAuxiliaryOrUncertainRegion()
     {
