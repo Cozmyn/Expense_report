@@ -52,7 +52,11 @@ public static class OcrAccess
     public static void RecordTrainingVerification(Db db, Report report, DocumentGroup group, ClaimsPrincipal user, bool authorized)
     {
         // A whole-document slot has no trustworthy per-receipt OCR alignment.
-        if (!authorized || ReceiptCountReview.WholeDocument(group) || group.VerifiedAt == null || group.VerifiedBy != Reports.Actor(user)) return;
+        // Counted fiscal receipts are never a source of supplier-layout learning,
+        // including OCR-segmented groups retained after a count correction.
+        if (!authorized || ReceiptCountReview.WholeDocument(group)
+            || db.ReportAttachments.Any(a => a.Id == group.BundleId && a.ReceiptMode == ReceiptCountReview.Mode)
+            || group.VerifiedAt == null || group.VerifiedBy != Reports.Actor(user)) return;
         db.Audits.Add(new Audit
         {
             Actor = group.VerifiedBy!,
