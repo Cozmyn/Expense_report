@@ -1,10 +1,74 @@
 """Unit tests run without installing model weights or transferring real documents."""
+import random
 import unittest
+from unittest.mock import patch
 from paddle_service import (normalize_result, prepare_image, paper_seams, recognize_image,
-                            fiscal_evidence, cpu_options, TimedPrediction)
+                            fiscal_evidence, cpu_options, TimedPrediction, crossing_counter)
 
 
 class AdapterTests(unittest.TestCase):
+    def test_indexed_crossing_matches_legacy_strict_scan(self):
+        # Reproducible fictional geometry; include exact endpoints, repeated
+        # endpoints, tiny boxes and the clamped candidates around paper seams.
+        rng = random.Random(901)
+        for axis, size in (("x", "width"), ("y", "height")):
+            for n in (0, 1, 4, 25, 100, 500):
+                words = []
+                for i in range(n):
+                    start = rng.choice([.06, .25, .50, .94, rng.random()])
+                    span = rng.choice([0., .001, .004, .005, .04, .2, rng.random()])
+                    words.append({axis: start, size: min(span, 1. - start)})
+                counter = crossing_counter(words, axis)
+                probes = [0., .06, .25, .50, .94, 1.]
+                for word in words:
+                    probes.extend([word[axis] + .002, word[axis] + word[size] - .002])
+                for seam in (.06, .33, .50, .67, .94):
+                    probes.extend(max(.06, min(.94, seam + k*.004)) for k in range(-9, 10))
+                for cut in probes:
+                    expected = sum(1 for w in words if w[axis] + .002 < cut < w[axis]+w[size] - .002)
+                    self.assertEqual(counter(cut), expected, (axis, n, cut))
+
+    def test_recursive_prediction_order_and_complete_result_match_legacy(self):
+        import hashlib
+        from PIL import Image, ImageDraw
+        from types import SimpleNamespace
+        import numpy as np
+
+        def legacy_counter(words, axis):
+            size = "width" if axis == "x" else "height"
+            return lambda c: sum(1 for w in words if w[axis] + .002 < c < w[axis]+w[size] - .002)
+
+        for layout in ("side-by-side", "stacked", "mixed", "uncertain", "single"):
+            image = Image.new("RGB", (640, 600), (245, 245, 245))
+            draw = ImageDraw.Draw(image)
+            if layout in ("side-by-side", "uncertain"):
+                draw.rectangle((251, 0, 639, 599), fill=(160, 160, 160))
+            elif layout == "stacked":
+                draw.rectangle((0, 213, 639, 599), fill=(160, 160, 160))
+            elif layout == "mixed":
+                draw.rectangle((251, 0, 639, 212), fill=(160, 160, 160))
+                draw.rectangle((251, 213, 639, 599), fill=(204, 204, 204))
+
+            def run():
+                calls = []
+                def predict(pixels):
+                    calls.append((pixels.shape, hashlib.sha256(pixels.tobytes()).hexdigest()))
+                    middle = pixels[24:-24, 24:-24, 0]
+                    i = int(np.argmax([np.count_nonzero(middle == v) for v in (245, 160, 204)]))
+                    texts = ["VENDOR " + str(i+1), "TOTAL " + ["6.50", "4.58", "16.52"][i], "BON FISCAL"]
+                    if layout == "uncertain":
+                        texts = (["BON FISCAL", "TOTAL 6.50", "BON FISCAL", "TOTAL 16.52"]
+                                 if len(calls) == 1 else ["UNREADABLE"])
+                    return [SimpleNamespace(json={"rec_texts": texts, "rec_scores": [.99]*len(texts),
+                        "rec_boxes": [[25,25+j*36,120,40+j*36] for j in range(len(texts))]})]
+                result = recognize_image(image, predict, include_review=True)
+                return calls, result
+
+            with self.subTest(layout=layout):
+                with patch("paddle_service.crossing_counter", legacy_counter):
+                    legacy = run()
+                self.assertEqual(run(), legacy)
+
     def test_cpu_tuning_is_opt_in_and_bounded(self):
         self.assertEqual(cpu_options(None), {})
         self.assertEqual(cpu_options(""), {})

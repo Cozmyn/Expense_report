@@ -1314,12 +1314,8 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
         Func<OcrProgress, Task> progress, CancellationToken ct
     )
     {
-        // The performance pilot is separately opt-in, and never active in
-        // Off/Shadow or when the setting is unavailable. The existing path
-        // remains the default until independent real-document acceptance.
+        // Same full-page model; recursive segmentation only for multiple/legacy intake.
         bool singleReceipt = receiptMode == "Single";
-        bool fastMultiple = receiptMode == "Multiple" && OcrRuntimeSettings.Current == "on"
-            && config["Ocr:FastMultiplePilot"] == "on";
         var temp = Path.Combine(Path.GetTempPath(), "decont-ocr-" + Guid.NewGuid());
         Directory.CreateDirectory(temp);
         try
@@ -1431,26 +1427,7 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                             );
                             await progress(new("Extracting", i, images.Count, pages.Count(p => p.Error != null)));
                         }
-                        OcrPage? raster = null;
-                        // Never skip the established native/raster comparison.
-                        // A failed one-pass experiment is not a failed page:
-                        // retry the unchanged recursive/rotation workflow.
-                        if (fastMultiple && native == null)
-                        {
-                            try
-                            {
-                                var fullPage = await PaddleOcrClient.Recognize(config, images[i], i + 1, ct, singleRegion: true);
-                                ct.ThrowIfCancellationRequested();
-                                if (fullPage.Text.Length <= 200000 && DocumentSegmentation.CanUseFastMultiple(
-                                    fullPage, ReceiptParser.Parse([fullPage], companyCui)))
-                                    raster = fullPage;
-                            }
-                            catch (Exception) when (!ct.IsCancellationRequested)
-                            {
-                                // No document contents or exception details are logged.
-                            }
-                        }
-                        raster ??= await DocumentOrientation.Recover(
+                        var raster = await DocumentOrientation.Recover(
                             await PaddleOcrClient.Recognize(config, images[i], i + 1, ct, singleRegion: singleReceipt),
                             images[i],
                             config,

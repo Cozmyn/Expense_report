@@ -5,6 +5,8 @@ One request at a time protects the CPU model and keeps memory bounded.
 """
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
+
 import json
 import os
 import re
@@ -190,6 +192,31 @@ def overlap_fraction(a, b):
     return x*y/area if area else 0.
 
 
+def crossing_counter(words, axis):
+    """Count exactly the same strict cut intersections as the legacy scan.
+
+    Pre-sort the endpoints once per axis. The count at c is the number of
+    nonempty intervals starting strictly before c minus those ending at or
+    before c. Preserve the legacy floating-point expressions, inequalities,
+    and treatment of narrow boxes. This is geometry bookkeeping only.
+    """
+    size = "width" if axis == "x" else "height"
+    starts, ends = [], []
+    for word in words:
+        lo = word[axis] + .002
+        hi = word[axis] + word[size] - .002
+        if lo < hi:
+            starts.append(lo)
+            ends.append(hi)
+    starts.sort()
+    ends.sort()
+
+    def count(cut):
+        return bisect_left(starts, cut) - bisect_right(ends, cut)
+
+    return count
+
+
 def recognize_image(image, predict, *, single_region=False, include_review=False, timings=None):
     """Bounded recursive XY partition using both paper edges and OCR geometry.
 
@@ -243,10 +270,11 @@ def recognize_image(image, predict, *, single_region=False, include_review=False
             # Shift a tilted physical seam to a nearby visible-text gutter.
             # Do not silently discard a line that crosses the final cut.
             cuts = []
+            if not seams and not gutters:
+                continue
+            crossing = crossing_counter(local, axis)
             for seam in seams + gutters:
                 candidates = [max(.06,min(.94,seam + k*.004)) for k in range(-9,10)]
-                def crossing(c):
-                    return sum(1 for w in local if w[axis] + .002 < c < w[axis]+w[size] - .002)
                 cut = min(candidates, key=lambda c: (crossing(c), abs(c-seam)))
                 if all(abs(cut-other) >= .065 for other in [0.,1.]+cuts):
                     cuts.append(cut)
