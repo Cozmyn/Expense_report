@@ -1,1877 +1,4 @@
-import { CurrencyPicker } from './components/ui/CurrencyPicker';
-import { numericTextError } from './numericText.mjs';
-import { NumericInput } from './components/ui/NumericInput';
-import { displayDateTime, uiLabel } from './i18n.mjs';
-import { Input } from './components/ui/input';
-import { NativeSelect } from './components/ui/select';
-import { Textarea } from './components/ui/textarea';
-import { add, sub, sum, formatMoney, compare, receiptVatPreview } from './decimal.mjs';
-import ReceiptSourcePanel from './features/receipts/ReceiptSourcePanel';
-import { receiptOcrFields } from './OcrTextPicker';
-import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { flushSync } from 'react-dom';
-import { ReceiptOcrSlot } from './ReceiptOcrProposals';
-import { equivalentOcrValue, type OcrProposal, type OcrProposalHint } from './receiptOcrPresentation.mjs';
-import { X, Receipt, FileText, WalletCards, Building2, ShieldCheck, ArrowUpRight, ArrowUp } from 'lucide-react';
-import { ReceiptWorkbenchNavigator } from './components/ui/ReceiptWorkbenchNavigator';
-import { receiptZoneIssues, receiptZones, type ReceiptZone } from './receiptWorkbench.mjs';
-import { api } from './api';
-import { Field } from './Fields';
-import { ocrFieldLabel } from './OcrLabels';
-import { attentionFields, fieldProvenance } from './receiptProvenance.mjs';
-import { draftVatRows, draftVatRate, UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
-import { receiptCui, ocrReceiptCui } from './ocrCorrection.mjs';
-import { receiptCurrencyOptions } from './receiptCurrencies.mjs';
-import { clearOwnEncryptedDraftIfMatch, discardEncryptedDraft } from './encryptedDraft.mjs';
-import { useReceiptDraftWrites, useReceiptDraftRestore, createReceiptDraftExitHandlers } from './features/receipts/receiptDraftLifecycle';
-type Any = Record<string, any>;
-export { newReceipt } from './features/receipts/receiptModel';
-export default function ReceiptModal({
-  expense,
-  reportPayment,
-  reportCardId,
-  reportCostCenter,
-  reportHeaderReady = true,
-  onEditReportDetails,
-  employeeCostCenter,
-  finance,
-  ocrTools = false,
-  financeReason = '',
-  draftStorageKey,
-  localDraftScope,
-  masters,
-  label,
-  t,
-  busy,
-  onClose,
-  onSeparateReceipts,
-  onDiscard,
-  save,
-  saveDraft,
-  onSourceSelected,
-  inline = false,
-}: Any) {
-  // Older saved receipts stripped RO while keeping their VAT treatment.
-  // Preserve that historical treatment when reopening; new printed evidence
-  // is never inferred to be VAT-registered from a bare code.
-  const legacyRegistered = !!expense.id && expense.data.supplierVatRegistered == null &&
-    expense.data.country === 'RO' && (expense.data.hasCompanyCui ?? expense.data.documentType === 'InvoiceWithCui') &&
-    !!receiptCui(expense.data.cui);
-  const initialCui = receiptCui(expense.data.cui);
-  const [d, D] = useState<Any>({
-    ...expense.data,
-    cui: legacyRegistered && initialCui && !initialCui.startsWith('RO') ? 'RO' + initialCui : expense.data.cui,
-    // Existing expense keeps its allocation; each NEW receipt defaults to the
-    // employee's database assignment, independently from the header choice.
-    costCenter: expense.id
-      ? (expense.data.costCenter || '')
-      : (employeeCostCenter || expense.data.costCenter || reportCostCenter || ''),
-    hasCompanyCui:
-      expense.data.hasCompanyCui === null ? null : expense.data.hasCompanyCui ??
-      (expense.data.documentType === 'InvoiceWithCui'
-        ? true
-        : expense.data.documentType === 'InvoiceWithoutCui'
-          ? false
-          : null),
-  });
-  const [draftError, DraftError] = useState('');
-  const [financeFxMode, FinanceFxMode] = useState<'none'|'rate'|'ron'>('none');
-  const [financeFxValue, FinanceFxValue] = useState('');
-  const receiptFx = finance && d.currency !== 'RON' && financeFxMode !== 'none'
-    ? {rate:financeFxMode==='rate'?financeFxValue:null,ronAmount:financeFxMode==='ron'?financeFxValue:null}
-    : null;
-  const [original, Original] = useState<any | null>(expense.sourceOriginal || null);
-  const [focusedSource, FS] = useState<any | null>(null),
-    [focusedPage, FP] = useState(expense.ocrCandidate?.pages?.[0] || 1),
-    [focusedToken, FT] = useState(0);
-  const [scanField, ScanField] = useState('hasCompanyCui');
-  const [scanRequest, ScanRequest] = useState(0);
-  const [proposalHost, ProposalHost] = useState<HTMLDivElement | null>(null);
-  const [sourceOpen, SourceOpen] = useState(false);
-  const [sourceExpanded, SourceExpanded] = useState(true);
-  const [proposalSlots,ProposalSlots]=useState<Record<string,HTMLElement>>({});
-  const registerProposalSlot=useCallback((field:string,node:HTMLElement|null)=>ProposalSlots(old=>{
-    if(node){return old[field]===node?old:{...old,[field]:node};}
-    if(!old[field])return old;
-    const next={...old};delete next[field];return next;
-  }),[]);
-  const [mappedValues, MappedValues] = useState<Record<string, string>>({});
-  const [manualOverrides, ManualOverrides] = useState<string[]>([]);
-  const [ocrSelecting, OcrSelecting] = useState(false);
-  const manualEdits = useRef<Record<string, number>>({});
-  const batchEditEpoch=useRef(0);
-  const financeReasonReady = !finance || financeReason.trim().length >= 3;
-  const canMapText = !!ocrTools && !!(expense.sourceGroupId && expense.sourceAttachmentId);
-  const [lookup, Lookup] = useState<Any | null>(null);
-  const [looking, Looking] = useState(false);
-  useEffect(() => {
-    if (expense.sourceOriginal) {
-      Original(expense.sourceOriginal);
-      return;
-    }
-    const old = expense.evidence?.find((e: Any) => e.scan === 'Clean');
-    Original(
-      old
-        ? {
-            ...old,
-            url:
-              old.mime === 'image/heic'
-                ? '/api/reports/' + expense.reportId + '/documents/' + old.id + '/preview'
-                : '/api/evidence/' + old.id,
-            previewUrl:
-              old.mime === 'image/heic'
-                ? '/api/reports/' + expense.reportId + '/documents/' + old.id + '/preview'
-                : null,
-          }
-        : null,
-    );
-  }, [expense.id, expense.sourceOriginal?.id]);
-  const options = (kind: string) => {
-    // Allocation choices are available even if OCR has not yet read the date.
-    // The chosen date still controls the actual validation; do not extend
-    // the same fallback to VAT mappings or fiscal policy.
-    const allocation = ['expenseTypes', 'costCenters', 'projects'].includes(kind);
-    const day = !d.date && allocation ? new Date().toISOString().slice(0, 10) : d.date;
-    return masters.filter((m: Any) =>
-      m.kind === kind && m.active &&
-      (kind !== 'vat' || ![5, 19].includes(Number(JSON.parse(m.json).rate))) &&
-      m.from <= day && (!m.to || m.to >= day));
-  };
-  const [taxes, Taxes] = useState<Any>(() =>
-    Object.fromEntries(
-      Array.from(
-        new Set([
-          0,
-          11,
-          21,
-          ...masters
-            .filter((m: Any) => m.kind === 'vat' && m.active)
-            .map((m: Any) => Number(JSON.parse(m.json).rate)),
-        ]),
-      ).map((pct) => {
-        const old = d.taxes.find(
-          (x: Any) => draftVatRate({ rateId: x.rateId, printedRate: x.printedRate }, masters) === pct,
-        );
-        return [
-          pct,
-          { ...old, rateId: old?.rateId || '', base: old?.base ?? 0, vat: old?.vat ?? 0 },
-        ];
-      }),
-    ),
-  );
-  const [states, States] = useState<Any>({ project: 'OPTIONAL', costCenter: 'REQUIRED' });
-  const [manualFields, ManualFields] = useState<string[]>([]);
-  const [encryptedBackups, EncryptedBackups] = useState<Any[]>([]);
-  const [localBackupError, LocalBackupError] = useState('');
-  const [ocrVerified, OcrVerified] = useState(false);
-  const [draftReady, DR] = useState(false),
-    [draftStatus, DS] = useState(''),
-    [draftConflictServer, DraftConflictServer] = useState<Any | null>(null),
-    [draftSaveFailed, DraftSaveFailed] = useState(false);
-  const lastSaved = useRef('');
-  const draftRevision = useRef(0);
-  const draftConflicted = useRef(false);
-  const saving = useRef(false);
-  const modified = useRef(false);
-  const requestCloseRef = useRef<() => void>(() => {});
-  const saveNextRequested = useRef(false);
-  const formRef = useRef<HTMLFormElement>(null);
-  const receiptFormId = React.useId();
-  const footerStatusId = React.useId();
-  const nextStepRef = useRef<HTMLElement>(null);
-  const [submitting, Submitting] = useState(false);
-  const [saveAttempted, SaveAttempted] = useState(false);
-  const [blockedFocus, BlockedFocus] = useState(0);
-  const [nativeError, NativeError] = useState('');
-  const [activeReceiptZone, ActiveReceiptZone] = useState<ReceiptZone>('details');
-  const lastFormZone = useRef<ReceiptZone>('details');
-  const lastFormControl = useRef<HTMLElement | null>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const dialogRef = useRef<HTMLElement>(null);
-  const draftQueue = useRef<Promise<any>>(Promise.resolve());
-  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latestDraft = useRef<{ data: Any; taxes: Any; sourceVersion?: number }>({
-    data: d, taxes, sourceVersion: expense.ocrVersion,
-  });
-  latestDraft.current = { data: d, taxes, sourceVersion: expense.ocrVersion };
-  const persistDraft = useReceiptDraftWrites({
-    expense, localDraftScope, draftStorageKey, d, taxes, draftReady,
-    modified, latestDraft, lastSaved, draftQueue, draftRevision, draftConflicted,
-    EncryptedBackups, LocalBackupError, DraftSaveFailed, DS, DraftConflictServer, t,
-  });
-  useEffect(() => {
-    const previouslyFocused = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-    if (inline) {
-      // Keep the report visible and scroll the embedded form into view.
-      // Never restore focus to a removed/disabled button after saving.
-      titleRef.current?.focus({preventScroll: true});
-      titleRef.current?.scrollIntoView({block:'start'});
-      return () => {
-        if (previouslyFocused?.isConnected && !previouslyFocused.matches(':disabled'))
-          previouslyFocused.focus({preventScroll:true});
-      };
-    }
-    // Only the active dialog may be reached by sequential keyboard navigation.
-    // Inert siblings prevent background controls from leaking into the focus order.
-    const dialog = dialogRef.current;
-    const overlay = dialog?.parentElement;
-    const siblings = overlay ? Array.from(overlay.parentElement?.children || []) : [];
-    const prior = siblings.filter((element): element is HTMLElement =>
-      element instanceof HTMLElement && element !== overlay)
-      .map(element => ({ element, inert: element.inert }));
-    prior.forEach(({ element }) => { element.inert = true; });
-    titleRef.current?.focus();
-    return () => {
-      prior.forEach(({ element, inert }) => { element.inert = inert; });
-      previouslyFocused?.focus();
-    };
-  }, [inline]);
-  useReceiptDraftRestore({
-    expense, draftStorageKey, d, taxes, draftReady, modified,
-    D, Taxes, DS, lastSaved, draftRevision, DR,
-    saving, draftConflicted, latestDraft, persistDraft, draftTimer, t,
-  });
-
-  useEffect(() => {
-    let active = true;
-    const timer = setTimeout(
-      () =>
-        api(
-          '/rules?' +
-            new URLSearchParams({
-              date: d.date,
-              country: d.country,
-              documentType: d.documentType,
-              category: d.category,
-              payment: d.payment,
-              currency: d.currency,
-              hasCompanyCui: String(d.hasCompanyCui),
-              supplierVatRegistered: String(receiptCui(d.cui)?.startsWith('RO') ?? null),
-            }),
-        )
-          .then((result) => {
-            if (active) States(result);
-          })
-          .catch(() => {}),
-      150,
-    );
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [d.date, d.country, d.documentType, d.category, d.payment, d.currency, d.hasCompanyCui, d.cui]);
-  useEffect(() => {
-    if (reportPayment)
-      D((old) => ({
-        ...old,
-        payment: reportPayment,
-        cardId: reportPayment === 'CompanyCard' ? reportCardId : null,
-      }));
-  }, [reportPayment, reportCardId, draftReady]);
-  const { requestClose, discardReceipt } = createReceiptDraftExitHandlers({
-    expense, draftStorageKey, localDraftScope, draftReady, busy, ocrSelecting,
-    saving, modified, draftConflicted, DraftError, draftTimer, draftQueue,
-    persistDraft, latestDraft, draftRevision, Submitting, onDiscard, onClose,
-    requestCloseRef, t,
-  });
-  const set = (key: string, value: any) => D((old) => ({ ...old, [key]: value }));
-  const domestic = d.country === 'RO',
-    identifiesSupplier = domestic && d.hasCompanyCui === true;
-  const supplierCode = receiptCui(d.cui);
-  const supplierRegistration = supplierCode === null ? null : supplierCode.startsWith('RO');
-  // A missing RO prefix is not evidence that the printed paid VAT is absent.
-  const printedPaidVat = Object.values(taxes).some((row: any) => Number(row?.vat || 0) !== 0);
-  const vat = identifiesSupplier && (supplierRegistration !== false || printedPaidVat);
-  const classificationReady = !!d.country && (!domestic || d.hasCompanyCui === true || d.hasCompanyCui === false);
-  const ocrFields = receiptOcrFields(domestic, identifiesSupplier, vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD'));
-  const ocrWorkspaceReady = canMapText;
-  const activeScanField = ocrFields.includes(scanField) ? scanField : ocrFields[0];
-  // Currency entry is independent of permission to select raw OCR text.
-  const manualCurrencies = receiptCurrencyOptions(masters, d.currency);
-  const setManualCurrency = (value: string) => {
-    batchEditEpoch.current++;
-    modified.current = true;
-    OcrVerified(false);
-    ManualFields(old => old.includes('currency') ? old : [...old, 'currency']);
-    manualEdits.current.currency = (manualEdits.current.currency || 0) + 1;
-    ManualOverrides(old => old.includes('currency') ? old : [...old, 'currency']);
-    NativeError('');
-    D((old: Any) => ({...old, currency: value, taxCurrency: value}));
-  };
-  const companyPolicy = masters.find((m: Any) => m.kind === 'policies' && m.code === 'company' &&
-    m.active && (!d.date || m.from <= d.date && (!m.to || m.to >= d.date)));
-  const companyCui = companyPolicy ? String(JSON.parse(companyPolicy.json).cui || '').replace(/\D/g, '') : '';
-  const supplierIsCompany = !!companyCui && supplierCode?.replace(/^RO/, '') === companyCui;
-  const officialSupplierName = lookup?.date === d.date && supplierCode?.replace(/^RO/, '') === lookup?.cui
-    ? String(lookup?.name || '') : '';
-  const supplierFormatRo = 'Format CUI incorect: foloseÈ™te RO urmat de cifre (de exemplu RO 12345) sau numai cifre. Nu folosi alte litere, semne sau spaÈ›ii Ã®ntre cifre.';
-  const supplierFormatEn = 'Incorrect tax ID format: enter RO followed by digits (for example RO 12345) or digits only. No other letters, symbols or spaces between digits.';
-  const proposedCompanyCui = expense.ocrCandidate?.fields?.hasCompanyCui?.value;
-  const changeClassification = (country: string, hasCompanyCui: boolean | null) => {
-    modified.current = true;
-    OcrVerified(false);
-    D((old: Any) => ({
-      ...old, country, hasCompanyCui,
-      supplierConfirmed: old.country === country && old.hasCompanyCui === hasCompanyCui ? old.supplierConfirmed : false,
-      taxCurrency: old.currency,
-      // Keep suggestions in the open form when toggling; non-VAT saves
-      // already remove the inapplicable supplier CUI and tax rows.
-      ...(country !== 'RO' || hasCompanyCui !== true ? { vatTreatment: 'STANDARD', vatExplanation: null } : {}),
-    }));
-  };
-  useEffect(() => {
-    if (inline) return; // Inline form must not intercept keyboard shortcuts globally.
-    const listener = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        requestCloseRef.current();
-      }
-      if (e.key === 'Tab') {
-        const elements = Array.from(
-          dialogRef.current?.querySelectorAll<HTMLElement>(
-            'a[href], button, input, select, textarea, iframe, [tabindex]:not([tabindex="-1"])',
-          ) || [],
-        ).filter((el) => el.getClientRects().length > 0
-          && !el.hasAttribute('disabled') && !el.closest('[inert]'));
-        const first = elements[0],
-          last = elements[elements.length - 1];
-        if (e.shiftKey && (document.activeElement === first
-          || !dialogRef.current?.contains(document.activeElement))) {
-          e.preventDefault();
-          last?.focus();
-        } else if (!e.shiftKey && (document.activeElement === last
-          || !dialogRef.current?.contains(document.activeElement))) {
-          e.preventDefault();
-          first?.focus();
-        }
-      }
-    };
-    window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
-  }, [inline]);
-  useEffect(() => {
-    let active = true;
-    if (!expense.id && expense.reportId && d.date)
-      api(
-        '/reports/' +
-          expense.reportId +
-          '/expense-defaults?' +
-          new URLSearchParams({ date: d.date }),
-      )
-        .then((value) => {
-          if (active)
-            D((old) => ({
-              ...old,
-              costCenter: old.costCenter || value.costCenter || '',
-              project: old.project || value.project || '',
-            }));
-        })
-        .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [expense.reportId, d.date]);
-  useEffect(() => {
-    const cc = options('costCenters');
-    if (!d.costCenter && cc.length === 1) set('costCenter', cc[0].code);
-  }, [masters, d.date]);
-  useEffect(() => {
-    let active = true;
-    Lookup(null);
-    if (!draftReady || !identifiesSupplier || !supplierCode || supplierIsCompany || !d.date) {
-      Looking(false);
-      return;
-    }
-    const cui = supplierCode.replace(/^RO/, '');
-    const date = String(d.date);
-    const applyName = (name: string) => {
-      if (!active || !name.trim()) return;
-      Lookup({cui,date,name});
-      D(old => receiptCui(old.cui)?.replace(/^RO/, '') === cui && old.date === date
-        ? {...old, supplier:name} : old);
-    };
-    Looking(true);
-    const timer = setTimeout(async () => {
-      try {
-        let local: Any | null = null;
-        try {
-          local = await api('/suppliers/lookup?' + new URLSearchParams({cui:supplierCode,date}));
-        } catch { /* A failed local lookup must still try the registry. */ }
-        if (!active) return;
-        if (local?.found && String(local.cui) === cui && String(local.name || '').trim())
-          applyName(String(local.name));
-        else {
-          const registry = await api('/suppliers/validate','POST',{cui:supplierCode,date});
-          if (active && registry.valid === true && registry.name)
-            applyName(String(registry.name));
-        }
-      } catch { /* Unavailable registry: the user may enter a verified name manually. */ }
-      finally { if (active) Looking(false); }
-    }, 250);
-    return () => {active=false; clearTimeout(timer);};
-  }, [d.date, identifiesSupplier, supplierCode, supplierIsCompany, draftReady]);
-  useEffect(() => {
-    const handler = (event: BeforeUnloadEvent) => {
-      const changed =
-        modified.current &&
-        (expense.id
-          ? JSON.stringify(d) !== JSON.stringify(expense.data)
-          : JSON.stringify({
-              data: d,
-              taxes,
-              sourceVersion: expense.ocrVersion,
-            }) !== lastSaved.current);
-      if (changed && !saving.current) {
-        event.preventDefault();
-        event.returnValue = '';
-      }
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [d, taxes]);
-  const vatDateReady = /^\d{4}-\d{2}-\d{2}$/.test(d.date || '');
-  const rates = (pct: number) =>
-    options('vat').filter((m: Any) => Number(JSON.parse(m.json).rate) === pct);
-  const taxRows = Array.from(
-    new Set<number>([
-      0,
-      11,
-      21,
-      ...options('vat').map((m: Any) => Number(JSON.parse(m.json).rate)),
-    ]),
-  ).map((pct) => ({
-    ...(taxes[pct] || { base: 0, vat: 0 }),
-    pct,
-    rateId: rates(pct).some((m: Any) => m.id === taxes[pct]?.rateId)
-      ? taxes[pct].rateId
-      : rates(pct).length === 1 ? rates(pct)[0].id : '',
-  }));
-  const [vatRetry, VatRetry] = useState(0);
-  const [vatCheck, VatCheck] = useState<Any | null>(null),
-    [vatPending, VatPending] = useState(false),
-    [vatCheckError, VatCheckError] = useState('');
-  const zeroRated = taxes[0]?.zeroRated ?? (taxes[0]?.state === 2 || compare(taxes[0]?.base || '0', '0') !== 0);
-  const instantVat = receiptVatPreview(taxRows, d.amount, zeroRated);
-  const used = taxRows.filter(row => row.pct === 0 ? zeroRated :
-    instantVat.bases[row.pct] !== null && compare(row.vat || '0', '0') !== 0);
-  const blankTax = taxRows.some(row => row.pct !== 0 && instantVat.bases[row.pct] === null);
-  const grossReady = instantVat.expected !== null && compare(instantVat.expected, '0') !== 0;
-  const standardVat = !d.vatTreatment || d.vatTreatment === 'STANDARD';
-  const localTaxError = vat && (!vatDateReady || !grossReady || blankTax || used.length === 0 || instantVat.zeroInvalid);
-  // A printed VAT percentage is valid evidence even if Finance has not
-  // configured a unique effective accounting mapping.
-  const canValidateVat = vat && vatDateReady && grossReady &&
-    (!standardVat || !blankTax);
-  const submittedTaxes = used.map(row => ({
-    ...row, rateId: row.rateId || UNMAPPED_VAT_ID,
-    printedRate: row.rateId ? undefined : row.pct,
-    base: '0', vat: String(row.vat || '0'), state: row.pct === 0 ? 2 : 3,
-  }));
-  const validationKey = JSON.stringify({
-    ...d, supplierVatRegistered: identifiesSupplier ? supplierRegistration : null,
-    calculateVatBases: true, taxCurrency: d.currency, amount: String(d.amount),
-    taxes: d.vatTreatment && d.vatTreatment !== 'STANDARD' ? [] : submittedTaxes,
-  });
-  useEffect(() => {
-    let active = true;
-    VatCheck(null);
-    VatCheckError('');
-    if (!canValidateVat) {
-      VatPending(false);
-      return;
-    }
-    VatPending(true);
-    const timer = setTimeout(() => {
-      api('/vat-validation' + (finance ? '' : '?entry=true'), 'POST', JSON.parse(validationKey))
-        .then((result) => {
-          if (active) VatCheck({ ...result, key: validationKey });
-        })
-        .catch((e) => {
-          if (active) VatCheckError((e as Error).message);
-        })
-        .finally(() => {
-          if (active) VatPending(false);
-        });
-    }, 250);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [validationKey, canValidateVat, vatRetry, finance]);
-  const validationCurrent = canValidateVat && vatCheck?.key === validationKey;
-  const calculatedTaxes: Any[] = validationCurrent ? vatCheck?.taxes || [] : [];
-  // Even with no effective mapping, show the bases and gross comparison.
-  // Never send this provisional arithmetic in place of server validation.
-  const baseFor = (row: Any): string | null => validationCurrent
-    ? String(calculatedTaxes.find(tax => tax.printedRate != null
-        ? Number(tax.printedRate) === row.pct : tax.rateId === row.rateId)?.base ?? '0')
-    : instantVat.bases[row.pct] ?? null;
-  const totalFor = (row: Any): string | null => validationCurrent
-    ? add(baseFor(row) ?? '0', row.vat || '0')
-    : instantVat.totals[row.pct] ?? null;
-  const reconstructed = validationCurrent
-    ? sum(calculatedTaxes.map(row => add(row.base || '0', row.vat || '0')))
-    : instantVat.reconstructed;
-  const expected = instantVat.expected;
-  const difference = reconstructed !== null && expected !== null ? sub(reconstructed, expected) : null;
-  const vatDisplayDecimals = validationCurrent ? vatCheck?.calculation?.policy?.exponent ?? 2 : 2;
-  const displayVatMoney = (value: string | null) => value === null ? 'â€”' :
-    formatMoney(value,t('ro-RO','en-GB'),vatDisplayDecimals) + ' ' + d.currency;
-  const arithmeticError = difference !== null && compare(difference, '0') !== 0;
-  const visibleVatIssues: Any[] = (vatCheck?.issues || []).filter((p: Any) => finance || p.code !== 'vat_mapping');
-  const taxError =
-    vat &&
-    ((!vatDateReady || (standardVat && localTaxError)) ||
-      vatPending ||
-      !validationCurrent ||
-      !!vatCheckError ||
-      visibleVatIssues.some((p: Any) => p.blocking));
-  const supplierError = identifiesSupplier && (!supplierCode || supplierIsCompany);
-  // Keep the entire receipt editable and explain every blocked final action.
-  const missingFields: {key: string; label: string}[] = [];
-  const missing = (condition: boolean, key: string, ro: string, en: string) => {
-    if (condition) missingFields.push({key, label: t(ro, en)});
-  };
-  missing(!reportHeaderReady, 'reportHeader', 'CompleteazÄƒ È™i salveazÄƒ datele generale ale decontului: scop, platÄƒ, centru de cost.', 'Complete and save the report header: purpose, payment, cost centre.');
-  missing(!expense.id && (!expense.sourceOriginal || expense.sourceOriginal.scan !== 'Clean'), 'evidence',
-    'ÃncarcÄƒ fotografia sau PDF-ul bonului È™i aÈ™teaptÄƒ scanarea Ã®nainte de salvare.',
-    'Upload the receipt photo or PDF and wait for scanning before saving.');
-  missing(!d.country, 'country', 'Èšara furnizorului', 'Supplier country');
-  missing(domestic && !classificationReady, 'hasCompanyCui', 'PrecizeazÄƒ dacÄƒ bonul are CUI-ul companiei', 'Specify whether the company VAT ID is printed');
-  missing(!vatDateReady, 'date', 'CompleteazÄƒ data bonului / documentului', 'Enter receipt / document date');
-  missing(vatDateReady && d.date > new Date().toISOString().slice(0, 10), 'date', 'Data bonului nu poate fi Ã®n viitor', 'The receipt date cannot be in the future');
-  missing(!d.currency || !/^[A-Z]{3}$/.test(d.currency), 'currency', 'Moneda bonului: alege codul de 3 litere (ex. RON)', 'Receipt currency: choose a 3-letter code (e.g. RON)');
-  missing(!grossReady, 'amount', 'Totalul bonului: numÄƒr diferit de zero, cu punct pentru zecimale (ex. 12.50).', 'Receipt total: nonzero number, using a decimal point (e.g. 12.50).');
-  missing(!d.category && !(vatDateReady && !options('expenseTypes').length), 'category', 'SelecteazÄƒ tipul cheltuielii.', 'Select the expense category.');
-  missing(vatDateReady && !options('expenseTypes').length, 'category',
-    'Nu existÄƒ tipuri de cheltuieli active la data ' + d.date + '. Administratorul trebuie sÄƒ configureze nomenclatorul. Ãn instalarea localÄƒ de test, iniÈ›ializeazÄƒ datele demo.',
-    'No expense categories are active on ' + d.date + '. Ask the administrator to configure the master data. In a local test installation, initialize the demo data.');
-  missing(!!d.category && vatDateReady && options('expenseTypes').length > 0 && !options('expenseTypes').some((m: Any) => m.code === d.category), 'category', 'Tipul cheltuielii nu este disponibil la data documentului; alege unul din listÄƒ.', 'The category is not available on the document date; choose one from the list.');
-  missing(!String(d.description || '').trim() || String(d.description || '').length > 1000, 'description', 'Descriere / justificare', 'Description / business justification');
-  missing(!d.costCenter && !(vatDateReady && !options('costCenters').length), 'costCenter', 'SelecteazÄƒ centrul de cost al bonului.', 'Select the receipt cost centre.');
-  missing(vatDateReady && !options('costCenters').length, 'costCenter',
-    'Nu existÄƒ centre de cost active la data ' + d.date + '. Administratorul trebuie sÄƒ configureze nomenclatorul. Ãn instalarea localÄƒ de test, iniÈ›ializeazÄƒ datele demo.',
-    'No cost centres are active on ' + d.date + '. Ask the administrator to configure the master data. In a local test installation, initialize the demo data.');
-  missing(!!d.costCenter && vatDateReady && options('costCenters').length > 0 && !options('costCenters').some((m: Any) => m.code === d.costCenter), 'costCenter', 'Centrul de cost nu este disponibil la data documentului; alege unul din listÄƒ.', 'The cost centre is not available on the document date; choose one from the list.');
-  missing(states.project === 'REQUIRED' && !d.project, 'project', 'Proiect obligatoriu', 'Required project');
-  missing(!reportPayment && d.payment === 'CompanyCard' && !d.cardId, 'cardId', 'Cardul companiei', 'Company card');
-  if (identifiesSupplier) {
-    missing(!supplierCode, 'cui', !d.cui ? 'CUI furnizor (RO + cifre sau numai cifre)' : supplierFormatRo,
-      !d.cui ? 'Supplier tax ID (RO + digits or digits only)' : supplierFormatEn);
-    missing(supplierIsCompany, 'cui', 'CUI-ul furnizorului este identic cu cel al companiei. Alege codul furnizorului.',
-      'The supplier tax ID matches our company tax ID. Enter the supplier ID.');
-    missing(!String(d.supplier || '').trim(), 'supplier', 'Denumire furnizor', 'Supplier name');
-    missing(String(d.supplier || '').length > 256, 'supplier', 'Denumirea furnizorului depÄƒÈ™eÈ™te 256 de caractere', 'Supplier name exceeds 256 characters');
-    missing(!String(d.invoice || '').trim(), 'invoice', 'NumÄƒr bon / document', 'Receipt / document number');
-    missing(String(d.invoice || '').length > 128, 'invoice', 'NumÄƒrul documentului depÄƒÈ™eÈ™te 128 de caractere', 'Document number exceeds 128 characters');
-
-  }
-  if (vat) {
-    missing(!standardVat && !String(d.vatExplanation || '').trim(), 'vatExplanation', 'Justificare tratament TVA', 'VAT treatment explanation');
-    if (!finance && standardVat) {
-      for (const row of taxRows.filter(row => row.pct !== 0 && instantVat.bases[row.pct] === null))
-        missing(true, 'tax:' + row.pct, 'TVA ' + row.pct + '%: introdu suma TVA tipÄƒritÄƒ sau 0 dacÄƒ nu existÄƒ aceastÄƒ cotÄƒ.', 'VAT ' + row.pct + '%: enter the printed VAT amount or 0 if this rate is absent.');
-      missing(!blankTax && used.length === 0, 'tax:21',
-        'Nu este introdusÄƒ nicio sumÄƒ TVA. CompleteazÄƒ TVA-ul tipÄƒrit sau marcheazÄƒ poziÈ›iile reale la 0%.', 'No VAT amount entered. Enter printed VAT or mark actual zero-rated items.');
-      missing(instantVat.zeroInvalid, 'amount',
-        'Totalul este mai mic decÃ¢t bazele È™i TVA-ul introduse. VerificÄƒ totalul È™i TVA-ul.', 'Gross is smaller than the entered bases and VAT. Check total and VAT.');
-    }
-    if (!finance && validationCurrent) {
-      for (const issue of visibleVatIssues.filter(p => p.blocking)) {
-        const key = !standardVat ? 'vatExplanation' :
-          issue.code === 'vat_currency' ? 'currency' :
-          issue.code === 'vat_total' ? 'amount' : 'tax:21';
-        missing(true, key, issue.ro, issue.en);
-      }
-    }
-    missing(!finance && !!vatCheckError, standardVat ? 'tax:21' : 'vatExplanation',
-      'Verificarea TVA nu a reuÈ™it: ' + vatCheckError, 'VAT validation failed: ' + vatCheckError);
-  }
-  missing(!financeReasonReady, 'financeReason', 'Motivul corecÈ›iei Finance (Ã®n antet)', 'Finance correction reason (in header)');
-  missing(!!receiptFx && !/^-?\d+(?:\.\d+)?$/.test(financeFxValue.trim()),
-    'financeFx', 'Cursul sau suma finalÄƒ RON', 'Exchange rate or final RON amount');
-  missing(!!finance && !!expense.ocrCandidate && !ocrVerified, 'ocrVerified', 'Verificarea documentului original', 'Original document verification');
-  missing(!!finance && !!d.accounting && !String(d.accounting?.mainAccount || '').trim(), 'accounting:mainAccount', 'Cont GL', 'GL account');
-  missing(!!finance && !!d.accounting && !String(d.accounting?.localAccount || '').trim(), 'accounting:localAccount', 'Cont local', 'Local account');
-  const waiting: string[] = [];
-  if (submitting || busy) waiting.push(t('Salvarea / actualizarea decontului este Ã®n curs.', 'Saving / updating the report.'));
-  if (ocrSelecting) waiting.push(t('Se aplicÄƒ selecÈ›ia OCR. CÃ¢mpurile rÄƒmÃ¢n editabile.', 'Applying the OCR selection. Fields remain editable.'));
-  if (!draftReady) waiting.push(t('Se Ã®ncarcÄƒ ciorna salvatÄƒ.', 'Loading the saved draft.'));
-
-  if (!finance && vat && canValidateVat && !validationCurrent && !vatCheckError)
-    waiting.push(t('Se verificÄƒ sumele È™i TVA-ul documentului.', 'Checking document amounts and VAT.'));
-  const finalBlocked = !!(submitting || busy || ocrSelecting || !draftReady || !classificationReady || !financeReasonReady ||
-    (!finance && taxError) || supplierError || missingFields.length);
-  // Render the summary only after a failed final save. Focus it after
-  // React commits the update, not while the panel is still hidden.
-  const showSaveFeedback = !!(draftError || nativeError || (saveAttempted && !submitting && finalBlocked));
-  const showBlockedReason = () => BlockedFocus(n => n + 1);
-  useEffect(() => {
-    if (!blockedFocus) return;
-    nextStepRef.current?.scrollIntoView({block:'nearest'});
-    nextStepRef.current?.focus({preventScroll:true});
-  }, [blockedFocus]);
-  const updateTax = (pct: number, key: string, value: any) =>
-    Taxes((old: Any) => ({ ...old, [pct]: { ...old[pct], [key]: value } }));
-  // Suggestions are navigation aids only. The original document remains the source of truth.
-  const ocrShortcuts = (['date', 'invoice', 'cui', 'currency', 'amount'] as const)
-    .filter((key) => identifiesSupplier || !['invoice', 'supplier', 'cui'].includes(key))
-    .map((key) => ({ key, value: expense.ocrCandidate?.fields?.[key]?.value }))
-    .filter((field) => field.value != null && String(field.value).trim().length > 0);
-  const ocrTaxShortcuts =
-    vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD')
-      ? (expense.ocrCandidate?.taxes || []).filter((tax: Any) =>
-          taxRows.some((row) => row.pct === Number(tax.rate)),
-        )
-      : [];
-  const focusOcrField = (key: string) => {
-    if (key === 'reportHeader') { onEditReportDetails?.(); return; }
-    const field = key === 'evidence' ? document.querySelector<HTMLElement>('.capture-panel .capture-heading button') :
-      key === 'financeReason' ? document.querySelector<HTMLElement>('[data-finance-reason]') :
-      dialogRef.current?.querySelector<HTMLElement>(`[data-ocr-field="${key}"]`);
-    field?.scrollIntoView({ block: 'center' });
-    field?.focus();
-  };
-
-  const showReceiptSource=(text:boolean)=>flushSync(()=>{SourceOpen(text);SourceExpanded(true);});
-  const openSourceDrawer = () => showReceiptSource(true);
-  const previewOcrField=(key:string)=>{
-    if(expense.manualCountSlot)return;
-    const field=key.startsWith('taxVat:')
-      ? expense.ocrCandidate?.fields?.[key] || expense.ocrCandidate?.taxes?.find((tax:Any)=>Number(tax.rate)===Number(key.slice(7)))
-      : expense.ocrCandidate?.fields?.[key];
-    if(!field)return;
-    if(field.page)FP(field.page);
-    FS(field.box?{page:field.page,...field.box}:null);FT(n=>n+1);
-  };
-  const openTextField = (key: string) => {
-    openSourceDrawer();
-    const target = ocrFields.includes(key) ? key : ocrFields[0];
-    ScanField(target);
-    ScanRequest(n => n + 1);
-    const picker = dialogRef.current?.querySelector<HTMLElement>('#receipt-ocr-text');
-    if (window.matchMedia('(max-width:980px)').matches) picker?.scrollIntoView({block: 'start'});
-    picker?.querySelector<HTMLElement>('h3')?.focus({preventScroll: true});
-  };
-  const focusNextField = (key: string) => {
-    ScanField(key);
-    ScanRequest(n => n + 1);
-    const button = formRef.current?.querySelector<HTMLElement>('[data-ocr-target="' + key + '"]');
-    button?.scrollIntoView({block: 'center'});
-    button?.focus({preventScroll: true});
-  };
-  const isMapped = (key: string) => {
-    if (manualOverrides.includes(key)) return false;
-    const source = expense.ocrCandidate?.fields?.[key];
-    const value = mappedValues[key] ??
-      (['HumanTextSelected', 'HumanTextCorrected'].includes(source?.source) ? source?.value : undefined);
-    const actual = key.startsWith('taxVat:') ? taxes[Number(key.slice(7))]?.vat : d[key];
-    if (value == null || actual == null || String(actual) === '') return false;
-    if (key === 'amount' || key.startsWith('taxVat:')) {
-      try { return compare(actual, value) === 0; } catch { return false; }
-    }
-    return String(actual).trim() === String(value).trim();
-  };
-  const scanAction = (key: string) =>
-    ocrWorkspaceReady && ocrFields.includes(key) ? (
-      <>
-      <button type="button" className={'ocr-scan-action' + (isMapped(key) ? ' ocr-associated' : '')}
-        data-ocr-target={key} aria-pressed={activeScanField === key} disabled={busy || !draftReady}
-        aria-label={t('Alege din textul OCR: ', 'Choose from OCR text: ') + ocrFieldLabel(key, t)}
-        onClick={() => openTextField(key)}>
-        {isMapped(key) ? t('Asociat', 'Mapped') + ' Â· OCR' : uiLabel('receiptReview','source',t)}</button>
-      <ReceiptOcrSlot field={key} register={registerProposalSlot}/>
-      </>
-    ) : null;
-  const trackedFields = identifiesSupplier
-    ? ['date', 'invoice', 'cui', 'currency', 'amount']
-    : ['date', 'currency', 'amount'];
-  const needsAttention = expense.ocrCandidate
-    ? attentionFields(d, expense.ocrCandidate.fields || {}, manualFields, ocrVerified, trackedFields)
-    : [];
-  const statusAction = (key: string) => {
-    // Mapped fields already have their live status in the field-first list;
-    // avoid a second (and potentially contradictory) provenance badge.
-    if (!ocrTools || key === 'description') return null;
-    if (canMapText && ocrFields.includes(key)) return scanAction(key);
-    if (!expense.ocrCandidate) return null;
-    if (key === 'project' && !d.project) return null;
-    const state = fieldProvenance({
-      value: d[key], source: expense.ocrCandidate?.fields?.[key] || null,
-      changed: manualFields.includes(key), verified: ocrVerified,
-      calculated: key === 'costCenter' || key === 'project',
-    });
-    const names: Record<string, [string, string]> = {
-      unread: ['De verificat', 'Review'],
-      ocr: ['Propus OCR', 'OCR proposal'],
-      calculated: ['Calculat', 'Calculated'],
-      manual: ['Manual', 'Manual'],
-      verified: ['Verificat', 'Verified'],
-    };
-    return (
-      <>
-        <span className={'small receipt-provenance status-' + state}
-          aria-label={t('Starea cÃ¢mpului', 'Field status') + ': ' + t(...names[state])}>
-          {t(...names[state])}
-        </span>
-        {scanAction(key)}
-      </>
-    );
-  };
-  const getSelectionContext = () => ({...manualEdits.current,__batchEditEpoch:batchEditEpoch.current});
-  const applyText = async (field: string, value: string, context: Record<string, number>) => {
-    // A user may keep typing or selecting while OCR requests are serialized.
-    // Never overwrite a newer manual entry when a response arrives late.
-    const changed = (key: string) => (manualEdits.current[key] || 0) !== (context[key] || 0);
-    if (field === 'supplier' || changed(field) || (field === 'hasCompanyCui' && changed('country'))) {
-      await onSourceSelected?.();
-      return false;
-    }
-    modified.current = true;
-    OcrVerified(false);
-    MappedValues(old => ({...old, [field]: value}));
-    ManualOverrides(old => old.filter(key => key !== field));
-    if (field === 'hasCompanyCui') {
-      // The server validated the selected row against configured company CUI.
-      // Absence is an explicit manual decision, never inferred from OCR failure.
-      if (value === 'true') changeClassification('RO', true);
-    } else if (field.startsWith('taxVat:')) {
-      updateTax(Number(field.split(':')[1]), 'vat', value);
-    } else {
-      D(old => {
-        if (field === 'currency') return { ...old, currency: value, taxCurrency: value };
-        if (field === 'date') return old.date === value ? old : { ...old, date: value, supplierConfirmed: false };
-        // Apply the same supplier-confirmation reset as editing the CUI manually.
-        if (field === 'cui' && String(old.cui || '') !== value)
-          return { ...old, cui: value,
-            supplier: receiptCui(old.cui)?.replace(/^RO/, '') === receiptCui(value)?.replace(/^RO/, '') ? old.supplier : '',
-            supplierConfirmed: false };
-        return { ...old, [field]: value };
-      });
-      ManualFields(old => old.includes(field) ? old : [...old, field]);
-    }
-    await onSourceSelected?.();
-    return true;
-  };
-  const companyConfirmation = (
-<Field
-                  name={t(
-                    'Bonul are Ã®nscris CUI-ul companiei?',
-                    'Does the receipt show the company VAT ID?',
-                  )}
-                  note={companyCui
-                    ? t('CUI companie: ', 'Company VAT ID: ') + companyCui
-                    : t('CUI-ul companiei, nu al furnizorului.', 'Company VAT ID, not supplier VAT ID.')}
-                  action={scanAction('hasCompanyCui')}
-                >
-                  <NativeSelect data-ocr-field="hasCompanyCui" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'hasCompanyCui')} form={receiptFormId} disabled={busy}
-                    required
-                    value={typeof d.hasCompanyCui !== 'boolean' ? '' : d.hasCompanyCui ? 'yes' : 'no'}
-                    onChange={(e) => changeClassification('RO', e.target.value === '' ? null : e.target.value === 'yes')}
-                  >
-                    <option value="">{t('SelecteazÄƒ da sau nu', 'Select yes or no')}</option>
-                    <option value="yes">
-                      {t('Da, CUI-ul companiei apare pe bon', 'Yes, company VAT ID is printed')}
-                    </option>
-                    <option value="no">
-                      {t(
-                        'Nu, CUI-ul companiei nu apare pe bon',
-                        'No, company VAT ID is not printed',
-                      )}
-                    </option>
-                  </NativeSelect>
-                </Field>
-  );
-  const receiptIdentity = (
-              <div className="form-grid receipt-identity-grid">
-              <Field name={t('Tip document', 'Document type')}>
-                <NativeSelect form={receiptFormId} disabled={busy}
-                  value={
-                    ['InvoiceWithCui', 'InvoiceWithoutCui'].includes(d.documentType)
-                      ? 'Invoice'
-                      : d.documentType
-                  }
-                  onChange={(e) => { modified.current = true; OcrVerified(false); set('documentType', e.target.value === 'Invoice' ? 'InvoiceWithCui' : e.target.value); }}
-                >
-                  <option value="Receipt">{t('Bon fiscal', 'Receipt')}</option>
-                  <option value="Invoice">{t('FacturÄƒ', 'Invoice')}</option>
-                  {options('documentTypes')
-                    .filter(
-                      (m: Any) =>
-                        !['Receipt', 'Invoice', 'InvoiceWithCui', 'InvoiceWithoutCui'].includes(
-                          m.code,
-                        ),
-                    )
-                    .map((m: Any) => (
-                      <option key={m.id} value={m.code}>
-                        {label(m)}
-                      </option>
-                    ))}
-                </NativeSelect>
-              </Field>
-              <Field name={t('Furnizorul este din RomÃ¢nia?', 'Is the supplier from Romania?')}>
-                <NativeSelect data-ocr-field="country" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'country')} form={receiptFormId} disabled={busy}
-                  required
-                  value={!d.country ? '' : domestic ? 'yes' : 'no'}
-                  onChange={(e) => {
-                    const country = e.target.value === 'yes' ? 'RO' : e.target.value === 'no' ? 'ZZ' : '';
-                    changeClassification(country, country === 'RO' ? (d.country === 'RO' ? d.hasCompanyCui : null) : country ? false : null);
-                  }}
-                >
-                  <option value="">
-                    {t('SelecteazÄƒ È›ara furnizorului', 'Select supplier country')}
-                  </option>
-                  <option value="yes">{t('Da, din RomÃ¢nia', 'Yes, Romania')}</option>
-                  <option value="no">{t('Nu, din strÄƒinÄƒtate', 'No, outside Romania')}</option>
-                </NativeSelect>
-              </Field>
-              {!!d.country &&
-                !domestic &&
-                options('countries').some((m: Any) => m.code !== 'RO') && (
-                  <Field name={t('Èšara furnizorului (opÈ›ional)', 'Supplier country (optional)')}>
-                    <NativeSelect data-ocr-field="country" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'country')} form={receiptFormId} disabled={busy} value={d.country} onChange={(e) => changeClassification(e.target.value, false)}>
-                      <option value="ZZ">{t('ÈšarÄƒ nespecificatÄƒ', 'Unspecified country')}</option>
-                      {options('countries')
-                        .filter((m: Any) => m.code !== 'RO' && m.code !== 'ZZ')
-                        .map((m: Any) => (
-                          <option key={m.id} value={m.code}>
-                            {label(m)}
-                          </option>
-                        ))}
-                    </NativeSelect>
-                  </Field>
-                )}
-              {domestic && companyConfirmation}
-              </div>
-  );
-  // Same controls and handlers; only their position changes in the OCR editor.
-  const categorySections = <>
-            <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
-              <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Tipul cheltuielii', 'Expense category')}</h3>
-              {ocrTools && expense.ocrCandidate?.categorySuggestions?.length > 0 && (
-                <div className="receipt-hint">
-                  <p>
-                    {t(
-                      'Categorii sugerate â€” confirmÄƒ alegerea',
-                      'Suggested categories â€” confirm your choice',
-                    )}
-                  </p>
-                  {expense.ocrCandidate.categorySuggestions
-                    .filter((s: Any) => options('expenseTypes').some((m: Any) => m.code === s.code))
-                    .map((s: Any) => (
-                      <button
-                        type="button"
-                        className="secondary"
-                        key={s.code}
-                        onClick={() => set('category', s.code)}
-                      >
-                        {t(s.nameRo, s.nameEn)} Â· {s.matchedTerms.join(', ')}
-                      </button>
-                    ))}
-                </div>
-              )}
-              <div className="form-grid">
-                <Field name={t('Tip cheltuialÄƒ', 'Expense category')}
-                  note={!d.date ? t('PoÈ›i selecta acum; disponibilitatea se verificÄƒ la data bonului dupÄƒ completarea ei.', 'Select now; availability is checked against the receipt date once entered.') : undefined}>
-                  <NativeSelect
-                    data-ocr-field="category"
-                    aria-invalid={saveAttempted && missingFields.some(item => item.key === 'category')}
-                    required
-                    value={d.category}
-                    onChange={(e) => set('category', e.target.value)}
-                  >
-                    <option value="">{t('SelecteazÄƒ', 'Select')}</option>
-                    {options('expenseTypes').map((m: Any) => (
-                      <option key={m.id} value={m.code}>
-                        {label(m)}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-
-
-              </div>
-            </section>
-            {identifiesSupplier && (
-              <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
-                <h3>
-                  {t(
-                    'Furnizor È™i identificarea documentului',
-                    'Supplier and document details',
-                  )}
-                </h3>
-                <div className="form-grid">
-                  <Field name={t('CUI furnizor', 'Supplier VAT ID')} action={statusAction('cui')}>
-                    <input
-                      data-ocr-field="cui" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'cui')}
-                      required
-                      value={d.cui || ''}
-                      autoComplete="off"
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        const value = /^R0/i.test(raw.trim()) ? (ocrReceiptCui(raw) ?? raw) : raw;
-                        D(old => ({ ...old, cui: value,
-                          supplier: receiptCui(old.cui)?.replace(/^RO/, '') === receiptCui(value)?.replace(/^RO/, '') ? old.supplier : '',
-                          supplierConfirmed: false }));
-                      }}
-                    />
-                  </Field>
-
-                  <Field name={t('NumÄƒr bon / document', 'Receipt / document number')} action={statusAction('invoice')}>
-                    <input
-                      data-ocr-field="invoice" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'invoice')}
-                      required
-                      value={d.invoice}
-                      onChange={(e) => set('invoice', e.target.value)}
-                    />
-                  </Field>
-                </div>
-                <Field name={t('Denumire furnizor', 'Supplier name')}>
-                  <input data-ocr-field="supplier" required
-                    aria-invalid={saveAttempted && missingFields.some(item => item.key === 'supplier')}
-                    value={officialSupplierName || d.supplier || ''}
-                    readOnly={!!officialSupplierName}
-                    maxLength={256}
-                    onChange={e=>set('supplier',e.target.value)}/>
-                </Field>
-                {looking && !officialSupplierName && <span className="small muted" role="status">{t('Se cautÄƒ denumirea furnizoruluiâ€¦','Looking up supplier nameâ€¦')}</span>}
-                {!looking && supplierCode && !supplierIsCompany && !officialSupplierName && !d.supplier && <span className="small muted">{t('Denumirea nu a fost gÄƒsitÄƒ. PoÈ›i introduce denumirea verificatÄƒ manual.','Name not found. Enter the manually verified name.')}</span>}
-              </section>
-            )}
-            {finance && !identifiesSupplier && <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
-              <h3>{t('Furnizor È™i document', 'Supplier and document')}</h3>
-              <div className="form-grid">
-                <Field name={t('Denumire furnizor', 'Supplier name')}>
-                  <input value={d.supplier || ''} maxLength={256} onChange={e=>set('supplier',e.target.value)}/>
-                </Field>
-                <Field name={t('NumÄƒr bon / document', 'Receipt / document number')}>
-                  <input value={d.invoice || ''} maxLength={128} onChange={e=>set('invoice',e.target.value)}/>
-                </Field>
-              </div>
-            </section>}
-  </>;
-  const proposalHints: Record<string,OcrProposalHint> = {...expense.ocrCandidate?.fields};
-  const taxHintKeys=new Set<string>();
-  for(const tax of expense.ocrCandidate?.taxes || []){
-    const key='taxVat:'+tax.rate;
-    if(expense.ocrCandidate?.fields?.[key])continue;
-    if(taxHintKeys.has(key)){proposalHints[key]={...proposalHints[key],state:'Ambiguous'};continue;}
-    taxHintKeys.add(key);proposalHints[key]={value:tax.vat,page:tax.page,state:tax.state};
-  }
-  const proposalCurrency=String(d.currency||proposalHints.currency?.value||'');
-  const allowBatchProposal=(p:OcrProposal)=>{
-    if(expense.manualCountSlot||manualOverrides.includes(p.field))return false;
-    if(p.field==='hasCompanyCui')return p.companyPresent&&d.hasCompanyCui===true&&!manualOverrides.includes('country');
-    if(p.field==='amount'||p.field.startsWith('taxVat:')){
-      if(!/^[A-Z]{3}$/i.test(proposalCurrency))return false;
-      if(d.currency&&proposalHints.currency?.value&&!equivalentOcrValue('currency',d.currency,proposalHints.currency.value))return false;
-    }
-    const actual=p.field.startsWith('taxVat:')?taxes[Number(p.field.slice(7))]?.vat:d[p.field];
-    return actual==null||String(actual).trim()===''||equivalentOcrValue(p.field,actual,p.value,proposalCurrency);
-  };
-  const sourceHighlights = expense.manualCountSlot ? [] : [
-    ...Object.values(expense.ocrCandidate?.fields || {}),
-    ...(expense.ocrCandidate?.taxes || []),
-  ].flatMap((field: any)=>field?.box?[{page:field.page,...field.box}]:[]);
-  const fileSection = (
-    <section className="receipt-section receipt-evidence-note" data-ui-section="evidence">
-      <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Document justificativ', 'Supporting document')}</h3>
-      <p className="receipt-hint">
-        {original
-          ? t('Acest bon este asociat documentului Ã®ncÄƒrcat. VerificÄƒ Ã®n previzualizare Ã®nainte de salvare.',
-              'This receipt is linked to the uploaded document. Verify it in the preview before saving.')
-          : t('ÃncarcÄƒ documentul din secÈ›iunea unicÄƒ de la Ã®nceputul decontului, apoi asociazÄƒ-l bonului.',
-              'Upload the document in the single upload section at the top of the report, then link it to this receipt.')}
-      </p>
-    </section>
-  );
-  const visibleReceiptZones: ReceiptZone[] = ['details','category','description','allocation',
-    ...(finance ? ['finance' as const] : []),
-    ...(canMapText ? ['ocr' as const] : []),
-    ...(original && (canMapText || !expense.manualEntry) ? ['original' as const] : []),
-    'save'];
-  const navigationIssues = saveAttempted && finalBlocked && !submitting ? receiptZoneIssues(missingFields) : null;
-  const jumpReceiptZone = (zone: ReceiptZone) => {
-    if(zone==='ocr')openSourceDrawer();
-    if(zone==='original')showReceiptSource(false);
-    const target = dialogRef.current?.querySelector<HTMLElement>('[data-receipt-zone="'+zone+'"]');
-    if (!target) return;
-    ActiveReceiptZone(zone);
-    if(zone!=='ocr' && zone!=='original') {
-      lastFormZone.current=zone;
-      lastFormControl.current=null;
-    }
-    target.focus({preventScroll:true});
-    target.scrollIntoView({block:'start',behavior:'instant'});
-  };
-  const returnToNavigator = () => {
-    const target=dialogRef.current?.querySelector<HTMLElement>('.lm-receipt-navigator');
-    target?.focus({preventScroll:true});
-    target?.scrollIntoView({block:'start',behavior:'instant'});
-  };
-  const returnToFields = () => {
-    if(window.matchMedia('(max-width:980px)').matches)flushSync(()=>SourceExpanded(false));
-    const control=lastFormControl.current;
-    if(control?.isConnected && formRef.current?.contains(control) && !control.matches(':disabled') && control.getClientRects().length) {
-      control.focus({preventScroll:true});
-      control.scrollIntoView({block:'center',behavior:'instant'});
-      return;
-    }
-    jumpReceiptZone(visibleReceiptZones.includes(lastFormZone.current)?lastFormZone.current:'details');
-  };
-  const sourceReturn = <button type="button" className="secondary lm-receipt-back-to-form"
-    onClick={returnToFields}>
-    <ArrowUpRight size={16} aria-hidden="true"/>{t('Ãnapoi la cÃ¢mpuri','Back to fields')}
-  </button>;
-  return (
-    <div className={inline ? 'receipt-workbench-content' : 'modal-overlay'}>
-      <section
-        data-ui-workflow="receipt"
-        data-save-attempted={saveAttempted ? 'true' : undefined}
-        className={inline ? 'receipt-modal receipt-modal-inline' : 'modal receipt-modal'}
-        ref={dialogRef}
-        role={inline ? 'region' : 'dialog'}
-        aria-modal={inline ? undefined : true}
-        aria-labelledby="expense-title"
-        onFocusCapture={event=>{
-          const zone=(event.target as HTMLElement).closest<HTMLElement>('[data-receipt-zone]')?.dataset.receiptZone;
-          if(zone && receiptZones.includes(zone as ReceiptZone)) {
-            ActiveReceiptZone(zone as ReceiptZone);
-            if(zone!=='ocr' && zone!=='original' && formRef.current?.contains(event.target as HTMLElement)) {
-              lastFormZone.current=zone as ReceiptZone;
-              lastFormControl.current=(event.target as HTMLElement).matches('input,select,textarea,button') ? event.target as HTMLElement : null;
-            }
-          }
-        }}
-      >
-        <div className="section-heading">
-          <div>
-            <h2 id="expense-title" ref={titleRef} tabIndex={-1}><Receipt className="lm-workflow-heading-icon" size={22} aria-hidden="true" />
-              {expense.id
-                ? t('EditeazÄƒ bonul / documentul', 'Edit receipt / document')
-                : t('AdaugÄƒ un bon / document', 'Add receipt / document')}
-            </h2>
-            {!expense.id && (expense.countedIntake || ocrTools && expense.sourceOriginal?.receiptMode !== 'Single') && expense.receiptCount > 0 && <div className="receipt-detected-summary">
-              <strong>{expense.countedIntake ? t('NumÄƒr confirmat:', 'Confirmed count:') : t('OCR a detectat', 'OCR detected')} {expense.receiptCount} {expense.receiptCount === 1 ? t('bon', 'receipt') : t('bonuri', 'receipts')}</strong>
-              {expense.countedIntake && <span className={'receipt-prefill-badge' + (expense.manualCountSlot ? ' manual' : '')} role="status">
-                {expense.manualCountSlot
-                  ? t('Bon de completat manual', 'Receipt to fill in manually')
-                  : Object.keys(expense.ocrCandidate?.fields || {}).length > 0 || (expense.ocrCandidate?.taxes || []).length > 0
-                    ? t('Precompletat de OCR', 'OCR prefilled')
-                    : t('FÄƒrÄƒ valori OCR', 'No OCR values')}
-              </span>}
-              <p className="receipt-position" role="status">
-                {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
-              </p>
-            </div>}
-          </div>
-          <div className="actions">
-            {onEditReportDetails && <button type="button" className="secondary"
-              disabled={busy || submitting || ocrSelecting}
-              onClick={onEditReportDetails}>{t('EditeazÄƒ datele generale','Edit general details')}</button>}
-            {onSeparateReceipts && !expense.countedIntake && !expense.id && canMapText && <button type="button" className="primary"
-              disabled={ocrSelecting || busy || submitting || !draftReady}
-              onClick={() => void requestClose(onSeparateReceipts)}>
-              {t('SelecteazÄƒ manual bonurile', 'Select receipts manually')}
-            </button>}
-            <button type="button" className="icon" aria-label={t('Ãnchide', 'Close')} disabled={ocrSelecting || busy} onClick={() => void requestClose()}>
-              <X />
-            </button>
-          </div>
-        </div>
-        {expense.manualCountSlot && <p className="receipt-hint">{ocrTools
-          ? t('Textul OCR aparÈ›ine Ã®ntregului document. Alege din OCR doar valorile bonului curent sau scrie-le manual. Nu trebuie sÄƒ delimitezi nimic.', 'OCR text belongs to the whole document. Choose only values for the current receipt, or type them manually. No drawing is required.')
-          : t('VerificÄƒ bonul curent pe original È™i completeazÄƒ direct cÃ¢mpurile. Nu este necesarÄƒ delimitarea.', 'Check the current receipt against the original and fill the fields directly. No drawing is required.')}</p>}
-        {expense.countedIntake && !expense.manualCountSlot && !ocrTools && !expense.id && <p className="receipt-hint">{t('Am completat automat valorile identificate. VerificÄƒ-le pe original È™i corecteazÄƒ direct cÃ¢mpurile, dacÄƒ este nevoie.', 'Recognized values have been filled automatically. Check them against the original and correct the fields directly if needed.')}</p>}
-        {ocrTools && !expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
-          f.source === 'ReceiptTextTemplate' || f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (
-          <p className="receipt-hint" role="status">{t(
-            'OCR a folosit poziÈ›ii È™i etichete Ã®nvÄƒÈ›ate din documente confirmate, inclusiv de la alÈ›i furnizori pentru bonurile fiscale. VerificÄƒ valorile din documentul actual.',
-            'OCR used learned positions and labels from verified documents, including other suppliers for fiscal receipts. Check the values in the current document.')}</p>
-        )}
-        <ReceiptWorkbenchNavigator t={t} zones={visibleReceiptZones}
-          current={visibleReceiptZones.includes(activeReceiptZone)?activeReceiptZone:'details'}
-          issues={navigationIssues} onJump={jumpReceiptZone}/>
-        <div className={'receipt-editor-layout' + (original && !expense.manualEntry ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor receipt-ocr-refresh' : ' receipt-manual-refresh')}
-          role={canMapText ? 'region' : undefined}
-          aria-label={canMapText ? t('Completare din text OCR', 'Fill from OCR text') : undefined}>
-          <ReceiptSourcePanel
-            canMapText={canMapText} original={original} expense={expense} sourceExpanded={sourceExpanded}
-            SourceExpanded={SourceExpanded} sourceReturn={sourceReturn} t={t} focusedSource={focusedSource}
-            focusedPage={focusedPage} focusedToken={focusedToken} sourceOpen={sourceOpen} showReceiptSource={showReceiptSource} sourceHighlights={sourceHighlights}
-            activeScanField={activeScanField} scanRequest={scanRequest} finance={finance} financeReason={financeReason} ocrFields={ocrFields}
-            companyCui={companyCui} busy={busy} draftReady={draftReady} OcrSelecting={OcrSelecting} getSelectionContext={getSelectionContext}
-            applyText={applyText} FP={FP} FT={FT} proposalHost={proposalHost} proposalHints={proposalHints}
-            isMapped={isMapped} proposalSlots={proposalSlots} proposalCurrency={proposalCurrency} allowBatchProposal={allowBatchProposal} previewOcrField={previewOcrField}
-          />
-          <form
-            id={receiptFormId}
-            ref={formRef}
-            noValidate
-            className={canMapText ? 'receipt-single-form' : undefined}
-            onInvalidCapture={(event) => {
-              const field = event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-              const name = field.labels?.[0]?.textContent?.trim() || field.dataset.ocrField || t('CÃ¢mp obligatoriu', 'Required field');
-              const reason = field.validity.valueMissing ? t('CÃ¢mp obligatoriu necompletat.', 'Required field is empty.') :
-                field.validity.badInput ? t('Valoarea nu are formatul cerut.', 'Value has the wrong format.') :
-                field.validity.rangeOverflow ? t('Valoarea depÄƒÈ™eÈ™te maximul permis.', 'Value exceeds the allowed maximum.') :
-                field.validity.patternMismatch ? t('VerificÄƒ formatul indicat lÃ¢ngÄƒ cÃ¢mp.', 'Check the format shown next to the field.') : field.validationMessage;
-              NativeError(name + ': ' + reason);
-              // checkValidity reports here without a browser tooltip following focus.
-            }}
-            onChangeCapture={(event) => {
-              batchEditEpoch.current++;
-              NativeError('');
-              modified.current = true;
-              OcrVerified(false);
-              const key = (event.target as HTMLElement).dataset.ocrField;
-              if (key) {
-                ManualFields(old => old.includes(key) ? old : [...old, key]);
-                const target = key.startsWith('tax:') ? 'taxVat:' + key.slice(4) : key;
-                manualEdits.current[target] = (manualEdits.current[target] || 0) + 1;
-                ManualOverrides(old => old.includes(target) ? old : [...old, target]);
-              }
-            }}
-            onFocusCapture={(e) => {
-              const key = (e.target as HTMLElement).dataset.ocrField;
-              if (!key || !expense.ocrCandidate) return;
-              // Focusing a manual field also prepares the source pane, without
-              // stealing focus or requiring a second copy of the input.
-              const target = key.startsWith('tax:') ? 'taxVat:' + key.slice(4) : key;
-              if (canMapText && ocrFields.includes(target)) ScanField(target);
-              const field = key.startsWith('tax:')
-                ? expense.ocrCandidate.taxes?.find(
-                    (v: Any) => Number(v.rate) === Number(key.slice(4)),
-                  )
-                : expense.ocrCandidate.fields?.[key];
-              if (field) {
-                FP(field.page);
-                FS(field.box ? { page: field.page, ...field.box } : null);
-                FT((n) => n + 1);
-              }
-            }}
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const openNext = saveNextRequested.current || (!!expense.autoNextReceipt && !!expense.hasNextReceipt);
-              saveNextRequested.current = false;
-              SaveAttempted(true);
-              NativeError('');
-              // The green action is always usable for validation, even when
-              // a field is incomplete. Keep the actual write strictly guarded.
-              if (finalBlocked || saving.current) {
-                if (saving.current && !submitting && !busy)
-                  NativeError(t('Se salveazÄƒ ciorna. ApasÄƒ din nou dupÄƒ finalizare.', 'The draft is being saved. Try again when it finishes.'));
-                showBlockedReason();
-                return;
-              }
-              if (!e.currentTarget.checkValidity()) {
-                showBlockedReason();
-                return;
-              }
-              DraftError('');
-              saving.current = true;
-              Submitting(true);
-              if (draftTimer.current) clearTimeout(draftTimer.current);
-              await draftQueue.current.catch(() => {});
-              try {
-                const savedSnapshot = latestDraft.current;
-                await save(
-                  {                    ...d,
-                    calculateVatBases: true,
-                    taxCurrency: d.currency,
-                    amount: String(d.amount),
-                    documentType: [
-                      'Receipt',
-                      'Invoice',
-                      'InvoiceWithCui',
-                      'InvoiceWithoutCui',
-                    ].includes(d.documentType)
-                      ? d.documentType === 'Receipt'
-                        ? 'Receipt'
-                        : d.hasCompanyCui
-                          ? 'InvoiceWithCui'
-                          : 'InvoiceWithoutCui'
-                      : d.documentType,
-                    hasCompanyCui: domestic ? d.hasCompanyCui : false,
-                    cui: identifiesSupplier ? supplierCode : null,
-                    supplierVatRegistered: identifiesSupplier ? supplierRegistration : null,
-                    supplier: String(officialSupplierName || d.supplier || '').trim(),
-                    // Explicit receipt Save confirms the entered CUI; it does not assert registry status.
-                    supplierConfirmed: identifiesSupplier,
-                    taxes: vat
-                      ? d.vatTreatment && d.vatTreatment !== 'STANDARD'
-                        ? []
-                        : submittedTaxes
-                      : [],
-                    cardId: d.payment === 'CompanyCard' ? d.cardId : null,
-                  },
-                  [],
-                  openNext,
-                  receiptFx,
-                );
-                if (!expense.id && localDraftScope) {
-                  void clearOwnEncryptedDraftIfMatch(localDraftScope, savedSnapshot).catch(() => {});
-                }
-                if (!expense.id && draftStorageKey && !draftConflicted.current) {
-                  try {
-                    const cleared = await api('/preferences/' + draftStorageKey, 'PUT',
-                      { draftRevision: draftRevision.current });
-                    draftRevision.current = Number(cleared.draftRevision || 0);
-                  } catch {
-                    // Saving the receipt succeeded. Preserve a possibly newer
-                    // concurrent draft instead of deleting someone else's work.
-                  }
-                }
-              } catch (error) {
-                DraftError((error as Error)?.message || t(
-                  'Bonul nu a fost salvat. Datele rÄƒmÃ¢n Ã®n formular; reÃ®ncearcÄƒ.',
-                  'Receipt could not be saved. Your values remain on screen; retry.'
-                ));
-                DraftSaveFailed(true);
-                showBlockedReason();
-              } finally {
-                saving.current = false;
-                Submitting(false);
-              }
-            }}
-          >
-            {(canMapText||original&&!expense.manualEntry)&&<div className="lm-mobile-form-source">
-              <button type="button" className="secondary" onClick={()=>jumpReceiptZone(original?'original':'ocr')}>
-                {uiLabel('receiptReview',original?'showOriginal':'extractedText',t)}
-              </button>
-            </div>}
-            {<section className="receipt-classification" data-ui-section="classification" data-receipt-zone="details" tabIndex={-1} aria-label={t('Tipul bonului', 'Receipt classification')}>
-              <h3><Receipt className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Datele bonului', 'Receipt details')}</h3>
-              {canMapText&&!finance && <p className="small muted">{uiLabel('receiptReview','inlineHint',t)}</p>}
-              {receiptIdentity}
-              {canMapText && domestic && !classificationReady && proposedCompanyCui != null && (
-                <p className="small muted">{String(proposedCompanyCui) === 'true'
-                  ? t('OCR: CUI-ul companiei pare prezent. ConfirmÄƒ pe original.', 'OCR: company VAT ID appears present. Confirm on original.')
-                  : t('OCR: CUI-ul companiei nu a fost identificat. ConfirmÄƒ pe original.', 'OCR: company VAT ID was not detected. Confirm on original.')}</p>
-              )}
-            </section>}
-            {canMapText && <div className="lm-ocr-proposal-host" ref={ProposalHost} />}
-            {categorySections}
-            {ocrTools && expense.ocrCandidate && !expense.manualCountSlot && !canMapText && (
-              <div className={'issue ' + (needsAttention.length ? 'warning' : 'success')}
-                role="status" aria-live="polite">
-                <strong>{needsAttention.length
-                  ? t(needsAttention.length + ' cÃ¢mpuri necesitÄƒ atenÈ›ie Ã®nainte de confirmare',
-                      needsAttention.length + ' fields need review before confirmation')
-                  : t('CÃ¢mpurile completate au fost confirmate', 'Completed fields have been confirmed')
-                }</strong>
-                {needsAttention.length > 0 && !canMapText && (
-                  <div className="actions">
-                    {needsAttention.map(key => (
-                      <button type="button" key={key} className="text-button"
-                        onClick={() => focusOcrField(key)}>
-                        {ocrFieldLabel(key, t)}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-            {ocrTools && expense.ocrCandidate && !expense.manualCountSlot && !canMapText && (
-              <details className="receipt-ocr-review" aria-label={t('Propuneri OCR', 'OCR suggestions')}>
-                <summary>{t('Propuneri OCR', 'OCR suggestions')}</summary>
-                <p className="small muted">{t('SelecteazÄƒ o propunere pentru a ajunge la cÃ¢mp.', 'Choose a suggestion to jump to its field.')}</p>
-                {(ocrShortcuts.length > 0 || ocrTaxShortcuts.length > 0) && (
-                  <div className="ocr-shortcuts">
-                    {ocrShortcuts.map(({ key, value }) => (
-                      <button
-                        key={key}
-                        type="button"
-                        className="ocr-shortcut"
-                        onClick={() => focusOcrField(key)}
-                      >
-                        <span>{ocrFieldLabel(key, t)}</span>
-                        <strong>{String(value)}</strong>
-                      </button>
-                    ))}
-                    {ocrTaxShortcuts.map((tax: Any, i: number) => (
-                      <button
-                        key={tax.rate + '-' + i}
-                        type="button"
-                        className="ocr-shortcut"
-                        onClick={() => focusOcrField('tax:' + tax.rate)}
-                      >
-                        <span>{t('TVA', 'VAT')} {tax.rate}%</span>
-                        <strong>{tax.vat}</strong>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                </details>
-            )}
-            {draftStatus && (
-              <p className="small muted" role="status">
-                {draftStatus}
-              </p>
-            )}
-            {localBackupError && (
-              <p className="issue warning" role="alert">{localBackupError}</p>
-            )}
-            {encryptedBackups.length > 0 && (
-              <section className="issue warning receipt-encrypted-recovery"
-                aria-label={t('Recuperare criptatÄƒ localÄƒ', 'Encrypted local recovery')}>
-                <h4>{t('Ciorne locale recuperabile', 'Recoverable local drafts')}</h4>
-                <p>{t(
-                  'DupÄƒ o Ã®nchidere neaÈ™teptatÄƒ poÈ›i restaura copia localÄƒ criptatÄƒ. Nu Ã®nlocuim automat ciorna de pe server; copiile nu se sincronizeazÄƒ Ã®ntre dispozitive.',
-                  'After an unexpected close, recover a local encrypted draft. The server draft is never replaced automatically; copies do not synchronize across devices.'
-                )}</p>
-                {encryptedBackups.slice(0, 8).map((backup: Any) => (
-                  <div className="simple-row" key={backup.id}>
-                    <span>{displayDateTime(backup.updatedAt,t)}
-                      {' Â· '}{backup.ownTab ? t('Fila curentÄƒ', 'Current tab')
-                        : t('AltÄƒ filÄƒ sau sesiune', 'Another tab/session')}</span>
-                    <button type="button" className="secondary"
-                      onClick={() => {
-                        if (expense.sourceGroupId
-                          && backup.snapshot.sourceVersion !== expense.ocrVersion) {
-                          DraftError(t('Copia localÄƒ aparÈ›ine altei versiuni OCR; comparÄƒ manual.',
-                            'Backup belongs to a different OCR revision; compare manually.'));
-                          return;
-                        }
-                        if (modified.current && !window.confirm(t(
-                          'ÃnlocuieÈ™ti valorile din formularul curent cu aceastÄƒ copie?',
-                          'Replace current form values with this local backup?'
-                        ))) return;
-                        D((old: Any) => ({ ...old, ...backup.snapshot.data }));
-                        Taxes(backup.snapshot.taxes || taxes);
-                        modified.current = true;
-                        DS(t('Copia localÄƒ a fost Ã®ncÄƒrcatÄƒ pentru revizuire; verificÄƒ Ã®nainte de salvare.',
-                          'Local backup loaded for review; verify before saving.'));
-                      }}>
-                      {t('RevizuieÈ™te copia', 'Review local backup')}
-                    </button>
-                    <button type="button" className="text-button"
-                      onClick={() => void discardEncryptedDraft(backup.id).then(() =>
-                        EncryptedBackups((current: Any[]) => current.filter(b => b.id !== backup.id)))
-                        .catch(() => LocalBackupError(t(
-                          'Nu s-a putut È™terge copia localÄƒ.', 'Could not discard encrypted backup.')))}>
-                      {t('È˜terge copia', 'Discard backup')}
-                    </button>
-                    <details>
-                      <summary>{t('ComparÄƒ valorile locale', 'Inspect local values')}</summary>
-                      <Textarea readOnly rows={5}
-                        value={JSON.stringify(backup.snapshot, null, 2)}/>
-                    </details>
-                  </div>
-                ))}
-              </section>
-            )}
-            {draftSaveFailed && !draftConflicted.current && (
-              <button type="button" className="secondary" onClick={() =>
-                void persistDraft().catch(() => {})}>
-                {t('ReÃ®ncearcÄƒ salvarea ciornei', 'Retry saving draft')}
-              </button>
-            )}
-            {draftConflicted.current && (
-              <section className="issue blocking" role="alert">
-                <h4>{t('Conflict Ã®ntre douÄƒ file', 'Conflict between tabs')}</h4>
-                <p>{t('Nu suprascriem ciorna de pe server. Datele tale locale rÄƒmÃ¢n Ã®n formular; comparÄƒ È™i copiazÄƒ Ã®nainte de reÃ®ncÄƒrcare.',
-                  'We will not overwrite the server draft. Your local edits remain in the form; compare and copy before reloading.')}</p>
-                <details>
-                  <summary>{t('ComparÄƒ versiunile ciornei', 'Compare draft versions')}</summary>
-                  <label>{t('ModificÄƒrile din aceastÄƒ filÄƒ', 'Local changes')}
-                    <Textarea readOnly rows={6} value={JSON.stringify(latestDraft.current, null, 2)}/>
-                  </label>
-                  {draftConflictServer && <label>{t('Ciorna de pe server', 'Server draft')}
-                    <Textarea readOnly rows={6} value={JSON.stringify(draftConflictServer, null, 2)}/>
-                  </label>}
-                </details>
-              </section>
-            )}
-            {instantVat.expected !== null && compare(instantVat.expected, '0') < 0 && (
-              <p className="issue warning">
-                {t(
-                  'SumÄƒ negativÄƒ: verificÄƒ documentul È™i sensul operaÈ›iunii. Finance va primi aceeaÈ™i avertizare.',
-                  'Negative amount: check evidence and transaction direction. Finance will receive the same warning.',
-                )}
-              </p>
-            )}
-            {!canMapText && fileSection}
-            <section className="receipt-section receipt-basic-fields" data-ui-section="amounts" data-receipt-zone="details" tabIndex={-1}>
-              <h3><WalletCards className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Data, moneda È™i totalul', 'Date, currency and total')}</h3>
-                <Field name={t('Data bonului / documentului', 'Receipt / document date')} action={statusAction('date')}>
-                  <Input
-                    data-ocr-field="date" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'date')}
-                    required
-                    type="date"
-                    max={new Date().toISOString().slice(0, 10)}
-                    value={d.date}
-                    onChange={(e) => {
-                      const date = e.target.value;
-                      D(old => ({...old, date, supplierConfirmed: old.date === date ? old.supplierConfirmed : false}));
-                    }}
-                  />
-                </Field>
-              <div className="form-grid">
-                <Field name={t('Moneda bonului', 'Receipt currency')} action={statusAction('currency')}>
-                  <CurrencyPicker data-ocr-field="currency" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'currency')}
-                    required value={d.currency || ''} codes={manualCurrencies} t={t} onValueChange={setManualCurrency}/>
-                </Field>
-                <Field
-                  name={t('Total bon Ã®n moneda documentului', 'Receipt total in document currency')} action={statusAction('amount')}
-                >
-                  <NumericInput
-                    data-ocr-field="amount" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'amount')}
-                    required
-                    step="any"
-                    value={d.amount || ''}
-                    onChange={(e) => set('amount', e.target.value)}
-                  />
-                </Field>
-              </div>
-            </section>
-            {finance && d.currency && d.currency !== 'RON' && <section data-ui-section="fx" className="receipt-section finance-receipt-fx" data-receipt-zone="finance" tabIndex={-1} aria-label={t('Curs valutar bon','Receipt exchange rate')}>
-              <h3>{t('Curs valutar / sumÄƒ finalÄƒ RON','Exchange rate / final RON amount')}</h3>
-              <p>{t('Estimare RON','RON estimate')}: <strong>{expense.estimatedRon ?? 'â€”'}</strong>
-                {' Â· '}{t('Ultima sumÄƒ Finance','Last Finance amount')}: <strong>{expense.financeRon ?? 'â€”'}</strong></p>
-              <div className="form-grid">
-                <Field name={t('Ajustare FX','FX adjustment')}>
-                  <NativeSelect value={financeFxMode} onChange={e=>{FinanceFxMode(e.target.value as 'none'|'rate'|'ron');FinanceFxValue('');}}>
-                    <option value="none">{t('Nu stabilesc acum o valoare nouÄƒ','Do not set a new amount now')}</option>
-                    <option value="rate">{t('Curs RON pentru 1 unitate de valutÄƒ','RON rate per currency unit')}</option>
-                    <option value="ron">{t('SumÄƒ finalÄƒ Ã®n RON','Final amount in RON')}</option>
-                  </NativeSelect>
-                </Field>
-                {financeFxMode !== 'none' && <Field name={financeFxMode==='rate'?t('Curs FX nou','New FX rate'):t('SumÄƒ finalÄƒ RON','Final RON amount')}>
-                  <NumericInput data-ocr-field="financeFx" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'financeFx')} required step="any"
-                    value={financeFxValue} onChange={e=>FinanceFxValue(e.target.value)} />
-                </Field>}
-              </div>
-              <p className="small">{t('DacÄƒ modifici bonul fÄƒrÄƒ un curs nou, reconfirmÄƒ suma RON.',
-                'If you change the receipt without a new FX value, reconfirm the RON amount.')}</p>
-            </section>}
-            <section className="receipt-section" data-receipt-zone="description" tabIndex={-1}>
-              <h3><WalletCards className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{vat ? t('Descriere È™i TVA', 'Description and VAT') : t('Descriere', 'Description')}</h3>
-              <Field name={t('Descriere / justificare', 'Description / business justification')}>
-                <Textarea
-                  data-ocr-field="description"
-                  aria-invalid={saveAttempted && missingFields.some(item => item.key === 'description')}
-                  required
-                  maxLength={1000}
-                  value={d.description}
-                  onChange={(e) => set('description', e.target.value)}
-                />
-              </Field>
-              {ocrTools && expense.ocrCandidate?.fields?.description?.value && !d.description && (
-                <div className="receipt-hint">
-                  <p>{t('Text identificat pe document (verificÄƒ dacÄƒ justificÄƒ cheltuiala):', 'Text detected on the document (check whether it justifies the expense):')} {expense.ocrCandidate.fields.description.value}</p>
-                  <button type="button" className="secondary" disabled={busy || ocrSelecting}
-                    onClick={() => set('description', String(expense.ocrCandidate.fields.description.value))}>
-                    {t('FoloseÈ™te ca descriere', 'Use as description')}
-                  </button>
-                </div>
-              )}
-
-              {vat && (
-                <section className="receipt-section">
-                  <Field
-                    name={t('Tratament TVA document', 'Document VAT treatment')}
-                    note={t(
-                      'Tratamentele speciale necesitÄƒ o politicÄƒ aprobatÄƒ Finance.',
-                      'Special treatments require an approved Finance policy.',
-                    )}
-                  >
-                    <NativeSelect
-                      value={d.vatTreatment || 'STANDARD'}
-                      onChange={(e) => set('vatTreatment', e.target.value)}
-                    >
-                      {[
-                        ['STANDARD', t('TVA pe cote', 'VAT by rate')],
-                        ['EXEMPT', t('Scutit', 'Exempt')],
-                        ['OUTSIDE_SCOPE', t('Ãn afara sferei', 'Outside scope')],
-                        ['NOT_PRESENT', t('TVA neprezentat', 'VAT not present')],
-                        ['UNKNOWN', t('Necunoscut â€” de verificat', 'Unknown â€” review needed')],
-                      ].map(([value, name]) => (
-                        <option key={value} value={value}>
-                          {name}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-                  {d.vatTreatment && d.vatTreatment !== 'STANDARD' && (
-                    <>
-                      <Field name={t('Justificare tratament TVA', 'VAT treatment explanation')}>
-                        <Textarea
-                          data-ocr-field="vatExplanation" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'vatExplanation')}
-                          required
-                          value={d.vatExplanation || ''}
-                          onChange={(e) => set('vatExplanation', e.target.value)}
-                        />
-                      </Field>
-                      {finance && visibleVatIssues.map((issue: Any, i: number) => (
-                        <p className={'issue ' + (issue.blocking ? 'blocking' : 'warning')} key={i}>
-                          {t(issue.ro, issue.en)}
-                        </p>
-                      ))}
-                    </>
-                  )}
-                </section>
-              )}
-              {vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD') && (
-                <div className="vat-breakdown">
-                  <h3>
-                    {t(
-                      'TVA plÄƒtit pe cote â€” baze calculate automat', 'Paid VAT by rate â€” automatically calculated bases',
-                    )}
-                  </h3>
-                  <p>
-                    {t(
-                      'Introdu TVA-ul plÄƒtit; baza se calculeazÄƒ automat.', 'Enter paid VAT; bases are calculated automatically.',
-                    )}
-                  </p>
-                  <p className="small muted">
-                    {t('Baza È™i TVA sunt Ã®n moneda documentului: ', 'Tax base and paid VAT use the document currency: ')}
-                    <strong>{d.currency}</strong>.
-                  </p>
-
-                  <label className="confirmation vat-zero"><input type="checkbox" checked={zeroRated} onChange={e => updateTax(0, 'zeroRated', e.target.checked)} /> {t('Bonul conÈ›ine poziÈ›ii la 0% TVA','Receipt contains zero-rated items')}</label>
-                  {taxRows.map((row) => (
-                    <div key={row.pct} className="vat-grid">
-                      <strong className="vat-rate">{row.pct}%</strong>
-                      <Field name={t('BazÄƒ ' + row.pct + '%', 'Base ' + row.pct + '%')}>
-                        <input type="text" readOnly value={baseFor(row) ?? 'â€”'} />
-                      </Field>
-                      <Field name={t('TVA ' + row.pct + '%', 'VAT ' + row.pct + '%')}
-                        action={row.pct === 0 ? null : scanAction('taxVat:' + row.pct)}>
-                        <NumericInput
-                          data-ocr-field={'tax:' + row.pct} aria-invalid={saveAttempted && missingFields.some(item => item.key === 'tax:' + row.pct)} step="any" required readOnly={row.pct === 0}
-                          value={row.vat}
-                          onChange={(e) => updateTax(row.pct, 'vat', e.target.value)}
-                        />
-                      </Field>
-                      <span className="vat-row-total"><small>{t('Total cotÄƒ', 'Rate total')}</small>
-                        {displayVatMoney(totalFor(row))}
-                      </span>
-                      {ocrTools && expense.ocrCandidate?.taxes?.some((tax: Any) => Number(tax.rate) === row.pct) && (
-                        <small className="vat-row-note">{t('TVA propus de OCR â€” verificÄƒ pe bon.', 'OCR VAT suggestion â€” check the receipt.')}</small>
-                      )}
-                      {finance && vatDateReady && used.some(tax => tax.pct === row.pct) && rates(row.pct).length > 1 && (
-                        <Field name={t('Mapare TVA pentru cotÄƒ ' + row.pct + '%',
-                          'VAT mapping for rate ' + row.pct + '%')}
-                          note={t('Alege maparea contabilÄƒ Ã®nainte de finalizarea Finance.',
-                                  'Select the accounting mapping before completing Finance review.')}>
-                          <NativeSelect value={row.rateId || ''}
-                            onChange={(e) => updateTax(row.pct, 'rateId', e.target.value)}>
-                            <option value="">{t('Alege maparea activÄƒ', 'Choose active mapping')}</option>
-                            {rates(row.pct).map((m: Any) => (
-                              <option key={m.id} value={m.id}>{m.code} Â· {t(m.nameRo, m.nameEn)}</option>
-                            ))}
-                          </NativeSelect>
-                        </Field>
-                      )}
-                      {finance && vatDateReady && !row.rateId &&
-                        used.some(tax => tax.pct === row.pct) && (
-                          <p className="vat-mapping issue blocking">
-                            {t(
-                              'TVA ' + row.pct + '%: lipseÈ™te maparea contabilÄƒ valabilÄƒ la data bonului. RezolvÄƒ Ã®nainte de finalizarea Finance.',
-                              'VAT ' + row.pct + '%: an effective accounting mapping is missing. Resolve before completing Finance review.',
-                            )}
-                          </p>
-                        )}
-                    </div>
-                  ))}
-                  <div
-                    className={'vat-reconstruction ' + (validationCurrent ? (!taxError ? 'valid' : saveAttempted || finance ? 'invalid' : 'pending') :
-                      (saveAttempted || finance) && (instantVat.zeroInvalid || arithmeticError) ? 'invalid' : 'pending')}
-                    role="status"
-                  >
-                    <span>
-                      {t('Total recompus', 'Reconstructed total')}:{' '}
-                      <small className="receipt-provenance status-calculated">{validationCurrent
-                        ? t('Verificat', 'Validated') : t('Calcul estimativ', 'Provisional')}</small>{' '}
-                      <strong>
-                        {displayVatMoney(reconstructed)}
-                      </strong>
-                    </span>
-                    <span>
-                      {t('Total bon', 'Receipt total')}:{' '}
-                      <strong>
-                        {displayVatMoney(expected)}
-                      </strong>
-                    </span>
-                    <span>
-                      {t('DiferenÈ›Äƒ', 'Difference')}:{' '}
-                      <strong>{displayVatMoney(difference)}</strong>
-                    </span>
-                  </div>
-
-
-                  {finance && vatCheckError && (
-                    <p className="issue blocking" role="alert">
-                      {vatCheckError}{' '}
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => VatRetry((n) => n + 1)}
-                      >
-                        {t('ReÃ®ncearcÄƒ', 'Retry')}
-                      </button>
-                    </p>
-                  )}
-                  {finance && validationCurrent &&
-                    visibleVatIssues.filter(issue => issue.code !== 'vat_mapping').map((issue: Any, index: number) => (
-                      <p
-                        key={index}
-                        className={'issue ' + (issue.blocking ? 'blocking' : 'warning')}
-                        role="alert"
-                      >
-                        {t(issue.ro, issue.en)}
-                      </p>
-                    ))}
-
-                </div>
-              )}
-            </section>
-            <section className="receipt-section" data-receipt-zone="allocation" tabIndex={-1}>
-              <h3><Building2 className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Alocare contabilÄƒ', 'Accounting allocation')}</h3>
-              <div className="form-grid">
-                {reportPayment ? null : (
-                  <>
-                    <Field name={t('Metoda de platÄƒ', 'Payment method')}>
-                      <NativeSelect
-                        disabled={!!reportPayment}
-                        value={d.payment}
-                        onChange={(e) => set('payment', e.target.value)}
-                      >
-                        <option value="Personal">{t('PlatÄƒ personalÄƒ', 'Personal payment')}</option>
-                        <option value="CompanyCard">{t('Card companie', 'Company card')}</option>
-                      </NativeSelect>
-                    </Field>
-                    {d.payment === 'CompanyCard' && (
-                      <Field name={t('Card utilizat', 'Company card used')}>
-                        <NativeSelect
-                          data-ocr-field="cardId" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'cardId')}
-                          required
-                          value={d.cardId || ''}
-                          onChange={(e) => set('cardId', e.target.value)}
-                        >
-                          <option value="">{t('SelecteazÄƒ', 'Select')}</option>
-                          {options('cards').map((m: Any) => (
-                            <option key={m.id} value={m.id}>
-                              {label(m)}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      </Field>
-                    )}
-                  </>
-                )}
-                <Field name={t('Centru de cost al bonului', 'Receipt cost centre')}
-                  action={statusAction('costCenter')}
-                  note={!d.date
-                    ? t('PoÈ›i selecta acum; disponibilitatea se verificÄƒ la data bonului. Modificarea afecteazÄƒ doar acest bon.', 'Select now; availability is checked on the receipt date. Changes affect this receipt only.')
-                    : t('Modificarea afecteazÄƒ doar acest bon.', 'Changes affect this receipt only.')}>
-                    <NativeSelect
-                      data-ocr-field="costCenter"
-                      aria-invalid={saveAttempted && missingFields.some(item => item.key === 'costCenter')}
-                      required
-                      value={d.costCenter}
-                      onChange={(e) => set('costCenter', e.target.value)}
-                    >
-                      <option value="">{t('SelecteazÄƒ', 'Select')}</option>
-                      {options('costCenters').map((m: Any) => (
-                        <option key={m.id} value={m.code}>
-                          {label(m)}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-
-                {states.project !== 'NOT_APPLICABLE' && (
-                  <Field
-                    action={statusAction('project')}
-                    name={
-                      states.project === 'REQUIRED'
-                        ? t('Proiect (obligatoriu)', 'Project (required)')
-                        : t('Proiect (opÈ›ional)', 'Project (optional)')
-                    }
-                  >
-                    <NativeSelect
-                      data-ocr-field="project" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'project')}
-                      required={states.project === 'REQUIRED'}
-                      value={d.project || ''}
-                      onChange={(e) => set('project', e.target.value)}
-                    >
-                      <option value="">{t('FÄƒrÄƒ proiect', 'No project')}</option>
-                      {options('projects').map((m: Any) => (
-                        <option key={m.id} value={m.code}>
-                          {label(m)}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-                )}
-              </div>
-            </section>
-            {finance && (
-              <section className="receipt-section" data-receipt-zone="finance" tabIndex={-1}>
-                <h3>
-                  {t(
-                    'Mapare contabilÄƒ Finance (opÈ›ional)',
-                    'Finance accounting override (optional)',
-                  )}
-                </h3>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={!!d.accounting}
-                    onChange={(e) =>
-                      set(
-                        'accounting',
-                        e.target.checked
-                          ? { mainAccount: '', localAccount: '', subAccount: '' }
-                          : null,
-                      )
-                    }
-                  />
-                  {t(
-                    'Conturi contabile personalizate',
-                    'Custom accounting accounts',
-                  )}
-                </label>
-                {d.accounting && (
-                  <div className="form-grid">
-                    {['mainAccount', 'localAccount', 'subAccount'].map((key) => (
-                      <Field
-                        key={key}
-                        name={t(
-                          (
-                            {
-                              mainAccount: 'Cont GL',
-                              localAccount: 'Cont local',
-                              subAccount: 'Subcont',
-                            } as Any
-                          )[key],
-                          key,
-                        )}
-                      >
-                        <input
-                          data-ocr-field={'accounting:' + key} aria-invalid={saveAttempted && missingFields.some(item => item.key === 'accounting:' + key)}
-                          required={key !== 'subAccount'}
-                          value={d.accounting[key]}
-                          onChange={(e) =>
-                            set('accounting', { ...d.accounting, [key]: e.target.value })
-                          }
-                        />
-                      </Field>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
-            {finance && expense.ocrCandidate && (
-              <label className="confirmation" data-receipt-zone="finance">
-                <input data-ocr-field="ocrVerified" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'ocrVerified')} type="checkbox" required checked={ocrVerified}
-                  onChange={(event) => OcrVerified(event.target.checked)} />
-                {t(
-                  expense.manualCountSlot ? 'Am verificat valorile È™i TVA-ul pe documentul original.' : 'Am verificat gruparea paginilor, valorile È™i TVA-ul pe documentul original.',
-                  expense.manualCountSlot ? 'I verified the values and VAT against the original document.' : 'I verified the page grouping, values and VAT against the original document.',
-                )}
-              </label>
-            )}
-            <div className="modal-footer receipt-save-footer" data-receipt-zone="save" tabIndex={-1}>
-              <section ref={nextStepRef} id={footerStatusId} tabIndex={-1} data-ui-section="next-step"
-                data-save-ready={!finalBlocked && !draftError && !nativeError}
-                className="receipt-save-status receipt-next-step needs-attention"
-                aria-label={t('UrmÄƒtorul pas', 'Next step')} hidden={!showSaveFeedback}>
-                <h3><ShieldCheck size={18} aria-hidden="true"/>{missingFields.length && saveAttempted
-                  ? t('De completat Ã®nainte de salvare', 'Complete before saving')
-                  : t('VerificÄƒ Ã®nainte de salvare', 'Check before saving')}</h3>
-                {saveAttempted && (finalBlocked || nativeError || draftError) && !submitting && <p role="alert">
-                  {t('Bonul nu a fost salvat.', 'Receipt was not saved.')}</p>}
-                {saveAttempted && missingFields.length > 0 && <ul>
-                  {missingFields.map((item, index) => <li key={item.key + ':' + index}><button type="button" className="text-button"
-                    onClick={() => focusOcrField(item.key)}>{item.label}</button></li>)}
-                </ul>}
-                {saveAttempted && !submitting && waiting.map((message, i) => <p role="status" key={i}>{message}</p>)}
-                {saveAttempted && finalBlocked && !missingFields.length && !waiting.length && !nativeError && !draftError && <p role="status">
-                  {t('Validarea nu este Ã®ncÄƒ finalizatÄƒ. VerificÄƒ valorile È™i reÃ®ncearcÄƒ.', 'Validation is not complete. Check the values and retry.')}</p>}
-                {nativeError && <p className="error" role="alert">{nativeError}</p>}
-                {draftError && <p className="error" role="alert">{draftError}</p>}
-                {saveAttempted && !finance && vatCheckError && <button type="button" className="secondary"
-                  onClick={() => VatRetry(n => n + 1)}>{t('ReÃ®ncearcÄƒ verificarea TVA', 'Retry VAT validation')}</button>}
-
-              </section>
-              {!saveDraft && !expense.id && draftStorageKey && (
-                <button type="button" className="secondary" disabled={busy || ocrSelecting || !draftReady}
-                  onClick={async () => {
-                    if (saving.current) return;
-                    DraftError('');
-                    saving.current = true;
-                    if (draftTimer.current) clearTimeout(draftTimer.current);
-                    try { await persistDraft(); onClose(); }
-                    catch (e) { DraftError((e as Error).message); }
-                    finally { saving.current = false; }
-                  }}>{t('SalveazÄƒ ciorna', 'Save draft')}</button>
-              )}
-              {saveDraft && (
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy || ocrSelecting || !draftReady || !financeReasonReady}
-                  onClick={async () => {
-                    if (ocrSelecting || saving.current || busy || !draftReady || !financeReasonReady) return;
-                    DraftError('');
-                    saving.current = true;
-                    if (draftTimer.current) clearTimeout(draftTimer.current);
-                    await draftQueue.current.catch(() => {});
-                    try {
-                      if (String(d.amount ?? '').trim() && numericTextError(d.amount,{step:'any'}) !== null)
-                        throw new Error(t('Totalul bonului trebuie sÄƒ fie un numÄƒr cu punct pentru zecimale.','Receipt total must be a number using a decimal point.'));
-                      await saveDraft({
-                        ...d,
-                        amount: String(d.amount ?? '').trim() || '0',
-                        cardId: d.payment === 'CompanyCard' ? d.cardId || null : null,
-                        taxCurrency: d.currency,
-                        calculateVatBases: true,
-                        cui: identifiesSupplier ? d.cui || null : null,
-                        supplierVatRegistered: identifiesSupplier ? supplierRegistration : null,
-                        taxes: vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD')
-                          ? draftVatRows(submittedTaxes, baseFor) : [],
-                      });
-                    } catch (e) {
-                      DraftError((e as Error).message);
-                    } finally {
-                      saving.current = false;
-                    }
-                  }}
-                >
-                  {t('SalveazÄƒ ciorna', 'Save draft')}
-                </button>
-              )}
-              <button type="button" className="secondary" disabled={ocrSelecting || busy || submitting || (!!onDiscard && !draftReady)} onClick={discardReceipt}>
-                {t('AnuleazÄƒ', 'Cancel')}
-              </button>
-              <button
-                className="primary"
-                type="submit"
-                onClick={() => { saveNextRequested.current = false; }}
-                disabled={submitting}
-                aria-describedby={showSaveFeedback ? footerStatusId : undefined}
-              >
-                {submitting ? t('Se salveazÄƒâ€¦', 'Savingâ€¦') : t('SalveazÄƒ bonul', 'Save receipt')}
-              </button>
-              {!expense.id && expense.hasNextReceipt && <button
-                type="submit" className="secondary"
-                onClick={() => { saveNextRequested.current = true; }}
-                disabled={submitting}
-                aria-describedby={showSaveFeedback ? footerStatusId : undefined}
-              >{t('SalveazÄƒ È™i urmÄƒtorul', 'Save and next')}</button>}
-            </div>
-            <button type="button" className="lm-receipt-return-nav text-button" onClick={returnToNavigator}>
-              <ArrowUp size={16} aria-hidden="true"/>{t('Ãnapoi la navigare','Back to navigation')}
-            </button>
-          </form>
-
-        </div>
-      </section>
-    </div>
-  );
-}
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éíßøÕ:-jZ.¶›­–)Ş³V–×÷'B²7W'&Væ7•–6¶W"Òg&öÒrâö6ö×öæVçG2÷V’ô7W'&Væ7•–6¶W"s°¦–×÷'B²çVÖW&–5FW‡DW'&÷"Òg&öÒrâöçVÖW&–5FW‡BæÖ§2s°¦–×÷'B²çVÖW&–4–çWBÒg&öÒrâö6ö×öæVçG2÷V’ôçVÖW&–4–çWBs°¦–×÷'B²F—7Æ”FFUF–ÖRÂV”Æ&VÂÒg&öÒrâö“†âæÖ§2s°¦–×÷'B²–çWBÒg&öÒrâö6ö×öæVçG2÷V’ö–çWBs°¦–×÷'B²æF—fU6VÆV7BÒg&öÒrâö6ö×öæVçG2÷V’÷6VÆV7Bs°¦–×÷'B²FW‡F&VÒg&öÒrâö6ö×öæVçG2÷V’÷FW‡F&Vs°¦–×÷'B²FBÂ7V"Â7VÒÂf÷&ÖDÖöæW’Â6ö×&RÂ&V6V—EfE&Wf–WrÒg&öÒrâöFV6–ÖÂæÖ§2s°¦–×÷'B&V6V—E6÷W&6UæVÂg&öÒrâöfVGW&W2÷&V6V—G2õ&V6V—E6÷W&6UæVÂs°¦–×÷'B²&V6V—Dö7$f–VÆG2Òg&öÒrâôö7%FW‡E–6¶W"s°¦–×÷'B&V7BÂ²W6TVffV7BÂW6U7FFRÂW6U&VbÂW6T6ÆÆ&6²Òg&öÒw&V7Bs°¦–×÷'B²fÇW6…7–æ2Òg&öÒw&V7BÖFöÒs°¦–×÷'B²&V6V—Dö7%6Æ÷BÒg&öÒrâõ&V6V—Dö7%&÷÷6Ç2s°¦–×÷'B²WV—fÆVçDö7%fÇVRÂG—Rö7%&÷÷6ÂÂG—Rö7%&÷÷6Ä†–çBÒg&öÒrâ÷&V6V—Dö7%&W6VçFF–öâæÖ§2s°¦–×÷'B²‚Â&V6V—BÂf–ÆUFW‡BÂvÆÆWD6&G2Â'V–ÆF–æs"Â6†–VÆD6†V6²Â'&÷uW&–v‡BÂ'&÷uWÒg&öÒvÇV6–FR×&V7Bs°¦–×÷'B²&V6V—Ev÷&¶&Væ6„æf–vF÷"Òg&öÒrâö6ö×öæVçG2÷V’õ&V6V—Ev÷&¶&Væ6„æf–vF÷"s°¦–×÷'B²&V6V—E¦öæT—77VW2Â&V6V—E¦öæW2ÂG—R&V6V—E¦öæRÒg&öÒrâ÷&V6V—Ev÷&¶&Væ6‚æÖ§2s°¦–×÷'B²’Òg&öÒrâö’s°¦–×÷'B²f–VÆBÒg&öÒrâôf–VÆG2s°¦–×÷'B²ö7$f–VÆDÆ&VÂÒg&öÒrâôö7$Æ&VÇ2s°¦–×÷'B²GFVçF–öäf–VÆG2Âf–VÆE&÷fVææ6RÒg&öÒrâ÷&V6V—E&÷fVææ6RæÖ§2s°¦–×÷'B²G&gEfE&÷w2ÂG&gEfE&FRÂTäÔTEõdEô”BÒg&öÒrâ÷&V6V—DG&gEF†W2æÖ§2s°¦–×÷'B²&V6V—D7V’Âö7%&V6V—D7V’Òg&öÒrâöö7$6÷'&V7F–öâæÖ§2s°¦–×÷'B²&V6V—D7W'&Væ7”÷F–öç2Òg&öÒrâ÷&V6V—D7W'&Væ6–W2æÖ§2s°¦–×÷'B²6ÆV$÷väVæ7'—FVDG&gD–dÖF6‚ÂF—66&DVæ7'—FVDG&gBÒg&öÒrâöVæ7'—FVDG&gBæÖ§2s°¦–×÷'B²W6U&V6V—DG&gEw&—FW2ÂW6U&V6V—DG&gE&W7F÷&RÂ7&VFU&V6V—DG&gDW†—D†æFÆW'2Òg&öÒrâöfVGW&W2÷&V6V—G2÷&V6V—DG&gDÆ–fV7–6ÆRs°§G—Rç’Ò&V6÷&CÇ7G&–ærÂç“ã°¦W‡÷'B²æWu&V6V—BÒg&öÒrâöfVGW&W2÷&V6V—G2÷&V6V—DÖöFVÂs°¦W‡÷'BFVfVÇBgVæ7F–öâ&V6V—DÖöFÂ‡°¢W‡Vç6RÀ¢&W÷'E–ÖVçBÀ¢&W÷'D6&D–BÀ¢&W÷'D6÷7D6VçFW"À¢&W÷'D†VFW%&VG’ÒG'VRÀ¢öäVF—E&W÷'DFWF–Ç2À¢V×Æ÷–VT6÷7D6VçFW"À¢f–ææ6RÀ¢ö7%FööÇ2ÒfÇ6RÀ¢f–ææ6U&V6öâÒrrÀ¢G&gE7F÷&vT¶W’À¢Æö6ÄG&gE66÷RÀ¢Ö7FW'2À¢Æ&VÂÀ¢BÀ¢'W7’À¢öä6Æ÷6RÀ¢öå6W&FU&V6V—G2À¢öäF—66&BÀ¢6fRÀ¢6fTG&gBÀ¢öå6÷W&6U6VÆV7FVBÀ¢–æÆ–æRÒfÇ6RÀ§Ó¢ç’’°¢òòöÆFW"6fVB&V6V—G27G&—VB$òv†–ÆR¶VW–ærF†V—"dBG&VFÖVçBà¢òò&W6W'fRF†B†—7F÷&–6ÂG&VFÖVçBv†Vâ&V÷Væ–æs²æWr&–çFVBWf–FVæ6P¢òò—2æWfW"–æfW'&VBFò&RdB×&Vv—7FW&VBg&öÒ&&R6öFRà¢6öç7BÆVv7•&Vv—7FW&VBÒW‡Vç6Ræ–BbbW‡Vç6RæFFç7WÆ–W%fE&Vv—7FW&VBÓÒçVÆÂb`¢W‡Vç6RæFFæ6÷VçG'’ÓÓÒu$òrbb†W‡Vç6RæFFæ†46ö×ç”7V’óòW‡Vç6RæFFæFö7VÖVçEG—RÓÓÒt–çfö–6Uv—F„7V’r’b`¢&V6V—D7V’†W‡Vç6RæFFæ7V’“°¢6öç7B–æ—F–Ä7V’Ò&V6V—D7V’†W‡Vç6RæFFæ7V’“°¢6öç7B¶BÂEÒÒW6U7FFSÄç“â‡°¢ââæW‡Vç6RæFFÀ¢7V“¢ÆVv7•&Vv—7FW&VBbb–æ—F–Ä7V’bb–æ—F–Ä7V’ç7F'G5v—F‚‚u$òr’òu$òr²–æ—F–Ä7V’¢W‡Vç6RæFFæ7V’À¢òòW†—7F–ærW‡Vç6R¶VW2—G2ÆÆö6F–öã²V6‚äUr&V6V—BFVfVÇG2FòF†P¢òòV×Æ÷–VRw2FF&6R76–væÖVçBÂ–æFWVæFVçFÇ’g&öÒF†R†VFW"6†ö–6Rà¢6÷7D6VçFW#¢W‡Vç6Ræ–@¢ò†W‡Vç6RæFFæ6÷7D6VçFW"ÇÂrr¢¢†V×Æ÷–VT6÷7D6VçFW"ÇÂW‡Vç6RæFFæ6÷7D6VçFW"ÇÂ&W÷'D6÷7D6VçFW"ÇÂrr’À¢†46ö×ç”7V“ ¢W‡Vç6RæFFæ†46ö×ç”7V’ÓÓÒçVÆÂòçVÆÂ¢W‡Vç6RæFFæ†46ö×ç”7V’óğ¢†W‡Vç6RæFFæFö7VÖVçEG—RÓÓÒt–çfö–6Uv—F„7V’p¢òG'VP¢¢W‡Vç6RæFFæFö7VÖVçEG—RÓÓÒt–çfö–6Uv—F†÷WD7V’p¢òfÇ6P¢¢çVÆÂ’À¢Ò“°¢6öç7B¶G&gDW'&÷"ÂG&gDW'&÷%ÒÒW6U7FFR‚rr“°¢6öç7B¶f–ææ6Tg„ÖöFRÂf–ææ6Tg„ÖöFUÒÒW6U7FFSÂvæöæRwÂw&FRwÂw&öâsâ‚væöæRr“°¢6öç7B¶f–ææ6Tg…fÇVRÂf–ææ6Tg…fÇVUÒÒW6U7FFR‚rr“°¢6öç7B&V6V—Dg‚Òf–ææ6RbbBæ7W'&Væ7’ÓÒu$ôârbbf–ææ6Tg„ÖöFRÓÒvæöæRp¢ò·&FS¦f–ææ6Tg„ÖöFSÓÓÒw&FRsöf–ææ6Tg…fÇVS¦çVÆÂÇ&öäÖ÷VçC¦f–ææ6Tg„ÖöFSÓÓÒw&öâsöf–ææ6Tg…fÇVS¦çVÆÇĞ¢¢çVÆÃ°¢6öç7B¶÷&–v–æÂÂ÷&–v–æÅÒÒW6U7FFSÆç’ÂçVÆÃâ†W‡Vç6Rç6÷W&6T÷&–v–æÂÇÂçVÆÂ“°¢6öç7B¶fö7W6VE6÷W&6RÂe5ÒÒW6U7FFSÆç’ÂçVÆÃâ†çVÆÂ’À¢¶fö7W6VEvRÂeÒÒW6U7FFR†W‡Vç6Ræö7$6æF–FFSòçvW3òå³ÒÇÂ’À¢¶fö7W6VEFö¶VâÂeEÒÒW6U7FFRƒ“°¢6öç7B·66äf–VÆBÂ66äf–VÆEÒÒW6U7FFR‚v†46ö×ç”7V’r“°¢6öç7B·66å&WVW7BÂ66å&WVW7EÒÒW6U7FFRƒ“°¢6öç7B·&÷÷6Ä†÷7BÂ&÷÷6Ä†÷7EÒÒW6U7FFSÄ…DÔÄF—dVÆVÖVçBÂçVÆÃâ†çVÆÂ“°¢6öç7B·6÷W&6T÷VâÂ6÷W&6T÷VåÒÒW6U7FFR†fÇ6R“°¢6öç7B·6÷W&6TW‡æFVBÂ6÷W&6TW‡æFVEÒÒW6U7FFR‡G'VR“°¢6öç7B·&÷÷6Å6Æ÷G2Å&÷÷6Å6Æ÷G5Ó×W6U7FFSÅ&V6÷&CÇ7G&–ærÄ…DÔÄVÆVÖVçCãâ‡·Ò“°¢6öç7B&Vv—7FW%&÷÷6Å6Æ÷C×W6T6ÆÆ&6²‚†f–VÆC§7G&–ærÆæöFS¤…DÔÄVÆVÖVçGÆçVÆÂ“Óå&÷÷6Å6Æ÷G2†öÆCÓç°¢–b†æöFR—·&WGW&âöÆE¶f–VÆEÓÓÓÖæöFSööÆC§²ââæöÆBÅ¶f–VÆEÓ¦æöFWÓ·Ğ¢–b‚öÆE¶f–VÆEÒ—&WGW&âöÆC°¢6öç7BæW‡C×²ââæöÆGÓ¶FVÆWFRæW‡E¶f–VÆEÓ·&WGW&âæW‡C°¢Ò’ÅµÒ“°¢6öç7B¶ÖVEfÇVW2ÂÖVEfÇVW5ÒÒW6U7FFSÅ&V6÷&CÇ7G&–ærÂ7G&–æsãâ‡·Ò“°¢6öç7B¶ÖçVÄ÷fW'&–FW2ÂÖçVÄ÷fW'&–FW5ÒÒW6U7FFSÇ7G&–æuµÓâ…µÒ“°¢6öç7B¶ö7%6VÆV7F–ærÂö7%6VÆV7F–æuÒÒW6U7FFR†fÇ6R“°¢6öç7BÖçVÄVF—G2ÒW6U&VcÅ&V6÷&CÇ7G&–ærÂçVÖ&W#ãâ‡·Ò“°¢6öç7B&F6„VF—DWö6ƒ×W6U&Vbƒ“°¢6öç7Bf–ææ6U&V6öå&VG’Òf–ææ6RÇÂf–ææ6U&V6öâçG&–Ò‚’æÆVæwF‚ãÒ3°¢6öç7B6äÖFW‡BÒö7%FööÇ2bb†W‡Vç6Rç6÷W&6Tw&÷W–BbbW‡Vç6Rç6÷W&6TGF6†ÖVçD–B“°¢6öç7B¶Æöö·WÂÆöö·WÒÒW6U7FFSÄç’ÂçVÆÃâ†çVÆÂ“°¢6öç7B¶Æöö¶–ærÂÆöö¶–æuÒÒW6U7FFR†fÇ6R“°¢W6TVffV7B‚‚’Óâ°¢–b†W‡Vç6Rç6÷W&6T÷&–v–æÂ’°¢÷&–v–æÂ†W‡Vç6Rç6÷W&6T÷&–v–æÂ“°¢&WGW&ã°¢Ğ¢6öç7BöÆBÒW‡Vç6RæWf–FVæ6Sòæf–æB‚†S¢ç’’ÓâRç66âÓÓÒt6ÆVâr“°¢÷&–v–æÂ€¢öÆ@¢ò°¢ââæöÆBÀ¢W&Ã ¢öÆBæÖ–ÖRÓÓÒv–ÖvRö†V–2p¢òrö’÷&W÷'G2òr²W‡Vç6Rç&W÷'D–B²röFö7VÖVçG2òr²öÆBæ–B²r÷&Wf–Wrp¢¢rö’öWf–FVæ6Ròr²öÆBæ–BÀ¢&Wf–WuW&Ã ¢öÆBæÖ–ÖRÓÓÒv–ÖvRö†V–2p¢òrö’÷&W÷'G2òr²W‡Vç6Rç&W÷'D–B²röFö7VÖVçG2òr²öÆBæ–B²r÷&Wf–Wrp¢¢çVÆÂÀ¢Ğ¢¢çVÆÂÀ¢“°¢ÒÂ¶W‡Vç6Ræ–BÂW‡Vç6Rç6÷W&6T÷&–v–æÃòæ–EÒ“°¢6öç7B÷F–öç2Ò†¶–æC¢7G&–ær’Óâ°¢òòÆÆö6F–öâ6†ö–6W2&Rf–Æ&ÆRWfVâ–bô5"†2æ÷B–WB&VBF†RFFRà¢òòF†R6†÷6VâFFR7F–ÆÂ6öçG&öÇ2F†R7GVÂfÆ–FF–öã²Fòæ÷BW‡FVæ@¢òòF†R6ÖRfÆÆ&6²FòdBÖ–æw2÷"f—66ÂöÆ–7’à¢6öç7BÆÆö6F–öâÒ²vW‡Vç6UG—W2rÂv6÷7D6VçFW'2rÂw&ö¦V7G2uÒæ–æ6ÇVFW2†¶–æB“°¢6öç7BF’ÒBæFFRbbÆÆö6F–öâòæWrFFR‚’çFô•4õ7G&–ær‚’ç6Æ–6RƒÂ’¢BæFFS°¢&WGW&âÖ7FW'2æf–ÇFW"‚†Ó¢ç’’Óà¢Òæ¶–æBÓÓÒ¶–æBbbÒæ7F—fRb`¢†¶–æBÓÒwfBrÇÂ³RÂ•Òæ–æ6ÇVFW2„çVÖ&W"„¥4ôâç'6R†Òæ§6öâ’ç&FR’’’b`¢Òæg&öÒÃÒF’bb‚ÒçFòÇÂÒçFòãÒF’’“°¢Ó°¢6öç7B·F†W2ÂF†W5ÒÒW6U7FFSÄç“â‚‚’Óà¢ö&¦V7Bæg&öÔVçG&–W2€¢'&’æg&öÒ€¢æWr6WB…°¢À¢À¢#À¢ââæÖ7FW'0¢æf–ÇFW"‚†Ó¢ç’’ÓâÒæ¶–æBÓÓÒwfBrbbÒæ7F—fR¢æÖ‚†Ó¢ç’’ÓâçVÖ&W"„¥4ôâç'6R†Òæ§6öâ’ç&FR’’À¢Ò’À¢’æÖ‚‡7B’Óâ°¢6öç7BöÆBÒBçF†W2æf–æB€¢‡ƒ¢ç’’ÓâG&gEfE&FR‡²&FT–C¢‚ç&FT–BÂ&–çFVE&FS¢‚ç&–çFVE&FRÒÂÖ7FW'2’ÓÓÒ7BÀ¢“°¢&WGW&â°¢7BÀ¢²ââæöÆBÂ&FT–C¢öÆCòç&FT–BÇÂrrÂ&6S¢öÆCòæ&6RóòÂfC¢öÆCòçfBóòÒÀ¢Ó°¢Ò’À¢’À¢“°¢6öç7B·7FFW2Â7FFW5ÒÒW6U7FFSÄç“â‡²&ö¦V7C¢tõD”ôäÂrÂ6÷7D6VçFW#¢u$UT•$TBrÒ“°¢6öç7B¶ÖçVÄf–VÆG2ÂÖçVÄf–VÆG5ÒÒW6U7FFSÇ7G&–æuµÓâ…µÒ“°¢6öç7B¶Væ7'—FVD&6·W2ÂVæ7'—FVD&6·W5ÒÒW6U7FFSÄç•µÓâ…µÒ“°¢6öç7B¶Æö6Ä&6·WW'&÷"ÂÆö6Ä&6·WW'&÷%ÒÒW6U7FFR‚rr“°¢6öç7B¶ö7%fW&–f–VBÂö7%fW&–f–VEÒÒW6U7FFR†fÇ6R“°¢6öç7B¶G&gE&VG’ÂE%ÒÒW6U7FFR†fÇ6R’À¢¶G&gE7FGW2ÂE5ÒÒW6U7FFR‚rr’À¢¶G&gD6öæfÆ–7E6W'fW"ÂG&gD6öæfÆ–7E6W'fW%ÒÒW6U7FFSÄç’ÂçVÆÃâ†çVÆÂ’À¢¶G&gE6fTf–ÆVBÂG&gE6fTf–ÆVEÒÒW6U7FFR†fÇ6R“°¢6öç7BÆ7E6fVBÒW6U&Vb‚rr“°¢6öç7BG&gE&Wf—6–öâÒW6U&Vbƒ“°¢6öç7BG&gD6öæfÆ–7FVBÒW6U&Vb†fÇ6R“°¢6öç7B6f–ærÒW6U&Vb†fÇ6R“°¢6öç7BÖöF–f–VBÒW6U&Vb†fÇ6R“°¢6öç7B&WVW7D6Æ÷6U&VbÒW6U&VcÂ‚’Óâfö–Câ‚‚’Óâ·Ò“°¢6öç7B6fTæW‡E&WVW7FVBÒW6U&Vb†fÇ6R“°¢6öç7Bf÷&Õ&VbÒW6U&VcÄ…DÔÄf÷&ÔVÆVÖVçCâ†çVÆÂ“°¢6öç7B&V6V—Df÷&Ô–BÒ&V7BçW6T–B‚“°¢6öç7Bfö÷FW%7FGW4–BÒ&V7BçW6T–B‚“°¢6öç7BæW‡E7FW&VbÒW6U&VcÄ…DÔÄVÆVÖVçCâ†çVÆÂ“°¢6öç7B·7V&Ö—GF–ærÂ7V&Ö—GF–æuÒÒW6U7FFR†fÇ6R“°¢6öç7B·6fTGFV×FVBÂ6fTGFV×FVEÒÒW6U7FFR†fÇ6R“°¢6öç7B¶&Æö6¶VDfö7W2Â&Æö6¶VDfö7W5ÒÒW6U7FFRƒ“°¢6öç7B¶æF—fTW'&÷"ÂæF—fTW'&÷%ÒÒW6U7FFR‚rr“°¢6öç7B¶7F—fU&V6V—E¦öæRÂ7F—fU&V6V—E¦öæUÒÒW6U7FFSÅ&V6V—E¦öæSâ‚vFWF–Ç2r“°¢6öç7BÆ7Df÷&Õ¦öæRÒW6U&VcÅ&V6V—E¦öæSâ‚vFWF–Ç2r“°¢6öç7BÆ7Df÷&Ô6öçG&öÂÒW6U&VcÄ…DÔÄVÆVÖVçBÂçVÆÃâ†çVÆÂ“°¢6öç7BF—FÆU&VbÒW6U&VcÄ…DÔÄ†VF–ætVÆVÖVçCâ†çVÆÂ“°¢6öç7BF–Æöu&VbÒW6U&VcÄ…DÔÄVÆVÖVçCâ†çVÆÂ“°¢6öç7BG&gEVWVRÒW6U&VcÅ&öÖ—6SÆç“ãâ…&öÖ—6Rç&W6öÇfR‚’“°¢6öç7BG&gEF–ÖW"ÒW6U&VcÅ&WGW&åG—SÇG—Vöb6WEF–ÖV÷WCâÂçVÆÃâ†çVÆÂ“°¢6öç7BÆFW7DG&gBÒW6U&VcÇ²FF¢ç“²F†W3¢ç“²6÷W&6UfW'6–öãó¢çVÖ&W"Óâ‡°¢FF¢BÂF†W2Â6÷W&6UfW'6–öã¢W‡Vç6Ræö7%fW'6–öâÀ¢Ò“°¢ÆFW7DG&gBæ7W'&VçBÒ²FF¢BÂF†W2Â6÷W&6UfW'6–öã¢W‡Vç6Ræö7%fW'6–öâÓ°¢6öç7BW'6—7DG&gBÒW6U&V6V—DG&gEw&—FW2‡°¢W‡Vç6RÂÆö6ÄG&gE66÷RÂG&gE7F÷&vT¶W’ÂBÂF†W2ÂG&gE&VG’À¢ÖöF–f–VBÂÆFW7DG&gBÂÆ7E6fVBÂG&gEVWVRÂG&gE&Wf—6–öâÂG&gD6öæfÆ–7FVBÀ¢Væ7'—FVD&6·W2ÂÆö6Ä&6·WW'&÷"ÂG&gE6fTf–ÆVBÂE2ÂG&gD6öæfÆ–7E6W'fW"ÂBÀ¢Ò“°¢W6TVffV7B‚‚’Óâ°¢6öç7B&Wf–÷W6Ç”fö7W6VBÒFö7VÖVçBæ7F—fTVÆVÖVçB–ç7Fæ6Vöb…DÔÄVÆVÖVç@¢òFö7VÖVçBæ7F—fTVÆVÖVç@¢¢çVÆÃ°¢–b†–æÆ–æR’°¢òò¶VWF†R&W÷'Bf—6–&ÆRæB67&öÆÂF†RVÖ&VFFVBf÷&Ò–çFòf–Wrà¢òòæWfW"&W7F÷&Rfö7W2Fò&VÖ÷fVBöF—6&ÆVB'WGFöâgFW"6f–ærà¢F—FÆU&Vbæ7W'&VçCòæfö7W2‡·&WfVçE67&öÆÃ¢G'VWÒ“°¢F—FÆU&Vbæ7W'&VçCòç67&öÆÄ–çFõf–Wr‡¶&Æö6³¢w7F'BwÒ“°¢&WGW&â‚’Óâ°¢–b‡&Wf–÷W6Ç”fö7W6VCòæ—46öææV7FVBbb&Wf–÷W6Ç”fö7W6VBæÖF6†W2‚s¦F—6&ÆVBr’¢&Wf–÷W6Ç”fö7W6VBæfö7W2‡·&WfVçE67&öÆÃ§G'VWÒ“°¢Ó°¢Ğ¢òòöæÇ’F†R7F—fRF–ÆörÖ’&R&V6†VB'’6WVVçF–Â¶W–&ö&Bæf–vF–öâà¢òò–æW'B6–&Æ–æw2&WfVçB&6¶w&÷VæB6öçG&öÇ2g&öÒÆV¶–ær–çFòF†Rfö7W2÷&FW"à¢6öç7BF–ÆörÒF–Æöu&Vbæ7W'&VçC°¢6öç7B÷fW&Æ’ÒF–Æösòç&VçDVÆVÖVçC°¢6öç7B6–&Æ–æw2Ò÷fW&Æ’ò'&’æg&öÒ†÷fW&Æ’ç&VçDVÆVÖVçCòæ6†–ÆG&VâÇÂµÒ’¢µÓ°¢6öç7B&–÷"Ò6–&Æ–æw2æf–ÇFW"‚†VÆVÖVçB“¢VÆVÖVçB—2…DÔÄVÆVÖVçBÓà¢VÆVÖVçB–ç7Fæ6Vöb…DÔÄVÆVÖVçBbbVÆVÖVçBÓÒ÷fW&Æ’¢æÖ†VÆVÖVçBÓâ‡²VÆVÖVçBÂ–æW'C¢VÆVÖVçBæ–æW'BÒ’“°¢&–÷"æf÷$V6‚‚‡²VÆVÖVçBÒ’Óâ²VÆVÖVçBæ–æW'BÒG'VS²Ò“°¢F—FÆU&Vbæ7W'&VçCòæfö7W2‚“°¢&WGW&â‚’Óâ°¢&–÷"æf÷$V6‚‚‡²VÆVÖVçBÂ–æW'BÒ’Óâ²VÆVÖVçBæ–æW'BÒ–æW'C²Ò“°¢&Wf–÷W6Ç”fö7W6VCòæfö7W2‚“°¢Ó°¢ÒÂ¶–æÆ–æUÒ“°¢W6U&V6V—DG&gE&W7F÷&R‡°¢W‡Vç6RÂG&gE7F÷&vT¶W’ÂBÂF†W2ÂG&gE&VG’ÂÖöF–f–VBÀ¢BÂF†W2ÂE2ÂÆ7E6fVBÂG&gE&Wf—6–öâÂE"À¢6f–ærÂG&gD6öæfÆ–7FVBÂÆFW7DG&gBÂW'6—7DG&gBÂG&gEF–ÖW"ÂBÀ¢Ò“° ¢W6TVffV7B‚‚’Óâ°¢ÆWB7F—fRÒG'VS°¢6öç7BF–ÖW"Ò6WEF–ÖV÷WB€¢‚’Óà¢’€¢r÷'VÆW3òr°¢æWrU$Å6V&6…&×2‡°¢FFS¢BæFFRÀ¢6÷VçG'“¢Bæ6÷VçG'’À¢Fö7VÖVçEG—S¢BæFö7VÖVçEG—RÀ¢6FVv÷'“¢Bæ6FVv÷'’À¢–ÖVçC¢Bç–ÖVçBÀ¢7W'&Væ7“¢Bæ7W'&Væ7’À¢†46ö×ç”7V“¢7G&–ær†Bæ†46ö×ç”7V’’À¢7WÆ–W%fE&Vv—7FW&VC¢7G&–ær‡&V6V—D7V’†Bæ7V’“òç7F'G5v—F‚‚u$òr’óòçVÆÂ’À¢Ò’À¢¢çF†Vâ‚‡&W7VÇB’Óâ°¢–b†7F—fR’7FFW2‡&W7VÇB“°¢Ò¢æ6F6‚‚‚’Óâ·Ò’À¢SÀ¢“°¢&WGW&â‚’Óâ°¢7F—fRÒfÇ6S°¢6ÆV%F–ÖV÷WB‡F–ÖW"“°¢Ó°¢ÒÂ¶BæFFRÂBæ6÷VçG'’ÂBæFö7VÖVçEG—RÂBæ6FVv÷'’ÂBç–ÖVçBÂBæ7W'&Væ7’ÂBæ†46ö×ç”7V’ÂBæ7V•Ò“°¢W6TVffV7B‚‚’Óâ°¢–b‡&W÷'E–ÖVçB¢B‚†öÆB’Óâ‡°¢ââæöÆBÀ¢–ÖVçC¢&W÷'E–ÖVçBÀ¢6&D–C¢&W÷'E–ÖVçBÓÓÒt6ö×ç”6&Brò&W÷'D6&D–B¢çVÆÂÀ¢Ò’“°¢ÒÂ·&W÷'E–ÖVçBÂ&W÷'D6&D–BÂG&gE&VG•Ò“°¢6öç7B²&WVW7D6Æ÷6RÂF—66&E&V6V—BÒÒ7&VFU&V6V—DG&gDW†—D†æFÆW'2‡°¢W‡Vç6RÂG&gE7F÷&vT¶W’ÂÆö6ÄG&gE66÷RÂG&gE&VG’Â'W7’Âö7%6VÆV7F–ærÀ¢6f–ærÂÖöF–f–VBÂG&gD6öæfÆ–7FVBÂG&gDW'&÷"ÂG&gEF–ÖW"ÂG&gEVWVRÀ¢W'6—7DG&gBÂÆFW7DG&gBÂG&gE&Wf—6–öâÂ7V&Ö—GF–ærÂöäF—66&BÂöä6Æ÷6RÀ¢&WVW7D6Æ÷6U&VbÂBÀ¢Ò“°¢6öç7B6WBÒ†¶W“¢7G&–ærÂfÇVS¢ç’’ÓâB‚†öÆB’Óâ‡²ââæöÆBÂ¶¶W•Ó¢fÇVRÒ’“°¢6öç7BFöÖW7F–2ÒBæ6÷VçG'’ÓÓÒu$òrÀ¢–FVçF–f–W57WÆ–W"ÒFöÖW7F–2bbBæ†46ö×ç”7V’ÓÓÒG'VS°¢6öç7B7WÆ–W$6öFRÒ&V6V—D7V’†Bæ7V’“°¢6öç7B7WÆ–W%&Vv—7G&F–öâÒ7WÆ–W$6öFRÓÓÒçVÆÂòçVÆÂ¢7WÆ–W$6öFRç7F'G5v—F‚‚u$òr“°¢òòÖ—76–ær$ò&Vf—‚—2æ÷BWf–FVæ6RF†BF†R&–çFVB–BdB—2'6VçBà¢6öç7B&–çFVE–EfBÒö&¦V7BçfÇVW2‡F†W2’ç6öÖR‚‡&÷s¢ç’’ÓâçVÖ&W"‡&÷sòçfBÇÂ’ÓÒ“°¢6öç7BfBÒ–FVçF–f–W57WÆ–W"bb‡7WÆ–W%&Vv—7G&F–öâÓÒfÇ6RÇÂ&–çFVE–EfB“°¢6öç7B6Æ76–f–6F–öå&VG’ÒBæ6÷VçG'’bb‚FöÖW7F–2ÇÂBæ†46ö×ç”7V’ÓÓÒG'VRÇÂBæ†46ö×ç”7V’ÓÓÒfÇ6R“°¢6öç7Bö7$f–VÆG2Ò&V6V—Dö7$f–VÆG2†FöÖW7F–2Â–FVçF–f–W57WÆ–W"ÂfBbb‚BçfEG&VFÖVçBÇÂBçfEG&VFÖVçBÓÓÒu5DäD$Br’“°¢6öç7Bö7%v÷&·76U&VG’Ò6äÖFW‡C°¢6öç7B7F—fU66äf–VÆBÒö7$f–VÆG2æ–æ6ÇVFW2‡66äf–VÆB’ò66äf–VÆB¢ö7$f–VÆG5³Ó°¢òò7W'&Væ7’VçG'’—2–æFWVæFVçBöbW&Ö—76–öâFò6VÆV7B&rô5"FW‡Bà¢6öç7BÖçVÄ7W'&Væ6–W2Ò&V6V—D7W'&Væ7”÷F–öç2†Ö7FW'2ÂBæ7W'&Væ7’“°¢6öç7B6WDÖçVÄ7W'&Væ7’Ò‡fÇVS¢7G&–ær’Óâ°¢&F6„VF—DWö6‚æ7W'&VçB²³°¢ÖöF–f–VBæ7W'&VçBÒG'VS°¢ö7%fW&–f–VB†fÇ6R“°¢ÖçVÄf–VÆG2†öÆBÓâöÆBæ–æ6ÇVFW2‚v7W'&Væ7’r’òöÆB¢²ââæöÆBÂv7W'&Væ7’uÒ“°¢ÖçVÄVF—G2æ7W'&VçBæ7W'&Væ7’Ò†ÖçVÄVF—G2æ7W'&VçBæ7W'&Væ7’ÇÂ’²°¢ÖçVÄ÷fW'&–FW2†öÆBÓâöÆBæ–æ6ÇVFW2‚v7W'&Væ7’r’òöÆB¢²ââæöÆBÂv7W'&Væ7’uÒ“°¢æF—fTW'&÷"‚rr“°¢B‚†öÆC¢ç’’Óâ‡²ââæöÆBÂ7W'&Væ7“¢fÇVRÂF„7W'&Væ7“¢fÇVWÒ’“°¢Ó°¢6öç7B6ö×ç•öÆ–7’ÒÖ7FW'2æf–æB‚†Ó¢ç’’ÓâÒæ¶–æBÓÓÒwöÆ–6–W2rbbÒæ6öFRÓÓÒv6ö×ç’rb`¢Òæ7F—fRbb‚BæFFRÇÂÒæg&öÒÃÒBæFFRbb‚ÒçFòÇÂÒçFòãÒBæFFR’’“°¢6öç7B6ö×ç”7V’Ò6ö×ç•öÆ–7’ò7G&–ær„¥4ôâç'6R†6ö×ç•öÆ–7’æ§6öâ’æ7V’ÇÂrr’ç&WÆ6R‚õÄBörÂrr’¢rs°¢6öç7B7WÆ–W$—46ö×ç’Ò6ö×ç”7V’bb7WÆ–W$6öFSòç&WÆ6R‚õå$òòÂrr’ÓÓÒ6ö×ç”7V“°¢6öç7Böff–6–Å7WÆ–W$æÖRÒÆöö·WòæFFRÓÓÒBæFFRbb7WÆ–W$6öFSòç&WÆ6R‚õå$òòÂrr’ÓÓÒÆöö·Wòæ7V¢ò7G&–ær†Æöö·WòææÖRÇÂrr’¢rs°¢6öç7B7WÆ–W$f÷&ÖE&òÒtf÷&ÖB5T’–æ6÷&V7C¢föÆ÷6\‰—FR$òW&ÖBFR6–g&R†FRW†V×ÇR$ò#3CR’6RçVÖ’6–g&RâçRföÆ÷6’ÇFRÆ—FW&RÂ6VÖæR6R7‰¶–’:æçG&R6–g&Râs°¢6öç7B7WÆ–W$f÷&ÖDVâÒt–æ6÷'&V7BF‚”Bf÷&ÖC¢VçFW"$òföÆÆ÷vVB'’F–v—G2†f÷"W†×ÆR$ò#3CR’÷"F–v—G2öæÇ’âæò÷F†W"ÆWGFW'2Â7–Ö&öÇ2÷"76W2&WGvVVâF–v—G2âs°¢6öç7B&÷÷6VD6ö×ç”7V’ÒW‡Vç6Ræö7$6æF–FFSòæf–VÆG3òæ†46ö×ç”7V“òçfÇVS°¢6öç7B6†ævT6Æ76–f–6F–öâÒ†6÷VçG'“¢7G&–ærÂ†46ö×ç”7V“¢&ööÆVâÂçVÆÂ’Óâ°¢ÖöF–f–VBæ7W'&VçBÒG'VS°¢ö7%fW&–f–VB†fÇ6R“°¢B‚†öÆC¢ç’’Óâ‡°¢ââæöÆBÂ6÷VçG'’Â†46ö×ç”7V’À¢7WÆ–W$6öæf—&ÖVC¢öÆBæ6÷VçG'’ÓÓÒ6÷VçG'’bböÆBæ†46ö×ç”7V’ÓÓÒ†46ö×ç”7V’òöÆBç7WÆ–W$6öæf—&ÖVB¢fÇ6RÀ¢F„7W'&Væ7“¢öÆBæ7W'&Væ7’À¢òò¶VW7VvvW7F–öç2–âF†R÷Vâf÷&Òv†VâFövvÆ–æs²æöâÕdB6fW0¢òòÇ&VG’&VÖ÷fRF†R–æÆ–6&ÆR7WÆ–W"5T’æBF‚&÷w2à¢âââ†6÷VçG'’ÓÒu$òrÇÂ†46ö×ç”7V’ÓÒG'VRò²fEG&VFÖVçC¢u5DäD$BrÂfDW‡ÆæF–öã¢çVÆÂÒ¢·Ò’À¢Ò’“°¢Ó°¢W6TVffV7B‚‚’Óâ°¢–b†–æÆ–æR’&WGW&ã²òò–æÆ–æRf÷&Ò×W7Bæ÷B–çFW&6WB¶W–&ö&B6†÷'F7WG2vÆö&ÆÇ’à¢6öç7BÆ—7FVæW"Ò†S¢¶W–&ö&DWfVçB’Óâ°¢–b†Ræ¶W’ÓÓÒtW66Rr’°¢Rç&WfVçDFVfVÇB‚“°¢&WVW7D6Æ÷6U&Vbæ7W'&VçB‚“°¢Ğ¢–b†Ræ¶W’ÓÓÒuF"r’°¢6öç7BVÆVÖVçG2Ò'&’æg&öÒ€¢F–Æöu&Vbæ7W'&VçCòçVW'•6VÆV7F÷$ÆÃÄ…DÔÄVÆVÖVçCâ€¢v¶‡&VeÒÂ'WGFöâÂ–çWBÂ6VÆV7BÂFW‡F&VÂ–g&ÖRÂ·F&–æFW…Ó¦æ÷B…·F&–æFWƒÒ"Ó%Ò’rÀ¢’ÇÂµÒÀ¢’æf–ÇFW"‚†VÂ’ÓâVÂævWD6Æ–VçE&V7G2‚’æÆVæwF‚â ¢bbVÂæ†4GG&–'WFR‚vF—6&ÆVBr’bbVÂæ6Æ÷6W7B‚u¶–æW'EÒr’“°¢6öç7Bf—'7BÒVÆVÖVçG5³ÒÀ¢Æ7BÒVÆVÖVçG5¶VÆVÖVçG2æÆVæwF‚ÒÓ°¢–b†Rç6†–gD¶W’bb†Fö7VÖVçBæ7F—fTVÆVÖVçBÓÓÒf—'7@¢ÇÂF–Æöu&Vbæ7W'&VçCòæ6öçF–ç2†Fö7VÖVçBæ7F—fTVÆVÖVçB’’’°¢Rç&WfVçDFVfVÇB‚“°¢Æ7Còæfö7W2‚“°¢ÒVÇ6R–b‚Rç6†–gD¶W’bb†Fö7VÖVçBæ7F—fTVÆVÖVçBÓÓÒÆ7@¢ÇÂF–Æöu&Vbæ7W'&VçCòæ6öçF–ç2†Fö7VÖVçBæ7F—fTVÆVÖVçB’’’°¢Rç&WfVçDFVfVÇB‚“°¢f—'7Còæfö7W2‚“°¢Ğ¢Ğ¢Ó°¢v–æF÷ræFDWfVçDÆ—7FVæW"‚v¶W–F÷vârÂÆ—7FVæW"“°¢&WGW&â‚’Óâv–æF÷rç&VÖ÷fTWfVçDÆ—7FVæW"‚v¶W–F÷vârÂÆ—7FVæW"“°¢ÒÂ¶–æÆ–æUÒ“°¢W6TVffV7B‚‚’Óâ°¢ÆWB7F—fRÒG'VS°¢–b‚W‡Vç6Ræ–BbbW‡Vç6Rç&W÷'D–BbbBæFFR¢’€¢r÷&W÷'G2òr°¢W‡Vç6Rç&W÷'D–B°¢röW‡Vç6RÖFVfVÇG3òr°¢æWrU$Å6V&6…&×2‡²FFS¢BæFFRÒ’À¢¢çF†Vâ‚‡fÇVR’Óâ°¢–b†7F—fR¢B‚†öÆB’Óâ‡°¢ââæöÆBÀ¢6÷7D6VçFW#¢öÆBæ6÷7D6VçFW"ÇÂfÇVRæ6÷7D6VçFW"ÇÂrrÀ¢&ö¦V7C¢öÆBç&ö¦V7BÇÂfÇVRç&ö¦V7BÇÂrrÀ¢Ò’“°¢Ò¢æ6F6‚‚‚’Óâ·Ò“°¢&WGW&â‚’Óâ°¢7F—fRÒfÇ6S°¢Ó°¢ÒÂ¶W‡Vç6Rç&W÷'D–BÂBæFFUÒ“°¢W6TVffV7B‚‚’Óâ°¢6öç7B62Ò÷F–öç2‚v6÷7D6VçFW'2r“°¢–b‚Bæ6÷7D6VçFW"bb62æÆVæwF‚ÓÓÒ’6WB‚v6÷7D6VçFW"rÂ65³Òæ6öFR“°¢ÒÂ¶Ö7FW'2ÂBæFFUÒ“°¢W6TVffV7B‚‚’Óâ°¢ÆWB7F—fRÒG'VS°¢Æöö·W†çVÆÂ“°¢–b‚G&gE&VG’ÇÂ–FVçF–f–W57WÆ–W"ÇÂ7WÆ–W$6öFRÇÂ7WÆ–W$—46ö×ç’ÇÂBæFFR’°¢Æöö¶–ær†fÇ6R“°¢&WGW&ã°¢Ğ¢6öç7B7V’Ò7WÆ–W$6öFRç&WÆ6R‚õå$òòÂrr“°¢6öç7BFFRÒ7G&–ær†BæFFR“°¢6öç7BÇ”æÖRÒ†æÖS¢7G&–ær’Óâ°¢–b‚7F—fRÇÂæÖRçG&–Ò‚’’&WGW&ã°¢Æöö·W‡¶7V’ÆFFRÆæÖWÒ“°¢B†öÆBÓâ&V6V—D7V’†öÆBæ7V’“òç&WÆ6R‚õå$òòÂrr’ÓÓÒ7V’bböÆBæFFRÓÓÒFFP¢ò²ââæöÆBÂ7WÆ–W#¦æÖWÒ¢öÆB“°¢Ó°¢Æöö¶–ær‡G'VR“°¢6öç7BF–ÖW"Ò6WEF–ÖV÷WB†7–æ2‚’Óâ°¢G'’°¢ÆWBÆö6Ã¢ç’ÂçVÆÂÒçVÆÃ°¢G'’°¢Æö6ÂÒv—B’‚r÷7WÆ–W'2öÆöö·Wòr²æWrU$Å6V&6…&×2‡¶7V“§7WÆ–W$6öFRÆFFWÒ’“°¢Ò6F6‚²ò¢f–ÆVBÆö6ÂÆöö·W×W7B7F–ÆÂG'’F†R&Vv—7G'’â¢òĞ¢–b‚7F—fR’&WGW&ã°¢–b†Æö6Ãòæf÷VæBbb7G&–ær†Æö6Âæ7V’’ÓÓÒ7V’bb7G&–ær†Æö6ÂææÖRÇÂrr’çG&–Ò‚’¢Ç”æÖR…7G&–ær†Æö6ÂææÖR’“°¢VÇ6R°¢6öç7B&Vv—7G'’Òv—B’‚r÷7WÆ–W'2÷fÆ–FFRrÂuõ5BrÇ¶7V“§7WÆ–W$6öFRÆFFWÒ“°¢–b†7F—fRbb&Vv—7G'’çfÆ–BÓÓÒG'VRbb&Vv—7G'’ææÖR¢Ç”æÖR…7G&–ær‡&Vv—7G'’ææÖR’“°¢Ğ¢Ò6F6‚²ò¢Væf–Æ&ÆR&Vv—7G'“¢F†RW6W"Ö’VçFW"fW&–f–VBæÖRÖçVÆÇ’â¢òĞ¢f–æÆÇ’²–b†7F—fR’Æöö¶–ær†fÇ6R“²Ğ¢ÒÂ#S“°¢&WGW&â‚’Óâ¶7F—fSÖfÇ6S²6ÆV%F–ÖV÷WB‡F–ÖW"“·Ó°¢ÒÂ¶BæFFRÂ–FVçF–f–W57WÆ–W"Â7WÆ–W$6öFRÂ7WÆ–W$—46ö×ç’ÂG&gE&VG•Ò“°¢W6TVffV7B‚‚’Óâ°¢6öç7B†æFÆW"Ò†WfVçC¢&Vf÷&UVæÆöDWfVçB’Óâ°¢6öç7B6†ævVBĞ¢ÖöF–f–VBæ7W'&VçBb`¢†W‡Vç6Ræ–@¢ò¥4ôâç7G&–æv–g’†B’ÓÒ¥4ôâç7G&–æv–g’†W‡Vç6RæFF¢¢¥4ôâç7G&–æv–g’‡°¢FF¢BÀ¢F†W2À¢6÷W&6UfW'6–öã¢W‡Vç6Ræö7%fW'6–öâÀ¢Ò’ÓÒÆ7E6fVBæ7W'&VçB“°¢–b†6†ævVBbb6f–æræ7W'&VçB’°¢WfVçBç&WfVçDFVfVÇB‚“°¢WfVçBç&WGW&åfÇVRÒrs°¢Ğ¢Ó°¢v–æF÷ræFDWfVçDÆ—7FVæW"‚v&Vf÷&WVæÆöBrÂ†æFÆW"“°¢&WGW&â‚’Óâv–æF÷rç&VÖ÷fTWfVçDÆ—7FVæW"‚v&Vf÷&WVæÆöBrÂ†æFÆW"“°¢ÒÂ¶BÂF†W5Ò“°¢6öç7BfDFFU&VG’ÒõåÆG³GÒÕÆG³'ÒÕÆG³'ÒBòçFW7B†BæFFRÇÂrr“°¢6öç7B&FW2Ò‡7C¢çVÖ&W"’Óà¢÷F–öç2‚wfBr’æf–ÇFW"‚†Ó¢ç’’ÓâçVÖ&W"„¥4ôâç'6R†Òæ§6öâ’ç&FR’ÓÓÒ7B“°¢6öç7BF…&÷w2Ò'&’æg&öÒ€¢æWr6WCÆçVÖ&W#â…°¢À¢À¢#À¢ââæ÷F–öç2‚wfBr’æÖ‚†Ó¢ç’’ÓâçVÖ&W"„¥4ôâç'6R†Òæ§6öâ’ç&FR’’À¢Ò’À¢’æÖ‚‡7B’Óâ‡°¢âââ‡F†W5·7EÒÇÂ²&6S¢ÂfC¢Ò’À¢7BÀ¢&FT–C¢&FW2‡7B’ç6öÖR‚†Ó¢ç’’ÓâÒæ–BÓÓÒF†W5·7EÓòç&FT–B¢òF†W5·7EÒç&FT–@¢¢&FW2‡7B’æÆVæwF‚ÓÓÒò&FW2‡7B•³Òæ–B¢rrÀ¢Ò’“°¢6öç7B·fE&WG'’ÂfE&WG'•ÒÒW6U7FFRƒ“°¢6öç7B·fD6†V6²ÂfD6†V6µÒÒW6U7FFSÄç’ÂçVÆÃâ†çVÆÂ’À¢·fEVæF–ærÂfEVæF–æuÒÒW6U7FFR†fÇ6R’À¢·fD6†V6´W'&÷"ÂfD6†V6´W'&÷%ÒÒW6U7FFR‚rr“°¢6öç7B¦W&õ&FVBÒF†W5³Óòç¦W&õ&FVBóò‡F†W5³Óòç7FFRÓÓÒ"ÇÂ6ö×&R‡F†W5³Óòæ&6RÇÂsrÂsr’ÓÒ“°¢6öç7B–ç7FçEfBÒ&V6V—EfE&Wf–Wr‡F…&÷w2ÂBæÖ÷VçBÂ¦W&õ&FVB“°¢6öç7BW6VBÒF…&÷w2æf–ÇFW"‡&÷rÓâ&÷rç7BÓÓÒò¦W&õ&FVB ¢–ç7FçEfBæ&6W5·&÷rç7EÒÓÒçVÆÂbb6ö×&R‡&÷rçfBÇÂsrÂsr’ÓÒ“°¢6öç7B&ÆæµF‚ÒF…&÷w2ç6öÖR‡&÷rÓâ&÷rç7BÓÒbb–ç7FçEfBæ&6W5·&÷rç7EÒÓÓÒçVÆÂ“°¢6öç7Bw&÷75&VG’Ò–ç7FçEfBæW‡V7FVBÓÒçVÆÂbb6ö×&R†–ç7FçEfBæW‡V7FVBÂsr’ÓÒ°¢6öç7B7FæF&EfBÒBçfEG&VFÖVçBÇÂBçfEG&VFÖVçBÓÓÒu5DäD$Bs°¢6öç7BÆö6ÅF„W'&÷"ÒfBbb‚fDFFU&VG’ÇÂw&÷75&VG’ÇÂ&ÆæµF‚ÇÂW6VBæÆVæwF‚ÓÓÒÇÂ–ç7FçEfBç¦W&ô–çfÆ–B“°¢òò&–çFVBdBW&6VçFvR—2fÆ–BWf–FVæ6RWfVâ–bf–ææ6R†2æ÷@¢òò6öæf–wW&VBVæ—VRVffV7F—fR66÷VçF–ærÖ–ærà¢6öç7B6åfÆ–FFUfBÒfBbbfDFFU&VG’bbw&÷75&VG’b`¢‚7FæF&EfBÇÂ&ÆæµF‚“°¢6öç7B7V&Ö—GFVEF†W2ÒW6VBæÖ‡&÷rÓâ‡°¢ââç&÷rÂ&FT–C¢&÷rç&FT–BÇÂTäÔTEõdEô”BÀ¢&–çFVE&FS¢&÷rç&FT–BòVæFVf–æVB¢&÷rç7BÀ¢&6S¢srÂfC¢7G&–ær‡&÷rçfBÇÂsr’Â7FFS¢&÷rç7BÓÓÒò"¢2À¢Ò’“°¢6öç7BfÆ–FF–öä¶W’Ò¥4ôâç7G&–æv–g’‡°¢ââæBÂ7WÆ–W%fE&Vv—7FW&VC¢–FVçF–f–W57WÆ–W"ò7WÆ–W%&Vv—7G&F–öâ¢çVÆÂÀ¢6Æ7VÆFUfD&6W3¢G'VRÂF„7W'&Væ7“¢Bæ7W'&Væ7’ÂÖ÷VçC¢7G&–ær†BæÖ÷VçB’À¢F†W3¢BçfEG&VFÖVçBbbBçfEG&VFÖVçBÓÒu5DäD$BròµÒ¢7V&Ö—GFVEF†W2À¢Ò“°¢W6TVffV7B‚‚’Óâ°¢ÆWB7F—fRÒG'VS°¢fD6†V6²†çVÆÂ“°¢fD6†V6´W'&÷"‚rr“°¢–b‚6åfÆ–FFUfB’°¢fEVæF–ær†fÇ6R“°¢&WGW&ã°¢Ğ¢fEVæF–ær‡G'VR“°¢6öç7BF–ÖW"Ò6WEF–ÖV÷WB‚‚’Óâ°¢’‚r÷fB×fÆ–FF–öâr²†f–ææ6Ròrr¢söVçG'“×G'VRr’Âuõ5BrÂ¥4ôâç'6R‡fÆ–FF–öä¶W’’¢çF†Vâ‚‡&W7VÇB’Óâ°¢–b†7F—fR’fD6†V6²‡²ââç&W7VÇBÂ¶W“¢fÆ–FF–öä¶W’Ò“°¢Ò¢æ6F6‚‚†R’Óâ°¢–b†7F—fR’fD6†V6´W'&÷"‚†R2W'&÷"’æÖW76vR“°¢Ò¢æf–æÆÇ’‚‚’Óâ°¢–b†7F—fR’fEVæF–ær†fÇ6R“°¢Ò“°¢ÒÂ#S“°¢&WGW&â‚’Óâ°¢7F—fRÒfÇ6S°¢6ÆV%F–ÖV÷WB‡F–ÖW"“°¢Ó°¢ÒÂ·fÆ–FF–öä¶W’Â6åfÆ–FFUfBÂfE&WG'’Âf–ææ6UÒ“°¢6öç7BfÆ–FF–öä7W'&VçBÒ6åfÆ–FFUfBbbfD6†V6³òæ¶W’ÓÓÒfÆ–FF–öä¶W“°¢6öç7B6Æ7VÆFVEF†W3¢ç•µÒÒfÆ–FF–öä7W'&VçBòfD6†V6³òçF†W2ÇÂµÒ¢µÓ°¢òòWfVâv—F‚æòVffV7F—fRÖ–ærÂ6†÷rF†R&6W2æBw&÷726ö×&—6öâà¢òòæWfW"6VæBF†—2&÷f—6–öæÂ&—F†ÖWF–2–âÆ6Röb6W'fW"fÆ–FF–öâà¢6öç7B&6Tf÷"Ò‡&÷s¢ç’“¢7G&–ærÂçVÆÂÓâfÆ–FF–öä7W'&Vç@¢ò7G&–ær†6Æ7VÆFVEF†W2æf–æB‡F‚ÓâF‚ç&–çFVE&FRÒçVÆÀ¢òçVÖ&W"‡F‚ç&–çFVE&FR’ÓÓÒ&÷rç7B¢F‚ç&FT–BÓÓÒ&÷rç&FT–B“òæ&6Róòsr¢¢–ç7FçEfBæ&6W5·&÷rç7EÒóòçVÆÃ°¢6öç7BF÷FÄf÷"Ò‡&÷s¢ç’“¢7G&–ærÂçVÆÂÓâfÆ–FF–öä7W'&Vç@¢òFB†&6Tf÷"‡&÷r’óòsrÂ&÷rçfBÇÂsr¢¢–ç7FçEfBçF÷FÇ5·&÷rç7EÒóòçVÆÃ°¢6öç7B&V6öç7G'V7FVBÒfÆ–FF–öä7W'&Vç@¢ò7VÒ†6Æ7VÆFVEF†W2æÖ‡&÷rÓâFB‡&÷ræ&6RÇÂsrÂ&÷rçfBÇÂsr’’¢¢–ç7FçEfBç&V6öç7G'V7FVC°¢6öç7BW‡V7FVBÒ–ç7FçEfBæW‡V7FVC°¢6öç7BF–ffW&Væ6RÒ&V6öç7G'V7FVBÓÒçVÆÂbbW‡V7FVBÓÒçVÆÂò7V"‡&V6öç7G'V7FVBÂW‡V7FVB’¢çVÆÃ°¢6öç7BfDF—7Æ”FV6–ÖÇ2ÒfÆ–FF–öä7W'&VçBòfD6†V6³òæ6Æ7VÆF–öãòçöÆ–7“òæW‡öæVçBóò"¢#°¢6öç7BF—7Æ•fDÖöæW’Ò‡fÇVS¢7G&–ærÂçVÆÂ’ÓâfÇVRÓÓÒçVÆÂò~(	Br ¢f÷&ÖDÖöæW’‡fÇVRÇB‚w&òÕ$òrÂvVâÔt"r’ÇfDF—7Æ”FV6–ÖÇ2’²rr²Bæ7W'&Væ7“°¢6öç7B&—F†ÖWF–4W'&÷"ÒF–ffW&Væ6RÓÒçVÆÂbb6ö×&R†F–ffW&Væ6RÂsr’ÓÒ°¢6öç7Bf—6–&ÆUfD—77VW3¢ç•µÒÒ‡fD6†V6³òæ—77VW2ÇÂµÒ’æf–ÇFW"‚‡¢ç’’Óâf–ææ6RÇÂæ6öFRÓÒwfEöÖ–ærr“°¢6öç7BF„W'&÷"Ğ¢fBb`¢‚‚fDFFU&VG’ÇÂ‡7FæF&EfBbbÆö6ÅF„W'&÷"’’ÇÀ¢fEVæF–ærÇÀ¢fÆ–FF–öä7W'&VçBÇÀ¢fD6†V6´W'&÷"ÇÀ¢f—6–&ÆUfD—77VW2ç6öÖR‚‡¢ç’’Óâæ&Æö6¶–ær’“°¢6öç7B7WÆ–W$W'&÷"Ò–FVçF–f–W57WÆ–W"bb‚7WÆ–W$6öFRÇÂ7WÆ–W$—46ö×ç’“°¢òò¶VWF†RVçF—&R&V6V—BVF—F&ÆRæBW‡Æ–âWfW'’&Æö6¶VBf–æÂ7F–öâà¢6öç7BÖ—76–ætf–VÆG3¢¶¶W“¢7G&–æs²Æ&VÃ¢7G&–æwÕµÒÒµÓ°¢6öç7BÖ—76–ærÒ†6öæF—F–öã¢&ööÆVâÂ¶W“¢7G&–ærÂ&ó¢7G&–ærÂVã¢7G&–ær’Óâ°¢–b†6öæF—F–öâ’Ö—76–ætf–VÆG2çW6‚‡¶¶W’ÂÆ&VÃ¢B‡&òÂVâ—Ò“°¢Ó°¢Ö—76–ær‚&W÷'D†VFW%&VG’Âw&W÷'D†VFW"rÂt6ö×ÆWFV¬H2‰–’6ÇfV¬H2FFVÆRvVæW&ÆRÆRFV6öçGVÇV“¢66÷ÂÆLH2Â6VçG'RFR6÷7BârÂt6ö×ÆWFRæB6fRF†R&W÷'B†VFW#¢W'÷6RÂ–ÖVçBÂ6÷7B6VçG&Râr“°¢Ö—76–ær‚W‡Vç6Ræ–Bbb‚W‡Vç6Rç6÷W&6T÷&–v–æÂÇÂW‡Vç6Rç6÷W&6T÷&–v–æÂç66âÓÒt6ÆVâr’ÂvWf–FVæ6RrÀ¢|8ææ6&<H2f÷Föw&f–6RDb×VÂ&öçVÇV’‰–’‰—FVLH266æ&V:ææ–çFRFR6Çf&RârÀ¢uWÆöBF†R&V6V—B†÷Fò÷"DbæBv—Bf÷"66ææ–ær&Vf÷&R6f–ærâr“°¢Ö—76–ær‚Bæ6÷VçG'’Âv6÷VçG'’rÂ|‰¦&gW&æ—¦÷'VÇV’rÂu7WÆ–W"6÷VçG'’r“°¢Ö—76–ær†FöÖW7F–2bb6Æ76–f–6F–öå&VG’Âv†46ö×ç”7V’rÂu&V6—¦V¬H2F<H2&öçVÂ&R5T’×VÂ6ö×æ–V’rÂu7V6–g’v†WF†W"F†R6ö×ç’dB”B—2&–çFVBr“°¢Ö—76–ær‚fDFFU&VG’ÂvFFRrÂt6ö×ÆWFV¬H2FF&öçVÇV’òFö7VÖVçGVÇV’rÂtVçFW"&V6V—BòFö7VÖVçBFFRr“°¢Ö—76–ær‡fDFFU&VG’bbBæFFRâæWrFFR‚’çFô•4õ7G&–ær‚’ç6Æ–6RƒÂ’ÂvFFRrÂtFF&öçVÇV’çRöFRf’:æâf–—F÷"rÂuF†R&V6V—BFFR6ææ÷B&R–âF†RgWGW&Rr“°¢Ö—76–ær‚Bæ7W'&Væ7’ÇÂõå´Õ¥×³7ÒBòçFW7B†Bæ7W'&Væ7’’Âv7W'&Væ7’rÂtÖöæVF&öçVÇV“¢ÆVvR6öGVÂFR2Æ—FW&R†W‚â$ôâ’rÂu&V6V—B7W'&Væ7“¢6†ö÷6R2ÖÆWGFW"6öFR†Rærâ$ôâ’r“°¢Ö—76–ær‚w&÷75&VG’ÂvÖ÷VçBrÂuF÷FÇVÂ&öçVÇV“¢çVÜH7"F–fW&—BFR¦W&òÂ7RVæ7BVçG'R¦V6–ÖÆR†W‚â"ãS’ârÂu&V6V—BF÷FÃ¢æöç¦W&òçVÖ&W"ÂW6–ærFV6–ÖÂö–çB†Rærâ"ãS’âr“°¢Ö—76–ær‚Bæ6FVv÷'’bb‡fDFFU&VG’bb÷F–öç2‚vW‡Vç6UG—W2r’æÆVæwF‚’Âv6FVv÷'’rÂu6VÆV7FV¬H2F—VÂ6†VÇGV–VÆ–’ârÂu6VÆV7BF†RW‡Vç6R6FVv÷'’âr“°¢Ö—76–ær‡fDFFU&VG’bb÷F–öç2‚vW‡Vç6UG—W2r’æÆVæwF‚Âv6FVv÷'’rÀ¢tçRW†—7LH2F—W&’FR6†VÇGV–VÆ’7F—fRÆFFr²BæFFR²râFÖ–æ—7G&F÷'VÂG&V'V–R<H26öæf–wW&W¦RæöÖVæ6ÆF÷'VÂâ8æâ–ç7FÆ&VÆö6ÌH2FRFW7BÂ–æœ‰¶–Æ—¦V¬H2FFVÆRFVÖòârÀ¢tæòW‡Vç6R6FVv÷&–W2&R7F—fRöâr²BæFFR²râ6²F†RFÖ–æ—7G&F÷"Fò6öæf–wW&RF†RÖ7FW"FFâ–âÆö6ÂFW7B–ç7FÆÆF–öâÂ–æ—F–Æ—¦RF†RFVÖòFFâr“°¢Ö—76–ær‚Bæ6FVv÷'’bbfDFFU&VG’bb÷F–öç2‚vW‡Vç6UG—W2r’æÆVæwF‚âbb÷F–öç2‚vW‡Vç6UG—W2r’ç6öÖR‚†Ó¢ç’’ÓâÒæ6öFRÓÓÒBæ6FVv÷'’’Âv6FVv÷'’rÂuF—VÂ6†VÇGV–VÆ–’çRW7FRF—7öæ–&–ÂÆFFFö7VÖVçGVÇV“²ÆVvRVçVÂF–âÆ—7LH2ârÂuF†R6FVv÷'’—2æ÷Bf–Æ&ÆRöâF†RFö7VÖVçBFFS²6†ö÷6RöæRg&öÒF†RÆ—7Bâr“°¢Ö—76–ær‚7G&–ær†BæFW67&—F–öâÇÂrr’çG&–Ò‚’ÇÂ7G&–ær†BæFW67&—F–öâÇÂrr’æÆVæwF‚âÂvFW67&—F–öârÂtFW67&–W&Rò§W7F–f–6&RrÂtFW67&—F–öâò'W6–æW72§W7F–f–6F–öâr“°¢Ö—76–ær‚Bæ6÷7D6VçFW"bb‡fDFFU&VG’bb÷F–öç2‚v6÷7D6VçFW'2r’æÆVæwF‚’Âv6÷7D6VçFW"rÂu6VÆV7FV¬H26VçG'VÂFR6÷7BÂ&öçVÇV’ârÂu6VÆV7BF†R&V6V—B6÷7B6VçG&Râr“°¢Ö—76–ær‡fDFFU&VG’bb÷F–öç2‚v6÷7D6VçFW'2r’æÆVæwF‚Âv6÷7D6VçFW"rÀ¢tçRW†—7LH26VçG&RFR6÷7B7F—fRÆFFr²BæFFR²râFÖ–æ—7G&F÷'VÂG&V'V–R<H26öæf–wW&W¦RæöÖVæ6ÆF÷'VÂâ8æâ–ç7FÆ&VÆö6ÌH2FRFW7BÂ–æœ‰¶–Æ—¦V¬H2FFVÆRFVÖòârÀ¢tæò6÷7B6VçG&W2&R7F—fRöâr²BæFFR²râ6²F†RFÖ–æ—7G&F÷"Fò6öæf–wW&RF†RÖ7FW"FFâ–âÆö6ÂFW7B–ç7FÆÆF–öâÂ–æ—F–Æ—¦RF†RFVÖòFFâr“°¢Ö—76–ær‚Bæ6÷7D6VçFW"bbfDFFU&VG’bb÷F–öç2‚v6÷7D6VçFW'2r’æÆVæwF‚âbb÷F–öç2‚v6÷7D6VçFW'2r’ç6öÖR‚†Ó¢ç’’ÓâÒæ6öFRÓÓÒBæ6÷7D6VçFW"’Âv6÷7D6VçFW"rÂt6VçG'VÂFR6÷7BçRW7FRF—7öæ–&–ÂÆFFFö7VÖVçGVÇV“²ÆVvRVçVÂF–âÆ—7LH2ârÂuF†R6÷7B6VçG&R—2æ÷Bf–Æ&ÆRöâF†RFö7VÖVçBFFS²6†ö÷6RöæRg&öÒF†RÆ—7Bâr“°¢Ö—76–ær‡7FFW2ç&ö¦V7BÓÓÒu$UT•$TBrbbBç&ö¦V7BÂw&ö¦V7BrÂu&ö–V7Bö&Æ–vF÷&—RrÂu&WV—&VB&ö¦V7Br“°¢Ö—76–ær‚&W÷'E–ÖVçBbbBç–ÖVçBÓÓÒt6ö×ç”6&BrbbBæ6&D–BÂv6&D–BrÂt6&GVÂ6ö×æ–V’rÂt6ö×ç’6&Br“°¢–b†–FVçF–f–W57WÆ–W"’°¢Ö—76–ær‚7WÆ–W$6öFRÂv7V’rÂBæ7V’òt5T’gW&æ—¦÷"…$ò²6–g&R6RçVÖ’6–g&R’r¢7WÆ–W$f÷&ÖE&òÀ¢Bæ7V’òu7WÆ–W"F‚”B…$ò²F–v—G2÷"F–v—G2öæÇ’’r¢7WÆ–W$f÷&ÖDVâ“°¢Ö—76–ær‡7WÆ–W$—46ö×ç’Âv7V’rÂt5T’×VÂgW&æ—¦÷'VÇV’W7FR–FVçF–27R6VÂÂ6ö×æ–V’âÆVvR6öGVÂgW&æ—¦÷'VÇV’ârÀ¢uF†R7WÆ–W"F‚”BÖF6†W2÷W"6ö×ç’F‚”BâVçFW"F†R7WÆ–W"”Bâr“°¢Ö—76–ær‚7G&–ær†Bç7WÆ–W"ÇÂrr’çG&–Ò‚’Âw7WÆ–W"rÂtFVçVÖ—&RgW&æ—¦÷"rÂu7WÆ–W"æÖRr“°¢Ö—76–ær…7G&–ær†Bç7WÆ–W"ÇÂrr’æÆVæwF‚â#SbÂw7WÆ–W"rÂtFVçVÖ—&VgW&æ—¦÷'VÇV’FWH<‰–\‰—FR#SbFR6&7FW&RrÂu7WÆ–W"æÖRW†6VVG2#Sb6†&7FW'2r“°¢Ö—76–ær‚7G&–ær†Bæ–çfö–6RÇÂrr’çG&–Ò‚’Âv–çfö–6RrÂtçVÜH7"&öâòFö7VÖVçBrÂu&V6V—BòFö7VÖVçBçVÖ&W"r“°¢Ö—76–ær…7G&–ær†Bæ–çfö–6RÇÂrr’æÆVæwF‚â#‚Âv–çfö–6RrÂtçVÜH7'VÂFö7VÖVçGVÇV’FWH<‰–\‰—FR#‚FR6&7FW&RrÂtFö7VÖVçBçVÖ&W"W†6VVG2#‚6†&7FW'2r“° ¢Ğ¢–b‡fB’°¢Ö—76–ær‚7FæF&EfBbb7G&–ær†BçfDW‡ÆæF–öâÇÂrr’çG&–Ò‚’ÂwfDW‡ÆæF–öârÂt§W7F–f–6&RG&FÖVçBEdrÂudBG&VFÖVçBW‡ÆæF–öâr“°¢–b‚f–ææ6Rbb7FæF&EfB’°¢f÷"†6öç7B&÷röbF…&÷w2æf–ÇFW"‡&÷rÓâ&÷rç7BÓÒbb–ç7FçEfBæ&6W5·&÷rç7EÒÓÓÒçVÆÂ’¢Ö—76–ær‡G'VRÂwFƒ¢r²&÷rç7BÂuEdr²&÷rç7B²rS¢–çG&öGR7VÖEdF—H7&—LH26RF<H2çRW†—7LH26V7LH26÷LH2ârÂudBr²&÷rç7B²rS¢VçFW"F†R&–çFVBdBÖ÷VçB÷"–bF†—2&FR—2'6VçBâr“°¢Ö—76–ær‚&ÆæµF‚bbW6VBæÆVæwF‚ÓÓÒÂwFƒ£#rÀ¢tçRW7FR–çG&öGW<H2æ–6–ò7VÜH2Edâ6ö×ÆWFV¬H2Ed×VÂF—H7&—B6RÖ&6†V¬H2÷¦œ‰¶––ÆR&VÆRÆRârÂtæòdBÖ÷VçBVçFW&VBâVçFW"&–çFVBdB÷"Ö&²7GVÂ¦W&ò×&FVB—FV×2âr“°¢Ö—76–ær†–ç7FçEfBç¦W&ô–çfÆ–BÂvÖ÷VçBrÀ¢uF÷FÇVÂW7FRÖ’Ö–2FV<:'B&¦VÆR‰–’Ed×VÂ–çG&öGW6RâfW&–f–<H2F÷FÇVÂ‰–’Ed×VÂârÂtw&÷72—26ÖÆÆW"F†âF†RVçFW&VB&6W2æBdBâ6†V6²F÷FÂæBdBâr“°¢Ğ¢–b‚f–ææ6RbbfÆ–FF–öä7W'&VçB’°¢f÷"†6öç7B—77VRöbf—6–&ÆUfD—77VW2æf–ÇFW"‡Óâæ&Æö6¶–ær’’°¢6öç7B¶W’Ò7FæF&EfBòwfDW‡ÆæF–öâr ¢—77VRæ6öFRÓÓÒwfEö7W'&Væ7’ròv7W'&Væ7’r ¢—77VRæ6öFRÓÓÒwfE÷F÷FÂròvÖ÷VçBr¢wFƒ£#s°¢Ö—76–ær‡G'VRÂ¶W’Â—77VRç&òÂ—77VRæVâ“°¢Ğ¢Ğ¢Ö—76–ær‚f–ææ6RbbfD6†V6´W'&÷"Â7FæF&EfBòwFƒ£#r¢wfDW‡ÆæF–öârÀ¢ufW&–f–6&VEdçR&W\‰–—C¢r²fD6†V6´W'&÷"ÂudBfÆ–FF–öâf–ÆVC¢r²fD6†V6´W'&÷"“°¢Ğ¢Ö—76–ær‚f–ææ6U&V6öå&VG’Âvf–ææ6U&V6öârÂtÖ÷F—gVÂ6÷&V<‰¶–V’f–ææ6RŒ:æâçFWB’rÂtf–ææ6R6÷'&V7F–öâ&V6öâ†–â†VFW"’r“°¢Ö—76–ær‚&V6V—Dg‚bbõâÓõÆB²ƒó¥ÂåÆB²“òBòçFW7B†f–ææ6Tg…fÇVRçG&–Ò‚’’À¢vf–ææ6Tg‚rÂt7W'7VÂ6R7VÖf–æÌH2$ôârÂtW†6†ævR&FR÷"f–æÂ$ôâÖ÷VçBr“°¢Ö—76–ær‚f–ææ6RbbW‡Vç6Ræö7$6æF–FFRbbö7%fW&–f–VBÂvö7%fW&–f–VBrÂufW&–f–6&VFö7VÖVçGVÇV’÷&–v–æÂrÂt÷&–v–æÂFö7VÖVçBfW&–f–6F–öâr“°¢Ö—76–ær‚f–ææ6RbbBæ66÷VçF–ærbb7G&–ær†Bæ66÷VçF–æsòæÖ–ä66÷VçBÇÂrr’çG&–Ò‚’Âv66÷VçF–æs¦Ö–ä66÷VçBrÂt6öçBtÂrÂttÂ66÷VçBr“°¢Ö—76–ær‚f–ææ6RbbBæ66÷VçF–ærbb7G&–ær†Bæ66÷VçF–æsòæÆö6Ä66÷VçBÇÂrr’çG&–Ò‚’Âv66÷VçF–æs¦Æö6Ä66÷VçBrÂt6öçBÆö6ÂrÂtÆö6Â66÷VçBr“°¢6öç7Bv—F–æs¢7G&–æuµÒÒµÓ°¢–b‡7V&Ö—GF–ærÇÂ'W7’’v—F–ærçW6‚‡B‚u6Çf&Vò7GVÆ—¦&VFV6öçGVÇV’W7FR:æâ7W'2ârÂu6f–æròWFF–ærF†R&W÷'Bâr’“°¢–b†ö7%6VÆV7F–ær’v—F–ærçW6‚‡B‚u6RÆ–<H26VÆV<‰¶–ô5"â<:&×W&–ÆR,H6Ü:&âVF—F&–ÆRârÂtÇ––ærF†Rô5"6VÆV7F–öââf–VÆG2&VÖ–âVF—F&ÆRâr’“°¢–b‚G&gE&VG’’v—F–ærçW6‚‡B‚u6R:ææ6&<H26–÷&æ6ÇfLH2ârÂtÆöF–ærF†R6fVBG&gBâr’“° ¢–b‚f–ææ6RbbfBbb6åfÆ–FFUfBbbfÆ–FF–öä7W'&VçBbbfD6†V6´W'&÷"¢v—F–ærçW6‚‡B‚u6RfW&–f–<H27VÖVÆR‰–’Ed×VÂFö7VÖVçGVÇV’ârÂt6†V6¶–ærFö7VÖVçBÖ÷VçG2æBdBâr’“°¢6öç7Bf–æÄ&Æö6¶VBÒ‡7V&Ö—GF–ærÇÂ'W7’ÇÂö7%6VÆV7F–ærÇÂG&gE&VG’ÇÂ6Æ76–f–6F–öå&VG’ÇÂf–ææ6U&V6öå&VG’ÇÀ¢‚f–ææ6RbbF„W'&÷"’ÇÂ7WÆ–W$W'&÷"ÇÂÖ—76–ætf–VÆG2æÆVæwF‚“°¢òò&VæFW"F†R7VÖÖ'’öæÇ’gFW"f–ÆVBf–æÂ6fRâfö7W2—BgFW ¢òò&V7B6öÖÖ—G2F†RWFFRÂæ÷Bv†–ÆRF†RæVÂ—27F–ÆÂ†–FFVâà¢6öç7B6†÷u6fTfVVF&6²Ò†G&gDW'&÷"ÇÂæF—fTW'&÷"ÇÂ‡6fTGFV×FVBbb7V&Ö—GF–ærbbf–æÄ&Æö6¶VB’“°¢6öç7B6†÷t&Æö6¶VE&V6öâÒ‚’Óâ&Æö6¶VDfö7W2†âÓââ²“°¢W6TVffV7B‚‚’Óâ°¢–b‚&Æö6¶VDfö7W2’&WGW&ã°¢æW‡E7FW&Vbæ7W'&VçCòç67&öÆÄ–çFõf–Wr‡¶&Æö6³¢væV&W7BwÒ“°¢æW‡E7FW&Vbæ7W'&VçCòæfö7W2‡·&WfVçE67&öÆÃ§G'VWÒ“°¢ÒÂ¶&Æö6¶VDfö7W5Ò“°¢6öç7BWFFUF‚Ò‡7C¢çVÖ&W"Â¶W“¢7G&–ærÂfÇVS¢ç’’Óà¢F†W2‚†öÆC¢ç’’Óâ‡²ââæöÆBÂ·7EÓ¢²ââæöÆE·7EÒÂ¶¶W•Ó¢fÇVRÒÒ’“°¢òò7VvvW7F–öç2&Ræf–vF–öâ–G2öæÇ’âF†R÷&–v–æÂFö7VÖVçB&VÖ–ç2F†R6÷W&6RöbG'WF‚à¢6öç7Bö7%6†÷'F7WG2Ò…²vFFRrÂv–çfö–6RrÂv7V’rÂv7W'&Væ7’rÂvÖ÷VçBuÒ26öç7B¢æf–ÇFW"‚†¶W’’Óâ–FVçF–f–W57WÆ–W"ÇÂ²v–çfö–6RrÂw7WÆ–W"rÂv7V’uÒæ–æ6ÇVFW2†¶W’’¢æÖ‚†¶W’’Óâ‡²¶W’ÂfÇVS¢W‡Vç6Ræö7$6æF–FFSòæf–VÆG3òå¶¶W•ÓòçfÇVRÒ’¢æf–ÇFW"‚†f–VÆB’Óâf–VÆBçfÇVRÒçVÆÂbb7G&–ær†f–VÆBçfÇVR’çG&–Ò‚’æÆVæwF‚â“°¢6öç7Bö7%F…6†÷'F7WG2Ğ¢fBbb‚BçfEG&VFÖVçBÇÂBçfEG&VFÖVçBÓÓÒu5DäD$Br¢ò†W‡Vç6Ræö7$6æF–FFSòçF†W2ÇÂµÒ’æf–ÇFW"‚‡Fƒ¢ç’’Óà¢F…&÷w2ç6öÖR‚‡&÷r’Óâ&÷rç7BÓÓÒçVÖ&W"‡F‚ç&FR’’À¢¢¢µÓ°¢6öç7Bfö7W4ö7$f–VÆBÒ†¶W“¢7G&–ær’Óâ°¢–b†¶W’ÓÓÒw&W÷'D†VFW"r’²öäVF—E&W÷'DFWF–Ç3òâ‚“²&WGW&ã²Ğ¢6öç7Bf–VÆBÒ¶W’ÓÓÒvWf–FVæ6RròFö7VÖVçBçVW'•6VÆV7F÷#Ä…DÔÄVÆVÖVçCâ‚ræ6GW&R×æVÂæ6GW&RÖ†VF–ær'WGFöâr’ ¢¶W’ÓÓÒvf–ææ6U&V6öâròFö7VÖVçBçVW'•6VÆV7F÷#Ä…DÔÄVÆVÖVçCâ‚u¶FFÖf–ææ6R×&V6öåÒr’ ¢F–Æöu&Vbæ7W'&VçCòçVW'•6VÆV7F÷#Ä…DÔÄVÆVÖVçCâ†¶FFÖö7"Öf–VÆCÒ"G¶¶W—Ò%Ö“°¢f–VÆCòç67&öÆÄ–çFõf–Wr‡²&Æö6³¢v6VçFW"rÒ“°¢f–VÆCòæfö7W2‚“°¢Ó° ¢6öç7B6†÷u&V6V—E6÷W&6SÒ‡FW‡C¦&ööÆVâ“ÓæfÇW6…7–æ2‚‚“Óçµ6÷W&6T÷Vâ‡FW‡B“µ6÷W&6TW‡æFVB‡G'VR“·Ò“°¢6öç7B÷Vå6÷W&6TG&vW"Ò‚’Óâ6†÷u&V6V—E6÷W&6R‡G'VR“°¢6öç7B&Wf–Wtö7$f–VÆCÒ†¶W“§7G&–ær“Óç°¢–b†W‡Vç6RæÖçVÄ6÷VçE6Æ÷B—&WGW&ã°¢6öç7Bf–VÆCÖ¶W’ç7F'G5v—F‚‚wF…fC¢r¢òW‡Vç6Ræö7$6æF–FFSòæf–VÆG3òå¶¶W•ÒÇÂW‡Vç6Ræö7$6æF–FFSòçF†W3òæf–æB‚‡Fƒ¤ç’“ÓäçVÖ&W"‡F‚ç&FR“ÓÓÔçVÖ&W"†¶W’ç6Æ–6Rƒr’’¢¢W‡Vç6Ræö7$6æF–FFSòæf–VÆG3òå¶¶W•Ó°¢–b‚f–VÆB—&WGW&ã°¢–b†f–VÆBçvR”e†f–VÆBçvR“°¢e2†f–VÆBæ&÷ƒ÷·vS¦f–VÆBçvRÂââæf–VÆBæ&÷‡Ó¦çVÆÂ“´eB†ãÓæâ³“°¢Ó°¢6öç7B÷VåFW‡Df–VÆBÒ†¶W“¢7G&–ær’Óâ°¢÷Vå6÷W&6TG&vW"‚“°¢6öç7BF&vWBÒö7$f–VÆG2æ–æ6ÇVFW2†¶W’’ò¶W’¢ö7$f–VÆG5³Ó°¢66äf–VÆB‡F&vWB“°¢66å&WVW7B†âÓââ²“°¢6öç7B–6¶W"ÒF–Æöu&Vbæ7W'&VçCòçVW'•6VÆV7F÷#Ä…DÔÄVÆVÖVçCâ‚r7&V6V—BÖö7"×FW‡Br“°¢–b‡v–æF÷ræÖF6„ÖVF–‚r†Ö‚×v–GFƒ£“ƒ‚’r’æÖF6†W2’–6¶W#òç67&öÆÄ–çFõf–Wr‡¶&Æö6³¢w7F'BwÒ“°¢–6¶W#òçVW'•6VÆV7F÷#Ä…DÔÄVÆVÖVçCâ‚vƒ2r“òæfö7W2‡·&WfVçE67&öÆÃ¢G'VWÒ“°¢Ó°¢6öç7Bfö7W4æW‡Df–VÆBÒ†¶W“¢7G&–ær’Óâ°¢66äf–VÆB†¶W’“°¢66å&WVW7B†âÓââ²“°¢6öç7B'WGFöâÒf÷&Õ&Vbæ7W'&VçCòçVW'•6VÆV7F÷#Ä…DÔÄVÆVÖVçCâ‚u¶FFÖö7"×F&vWCÒ"r²¶W’²r%Òr“°¢'WGFöãòç67&öÆÄ–çFõf–Wr‡¶&Æö6³¢v6VçFW"wÒ“°¢'WGFöãòæfö7W2‡·&WfVçE67&öÆÃ¢G'VWÒ“°¢Ó°¢6öç7B—4ÖVBÒ†¶W“¢7G&–ær’Óâ°¢–b†ÖçVÄ÷fW'&–FW2æ–æ6ÇVFW2†¶W’’’&WGW&âfÇ6S°¢6öç7B6÷W&6RÒW‡Vç6Ræö7$6æF–FFSòæf–VÆG3òå¶¶W•Ó°¢6öç7BfÇVRÒÖVEfÇVW5¶¶W•Òóğ¢…²t‡VÖåFW‡E6VÆV7FVBrÂt‡VÖåFW‡D6÷'&V7FVBuÒæ–æ6ÇVFW2‡6÷W&6Sòç6÷W&6R’ò6÷W&6SòçfÇVR¢VæFVf–æVB“°¢6öç7B7GVÂÒ¶W’ç7F'G5v—F‚‚wF…fC¢r’òF†W5´çVÖ&W"†¶W’ç6Æ–6Rƒr’•ÓòçfB¢E¶¶W•Ó°¢–b‡fÇVRÓÒçVÆÂÇÂ7GVÂÓÒçVÆÂÇÂ7G&–ær†7GVÂ’ÓÓÒrr’&WGW&âfÇ6S°¢–b†¶W’ÓÓÒvÖ÷VçBrÇÂ¶W’ç7F'G5v—F‚‚wF…fC¢r’’°¢G'’²&WGW&â6ö×&R†7GVÂÂfÇVR’ÓÓÒ²Ò6F6‚²&WGW&âfÇ6S²Ğ¢Ğ¢&WGW&â7G&–ær†7GVÂ’çG&–Ò‚’ÓÓÒ7G&–ær‡fÇVR’çG&–Ò‚“°¢Ó°¢6öç7B66ä7F–öâÒ†¶W“¢7G&–ær’Óà¢ö7%v÷&·76U&VG’bbö7$f–VÆG2æ–æ6ÇVFW2†¶W’’ò€¢Ãà¢Æ'WGFöâG—SÒ&'WGFöâ"6Æ74æÖS×²vö7"×66âÖ7F–öâr²†—4ÖVB†¶W’’òrö7"Ö76ö6–FVBr¢rr—Ğ¢FFÖö7"×F&vWC×¶¶W—Ò&–×&W76VC×¶7F—fU66äf–VÆBÓÓÒ¶W—ÒF—6&ÆVC×¶'W7’ÇÂG&gE&VG—Ğ¢&–ÖÆ&VÃ×·B‚tÆVvRF–âFW‡GVÂô5#¢rÂt6†ö÷6Rg&öÒô5"FW‡C¢r’²ö7$f–VÆDÆ&VÂ†¶W’ÂB—Ğ¢öä6Æ–6³×²‚’Óâ÷VåFW‡Df–VÆB†¶W’—Óà¢¶—4ÖVB†¶W’’òB‚t6ö6–BrÂtÖVBr’²r+rô5"r¢V”Æ&VÂ‚w&V6V—E&Wf–WrrÂw6÷W&6RrÇB—ÓÂö'WGFöãà¢Å&V6V—Dö7%6Æ÷Bf–VÆC×¶¶W—Ò&Vv—7FW#×·&Vv—7FW%&÷÷6Å6Æ÷GÒóà¢Âóà¢’¢çVÆÃ°¢6öç7BG&6¶VDf–VÆG2Ò–FVçF–f–W57WÆ–W ¢ò²vFFRrÂv–çfö–6RrÂv7V’rÂv7W'&Væ7’rÂvÖ÷VçBuĞ¢¢²vFFRrÂv7W'&Væ7’rÂvÖ÷VçBuÓ°¢6öç7BæVVG4GFVçF–öâÒW‡Vç6Ræö7$6æF–FFP¢òGFVçF–öäf–VÆG2†BÂW‡Vç6Ræö7$6æF–FFRæf–VÆG2ÇÂ·ÒÂÖçVÄf–VÆG2Âö7%fW&–f–VBÂG&6¶VDf–VÆG2¢¢µÓ°¢6öç7B7FGW47F–öâÒ†¶W“¢7G&–ær’Óâ°¢òòÖVBf–VÆG2Ç&VG’†fRF†V—"Æ—fR7FGW2–âF†Rf–VÆBÖf—'7BÆ—7C°¢òòfö–B6V6öæB†æB÷FVçF–ÆÇ’6öçG&F–7F÷'’’&÷fVææ6R&FvRà¢–b‚ö7%FööÇ2ÇÂ¶W’ÓÓÒvFW67&—F–öâr’&WGW&âçVÆÃ°¢–b†6äÖFW‡Bbbö7$f–VÆG2æ–æ6ÇVFW2†¶W’’’&WGW&â66ä7F–öâ†¶W’“°¢–b‚W‡Vç6Ræö7$6æF–FFR’&WGW&âçVÆÃ°¢–b†¶W’ÓÓÒw&ö¦V7BrbbBç&ö¦V7B’&WGW&âçVÆÃ°¢6öç7B7FFRÒf–VÆE&÷fVææ6R‡°¢fÇVS¢E¶¶W•ÒÂ6÷W&6S¢W‡Vç6Ræö7$6æF–FFSòæf–VÆG3òå¶¶W•ÒÇÂçVÆÂÀ¢6†ævVC¢ÖçVÄf–VÆG2æ–æ6ÇVFW2†¶W’’ÂfW&–f–VC¢ö7%fW&–f–VBÀ¢6Æ7VÆFVC¢¶W’ÓÓÒv6÷7D6VçFW"rÇÂ¶W’ÓÓÒw&ö¦V7BrÀ¢Ò“°¢6öç7BæÖW3¢&V6÷&CÇ7G&–ærÂ·7G&–ærÂ7G&–æuÓâÒ°¢Vç&VC¢²tFRfW&–f–6BrÂu&Wf–WruÒÀ¢ö7#¢²u&÷W2ô5"rÂtô5"&÷÷6ÂuÒÀ¢6Æ7VÆFVC¢²t6Æ7VÆBrÂt6Æ7VÆFVBuÒÀ¢ÖçVÃ¢²tÖçVÂrÂtÖçVÂuÒÀ¢fW&–f–VC¢²ufW&–f–6BrÂufW&–f–VBuÒÀ¢Ó°¢&WGW&â€¢Ãà¢Ç7â6Æ74æÖS×²w6ÖÆÂ&V6V—B×&÷fVææ6R7FGW2Òr²7FFWĞ¢&–ÖÆ&VÃ×·B‚u7F&V<:&×VÇV’rÂtf–VÆB7FGW2r’²s¢r²B‚ââææÖW5·7FFUÒ—Óà¢·B‚ââææÖW5·7FFUÒ—Ğ¢Â÷7ãà¢·66ä7F–öâ†¶W’—Ğ¢Âóà¢“°¢Ó°¢6öç7BvWE6VÆV7F–öä6öçFW‡BÒ‚’Óâ‡²ââæÖçVÄVF—G2æ7W'&VçBÅõö&F6„VF—DWö6ƒ¦&F6„VF—DWö6‚æ7W'&VçGÒ“°¢6öç7BÇ•FW‡BÒ7–æ2†f–VÆC¢7G&–ærÂfÇVS¢7G&–ærÂ6öçFW‡C¢&V6÷&CÇ7G&–ærÂçVÖ&W#â’Óâ°¢òòW6W"Ö’¶VWG—–ær÷"6VÆV7F–ærv†–ÆRô5"&WVW7G2&R6W&–Æ—¦VBà¢òòæWfW"÷fW'w&—FRæWvW"ÖçVÂVçG'’v†Vâ&W7öç6R'&—fW2ÆFRà¢6öç7B6†ævVBÒ†¶W“¢7G&–ær’Óâ†ÖçVÄVF—G2æ7W'&VçE¶¶W•ÒÇÂ’ÓÒ†6öçFW‡E¶¶W•ÒÇÂ“°¢–b†f–VÆBÓÓÒw7WÆ–W"rÇÂ6†ævVB†f–VÆB’ÇÂ†f–VÆBÓÓÒv†46ö×ç”7V’rbb6†ævVB‚v6÷VçG'’r’’’°¢v—Böå6÷W&6U6VÆV7FVCòâ‚“°¢&WGW&âfÇ6S°¢Ğ¢ÖöF–f–VBæ7W'&VçBÒG'VS°¢ö7%fW&–f–VB†fÇ6R“°¢ÖVEfÇVW2†öÆBÓâ‡²ââæöÆBÂ¶f–VÆEÓ¢fÇVWÒ’“°¢ÖçVÄ÷fW'&–FW2†öÆBÓâöÆBæf–ÇFW"†¶W’Óâ¶W’ÓÒf–VÆB’“°¢–b†f–VÆBÓÓÒv†46ö×ç”7V’r’°¢òòF†R6W'fW"fÆ–FFVBF†R6VÆV7FVB&÷rv–ç7B6öæf–wW&VB6ö×ç’5T’à¢òò'6Væ6R—2âW‡Æ–6—BÖçVÂFV6—6–öâÂæWfW"–æfW'&VBg&öÒô5"f–ÇW&Rà¢–b‡fÇVRÓÓÒwG'VRr’6†ævT6Æ76–f–6F–öâ‚u$òrÂG'VR“°¢ÒVÇ6R–b†f–VÆBç7F'G5v—F‚‚wF…fC¢r’’°¢WFFUF‚„çVÖ&W"†f–VÆBç7Æ—B‚s¢r•³Ò’ÂwfBrÂfÇVR“°¢ÒVÇ6R°¢B†öÆBÓâ°¢–b†f–VÆBÓÓÒv7W'&Væ7’r’&WGW&â²ââæöÆBÂ7W'&Væ7“¢fÇVRÂF„7W'&Væ7“¢fÇVRÓ°¢–b†f–VÆBÓÓÒvFFRr’&WGW&âöÆBæFFRÓÓÒfÇVRòöÆB¢²ââæöÆBÂFFS¢fÇVRÂ7WÆ–W$6öæf—&ÖVC¢fÇ6RÓ°¢òòÇ’F†R6ÖR7WÆ–W"Ö6öæf—&ÖF–öâ&W6WB2VF—F–ærF†R5T’ÖçVÆÇ’à¢–b†f–VÆBÓÓÒv7V’rbb7G&–ær†öÆBæ7V’ÇÂrr’ÓÒfÇVR¢&WGW&â²ââæöÆBÂ7V“¢fÇVRÀ¢7WÆ–W#¢&V6V—D7V’†öÆBæ7V’“òç&WÆ6R‚õå$òòÂrr’ÓÓÒ&V6V—D7V’‡fÇVR“òç&WÆ6R‚õå$òòÂrr’òöÆBç7WÆ–W"¢rrÀ¢7WÆ–W$6öæf—&ÖVC¢fÇ6RÓ°¢&WGW&â²ââæöÆBÂ¶f–VÆEÓ¢fÇVRÓ°¢Ò“°¢ÖçVÄf–VÆG2†öÆBÓâöÆBæ–æ6ÇVFW2†f–VÆB’òöÆB¢²ââæöÆBÂf–VÆEÒ“°¢Ğ¢v—Böå6÷W&6U6VÆV7FVCòâ‚“°¢&WGW&âG'VS°¢Ó°¢6öç7B6ö×ç”6öæf—&ÖF–öâÒ€£Äf–VÆ@¢æÖS×·B€¢t&öçVÂ&R:æç67&—25T’×VÂ6ö×æ–V“òrÀ¢tFöW2F†R&V6V—B6†÷rF†R6ö×ç’dB”CòrÀ¢—Ğ¢æ÷FS×¶6ö×ç”7V¢òB‚t5T’6ö×æ–S¢rÂt6ö×ç’dB”C¢r’²6ö×ç”7V¢¢B‚t5T’×VÂ6ö×æ–V’ÂçRÂgW&æ—¦÷'VÇV’ârÂt6ö×ç’dB”BÂæ÷B7WÆ–W"dB”Bâr—Ğ¢7F–öã×·66ä7F–öâ‚v†46ö×ç”7V’r—Ğ¢à¢ÄæF—fU6VÆV7BFFÖö7"Öf–VÆCÒ&†46ö×ç”7V’"&–Ö–çfÆ–C×·6fTGFV×FVBbbÖ—76–ætf–VÆG2ç6öÖR†—FVÒÓâ—FVÒæ¶W’ÓÓÒv†46ö×ç”7V’r—Òf÷&Ó×·&V6V—Df÷&Ô–GÒF—6&ÆVC×¶'W7—Ğ¢&WV—&V@¢fÇVS×·G—VöbBæ†46ö×ç”7V’ÓÒv&ööÆVâròrr¢Bæ†46ö×ç”7V’òw–W2r¢væòwĞ¢öä6†ævS×²†R’Óâ6†ævT6Æ76–f–6F–öâ‚u$òrÂRçF&vWBçfÇVRÓÓÒrròçVÆÂ¢RçF&vWBçfÇVRÓÓÒw–W2r—Ğ¢à¢Æ÷F–öâfÇVSÒ"#ç·B‚u6VÆV7FV¬H2F6RçRrÂu6VÆV7B–W2÷"æòr—ÓÂö÷F–öãà¢Æ÷F–öâfÇVSÒ'–W2#à¢·B‚tFÂ5T’×VÂ6ö×æ–V’&RR&öârÂu–W2Â6ö×ç’dB”B—2&–çFVBr—Ğ¢Âö÷F–öãà¢Æ÷F–öâfÇVSÒ&æò#à¢·B€¢tçRÂ5T’×VÂ6ö×æ–V’çR&RR&öârÀ¢tæòÂ6ö×ç’dB”B—2æ÷B&–çFVBrÀ¢—Ğ¢Âö÷F–öãà¢ÂôæF—fU6VÆV7Cà¢Âôf–VÆCà¢“°¢6öç7B&V6V—D–FVçF—G’Ò€¢ÆF—b6Æ74æÖSÒ&f÷&ÒÖw&–B&V6V—BÖ–FVçF—G’Öw&–B#à¢Äf–VÆBæÖS×·B‚uF—Fö7VÖVçBrÂtFö7VÖVçBG—Rr—Óà¢ÄæF—fU6VÆV7Bf÷&Ó×·&V6V—Df÷&Ô–GÒF—6&ÆVC×¶'W7—Ğ¢fÇVS×°¢²t–çfö–6Uv—F„7V’rÂt–çfö–6Uv—F†÷WD7V’uÒæ–æ6ÇVFW2†BæFö7VÖVçEG—R¢òt–çfö–6Rp¢¢BæFö7VÖVçEG—P¢Ğ¢öä6†ævS×²†R’Óâ²ÖöF–f–VBæ7W'&VçBÒG'VS²ö7%fW&–f–VB†fÇ6R“²6WB‚vFö7VÖVçEG—RrÂRçF&vWBçfÇVRÓÓÒt–çfö–6Rròt–çfö–6Uv—F„7V’r¢RçF&vWBçfÇVR“²×Ğ¢à¢Æ÷F–öâfÇVSÒ%&V6V—B#ç·B‚t&öâf—66ÂrÂu&V6V—Br—ÓÂö÷F–öãà¢Æ÷F–öâfÇVSÒ$–çfö–6R#ç·B‚tf7GW,H2rÂt–çfö–6Rr—ÓÂö÷F–öãà¢¶÷F–öç2‚vFö7VÖVçEG—W2r¢æf–ÇFW"€¢†Ó¢ç’’Óà¢²u&V6V—BrÂt–çfö–6RrÂt–çfö–6Uv—F„7V’rÂt–çfö–6Uv—F†÷WD7V’uÒæ–æ6ÇVFW2€¢Òæ6öFRÀ¢’À¢¢æÖ‚†Ó¢ç’’Óâ€¢Æ÷F–öâ¶W“×¶Òæ–GÒfÇVS×¶Òæ6öFWÓà¢¶Æ&VÂ†Ò—Ğ¢Âö÷F–öãà¢’—Ğ¢ÂôæF—fU6VÆV7Cà¢Âôf–VÆCà¢Äf–VÆBæÖS×·B‚tgW&æ—¦÷'VÂW7FRF–â&öÜ:&æ–òrÂt—2F†R7WÆ–W"g&öÒ&öÖæ–òr—Óà¢ÄæF—fU6VÆV7BFFÖö7"Öf–VÆCÒ&6÷VçG'’"&–Ö–çfÆ–C×·6fTGFV×FVBbbÖ—76–ætf–VÆG2ç6öÖR†—FVÒÓâ—FVÒæ¶W’ÓÓÒv6÷VçG'’r—Òf÷&Ó×·&V6V—Df÷&Ô–GÒF—6&ÆVC×¶'W7—Ğ¢&WV—&V@¢fÇVS×²Bæ6÷VçG'’òrr¢FöÖW7F–2òw–W2r¢væòwĞ¢öä6†ævS×²†R’Óâ°¢6öç7B6÷VçG'’ÒRçF&vWBçfÇVRÓÓÒw–W2ròu$òr¢RçF&vWBçfÇVRÓÓÒvæòròu¥¢r¢rs°¢6†ævT6Æ76–f–6F–öâ†6÷VçG'’Â6÷VçG'’ÓÓÒu$òrò†Bæ6÷VçG'’ÓÓÒu$òròBæ†46ö×ç”7V’¢çVÆÂ’¢6÷VçG'’òfÇ6R¢çVÆÂ“°¢×Ğ¢à¢Æ÷F–öâfÇVSÒ"#à¢·B‚u6VÆV7FV¬H2‰¶&gW&æ—¦÷'VÇV’rÂu6VÆV7B7WÆ–W"6÷VçG'’r—Ğ¢Âö÷F–öãà¢Æ÷F–öâfÇVSÒ'–W2#ç·B‚tFÂF–â&öÜ:&æ–rÂu–W2Â&öÖæ–r—ÓÂö÷F–öãà¢Æ÷F–öâfÇVSÒ&æò#ç·B‚tçRÂF–â7G,H6–ìH7FFRrÂtæòÂ÷WG6–FR&öÖæ–r—ÓÂö÷F–öãà¢ÂôæF—fU6VÆV7Cà¢Âôf–VÆCà¢²Bæ6÷VçG'’b`¢FöÖW7F–2b`¢÷F–öç2‚v6÷VçG&–W2r’ç6öÖR‚†Ó¢ç’’ÓâÒæ6öFRÓÒu$òr’bb€¢Äf–VÆBæÖS×·B‚|‰¦&gW&æ—¦÷'VÇV’†÷‰¶–öæÂ’rÂu7WÆ–W"6÷VçG'’†÷F–öæÂ’r—Óà¢ÄæF—fU6VÆV7BFFÖö7"Öf–VÆCÒ&6÷VçG'’"&–Ö–çfÆ–C×·6fTGFV×FVBbbÖ—76–ætf–VÆG2ç6öÖR†—FVÒÓâ—FVÒæ¶W’ÓÓÒv6÷VçG'’r—Òf÷&Ó×·&V6V—Df÷&Ô–GÒF—6&ÆVC×¶'W7—ÒfÇVS×¶Bæ6÷VçG'—Òöä6†ævS×²†R’Óâ6†ævT6Æ76–f–6F–öâ†RçF&vWBçfÇVRÂfÇ6R—Óà¢Æ÷F–öâfÇVSÒ%¥¢#ç·B‚|‰¦,H2æW7V6–f–6LH2rÂuVç7V6–f–VB6÷VçG'’r—ÓÂö÷F–öãà¢¶÷F–öç2‚v6÷VçG&–W2r¢æf–ÇFW"‚†Ó¢ç’’ÓâÒæ6öFRÓÒu$òrbbÒæ6öFRÓÒu¥¢r¢æÖ‚†Ó¢ç’’Óâ€¢Æ÷F–öâ¶W“×¶Òæ–GÒfÇVS×¶Òæ6öFWÓà¢wã[h‘éì¶»§q«^uQ•áĞ€üĞ ½µÁ±•Ñ…É”‘¥¸Ñ•áĞ=Hœ°€¥±°™É½´=HÑ•áĞœ¤€èÕ¹‘•™¥¹•‘ôø(€€€€€€€€€€ñI••¥ÁÑM½ÕÉ•A…¹•°(€€€€€€€€€€€…¹5…ÁQ•áĞõí…¹5…ÁQ•áÑô½É¥¥¹…°õí½É¥¥¹…±ô•áÁ•¹Í”õí•áÁ•¹Í•ôÍ½ÕÉ•áÁ…¹‘•õíÍ½ÕÉ•áÁ…¹‘•‘ô(€€€€€€€€€€€M½ÕÉ•áÁ…¹‘•õíM½ÕÉ•áÁ…¹‘•‘ôÍ½ÕÉ•I•ÑÕÉ¸õíÍ½ÕÉ•I•ÑÕÉ¹ôĞõíÑô™½ÕÍ•‘M½ÕÉ”õí™½ÕÍ•‘M½ÕÉ•ô(€€€€€€€€€€€™½ÕÍ•‘A…”õí™½ÕÍ•‘A…•ô™½ÕÍ•‘Q½­•¸õí™½ÕÍ•‘Q½­•¹ôÍ½ÕÉ•=Á•¸õíÍ½ÕÉ•=Á•¹ôÍ¡½İI••¥ÁÑM½ÕÉ”õíÍ¡½İI••¥ÁÑM½ÕÉ•ôÍ½ÕÉ•!¥¡±¥¡ÑÌõíÍ½ÕÉ•!¥¡±¥¡ÑÍô(€€€€€€€€€€€…Ñ¥Ù•M…¹¥•±õí…Ñ¥Ù•M…¹¥•±‘ôÍ…¹I•ÅÕ•ÍĞõíÍ…¹I•ÅÕ•ÍÑô™¥¹…¹”õí™¥¹…¹•ô™¥¹…¹•I•…Í½¸õí™¥¹…¹•I•…Í½¹ô½É¥•±‘Ìõí½É¥•±‘Íô(€€€€€€€€€€€½µÁ…¹åÕ¤õí½µÁ…¹åÕ¥ô‰ÕÍäõí‰ÕÍåô‘É…™ÑI•…‘äõí‘É…™ÑI•…‘åô=ÉM•±•Ñ¥¹œõí=ÉM•±•Ñ¥¹ô•ÑM•±•Ñ¥½¹½¹Ñ•áĞõí•ÑM•±•Ñ¥½¹½¹Ñ•áÑô(€€€€€€€€€€€…ÁÁ±åQ•áĞõí…ÁÁ±åQ•áÑô@õíAôPõíQôÁÉ½Á½Í…±!½ÍĞõíÁÉ½Á½Í…±!½ÍÑôÁÉ½Á½Í…±!¥¹ÑÌõíÁÉ½Á½Í…±!¥¹ÑÍô(€€€€€€€€€€€¥Í5…ÁÁ•õí¥Í5…ÁÁ•‘ôÁÉ½Á½Í…±M±½ÑÌõíÁÉ½Á½Í…±M±½ÑÍôÁÉ½Á½Í…±ÕÉÉ•¹äõíÁÉ½Á½Í…±ÕÉÉ•¹åô…±±½İ	…Ñ¡AÉ½Á½Í…°õí…±±½İ	…Ñ¡AÉ½Á½Í…±ôÁÉ•Ù¥•İ=É¥•±õíÁÉ•Ù¥•İ=É¥•±‘ô(€€€€€€€€€€¼ø(€€€€€€€€€€ñ™½É´(€€€€€€€€€€€¥õíÉ••¥ÁÑ½Éµ%‘ô(€€€€€€€€€€€É•˜õí™½ÉµI•™ô(€€€€€€€€€€€¹½Y…±¥‘…Ñ”(€€€€€€€€€€€±…ÍÍ9…µ”õí…¹5…ÁQ•áĞ€ü€É••¥ÁĞµÍ¥¹±”µ™½É´œ€èÕ¹‘•™¥¹•‘ô(€€€€€€€€€€€½¹%¹Ù…±¥‘…ÁÑÕÉ”õì¡•Ù•¹Ğ¤€ôøì(€€€€€€€€€€€€€½¹ÍĞ™¥•±€ô•Ù•¹Ğ¹Ñ…É•Ğ…Ì!Q51%¹ÁÕÑ±•µ•¹Ğğ!Q51M•±•Ñ±•µ•¹Ğğ!Q51Q•áÑÉ•…±•µ•¹Ğì(€€€€€€€€€€€€€½¹ÍĞ¹…µ”€ô™¥•±¹±…‰•±Ìü¹lÁtü¹Ñ•áÑ½¹Ñ•¹Ğü¹ÑÉ¥´ ¤ñğ™¥•±¹‘…Ñ…Í•Ğ¹½É¥•±ñğĞ ‰µÀ½‰±¥…Ñ½É¥Ôœ°€I•ÅÕ¥É•™¥•±œ¤ì(€€€€€€€€€€€€€½¹ÍĞÉ•…Í½¸€ô™¥•±¹Ù…±¥‘¥Ñä¹Ù…±Õ•5¥ÍÍ¥¹œ€üĞ ‰µÀ½‰±¥…Ñ½É¥Ô¹•½µÁ±•Ñ…Ğ¸œ°€I•ÅÕ¥É•™¥•±¥Ì•µÁÑä¸œ¤€è(€€€€€€€€€€€€€€€™¥•±¹Ù…±¥‘¥Ñä¹‰…‘%¹ÁÕĞ€üĞ Y…±½…É•„¹Ô…É”™½Éµ…ÑÕ°•ÉÕĞ¸œ°€Y…±Õ”¡…ÌÑ¡”İÉ½¹œ™½Éµ…Ğ¸œ¤€è(€€€€€€€€€€€€€€€™¥•±¹Ù…±¥‘¥Ñä¹É…¹•=Ù•É™±½Ü€üĞ Y…±½…É•„‘•Ã"e—"eÑ”µ…á¥µÕ°Á•Éµ¥Ì¸œ°€Y…±Õ”•á••‘ÌÑ¡”…±±½İ•µ…á¥µÕ´¸œ¤€è(€€€€€€€€€€€€€€€™¥•±¹Ù…±¥‘¥Ñä¹Á…ÑÑ•É¹5¥Íµ…Ñ €üĞ Y•É¥™¥™½Éµ…ÑÕ°¥¹‘¥…Ğ³‰¹Ÿ‰µÀ¸œ°€¡•¬Ñ¡”™½Éµ…ĞÍ¡½İ¸¹•áĞÑ¼Ñ¡”™¥•±¸œ¤€è™¥•±¹Ù…±¥‘…Ñ¥½¹5•ÍÍ…”ì(€€€€€€€€€€€€€9…Ñ¥Ù•ÉÉ½È¡¹…µ”€¬€œè€œ€¬É•…Í½¸¤ì(€€€€€€€€€€€€€€¼¼¡•­Y…±¥‘¥ÑäÉ•Á½ÉÑÌ¡•É”İ¥Ñ¡½ÕĞ„‰É½İÍ•ÈÑ½½±Ñ¥À™½±±½İ¥¹œ™½ÕÌ¸(€€€€€€€€€€€õô(€€€€€€€€€€€½¹¡…¹•…ÁÑÕÉ”õì¡•Ù•¹Ğ¤€ôøì(€€€€€€€€€€€€€‰…Ñ¡‘¥ÑÁ½ ¹ÕÉÉ•¹Ğ¬¬ì(€€€€€€€€€€€€€9…Ñ¥Ù•ÉÉ½È œœ¤ì(€€€€€€€€€€€€€µ½‘¥™¥•¹ÕÉÉ•¹Ğ€ôÑÉÕ”ì(€€€€€€€€€€€€€=ÉY•É¥™¥•¡™…±Í”¤ì(€€€€€€€€€€€€€½¹ÍĞ­•ä€ô€¡•Ù•¹Ğ¹Ñ…É•Ğ…Ì!Q51±•µ•¹Ğ¤¹‘…Ñ…Í•Ğ¹½É¥•±ì(€€€€€€€€€€€€€¥˜€¡­•ä¤ì(€€€€€€€€€€€€€€€5…¹Õ…±¥•±‘Ì¡½±€ôø½±¹¥¹±Õ‘•Ì¡­•ä¤€ü½±€èl¸¸¹½±°­•åt¤ì(€€€€€€€€€€€€€€€½¹ÍĞÑ…É•Ğ€ô­•ä¹ÍÑ…ÉÑÍ]¥Ñ  Ñ…àèœ¤€ü€Ñ…áY…Ğèœ€¬­•ä¹Í±¥” Ğ¤€è­•äì(€€€€€€€€€€€€€€€µ…¹Õ…±‘¥ÑÌ¹ÕÉÉ•¹ÑmÑ…É•Ñt€ô€¡µ…¹Õ…±‘¥ÑÌ¹ÕÉÉ•¹ÑmÑ…É•Ñtñğ€À¤€¬€Äì(€€€€€€€€€€€€€€€5…¹Õ…±=Ù•ÉÉ¥‘•Ì¡½±€ôø½±¹¥¹±Õ‘•Ì¡Ñ…É•Ğ¤€ü½±€èl¸¸¹½±°Ñ…É•Ñt¤ì(€€€€€€€€€€€€€ô(€€€€€€€€€€€õô(€€€€€€€€€€€½¹½ÕÍ…ÁÑÕÉ”õì¡”¤€ôøì(€€€€€€€€€€€€€½¹ÍĞ­•ä€ô€¡”¹Ñ…É•Ğ…Ì!Q51±•µ•¹Ğ¤¹‘…Ñ…Í•Ğ¹½É¥•±ì(€€€€€€€€€€€€€¥˜€ …­•äñğ€…•áÁ•¹Í”¹½É…¹‘¥‘…Ñ”¤É•ÑÕÉ¸ì(€€€€€€€€€€€€€€¼¼½ÕÍ¥¹œ„µ…¹Õ…°™¥•±…±Í¼ÁÉ•Á…É•ÌÑ¡”Í½ÕÉ”Á…¹”°İ¥Ñ¡½ÕĞ(€€€€€€€€€€€€€€¼¼ÍÑ•…±¥¹œ™½ÕÌ½ÈÉ•ÅÕ¥É¥¹œ„Í•½¹½Áä½˜Ñ¡”¥¹ÁÕĞ¸(€€€€€€€€€€€€€½¹ÍĞÑ…É•Ğ€ô­•ä¹ÍÑ…ÉÑÍ]¥Ñ  Ñ…àèœ¤€ü€Ñ…áY…Ğèœ€¬­•ä¹Í±¥” Ğ¤€è­•äì(€€€€€€€€€€€€€¥˜€¡…¹5…ÁQ•áĞ€˜˜½É¥•±‘Ì¹¥¹±Õ‘•Ì¡Ñ…É•Ğ¤¤M…¹¥•±¡Ñ…É•Ğ¤ì(€€€€€€€€€€€€€½¹ÍĞ™¥•±€ô­•ä¹ÍÑ…ÉÑÍ]¥Ñ  Ñ…àèœ¤(€€€€€€€€€€€€€€€€ü•áÁ•¹Í”¹½É…¹‘¥‘…Ñ”¹Ñ…á•Ìü¹™¥¹ (€€€€€€€€€€€€€€€€€€€€¡Øè¹ä¤€ôø9Õµ‰•È¡Ø¹É…Ñ”¤€ôôô9Õµ‰•È¡­•ä¹Í±¥” Ğ¤¤°(€€€€€€€€€€€€€€€€€€¤(€€€€€€€€€€€€€€€€è•áÁ•¹Í”¹½É…¹‘¥‘…Ñ”¹™¥•±‘Ìü¹m­•åtì(€€€€€€€€€€€€€¥˜€¡™¥•±¤ì(€€€€€€€€€€€€€€€@¡™¥•±¹Á…”¤ì(€€€€€€€€€€€€€€€L¡™¥•±¹‰½à€üìÁ…”è™¥•±¹Á…”°€¸¸¹™¥•±¹‰½àô€è¹Õ±°¤ì(€€€€€€€€€€€€€€€P ¡¸¤€ôø¸€¬€Ä¤ì(€€€€€€€€€€€€€ô(€€€€€€€€€€€õô(€€€€€€€€€€€½¹MÕ‰µ¥Ğõí…Íå¹Œ€¡”¤€ôøì(€€€€€€€€€€€€€”¹ÁÉ•Ù•¹Ñ•™…Õ±Ğ ¤ì(€€€€€€€€€€€€€½¹ÍĞ½Á•¹9•áĞ€ôÍ…Ù•9•áÑI•ÅÕ•ÍÑ•¹ÕÉÉ•¹Ğñğ€ „…•áÁ•¹Í”¹…ÕÑ½9•áÑI••¥ÁĞ€˜˜€„…•áÁ•¹Í”¹¡…Í9•áÑI••¥ÁĞ¤ì(€€€€€€€€€€€€€Í…Ù•9•áÑI•ÅÕ•ÍÑ•¹ÕÉÉ•¹Ğ€ô™…±Í”ì(€€€€€€€€€€€€€M…Ù•ÑÑ•µÁÑ•¡ÑÉÕ”¤ì(€€€€€€€€€€€€€9…Ñ¥Ù•ÉÉ½È œœ¤ì(€€€€€€€€€€€€€€¼¼Q¡”É••¸…Ñ¥½¸¥Ì…±İ…åÌÕÍ…‰±”™½ÈÙ…±¥‘…Ñ¥½¸°•Ù•¸İ¡•¸(€€€€€€€€€€€€€€¼¼„™¥•±¥Ì¥¹½µÁ±•Ñ”¸-••ÀÑ¡”…ÑÕ…°İÉ¥Ñ”ÍÑÉ¥Ñ±äÕ…É‘•¸(€€€€€€€€€€€€€¥˜€¡™¥¹…±	±½­•ñğÍ…Ù¥¹œ¹ÕÉÉ•¹Ğ¤ì(€€€€€€€€€€€€€€€¥˜€¡Í…Ù¥¹œ¹ÕÉÉ•¹Ğ€˜˜€…ÍÕ‰µ¥ÑÑ¥¹œ€˜˜€…‰ÕÍä¤(€€€€€€€€€€€€€€€€€9…Ñ¥Ù•ÉÉ½È¡Ğ M”Í…±Ù•…ë¥½É¹„¸Á…Ï‘¥¸¹½Ô‘ÕÃ™¥¹…±¥é…É”¸œ°€Q¡”‘É…™Ğ¥Ì‰•¥¹œÍ…Ù•¸QÉä……¥¸İ¡•¸¥Ğ™¥¹¥Í¡•Ì¸œ¤¤ì(€€€€€€€€€€€€€€€Í¡½İ	±½­•‘I•…Í½¸ ¤ì(€€€€€€€€€€€€€€€É•ÑÕÉ¸ì(€€€€€€€€€€€€€ô(€€€€€€€€€€€€€¥˜€ …”¹ÕÉÉ•¹ÑQ…É•Ğ¹¡•­Y…±¥‘¥Ñä ¤¤ì(€€€€€€€€€€€€€€€Í¡½İ	±½­•‘I•…Í½¸ ¤ì(€€€€€€€€€€€€€€€É•ÑÕÉ¸ì(€€€€€€€€€€€€€ô(€€€€€€€€€€€€€É…™ÑÉÉ½È œœ¤ì(€€€€€€€€€€€€€Í…Ù¥¹œ¹ÕÉÉ•¹Ğ€ôÑÉÕ”ì(€€€€€€€€€€€€€MÕ‰µ¥ÑÑ¥¹œ¡ÑÉÕ”¤ì(€€€€€€€€€€€€€¥˜€¡‘É…™ÑQ¥µ•È¹ÕÉÉ•¹Ğ¤±•…ÉQ¥µ•½ÕĞ¡‘É…™ÑQ¥µ•È¹ÕÉÉ•¹Ğ¤ì(€€€€€€€€€€€€€…İ…¥Ğ‘É…™ÑEÕ•Õ”¹ÕÉÉ•¹Ğ¹…Ñ   ¤€ôøíô¤ì(€€€€€€€€€€€€€ÑÉäì(€€€€€€€€€€€€€€€½¹ÍĞÍ…Ù•‘M¹…ÁÍ¡½Ğ€ô±…Ñ•ÍÑÉ…™Ğ¹ÕÉÉ•¹Ğì(€€€€€€€€€€€€€€€…İ…¥ĞÍ…Ù” (€€€€€€€€€€€€€€€€€ì€€€€€€€€€€€€€€€€€€€€¸¸¹°(€€€€€€€€€€€€€€€€€€€…±Õ±…Ñ•Y…Ñ	…Í•ÌèÑÉÕ”°(€€€€€€€€€€€€€€€€€€€Ñ…áÕÉÉ•¹äè¹ÕÉÉ•¹ä°(€€€€€€€€€€€€€€€€€€€…µ½Õ¹ĞèMÑÉ¥¹œ¡¹…µ½Õ¹Ğ¤°(€€€€€€€€€€€€€€€€€€€‘½Õµ•¹ÑQåÁ”èl(€€€€€€€€€€€€€€€€€€€€€€I••¥ÁĞœ°(€€€€€€€€€€€€€€€€€€€€€€%¹Ù½¥”œ°(€€€€€€€€€€€€€€€€€€€€€€%¹Ù½¥•]¥Ñ¡Õ¤œ°(€€€€€€€€€€€€€€€€€€€€€€%¹Ù½¥•]¥Ñ¡½ÕÑÕ¤œ°(€€€€€€€€€€€€€€€€€€€t¹¥¹±Õ‘•Ì¡¹‘½Õµ•¹ÑQåÁ”¤(€€€€€€€€€€€€€€€€€€€€€€ü¹‘½Õµ•¹ÑQåÁ”€ôôô€I••¥ÁĞœ(€€€€€€€€€€€€€€€€€€€€€€€€ü€I••¥ÁĞœ(€€€€€€€€€€€€€€€€€€€€€€€€è¹¡…Í½µÁ…¹åÕ¤(€€€€€€€€€€€€€€€€€€€€€€€€€€ü€%¹Ù½¥•]¥Ñ¡Õ¤œ(€€€€€€€€€€€€€€€€€€€€€€€€€€è€%¹Ù½¥•]¥Ñ¡½ÕÑÕ¤œ(€€€€€€€€€€€€€€€€€€€€€€è¹‘½Õµ•¹ÑQåÁ”°(€€€€€€€€€€€€€€€€€€€¡…Í½µÁ…¹åÕ¤è‘½µ•ÍÑ¥Œ€ü¹¡…Í½µÁ…¹åÕ¤€è™…±Í”°(€€€€€€€€€€€€€€€€€€€Õ¤è¥‘•¹Ñ¥™¥•ÍMÕÁÁ±¥•È€üÍÕÁÁ±¥•É½‘”€è¹Õ±°°(€€€€€€€€€€€€€€€€€€€ÍÕÁÁ±¥•ÉY…ÑI•¥ÍÑ•É•è¥‘•¹Ñ¥™¥•ÍMÕÁÁ±¥•È€üÍÕÁÁ±¥•ÉI•¥ÍÑÉ…Ñ¥½¸€è¹Õ±°°(€€€€€€€€€€€€€€€€€€€ÍÕÁÁ±¥•ÈèMÑÉ¥¹œ¡½™™¥¥…±MÕÁÁ±¥•É9…µ”ñğ¹ÍÕÁÁ±¥•Èñğ€œœ¤¹ÑÉ¥´ ¤°(€€€€€€€€€€€€€€€€€€€€¼¼áÁ±¥¥ĞÉ••¥ÁĞM…Ù”½¹™¥ÉµÌÑ¡”•¹Ñ•É•U$ì¥Ğ‘½•Ì¹½Ğ…ÍÍ•ÉĞÉ•¥ÍÑÉäÍÑ…ÑÕÌ¸(€€€€€€€€€€€€€€€€€€€ÍÕÁÁ±¥•É½¹™¥Éµ•è¥‘•¹Ñ¥™¥•ÍMÕÁÁ±¥•È°(€€€€€€€€€€€€€€€€€€€Ñ…á•ÌèÙ…Ğ(€€€€€€€€€€€€€€€€€€€€€€ü¹Ù…ÑQÉ•…Ñµ•¹Ğ€˜˜¹Ù…ÑQÉ•…Ñµ•¹Ğ€„ôô€MQ9Iœ(€€€€€€€€€€€€€€€€€€€€€€€€ümt(€€€€€€€€€€€€€€€€€€€€€€€€èÍÕ‰µ¥ÑÑ•‘Q…á•Ì(€€€€€€€€€€€€€€€€€€€€€€èmt°(€€€€€€€€€€€€€€€€€€€…É‘%è¹Á…åµ•¹Ğ€ôôô€½µÁ…¹å…Éœ€ü¹…É‘%€è¹Õ±°°(€€€€€€€€€€€€€€€€€ô°(€€€€€€€€€€€€€€€€€mt°(€€€€€€€€€€€€€€€€€½Á•¹9•áĞ°(€€€€€€€€€€€€€€€€€É••¥ÁÑà°(€€€€€€€€€€€€€€€€¤ì(€€€€€€€€€€€€€€€¥˜€ …•áÁ•¹Í”¹¥€˜˜±½…±É…™ÑM½Á”¤ì(€€€€€€€€€€€€€€€€€Ù½¥±•…É=İ¹¹ÉåÁÑ•‘É…™Ñ%™5…Ñ ¡±½…±É…™ÑM½Á”°Í…Ù•‘M¹…ÁÍ¡½Ğ¤¹…Ñ   ¤€ôøíô¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€¥˜€ …•áÁ•¹Í”¹¥€˜˜‘É…™ÑMÑ½É…•-•ä€˜˜€…‘É…™Ñ½¹™±¥Ñ•¹ÕÉÉ•¹Ğ¤ì(€€€€€€€€€€€€€€€€€ÑÉäì(€€€€€€€€€€€€€€€€€€€½¹ÍĞ±•…É•€ô…İ…¥Ğ…Á¤ œ½ÁÉ•™•É•¹•Ì¼œ€¬‘É…™ÑMÑ½É…•-•ä°€AUPœ°(€€€€€€€€€€€€€€€€€€€€€ì‘É…™ÑI•Ù¥Í¥½¸è‘É…™ÑI•Ù¥Í¥½¸¹ÕÉÉ•¹Ğô¤ì(€€€€€€€€€€€€€€€€€€€‘É…™ÑI•Ù¥Í¥½¸¹ÕÉÉ•¹Ğ€ô9Õµ‰•È¡±•…É•¹‘É…™ÑI•Ù¥Í¥½¸ñğ€À¤ì(€€€€€€€€€€€€€€€€€ô…Ñ ì(€€€€€€€€€€€€€€€€€€€€¼¼M…Ù¥¹œÑ¡”É••¥ÁĞÍÕ••‘•¸AÉ•Í•ÉÙ”„Á½ÍÍ¥‰±ä¹•İ•È(€€€€€€€€€€€€€€€€€€€€¼¼½¹ÕÉÉ•¹Ğ‘É…™Ğ¥¹ÍÑ•…½˜‘•±•Ñ¥¹œÍ½µ•½¹”•±Í”Ìİ½É¬¸(€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€ô…Ñ €¡•ÉÉ½È¤ì(€€€€€€€€€€€€€€€É…™ÑÉÉ½È ¡•ÉÉ½È…ÌÉÉ½È¤ü¹µ•ÍÍ…”ñğĞ (€€€€€€€€€€€€€€€€€€	½¹Õ°¹Ô„™½ÍĞÍ…±Ù…Ğ¸…Ñ•±”Ë·‰¸ƒ¹¸™½ÉµÕ±…ÈìÉ—¹¹•…É¸œ°(€€€€€€€€€€€€€€€€€€I••¥ÁĞ½Õ±¹½Ğ‰”Í…Ù•¸e½ÕÈÙ…±Õ•ÌÉ•µ…¥¸½¸ÍÉ••¸ìÉ•ÑÉä¸œ(€€€€€€€€€€€€€€€€¤¤ì(€€€€€€€€€€€€€€€É…™ÑM…Ù•…¥±•¡ÑÉÕ”¤ì(€€€€€€€€€€€€€€€Í¡½İ	±½­•‘I•…Í½¸ ¤ì(€€€€€€€€€€€€€ô™¥¹…±±äì(€€€€€€€€€€€€€€€Í…Ù¥¹œ¹ÕÉÉ•¹Ğ€ô™…±Í”ì(€€€€€€€€€€€€€€€MÕ‰µ¥ÑÑ¥¹œ¡™…±Í”¤ì(€€€€€€€€€€€€€ô(€€€€€€€€€€€õô(€€€€€€€€€€ø(€€€€€€€€€€€ì¡…¹5…ÁQ•áÑññ½É¥¥¹…°˜˜…•áÁ•¹Í”¹µ…¹Õ…±¹ÑÉä¤˜˜ñ‘¥Ø±…ÍÍ9…µ”ô‰±´µµ½‰¥±”µ™½É´µÍ½ÕÉ”ˆø(€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ±…ÍÍ9…µ”ô‰Í•½¹‘…Éäˆ½¹±¥¬õì ¤ôù©ÕµÁI••¥ÁÑi½¹”¡½É¥¥¹…°ü½É¥¥¹…°œè½Èœ¥ôø(€€€€€€€€€€€€€€€íÕ¥1…‰•° É••¥ÁÑI•Ù¥•Üœ±½É¥¥¹…°üÍ¡½İ=É¥¥¹…°œè•áÑÉ…Ñ•‘Q•áĞœ±Ğ¥ô(€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€ğ½‘¥Øùô(€€€€€€€€€€€ìñÍ•Ñ¥½¸±…ÍÍ9…µ”ô‰É••¥ÁĞµ±…ÍÍ¥™¥…Ñ¥½¸ˆ‘…Ñ„µÕ¤µÍ•Ñ¥½¸ô‰±…ÍÍ¥™¥…Ñ¥½¸ˆ‘…Ñ„µÉ••¥ÁĞµé½¹”ô‰‘•Ñ…¥±ÌˆÑ…‰%¹‘•àõì´Åô…É¥„µ±…‰•°õíĞ Q¥ÁÕ°‰½¹Õ±Õ¤œ°€I••¥ÁĞ±…ÍÍ¥™¥…Ñ¥½¸œ¥ôø(€€€€€€€€€€€€€€ñ ÌøñI••¥ÁĞ±…ÍÍ9…µ”ô‰±´µİ½É­™±½Üµ¡•…‘¥¹œµ¥½¸ˆÍ¥é”õìÈÉô…É¥„µ¡¥‘‘•¸ô‰ÑÉÕ”ˆ€¼ùíĞ …Ñ•±”‰½¹Õ±Õ¤œ°€I••¥ÁĞ‘•Ñ…¥±Ìœ¥ôğ½ Ìø(€€€€€€€€€€€€€í…¹5…ÁQ•áĞ˜˜…™¥¹…¹”€˜˜€ñÀ±…ÍÍ9…µ”ô‰Íµ…±°µÕÑ•ˆùíÕ¥1…‰•° É••¥ÁÑI•Ù¥•Üœ°¥¹±¥¹•!¥¹Ğœ±Ğ¥ôğ½Àùô(€€€€€€€€€€€€€íÉ••¥ÁÑ%‘•¹Ñ¥Ñåô(€€€€€€€€€€€€€í…¹5…ÁQ•áĞ€˜˜‘½µ•ÍÑ¥Œ€˜˜€…±…ÍÍ¥™¥…Ñ¥½¹I•…‘ä€˜˜ÁÉ½Á½Í•‘½µÁ…¹åÕ¤€„ô¹Õ±°€˜˜€ (€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰Íµ…±°µÕÑ•ˆùíMÑÉ¥¹œ¡ÁÉ½Á½Í•‘½µÁ…¹åÕ¤¤€ôôô€ÑÉÕ”œ(€€€€€€€€€€€€€€€€€€üĞ =HèU$µÕ°½µÁ…¹¥•¤Á…É”ÁÉ•é•¹Ğ¸½¹™¥É·Á”½É¥¥¹…°¸œ°€=Hè½µÁ…¹äYP%…ÁÁ•…ÉÌÁÉ•Í•¹Ğ¸½¹™¥É´½¸½É¥¥¹…°¸œ¤(€€€€€€€€€€€€€€€€€€èĞ =HèU$µÕ°½µÁ…¹¥•¤¹Ô„™½ÍĞ¥‘•¹Ñ¥™¥…Ğ¸½¹™¥É·Á”½É¥¥¹…°¸œ°€=Hè½µÁ…¹äYP%İ…Ì¹½Ğ‘•Ñ•Ñ•¸½¹™¥É´½¸½É¥¥¹…°¸œ¥ôğ½Àø(€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€ğ½Í•Ñ¥½¸ùô(€€€€€€€€€€€í…¹5…ÁQ•áĞ€˜˜€ñ‘¥Ø±…ÍÍ9…µ”ô‰±´µ½ÈµÁÉ½Á½Í…°µ¡½ÍĞˆÉ•˜õíAÉ½Á½Í…±!½ÍÑô€¼ùô(€€€€€€€€€€€í…Ñ•½ÉåM•Ñ¥½¹Íô(€€€€€€€€€€€í½ÉQ½½±Ì€˜˜•áÁ•¹Í”¹½É…¹‘¥‘…Ñ”€˜˜€…•áÁ•¹Í”¹µ…¹Õ…±½Õ¹ÑM±½Ğ€˜˜€……¹5…ÁQ•áĞ€˜˜€ (€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”õì¥ÍÍÕ”€œ€¬€¡¹••‘ÍÑÑ•¹Ñ¥½¸¹±•¹Ñ €ü€İ…É¹¥¹œœ€è€ÍÕ•ÍÌœ¥ô(€€€€€€€€€€€€€€€É½±”ô‰ÍÑ…ÑÕÌˆ…É¥„µ±¥Ù”ô‰Á½±¥Ñ”ˆø(€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùí¹••‘ÍÑÑ•¹Ñ¥½¸¹±•¹Ñ (€€€€€€€€€€€€€€€€€€üĞ¡¹••‘ÍÑÑ•¹Ñ¥½¸¹±•¹Ñ €¬€œ‰µÁÕÉ¤¹••Í¥Ó…Ñ•»"m¥”ƒ¹¹…¥¹Ñ”‘”½¹™¥Éµ…É”œ°(€€€€€€€€€€€€€€€€€€€€€¹••‘ÍÑÑ•¹Ñ¥½¸¹±•¹Ñ €¬€œ™¥•±‘Ì¹••É•Ù¥•Ü‰•™½É”½¹™¥Éµ…Ñ¥½¸œ¤(€€€€€€€€€€€€€€€€€€èĞ ‰µÁÕÉ¥±”½µÁ±•Ñ…Ñ”…Ô™½ÍĞ½¹™¥Éµ…Ñ”œ°€½µÁ±•Ñ•™¥•±‘Ì¡…Ù”‰••¸½¹™¥Éµ•œ¤(€€€€€€€€€€€€€€€ôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€í¹••‘ÍÑÑ•¹Ñ¥½¸¹±•¹Ñ €ø€À€˜˜€……¹5…ÁQ•áĞ€˜˜€ (€€€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰…Ñ¥½¹Ìˆø(€€€€€€€€€€€€€€€€€€€í¹••‘ÍÑÑ•¹Ñ¥½¸¹µ…À¡­•ä€ôø€ (€€€€€€€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ­•äõí­•åô±…ÍÍ9…µ”ô‰Ñ•áĞµ‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôø™½ÕÍ=É¥•±¡­•ä¥ôø(€€€€€€€€€€€€€€€€€€€€€€€í½É¥•±‘1…‰•°¡­•ä°Ğ¥ô(€€€€€€€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€¥ô(€€€€€€€€€€€í½ÉQ½½±Ì€˜˜•áÁ•¹Í”¹½É…¹‘¥‘…Ñ”€˜˜€…•áÁ•¹Í”¹µ…¹Õ…±½Õ¹ÑM±½Ğ€˜˜€……¹5…ÁQ•áĞ€˜˜€ (€€€€€€€€€€€€€€ñ‘•Ñ…¥±Ì±…ÍÍ9…µ”ô‰É••¥ÁĞµ½ÈµÉ•Ù¥•Üˆ…É¥„µ±…‰•°õíĞ AÉ½ÁÕ¹•É¤=Hœ°€=HÍÕ•ÍÑ¥½¹Ìœ¥ôø(€€€€€€€€€€€€€€€€ñÍÕµµ…ÉäùíĞ AÉ½ÁÕ¹•É¤=Hœ°€=HÍÕ•ÍÑ¥½¹Ìœ¥ôğ½ÍÕµµ…Éäø(€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰Íµ…±°µÕÑ•ˆùíĞ M•±•Ñ•…ë¼ÁÉ½ÁÕ¹•É”Á•¹ÑÉÔ„…©Õ¹”±„‰µÀ¸œ°€¡½½Í”„ÍÕ•ÍÑ¥½¸Ñ¼©ÕµÀÑ¼¥ÑÌ™¥•±¸œ¥ôğ½Àø(€€€€€€€€€€€€€€€ì¡½ÉM¡½ÉÑÕÑÌ¹±•¹Ñ €ø€Àñğ½ÉQ…áM¡½ÉÑÕÑÌ¹±•¹Ñ €ø€À¤€˜˜€ (€€€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰½ÈµÍ¡½ÉÑÕÑÌˆø(€€€€€€€€€€€€€€€€€€€í½ÉM¡½ÉÑÕÑÌ¹µ…À ¡ì­•ä°Ù…±Õ”ô¤€ôø€ (€€€€€€€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€€€€€€€€€­•äõí­•åô(€€€€€€€€€€€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€€€€€€€±…ÍÍ9…µ”ô‰½ÈµÍ¡½ÉÑÕĞˆ(€€€€€€€€€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôø™½ÕÍ=É¥•±¡­•ä¥ô(€€€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸ùí½É¥•±‘1…‰•°¡­•ä°Ğ¥ôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùíMÑÉ¥¹œ¡Ù…±Õ”¥ôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€€í½ÉQ…áM¡½ÉÑÕÑÌ¹µ…À ¡Ñ…àè¹ä°¤è¹Õµ‰•È¤€ôø€ (€€€€€€€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€€€€€€€€€­•äõíÑ…à¹É…Ñ”€¬€œ´œ€¬¥ô(€€€€€€€€€€€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€€€€€€€±…ÍÍ9…µ”ô‰½ÈµÍ¡½ÉÑÕĞˆ(€€€€€€€€€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôø™½ÕÍ=É¥•± Ñ…àèœ€¬Ñ…à¹É…Ñ”¥ô(€€€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸ùíĞ QYœ°€YPœ¥ôíÑ…à¹É…Ñ•ô”ğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùíÑ…à¹Ù…Ñôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€ğ½‘•Ñ…¥±Ìø(€€€€€€€€€€€€¥ô(€€€€€€€€€€€í‘É…™ÑMÑ…ÑÕÌ€˜˜€ (€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰Íµ…±°µÕÑ•ˆÉ½±”ô‰ÍÑ…ÑÕÌˆø(€€€€€€€€€€€€€€€í‘É…™ÑMÑ…ÑÕÍô(€€€€€€€€€€€€€€ğ½Àø(€€€€€€€€€€€€¥ô(€€€€€€€€€€€í±½…±	…­ÕÁÉÉ½È€˜˜€ (€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰¥ÍÍÕ”İ…É¹¥¹œˆÉ½±”ô‰…±•ÉĞˆùí±½…±	…­ÕÁÉÉ½Éôğ½Àø(€€€€€€€€€€€€¥ô(€€€€€€€€€€€í•¹ÉåÁÑ•‘	…­ÕÁÌ¹±•¹Ñ €ø€À€˜˜€ (€€€€€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÍ9…µ”ô‰¥ÍÍÕ”İ…É¹¥¹œÉ••¥ÁĞµ•¹ÉåÁÑ•µÉ•½Ù•Éäˆ(€€€€€€€€€€€€€€€…É¥„µ±…‰•°õíĞ I•ÕÁ•É…É”É¥ÁÑ…Ó±½…³œ°€¹ÉåÁÑ•±½…°É•½Ù•Éäœ¥ôø(€€€€€€€€€€€€€€€€ñ ĞùíĞ ¥½É¹”±½…±”É•ÕÁ•É…‰¥±”œ°€I•½Ù•É…‰±”±½…°‘É…™ÑÌœ¥ôğ½ Ğø(€€€€€€€€€€€€€€€€ñÀùíĞ (€€€€€€€€€€€€€€€€€€ÕÃ¼ƒ¹¹¡¥‘•É”¹•‡"eÑ•ÁÑ…ÓÁ¿"m¤É•ÍÑ…ÕÉ„½Á¥„±½…³É¥ÁÑ…Ó¸9Ôƒ¹¹±½Õ¥´…ÕÑ½µ…Ğ¥½É¹„‘”Á”Í•ÉÙ•Èì½Á¥¥±”¹ÔÍ”Í¥¹É½¹¥é•…ëƒ¹¹ÑÉ”‘¥ÍÁ½é¥Ñ¥Ù”¸œ°(€€€€€€€€€€€€€€€€€€™Ñ•È…¸Õ¹•áÁ•Ñ•±½Í”°É•½Ù•È„±½…°•¹ÉåÁÑ•‘É…™Ğ¸Q¡”Í•ÉÙ•È‘É…™Ğ¥Ì¹•Ù•ÈÉ•Á±…•…ÕÑ½µ…Ñ¥…±±äì½Á¥•Ì‘¼¹½ĞÍå¹¡É½¹¥é”…É½ÍÌ‘•Ù¥•Ì¸œ(€€€€€€€€€€€€€€€€¥ôğ½Àø(€€€€€€€€€€€€€€€í•¹ÉåÁÑ•‘	…­ÕÁÌ¹Í±¥” À°€à¤¹µ…À ¡‰…­ÕÀè¹ä¤€ôø€ (€€€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰Í¥µÁ±”µÉ½Üˆ­•äõí‰…­ÕÀ¹¥‘ôø(€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸ùí‘¥ÍÁ±…å…Ñ•Q¥µ”¡‰…­ÕÀ¹ÕÁ‘…Ñ•‘Ğ±Ğ¥ô(€€€€€€€€€€€€€€€€€€€€€ìœƒ
+Ü€õí‰…­ÕÀ¹½İ¹Q…ˆ€üĞ ¥±„ÕÉ•¹Óœ°€ÕÉÉ•¹ĞÑ…ˆœ¤(€€€€€€€€€€€€€€€€€€€€€€€€èĞ ±Ó™¥³Í…ÔÍ•Í¥Õ¹”œ°€¹½Ñ¡•ÈÑ…ˆ½Í•ÍÍ¥½¸œ¥ôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ±…ÍÍ9…µ”ô‰Í•½¹‘…Éäˆ(€€€€€€€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôøì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡•áÁ•¹Í”¹Í½ÕÉ•É½ÕÁ%(€€€€€€€€€€€€€€€€€€€€€€€€€€˜˜‰…­ÕÀ¹Í¹…ÁÍ¡½Ğ¹Í½ÕÉ•Y•ÉÍ¥½¸€„ôô•áÁ•¹Í”¹½ÉY•ÉÍ¥½¸¤ì(€€€€€€€€€€€€€€€€€€€€€€€€€É…™ÑÉÉ½È¡Ğ ½Á¥„±½…³…Á…Ë"m¥¹”…±Ñ•¤Ù•ÉÍ¥Õ¹¤=Hì½µÁ…Ëµ…¹Õ…°¸œ°(€€€€€€€€€€€€€€€€€€€€€€€€€€€€	…­ÕÀ‰•±½¹ÌÑ¼„‘¥™™•É•¹Ğ=HÉ•Ù¥Í¥½¸ì½µÁ…É”µ…¹Õ…±±ä¸œ¤¤ì(€€€€€€€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸ì(€€€€€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡µ½‘¥™¥•¹ÕÉÉ•¹Ğ€˜˜€…İ¥¹‘½Ü¹½¹™¥É´¡Ğ (€€€€€€€€€€€€€€€€€€€€€€€€€€Ÿ9¹±½Õ¥—"eÑ¤Ù…±½É¥±”‘¥¸™½ÉµÕ±…ÉÕ°ÕÉ•¹ĞÔ…•…ÍÓ½Á¥”üœ°(€€€€€€€€€€€€€€€€€€€€€€€€€€I•Á±…”ÕÉÉ•¹Ğ™½É´Ù…±Õ•Ìİ¥Ñ Ñ¡¥Ì±½…°‰…­ÕÀüœ(€€€€€€€€€€€€€€€€€€€€€€€€¤¤¤É•ÑÕÉ¸ì(€€€€€€€€€€€€€€€€€€€€€€€ ¡½±è¹ä¤€ôø€¡ì€¸¸¹½±°€¸¸¹‰…­ÕÀ¹Í¹…ÁÍ¡½Ğ¹‘…Ñ„ô¤¤ì(€€€€€€€€€€€€€€€€€€€€€€€Q…á•Ì¡‰…­ÕÀ¹Í¹…ÁÍ¡½Ğ¹Ñ…á•ÌñğÑ…á•Ì¤ì(€€€€€€€€€€€€€€€€€€€€€€€µ½‘¥™¥•¹ÕÉÉ•¹Ğ€ôÑÉÕ”ì(€€€€€€€€€€€€€€€€€€€€€€€L¡Ğ ½Á¥„±½…³„™½ÍĞƒ¹¹É…ÓÁ•¹ÑÉÔÉ•Ù¥éÕ¥É”ìÙ•É¥™¥ƒ¹¹…¥¹Ñ”‘”Í…±Ù…É”¸œ°(€€€€€€€€€€€€€€€€€€€€€€€€€€1½…°‰…­ÕÀ±½…‘•™½ÈÉ•Ù¥•ÜìÙ•É¥™ä‰•™½É”Í…Ù¥¹œ¸œ¤¤ì(€€€€€€€€€€€€€€€€€€€€€õôø(€€€€€€€€€€€€€€€€€€€€€íĞ I•Ù¥éÕ¥—"eÑ”½Á¥„œ°€I•Ù¥•Ü±½…°‰…­ÕÀœ¥ô(€€€€€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ±…ÍÍ9…µ”ô‰Ñ•áĞµ‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôøÙ½¥‘¥Í…É‘¹ÉåÁÑ•‘É…™Ğ¡‰…­ÕÀ¹¥¤¹Ñ¡•¸  ¤€ôø(€€€€€€€€€€€€€€€€€€€€€€€¹ÉåÁÑ•‘	…­ÕÁÌ ¡ÕÉÉ•¹Ğè¹åmt¤€ôøÕÉÉ•¹Ğ¹™¥±Ñ•È¡ˆ€ôøˆ¹¥€„ôô‰…­ÕÀ¹¥¤¤¤(€€€€€€€€€€€€€€€€€€€€€€€€¹…Ñ   ¤€ôø1½…±	…­ÕÁÉÉ½È¡Ğ (€€€€€€€€€€€€€€€€€€€€€€€€€€9ÔÌµ„ÁÕÑÕĞƒ"eÑ•É”½Á¥„±½…³¸œ°€½Õ±¹½Ğ‘¥Í…É•¹ÉåÁÑ•‰…­ÕÀ¸œ¤¤¥ôø(€€€€€€€€€€€€€€€€€€€€€íĞ Ÿ"aÑ•É”½Á¥„œ°€¥Í…É‰…­ÕÀœ¥ô(€€€€€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€€€€€€€ñ‘•Ñ…¥±Ìø(€€€€€€€€€€€€€€€€€€€€€€ñÍÕµµ…ÉäùíĞ ½µÁ…ËÙ…±½É¥±”±½…±”œ°€%¹ÍÁ•Ğ±½…°Ù…±Õ•Ìœ¥ôğ½ÍÕµµ…Éäø(€€€€€€€€€€€€€€€€€€€€€€ñQ•áÑ…É•„É•…‘=¹±äÉ½İÌõìÕô(€€€€€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí)M=8¹ÍÑÉ¥¹¥™ä¡‰…­ÕÀ¹Í¹…ÁÍ¡½Ğ°¹Õ±°°€È¥ô¼ø(€€€€€€€€€€€€€€€€€€€€ğ½‘•Ñ…¥±Ìø(€€€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€€€€€€€¥ô(€€€€€€€€€€€í‘É…™ÑM…Ù•…¥±•€˜˜€…‘É…™Ñ½¹™±¥Ñ•¹ÕÉÉ•¹Ğ€˜˜€ (€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ±…ÍÍ9…µ”ô‰Í•½¹‘…Éäˆ½¹±¥¬õì ¤€ôø(€€€€€€€€€€€€€€€Ù½¥Á•ÉÍ¥ÍÑÉ…™Ğ ¤¹…Ñ   ¤€ôøíô¥ôø(€€€€€€€€€€€€€€€íĞ I—¹¹•…ÉÍ…±Ù…É•„¥½É¹•¤œ°€I•ÑÉäÍ…Ù¥¹œ‘É…™Ğœ¥ô(€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€¥ô(€€€€€€€€€€€í‘É…™Ñ½¹™±¥Ñ•¹ÕÉÉ•¹Ğ€˜˜€ (€€€€€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÍ9…µ”ô‰¥ÍÍÕ”‰±½­¥¹œˆÉ½±”ô‰…±•ÉĞˆø(€€€€€€€€€€€€€€€€ñ ĞùíĞ ½¹™±¥Ğƒ¹¹ÑÉ”‘½×™¥±”œ°€½¹™±¥Ğ‰•Ñİ••¸Ñ…‰Ìœ¥ôğ½ Ğø(€€€€€€€€€€€€€€€€ñÀùíĞ 9ÔÍÕÁÉ…ÍÉ¥•´¥½É¹„‘”Á”Í•ÉÙ•È¸…Ñ•±”Ñ…±”±½…±”Ë·‰¸ƒ¹¸™½ÉµÕ±…Èì½µÁ…Ëƒ"e¤½Á¥…ëƒ¹¹…¥¹Ñ”‘”É—¹¹É…É”¸œ°(€€€€€€€€€€€€€€€€€€]”İ¥±°¹½Ğ½Ù•ÉİÉ¥Ñ”Ñ¡”Í•ÉÙ•È‘É…™Ğ¸e½ÕÈ±½…°•‘¥ÑÌÉ•µ…¥¸¥¸Ñ¡”™½É´ì½µÁ…É”…¹½Áä‰•™½É”É•±½…‘¥¹œ¸œ¥ôğ½Àø(€€€€€€€€€€€€€€€€ñ‘•Ñ…¥±Ìø(€€€€€€€€€€€€€€€€€€ñÍÕµµ…ÉäùíĞ ½µÁ…ËÙ•ÉÍ¥Õ¹¥±”¥½É¹•¤œ°€½µÁ…É”‘É…™ĞÙ•ÉÍ¥½¹Ìœ¥ôğ½ÍÕµµ…Éäø(€€€€€€€€€€€€€€€€€€ñ±…‰•°ùíĞ 5½‘¥™¥É¥±”‘¥¸…•…ÍÓ™¥³œ°€1½…°¡…¹•Ìœ¥ô(€€€€€€€€€€€€€€€€€€€€ñQ•áÑ…É•„É•…‘=¹±äÉ½İÌõìÙôÙ…±Õ”õí)M=8¹ÍÑÉ¥¹¥™ä¡±…Ñ•ÍÑÉ…™Ğ¹ÕÉÉ•¹Ğ°¹Õ±°°€È¥ô¼ø(€€€€€€€€€€€€€€€€€€ğ½±…‰•°ø(€€€€€€€€€€€€€€€€€í‘É…™Ñ½¹™±¥ÑM•ÉÙ•È€˜˜€ñ±…‰•°ùíĞ ¥½É¹„‘”Á”Í•ÉÙ•Èœ°€M•ÉÙ•È‘É…™Ğœ¥ô(€€€€€€€€€€€€€€€€€€€€ñQ•áÑ…É•„É•…‘=¹±äÉ½İÌõìÙôÙ…±Õ”õí)M=8¹ÍÑÉ¥¹¥™ä¡‘É…™Ñ½¹™±¥ÑM•ÉÙ•È°¹Õ±°°€È¥ô¼ø(€€€€€€€€€€€€€€€€€€ğ½±…‰•°ùô(€€€€€€€€€€€€€€€€ğ½‘•Ñ…¥±Ìø(€€€€€€€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€€€€€€€¥ô(€€€€€€€€€€€í¥¹ÍÑ…¹ÑY…Ğ¹•áÁ•Ñ•€„ôô¹Õ±°€˜˜½µÁ…É”¡¥¹ÍÑ…¹ÑY…Ğ¹•áÁ•Ñ•°€œÀœ¤€ğ€À€˜˜€ (€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰¥ÍÍÕ”İ…É¹¥¹œˆø(€€€€€€€€€€€€€€€íĞ (€€€€€€€€€€€€€€€€€€MÕ·¹•…Ñ¥ÛèÙ•É¥™¥‘½Õµ•¹ÑÕ°ƒ"e¤Í•¹ÍÕ°½Á•É‡"m¥Õ¹¥¤¸¥¹…¹”Ù„ÁÉ¥µ¤…••‡"e¤…Ù•ÉÑ¥é…É”¸œ°(€€€€€€€€€€€€€€€€€€9•…Ñ¥Ù”…µ½Õ¹Ğè¡•¬•Ù¥‘•¹”…¹ÑÉ…¹Í…Ñ¥½¸‘¥É•Ñ¥½¸¸¥¹…¹”İ¥±°É••¥Ù”Ñ¡”Í…µ”İ…É¹¥¹œ¸œ°(€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€ğ½Àø(€€€€€€€€€€€€¥ô(€€€€€€€€€€€ì……¹5…ÁQ•áĞ€˜˜™¥±•M•Ñ¥½¹ô(€€€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÍ9…µ”ô‰É••¥ÁĞµÍ•Ñ¥½¸É••¥ÁĞµ‰…Í¥Œµ™¥•±‘Ìˆ‘…Ñ„µÕ¤µÍ•Ñ¥½¸ô‰…µ½Õ¹ÑÌˆ‘…Ñ„µÉ••¥ÁĞµé½¹”ô‰‘•Ñ…¥±ÌˆÑ…‰%¹‘•àõì´Åôø(€€€€€€€€€€€€€€ñ Ìøñ]…±±•Ñ…É‘Ì±…ÍÍ9…µ”ô‰±´µİ½É­™±½Üµ¡•…‘¥¹œµ¥½¸ˆÍ¥é”õìÈÉô…É¥„µ¡¥‘‘•¸ô‰ÑÉÕ”ˆ€¼ùíĞ …Ñ„°µ½¹•‘„ƒ"e¤Ñ½Ñ…±Õ°œ°€…Ñ”°ÕÉÉ•¹ä…¹Ñ½Ñ…°œ¥ôğ½ Ìø(€€€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ …Ñ„‰½¹Õ±Õ¤€¼‘½Õµ•¹ÑÕ±Õ¤œ°€I••¥ÁĞ€¼‘½Õµ•¹Ğ‘…Ñ”œ¥ô…Ñ¥½¸õíÍÑ…ÑÕÍÑ¥½¸ ‘…Ñ”œ¥ôø(€€€€€€€€€€€€€€€€€€ñ%¹ÁÕĞ(€€€€€€€€€€€€€€€€€€€‘…Ñ„µ½Èµ™¥•±ô‰‘…Ñ”ˆ…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€‘…Ñ”œ¥ô(€€€€€€€€€€€€€€€€€€€É•ÅÕ¥É•(€€€€€€€€€€€€€€€€€€€ÑåÁ”ô‰‘…Ñ”ˆ(€€€€€€€€€€€€€€€€€€€µ…àõí¹•Ü…Ñ” ¤¹Ñ½%M=MÑÉ¥¹œ ¤¹Í±¥” À°€ÄÀ¥ô(€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí¹‘…Ñ•ô(€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøì(€€€€€€€€€€€€€€€€€€€€€½¹ÍĞ‘…Ñ”€ô”¹Ñ…É•Ğ¹Ù…±Õ”ì(€€€€€€€€€€€€€€€€€€€€€¡½±€ôø€¡ì¸¸¹½±°‘…Ñ”°ÍÕÁÁ±¥•É½¹™¥Éµ•è½±¹‘…Ñ”€ôôô‘…Ñ”€ü½±¹ÍÕÁÁ±¥•É½¹™¥Éµ•€è™…±Í•ô¤¤ì(€€€€€€€€€€€€€€€€€€€õô(€€€€€€€€€€€€€€€€€€¼ø(€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰™½É´µÉ¥ˆø(€€€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ 5½¹•‘„‰½¹Õ±Õ¤œ°€I••¥ÁĞÕÉÉ•¹äœ¥ô…Ñ¥½¸õíÍÑ…ÑÕÍÑ¥½¸ ÕÉÉ•¹äœ¥ôø(€€€€€€€€€€€€€€€€€€ñÕÉÉ•¹åA¥­•È‘…Ñ„µ½Èµ™¥•±ô‰ÕÉÉ•¹äˆ…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€ÕÉÉ•¹äœ¥ô(€€€€€€€€€€€€€€€€€€€É•ÅÕ¥É•Ù…±Õ”õí¹ÕÉÉ•¹äñğ€œô½‘•Ìõíµ…¹Õ…±ÕÉÉ•¹¥•ÍôĞõíÑô½¹Y…±Õ•¡…¹”õíÍ•Ñ5…¹Õ…±ÕÉÉ•¹åô¼ø(€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€€ñ¥•±(€€€€€€€€€€€€€€€€€¹…µ”õíĞ Q½Ñ…°‰½¸ƒ¹¸µ½¹•‘„‘½Õµ•¹ÑÕ±Õ¤œ°€I••¥ÁĞÑ½Ñ…°¥¸‘½Õµ•¹ĞÕÉÉ•¹äœ¥ô…Ñ¥½¸õíÍÑ…ÑÕÍÑ¥½¸ …µ½Õ¹Ğœ¥ô(€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€ñ9Õµ•É¥%¹ÁÕĞ(€€€€€€€€€€€€€€€€€€€‘…Ñ„µ½Èµ™¥•±ô‰…µ½Õ¹Ğˆ…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€…µ½Õ¹Ğœ¥ô(€€€€€€€€€€€€€€€€€€€É•ÅÕ¥É•(€€€€€€€€€€€€€€€€€€€ÍÑ•Àô‰…¹äˆ(€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí¹…µ½Õ¹Ğñğ€œô(€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÍ•Ğ …µ½Õ¹Ğœ°”¹Ñ…É•Ğ¹Ù…±Õ”¥ô(€€€€€€€€€€€€€€€€€€¼ø(€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€€€€€€í™¥¹…¹”€˜˜¹ÕÉÉ•¹ä€˜˜¹ÕÉÉ•¹ä€„ôô€I=8œ€˜˜€ñÍ•Ñ¥½¸‘…Ñ„µÕ¤µÍ•Ñ¥½¸ô‰™àˆ±…ÍÍ9…µ”ô‰É••¥ÁĞµÍ•Ñ¥½¸™¥¹…¹”µÉ••¥ÁĞµ™àˆ‘…Ñ„µÉ••¥ÁĞµé½¹”ô‰™¥¹…¹”ˆÑ…‰%¹‘•àõì´Åô…É¥„µ±…‰•°õíĞ ÕÉÌÙ…±ÕÑ…È‰½¸œ°I••¥ÁĞ•á¡…¹”É…Ñ”œ¥ôø(€€€€€€€€€€€€€€ñ ÌùíĞ ÕÉÌÙ…±ÕÑ…È€¼ÍÕ·™¥¹…³I=8œ°á¡…¹”É…Ñ”€¼™¥¹…°I=8…µ½Õ¹Ğœ¥ôğ½ Ìø(€€€€€€€€€€€€€€ñÀùíĞ ÍÑ¥µ…É”I=8œ°I=8•ÍÑ¥µ…Ñ”œ¥ôè€ñÍÑÉ½¹œùí•áÁ•¹Í”¹•ÍÑ¥µ…Ñ•‘I½¸€üü€ŸŠPôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€ìœƒ
+Ü€õíĞ U±Ñ¥µ„ÍÕ·¥¹…¹”œ°1…ÍĞ¥¹…¹”…µ½Õ¹Ğœ¥ôè€ñÍÑÉ½¹œùí•áÁ•¹Í”¹™¥¹…¹•I½¸€üü€ŸŠPôğ½ÍÑÉ½¹œøğ½Àø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰™½É´µÉ¥ˆø(€€€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ ©ÕÍÑ…É”`œ°`…‘©ÕÍÑµ•¹Ğœ¥ôø(€€€€€€€€€€€€€€€€€€ñ9…Ñ¥Ù•M•±•ĞÙ…±Õ”õí™¥¹…¹•á5½‘•ô½¹¡…¹”õí”ôùí¥¹…¹•á5½‘”¡”¹Ñ…É•Ğ¹Ù…±Õ”…Ì€¹½¹”ğÉ…Ñ”ğÉ½¸œ¤í¥¹…¹•áY…±Õ” œœ¤íõôø(€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸Ù…±Õ”ô‰¹½¹”ˆùíĞ 9ÔÍÑ…‰¥±•ÍŒ…Õ´¼Ù…±½…É”¹½×œ°¼¹½ĞÍ•Ğ„¹•Ü…µ½Õ¹Ğ¹½Üœ¥ôğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸Ù…±Õ”ô‰É…Ñ”ˆùíĞ ÕÉÌI=8Á•¹ÑÉÔ€ÄÕ¹¥Ñ…Ñ”‘”Ù…±ÕÓœ°I=8É…Ñ”Á•ÈÕÉÉ•¹äÕ¹¥Ğœ¥ôğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸Ù…±Õ”ô‰É½¸ˆùíĞ MÕ·™¥¹…³ƒ¹¸I=8œ°¥¹…°…µ½Õ¹Ğ¥¸I=8œ¥ôğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€ğ½9…Ñ¥Ù•M•±•Ğø(€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€í™¥¹…¹•á5½‘”€„ôô€¹½¹”œ€˜˜€ñ¥•±¹…µ”õí™¥¹…¹•á5½‘”ôôôÉ…Ñ”œıĞ ÕÉÌ`¹½Ôœ°9•Ü`É…Ñ”œ¤éĞ MÕ·™¥¹…³I=8œ°¥¹…°I=8…µ½Õ¹Ğœ¥ôø(€€€€€€€€€€€€€€€€€€ñ9Õµ•É¥%¹ÁÕĞ‘…Ñ„µ½Èµ™¥•±ô‰™¥¹…¹•àˆ…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€™¥¹…¹•àœ¥ôÉ•ÅÕ¥É•ÍÑ•Àô‰…¹äˆ(€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí™¥¹…¹•áY…±Õ•ô½¹¡…¹”õí”ôù¥¹…¹•áY…±Õ”¡”¹Ñ…É•Ğ¹Ù…±Õ”¥ô€¼ø(€€€€€€€€€€€€€€€€ğ½¥•±ùô(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰Íµ…±°ˆùíĞ …µ½‘¥™¥¤‰½¹Õ°›ËÕ¸ÕÉÌ¹½Ô°É•½¹™¥É·ÍÕµ„I=8¸œ°(€€€€€€€€€€€€€€€€%˜å½Ô¡…¹”Ñ¡”É••¥ÁĞİ¥Ñ¡½ÕĞ„¹•Ü`Ù…±Õ”°É•½¹™¥É´Ñ¡”I=8…µ½Õ¹Ğ¸œ¥ôğ½Àø(€€€€€€€€€€€€ğ½Í•Ñ¥½¸ùô(€€€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÍ9…µ”ô‰É••¥ÁĞµÍ•Ñ¥½¸ˆ‘…Ñ„µÉ••¥ÁĞµé½¹”ô‰‘•ÍÉ¥ÁÑ¥½¸ˆÑ…‰%¹‘•àõì´Åôø(€€€€€€€€€€€€€€ñ Ìøñ]…±±•Ñ…É‘Ì±…ÍÍ9…µ”ô‰±´µİ½É­™±½Üµ¡•…‘¥¹œµ¥½¸ˆÍ¥é”õìÈÉô…É¥„µ¡¥‘‘•¸ô‰ÑÉÕ”ˆ€¼ùíÙ…Ğ€üĞ •ÍÉ¥•É”ƒ"e¤QYœ°€•ÍÉ¥ÁÑ¥½¸…¹YPœ¤€èĞ •ÍÉ¥•É”œ°€•ÍÉ¥ÁÑ¥½¸œ¥ôğ½ Ìø(€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ •ÍÉ¥•É”€¼©ÕÍÑ¥™¥…É”œ°€•ÍÉ¥ÁÑ¥½¸€¼‰ÕÍ¥¹•ÍÌ©ÕÍÑ¥™¥…Ñ¥½¸œ¥ôø(€€€€€€€€€€€€€€€€ñQ•áÑ…É•„(€€€€€€€€€€€€€€€€€‘…Ñ„µ½Èµ™¥•±ô‰‘•ÍÉ¥ÁÑ¥½¸ˆ(€€€€€€€€€€€€€€€€€…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€‘•ÍÉ¥ÁÑ¥½¸œ¥ô(€€€€€€€€€€€€€€€€€É•ÅÕ¥É•(€€€€€€€€€€€€€€€€€µ…á1•¹Ñ õìÄÀÀÁô(€€€€€€€€€€€€€€€€€Ù…±Õ”õí¹‘•ÍÉ¥ÁÑ¥½¹ô(€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÍ•Ğ ‘•ÍÉ¥ÁÑ¥½¸œ°”¹Ñ…É•Ğ¹Ù…±Õ”¥ô(€€€€€€€€€€€€€€€€¼ø(€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€í½ÉQ½½±Ì€˜˜•áÁ•¹Í”¹½É…¹‘¥‘…Ñ”ü¹™¥•±‘Ìü¹‘•ÍÉ¥ÁÑ¥½¸ü¹Ù…±Õ”€˜˜€…¹‘•ÍÉ¥ÁÑ¥½¸€˜˜€ (€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰É••¥ÁĞµ¡¥¹Ğˆø(€€€€€€€€€€€€€€€€€€ñÀùíĞ Q•áĞ¥‘•¹Ñ¥™¥…ĞÁ”‘½Õµ•¹Ğ€¡Ù•É¥™¥‘…©ÕÍÑ¥™¥¡•±ÑÕ¥…±„¤èœ°€Q•áĞ‘•Ñ•Ñ•½¸Ñ¡”‘½Õµ•¹Ğ€¡¡•¬İ¡•Ñ¡•È¥Ğ©ÕÍÑ¥™¥•ÌÑ¡”•áÁ•¹Í”¤èœ¥ôí•áÁ•¹Í”¹½É…¹‘¥‘…Ñ”¹™¥•±‘Ì¹‘•ÍÉ¥ÁÑ¥½¸¹Ù…±Õ•ôğ½Àø(€€€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ±…ÍÍ9…µ”ô‰Í•½¹‘…Éäˆ‘¥Í…‰±•õí‰ÕÍäñğ½ÉM•±•Ñ¥¹ô(€€€€€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôøÍ•Ğ ‘•ÍÉ¥ÁÑ¥½¸œ°MÑÉ¥¹œ¡•áÁ•¹Í”¹½É…¹‘¥‘…Ñ”¹™¥•±‘Ì¹‘•ÍÉ¥ÁÑ¥½¸¹Ù…±Õ”¤¥ôø(€€€€€€€€€€€€€€€€€€€íĞ ½±½Í—"eÑ”„‘•ÍÉ¥•É”œ°€UÍ”…Ì‘•ÍÉ¥ÁÑ¥½¸œ¥ô(€€€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€¥ô((€€€€€€€€€€€€€íÙ…Ğ€˜˜€ (€€€€€€€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÍ9…µ”ô‰É••¥ÁĞµÍ•Ñ¥½¸ˆø(€€€€€€€€€€€€€€€€€€ñ¥•±(€€€€€€€€€€€€€€€€€€€¹…µ”õíĞ QÉ…Ñ…µ•¹ĞQY‘½Õµ•¹Ğœ°€½Õµ•¹ĞYPÑÉ•…Ñµ•¹Ğœ¥ô(€€€€€€€€€€€€€€€€€€€¹½Ñ”õíĞ (€€€€€€€€€€€€€€€€€€€€€€QÉ…Ñ…µ•¹Ñ•±”ÍÁ•¥…±”¹••Í¥Ó¼Á½±¥Ñ¥…ÁÉ½‰…Ó¥¹…¹”¸œ°(€€€€€€€€€€€€€€€€€€€€€€MÁ•¥…°ÑÉ•…Ñµ•¹ÑÌÉ•ÅÕ¥É”…¸…ÁÁÉ½Ù•¥¹…¹”Á½±¥ä¸œ°(€€€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€ñ9…Ñ¥Ù•M•±•Ğ(€€€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí¹Ù…ÑQÉ•…Ñµ•¹Ğñğ€MQ9Iô(€€€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÍ•Ğ Ù…ÑQÉ•…Ñµ•¹Ğœ°”¹Ñ…É•Ğ¹Ù…±Õ”¥ô(€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€íl(€€€€€€€€€€€€€€€€€€€€€€€lMQ9Iœ°Ğ QYÁ”½Ñ”œ°€YP‰äÉ…Ñ”œ¥t°(€€€€€€€€€€€€€€€€€€€€€€€la5APœ°Ğ MÕÑ¥Ğœ°€á•µÁĞœ¥t°(€€€€€€€€€€€€€€€€€€€€€€€l=UQM%}M=Aœ°Ğ Ÿ9¸…™…É„Í™•É•¤œ°€=ÕÑÍ¥‘”Í½Á”œ¥t°(€€€€€€€€€€€€€€€€€€€€€€€l9=Q}AIM9Pœ°Ğ QY¹•ÁÉ•é•¹Ñ…Ğœ°€YP¹½ĞÁÉ•Í•¹Ğœ¥t°(€€€€€€€€€€€€€€€€€€€€€€€lU9-9=]8œ°Ğ 9•Õ¹½ÍÕĞƒŠP‘”Ù•É¥™¥…Ğœ°€U¹­¹½İ¸ƒŠPÉ•Ù¥•Ü¹••‘•œ¥t°(€€€€€€€€€€€€€€€€€€€€€t¹µ…À ¡mÙ…±Õ”°¹…µ•t¤€ôø€ (€€€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸­•äõíÙ…±Õ•ôÙ…±Õ”õíÙ…±Õ•ôø(€€€€€€€€€€€€€€€€€€€€€€€€€í¹…µ•ô(€€€€€€€€€€€€€€€€€€€€€€€€ğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€€€ğ½9…Ñ¥Ù•M•±•Ğø(€€€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€€€í¹Ù…ÑQÉ•…Ñµ•¹Ğ€˜˜¹Ù…ÑQÉ•…Ñµ•¹Ğ€„ôô€MQ9Iœ€˜˜€ (€€€€€€€€€€€€€€€€€€€€ğø(€€€€€€€€€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ )ÕÍÑ¥™¥…É”ÑÉ…Ñ…µ•¹ĞQYœ°€YPÑÉ•…Ñµ•¹Ğ•áÁ±…¹…Ñ¥½¸œ¥ôø(€€€€€€€€€€€€€€€€€€€€€€€€ñQ•áÑ…É•„(€€€€€€€€€€€€€€€€€€€€€€€€€‘…Ñ„µ½Èµ™¥•±ô‰Ù…ÑáÁ±…¹…Ñ¥½¸ˆ…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€Ù…ÑáÁ±…¹…Ñ¥½¸œ¥ô(€€€€€€€€€€€€€€€€€€€€€€€€€É•ÅÕ¥É•(€€€€€€€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí¹Ù…ÑáÁ±…¹…Ñ¥½¸ñğ€œô(€€€€€€€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÍ•Ğ Ù…ÑáÁ±…¹…Ñ¥½¸œ°”¹Ñ…É•Ğ¹Ù…±Õ”¥ô(€€€€€€€€€€€€€€€€€€€€€€€€¼ø(€€€€€€€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€€€€€€€í™¥¹…¹”€˜˜Ù¥Í¥‰±•Y…Ñ%ÍÍÕ•Ì¹µ…À ¡¥ÍÍÕ”è¹ä°¤è¹Õµ‰•È¤€ôø€ (€€€€€€€€€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”õì¥ÍÍÕ”€œ€¬€¡¥ÍÍÕ”¹‰±½­¥¹œ€ü€‰±½­¥¹œœ€è€İ…É¹¥¹œœ¥ô­•äõí¥ôø(€€€€€€€€€€€€€€€€€€€€€€€€€íĞ¡¥ÍÍÕ”¹É¼°¥ÍÍÕ”¹•¸¥ô(€€€€€€€€€€€€€€€€€€€€€€€€ğ½Àø(€€€€€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€€€ğ¼ø(€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€íÙ…Ğ€˜˜€ …¹Ù…ÑQÉ•…Ñµ•¹Ğñğ¹Ù…ÑQÉ•…Ñµ•¹Ğ€ôôô€MQ9Iœ¤€˜˜€ (€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰Ù…Ğµ‰É•…­‘½İ¸ˆø(€€€€€€€€€€€€€€€€€€ñ Ìø(€€€€€€€€€€€€€€€€€€€íĞ (€€€€€€€€€€€€€€€€€€€€€€QYÁ³Ñ¥ĞÁ”½Ñ”ƒŠP‰…é”…±Õ±…Ñ”…ÕÑ½µ…Ğœ°€A…¥YP‰äÉ…Ñ”ƒŠP…ÕÑ½µ…Ñ¥…±±ä…±Õ±…Ñ•‰…Í•Ìœ°(€€€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€€€ğ½ Ìø(€€€€€€€€€€€€€€€€€€ñÀø(€€€€€€€€€€€€€€€€€€€íĞ (€€€€€€€€€€€€€€€€€€€€€€%¹ÑÉ½‘ÔQYµÕ°Á³Ñ¥Ğì‰…é„Í”…±Õ±•…ë…ÕÑ½µ…Ğ¸œ°€¹Ñ•ÈÁ…¥YPì‰…Í•Ì…É”…±Õ±…Ñ•…ÕÑ½µ…Ñ¥…±±ä¸œ°(€€€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€€€ğ½Àø(€€€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰Íµ…±°µÕÑ•ˆø(€€€€€€€€€€€€€€€€€€€íĞ 	…é„ƒ"e¤QYÍÕ¹Ğƒ¹¸µ½¹•‘„‘½Õµ•¹ÑÕ±Õ¤è€œ°€Q…à‰…Í”…¹Á…¥YPÕÍ”Ñ¡”‘½Õµ•¹ĞÕÉÉ•¹äè€œ¥ô(€€€€€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùí¹ÕÉÉ•¹åôğ½ÍÑÉ½¹œø¸(€€€€€€€€€€€€€€€€€€ğ½Àø((€€€€€€€€€€€€€€€€€€ñ±…‰•°±…ÍÍ9…µ”ô‰½¹™¥Éµ…Ñ¥½¸Ù…Ğµé•É¼ˆøñ¥¹ÁÕĞÑåÁ”ô‰¡•­‰½àˆ¡•­•õíé•É½I…Ñ•‘ô½¹¡…¹”õí”€ôøÕÁ‘…Ñ•Q…à À°€é•É½I…Ñ•œ°”¹Ñ…É•Ğ¹¡•­•¥ô€¼øíĞ 	½¹Õ°½»"m¥¹”Á½é§"m¥¤±„€À”QYœ°I••¥ÁĞ½¹Ñ…¥¹Ìé•É¼µÉ…Ñ•¥Ñ•µÌœ¥ôğ½±…‰•°ø(€€€€€€€€€€€€€€€€€íÑ…áI½İÌ¹µ…À ¡É½Ü¤€ôø€ (€€€€€€€€€€€€€€€€€€€€ñ‘¥Ø­•äõíÉ½Ü¹ÁÑô±…ÍÍ9…µ”ô‰Ù…ĞµÉ¥ˆø(€€€€€€€€€€€€€€€€€€€€€€ñÍÑÉ½¹œ±…ÍÍ9…µ”ô‰Ù…ĞµÉ…Ñ”ˆùíÉ½Ü¹ÁÑô”ğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ 	…ë€œ€¬É½Ü¹ÁĞ€¬€œ”œ°€	…Í”€œ€¬É½Ü¹ÁĞ€¬€œ”œ¥ôø(€€€€€€€€€€€€€€€€€€€€€€€€ñ¥¹ÁÕĞÑåÁ”ô‰Ñ•áĞˆÉ•…‘=¹±äÙ…±Õ”õí‰…Í•½È¡É½Ü¤€üü€ŸŠPô€¼ø(€€€€€€€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ QY€œ€¬É½Ü¹ÁĞ€¬€œ”œ°€YP€œ€¬É½Ü¹ÁĞ€¬€œ”œ¥ô(€€€€€€€€€€€€€€€€€€€€€€€…Ñ¥½¸õíÉ½Ü¹ÁĞ€ôôô€À€ü¹Õ±°€èÍ…¹Ñ¥½¸ Ñ…áY…Ğèœ€¬É½Ü¹ÁĞ¥ôø(€€€€€€€€€€€€€€€€€€€€€€€€ñ9Õµ•É¥%¹ÁÕĞ(€€€€€€€€€€€€€€€€€€€€€€€€€‘…Ñ„µ½Èµ™¥•±õìÑ…àèœ€¬É½Ü¹ÁÑô…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€Ñ…àèœ€¬É½Ü¹ÁĞ¥ôÍÑ•Àô‰…¹äˆÉ•ÅÕ¥É•É•…‘=¹±äõíÉ½Ü¹ÁĞ€ôôô€Áô(€€€€€€€€€€€€€€€€€€€€€€€€€Ù…±Õ”õíÉ½Ü¹Ù…Ñô(€€€€€€€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÕÁ‘…Ñ•Q…à¡É½Ü¹ÁĞ°€Ù…Ğœ°”¹Ñ…É•Ğ¹Ù…±Õ”¥ô(€€€€€€€€€€€€€€€€€€€€€€€€¼ø(€€€€€€€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÍ9…µ”ô‰Ù…ĞµÉ½ÜµÑ½Ñ…°ˆøñÍµ…±°ùíĞ Q½Ñ…°½Óœ°€I…Ñ”Ñ½Ñ…°œ¥ôğ½Íµ…±°ø(€€€€€€€€€€€€€€€€€€€€€€€í‘¥ÍÁ±…åY…Ñ5½¹•ä¡Ñ½Ñ…±½È¡É½Ü¤¥ô(€€€€€€€€€€€€€€€€€€€€€€ğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€€í½ÉQ½½±Ì€˜˜•áÁ•¹Í”¹½É…¹‘¥‘…Ñ”ü¹Ñ…á•Ìü¹Í½µ” ¡Ñ…àè¹ä¤€ôø9Õµ‰•È¡Ñ…à¹É…Ñ”¤€ôôôÉ½Ü¹ÁĞ¤€˜˜€ (€€€€€€€€€€€€€€€€€€€€€€€€ñÍµ…±°±…ÍÍ9…µ”ô‰Ù…ĞµÉ½Üµ¹½Ñ”ˆùíĞ QYÁÉ½ÁÕÌ‘”=HƒŠPÙ•É¥™¥Á”‰½¸¸œ°€=HYPÍÕ•ÍÑ¥½¸ƒŠP¡•¬Ñ¡”É••¥ÁĞ¸œ¥ôğ½Íµ…±°ø(€€€€€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€€€€€€í™¥¹…¹”€˜˜Ù…Ñ…Ñ•I•…‘ä€˜˜ÕÍ•¹Í½µ”¡Ñ…à€ôøÑ…à¹ÁĞ€ôôôÉ½Ü¹ÁĞ¤€˜˜É…Ñ•Ì¡É½Ü¹ÁĞ¤¹±•¹Ñ €ø€Ä€˜˜€ (€€€€€€€€€€€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ 5…Á…É”QYÁ•¹ÑÉÔ½Ó€œ€¬É½Ü¹ÁĞ€¬€œ”œ°(€€€€€€€€€€€€€€€€€€€€€€€€€€YPµ…ÁÁ¥¹œ™½ÈÉ…Ñ”€œ€¬É½Ü¹ÁĞ€¬€œ”œ¥ô(€€€€€€€€€€€€€€€€€€€€€€€€€¹½Ñ”õíĞ ±•”µ…Á…É•„½¹Ñ…‰¥³ƒ¹¹…¥¹Ñ”‘”™¥¹…±¥é…É•„¥¹…¹”¸œ°(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€M•±•ĞÑ¡”…½Õ¹Ñ¥¹œµ…ÁÁ¥¹œ‰•™½É”½µÁ±•Ñ¥¹œ¥¹…¹”É•Ù¥•Ü¸œ¥ôø(€€€€€€€€€€€€€€€€€€€€€€€€€€ñ9…Ñ¥Ù•M•±•ĞÙ…±Õ”õíÉ½Ü¹É…Ñ•%ñğ€œô(€€€€€€€€€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÕÁ‘…Ñ•Q…à¡É½Ü¹ÁĞ°€É…Ñ•%œ°”¹Ñ…É•Ğ¹Ù…±Õ”¥ôø(€€€€€€€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸Ù…±Õ”ôˆˆùíĞ ±•”µ…Á…É•„…Ñ¥Ûœ°€¡½½Í”…Ñ¥Ù”µ…ÁÁ¥¹œœ¥ôğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€€€€€€€íÉ…Ñ•Ì¡É½Ü¹ÁĞ¤¹µ…À ¡´è¹ä¤€ôø€ (€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸­•äõí´¹¥‘ôÙ…±Õ”õí´¹¥‘ôùí´¹½‘•ôƒ
+ÜíĞ¡´¹¹…µ•I¼°´¹¹…µ•¸¥ôğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€€€€€€€€€ğ½9…Ñ¥Ù•M•±•Ğø(€€€€€€€€€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€€€€€€í™¥¹…¹”€˜˜Ù…Ñ…Ñ•I•…‘ä€˜˜€…É½Ü¹É…Ñ•%€˜˜(€€€€€€€€€€€€€€€€€€€€€€€ÕÍ•¹Í½µ”¡Ñ…à€ôøÑ…à¹ÁĞ€ôôôÉ½Ü¹ÁĞ¤€˜˜€ (€€€€€€€€€€€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰Ù…Ğµµ…ÁÁ¥¹œ¥ÍÍÕ”‰±½­¥¹œˆø(€€€€€€€€€€€€€€€€€€€€€€€€€€€íĞ (€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€QY€œ€¬É½Ü¹ÁĞ€¬€œ”è±¥ÁÍ—"eÑ”µ…Á…É•„½¹Ñ…‰¥³Ù…±…‰¥³±„‘…Ñ„‰½¹Õ±Õ¤¸I•é½±Ûƒ¹¹…¥¹Ñ”‘”™¥¹…±¥é…É•„¥¹…¹”¸œ°(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€YP€œ€¬É½Ü¹ÁĞ€¬€œ”è…¸•™™•Ñ¥Ù”…½Õ¹Ñ¥¹œµ…ÁÁ¥¹œ¥Ìµ¥ÍÍ¥¹œ¸I•Í½±Ù”‰•™½É”½µÁ±•Ñ¥¹œ¥¹…¹”É•Ù¥•Ü¸œ°(€€€€€€€€€€€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€€€€€€€€€€€ğ½Àø(€€€€€€€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€ñ‘¥Ø(€€€€€€€€€€€€€€€€€€€±…ÍÍ9…µ”õìÙ…ĞµÉ•½¹ÍÑÉÕÑ¥½¸€œ€¬€¡Ù…±¥‘…Ñ¥½¹ÕÉÉ•¹Ğ€ü€ …Ñ…áÉÉ½È€ü€Ù…±¥œ€èÍ…Ù•ÑÑ•µÁÑ•ñğ™¥¹…¹”€ü€¥¹Ù…±¥œ€è€Á•¹‘¥¹œœ¤€è(€€€€€€€€€€€€€€€€€€€€€€¡Í…Ù•ÑÑ•µÁÑ•ñğ™¥¹…¹”¤€˜˜€¡¥¹ÍÑ…¹ÑY…Ğ¹é•É½%¹Ù…±¥ñğ…É¥Ñ¡µ•Ñ¥ÉÉ½È¤€ü€¥¹Ù…±¥œ€è€Á•¹‘¥¹œœ¥ô(€€€€€€€€€€€€€€€€€€€É½±”ô‰ÍÑ…ÑÕÌˆ(€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€€íĞ Q½Ñ…°É•½µÁÕÌœ°€I•½¹ÍÑÉÕÑ•Ñ½Ñ…°œ¥ôéìœ€ô(€€€€€€€€€€€€€€€€€€€€€€ñÍµ…±°±…ÍÍ9…µ”ô‰É••¥ÁĞµÁÉ½Ù•¹…¹”ÍÑ…ÑÕÌµ…±Õ±…Ñ•ˆùíÙ…±¥‘…Ñ¥½¹ÕÉÉ•¹Ğ(€€€€€€€€€€€€€€€€€€€€€€€€üĞ Y•É¥™¥…Ğœ°€Y…±¥‘…Ñ•œ¤€èĞ …±Õ°•ÍÑ¥µ…Ñ¥Øœ°€AÉ½Ù¥Í¥½¹…°œ¥ôğ½Íµ…±°ùìœ€ô(€€€€€€€€€€€€€€€€€€€€€€ñÍÑÉ½¹œø(€€€€€€€€€€€€€€€€€€€€€€€í‘¥ÍÁ±…åY…Ñ5½¹•ä¡É•½¹ÍÑÉÕÑ•¥ô(€€€€€€€€€€€€€€€€€€€€€€ğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€€€€€ğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€€íĞ Q½Ñ…°‰½¸œ°€I••¥ÁĞÑ½Ñ…°œ¥ôéìœ€ô(€€€€€€€€€€€€€€€€€€€€€€ñÍÑÉ½¹œø(€€€€€€€€€€€€€€€€€€€€€€€í‘¥ÍÁ±…åY…Ñ5½¹•ä¡•áÁ•Ñ•¥ô(€€€€€€€€€€€€€€€€€€€€€€ğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€€€€€ğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€ñÍÁ…¸ø(€€€€€€€€€€€€€€€€€€€€€íĞ ¥™•É•»"oœ°€¥™™•É•¹”œ¥ôéìœ€ô(€€€€€€€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùí‘¥ÍÁ±…åY…Ñ5½¹•ä¡‘¥™™•É•¹”¥ôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€€€€€ğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€ğ½‘¥Øø(((€€€€€€€€€€€€€€€€€í™¥¹…¹”€˜˜Ù…Ñ¡•­ÉÉ½È€˜˜€ (€€€€€€€€€€€€€€€€€€€€ñÀ±…ÍÍ9…µ”ô‰¥ÍÍÕ”‰±½­¥¹œˆÉ½±”ô‰…±•ÉĞˆø(€€€€€€€€€€€€€€€€€€€€€íÙ…Ñ¡•­ÉÉ½Éõìœ€ô(€€€€€€€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€€€€€€€±…ÍÍ9…µ”ô‰Í•½¹‘…Éäˆ(€€€€€€€€€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôøY…ÑI•ÑÉä ¡¸¤€ôø¸€¬€Ä¥ô(€€€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€€€íĞ I—¹¹•…Éœ°€I•ÑÉäœ¥ô(€€€€€€€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€€€€€€€ğ½Àø(€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€€í™¥¹…¹”€˜˜Ù…±¥‘…Ñ¥½¹ÕÉÉ•¹Ğ€˜˜(€€€€€€€€€€€€€€€€€€€Ù¥Í¥‰±•Y…Ñ%ÍÍÕ•Ì¹™¥±Ñ•È¡¥ÍÍÕ”€ôø¥ÍÍÕ”¹½‘”€„ôô€Ù…Ñ}µ…ÁÁ¥¹œœ¤¹µ…À ¡¥ÍÍÕ”è¹ä°¥¹‘•àè¹Õµ‰•È¤€ôø€ (€€€€€€€€€€€€€€€€€€€€€€ñÀ(€€€€€€€€€€€€€€€€€€€€€€€­•äõí¥¹‘•áô(€€€€€€€€€€€€€€€€€€€€€€€±…ÍÍ9…µ”õì¥ÍÍÕ”€œ€¬€¡¥ÍÍÕ”¹‰±½­¥¹œ€ü€‰±½­¥¹œœ€è€İ…É¹¥¹œœ¥ô(€€€€€€€€€€€€€€€€€€€€€€€É½±”ô‰…±•ÉĞˆ(€€€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€€€íĞ¡¥ÍÍÕ”¹É¼°¥ÍÍÕ”¹•¸¥ô(€€€€€€€€€€€€€€€€€€€€€€ğ½Àø(€€€€€€€€€€€€€€€€€€€€¤¥ô((€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÍ9…µ”ô‰É••¥ÁĞµÍ•Ñ¥½¸ˆ‘…Ñ„µÉ••¥ÁĞµé½¹”ô‰…±±½…Ñ¥½¸ˆÑ…‰%¹‘•àõì´Åôø(€€€€€€€€€€€€€€ñ Ìøñ	Õ¥±‘¥¹œÈ±…ÍÍ9…µ”ô‰±´µİ½É­™±½Üµ¡•…‘¥¹œµ¥½¸ˆÍ¥é”õìÈÉô…É¥„µ¡¥‘‘•¸ô‰ÑÉÕ”ˆ€¼ùíĞ ±½…É”½¹Ñ…‰¥³œ°€½Õ¹Ñ¥¹œ…±±½…Ñ¥½¸œ¥ôğ½ Ìø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰™½É´µÉ¥ˆø(€€€€€€€€€€€€€€€íÉ•Á½ÉÑA…åµ•¹Ğ€ü¹Õ±°€è€ (€€€€€€€€€€€€€€€€€€ğø(€€€€€€€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ 5•Ñ½‘„‘”Á±…Óœ°€A…åµ•¹Ğµ•Ñ¡½œ¥ôø(€€€€€€€€€€€€€€€€€€€€€€ñ9…Ñ¥Ù•M•±•Ğ(€€€€€€€€€€€€€€€€€€€€€€€‘¥Í…‰±•õì„…É•Á½ÉÑA…åµ•¹Ñô(€€€€€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí¹Á…åµ•¹Ñô(€€€€€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÍ•Ğ Á…åµ•¹Ğœ°”¹Ñ…É•Ğ¹Ù…±Õ”¥ô(€€€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸Ù…±Õ”ô‰A•ÉÍ½¹…°ˆùíĞ A±…ÓÁ•ÉÍ½¹…³œ°€A•ÉÍ½¹…°Á…åµ•¹Ğœ¥ôğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸Ù…±Õ”ô‰½µÁ…¹å…ÉˆùíĞ …É½µÁ…¹¥”œ°€½µÁ…¹ä…Éœ¥ôğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€€ğ½9…Ñ¥Ù•M•±•Ğø(€€€€€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€€€€€í¹Á…åµ•¹Ğ€ôôô€½µÁ…¹å…Éœ€˜˜€ (€€€€€€€€€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ …ÉÕÑ¥±¥é…Ğœ°€½µÁ…¹ä…ÉÕÍ•œ¥ôø(€€€€€€€€€€€€€€€€€€€€€€€€ñ9…Ñ¥Ù•M•±•Ğ(€€€€€€€€€€€€€€€€€€€€€€€€€‘…Ñ„µ½Èµ™¥•±ô‰…É‘%ˆ…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€…É‘%œ¥ô(€€€€€€€€€€€€€€€€€€€€€€€€€É•ÅÕ¥É•(€€€€€€€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí¹…É‘%ñğ€œô(€€€€€€€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÍ•Ğ …É‘%œ°”¹Ñ…É•Ğ¹Ù…±Õ”¥ô(€€€€€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸Ù…±Õ”ôˆˆùíĞ M•±•Ñ•…ëœ°€M•±•Ğœ¥ôğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€€€€€í½ÁÑ¥½¹Ì …É‘Ìœ¤¹µ…À ¡´è¹ä¤€ôø€ (€€€€€€€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸­•äõí´¹¥‘ôÙ…±Õ”õí´¹¥‘ôø(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€í±…‰•°¡´¥ô(€€€€€€€€€€€€€€€€€€€€€€€€€€€€ğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€€€€€€€ğ½9…Ñ¥Ù•M•±•Ğø(€€€€€€€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€€€ğ¼ø(€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€ñ¥•±¹…µ”õíĞ •¹ÑÉÔ‘”½ÍĞ…°‰½¹Õ±Õ¤œ°€I••¥ÁĞ½ÍĞ•¹ÑÉ”œ¥ô(€€€€€€€€€€€€€€€€€…Ñ¥½¸õíÍÑ…ÑÕÍÑ¥½¸ ½ÍÑ•¹Ñ•Èœ¥ô(€€€€€€€€€€€€€€€€€¹½Ñ”õì…¹‘…Ñ”(€€€€€€€€€€€€€€€€€€€€üĞ A¿"m¤Í•±•Ñ„…Õ´ì‘¥ÍÁ½¹¥‰¥±¥Ñ…Ñ•„Í”Ù•É¥™¥±„‘…Ñ„‰½¹Õ±Õ¤¸5½‘¥™¥…É•„…™•Ñ•…ë‘½…È…•ÍĞ‰½¸¸œ°€M•±•Ğ¹½Üì…Ù…¥±…‰¥±¥Ñä¥Ì¡•­•½¸Ñ¡”É••¥ÁĞ‘…Ñ”¸¡…¹•Ì…™™•ĞÑ¡¥ÌÉ••¥ÁĞ½¹±ä¸œ¤(€€€€€€€€€€€€€€€€€€€€èĞ 5½‘¥™¥…É•„…™•Ñ•…ë‘½…È…•ÍĞ‰½¸¸œ°€¡…¹•Ì…™™•ĞÑ¡¥ÌÉ••¥ÁĞ½¹±ä¸œ¥ôø(€€€€€€€€€€€€€€€€€€€€ñ9…Ñ¥Ù•M•±•Ğ(€€€€€€€€€€€€€€€€€€€€€‘…Ñ„µ½Èµ™¥•±ô‰½ÍÑ•¹Ñ•Èˆ(€€€€€€€€€€€€€€€€€€€€€…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€½ÍÑ•¹Ñ•Èœ¥ô(€€€€€€€€€€€€€€€€€€€€€É•ÅÕ¥É•(€€€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí¹½ÍÑ•¹Ñ•Éô(€€€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÍ•Ğ ½ÍÑ•¹Ñ•Èœ°”¹Ñ…É•Ğ¹Ù…±Õ”¥ô(€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸Ù…±Õ”ôˆˆùíĞ M•±•Ñ•…ëœ°€M•±•Ğœ¥ôğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€í½ÁÑ¥½¹Ì ½ÍÑ•¹Ñ•ÉÌœ¤¹µ…À ¡´è¹ä¤€ôø€ (€€€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸­•äõí´¹¥‘ôÙ…±Õ”õí´¹½‘•ôø(€€€€€€€€€€€€€€€€€€€€€€€€€í±…‰•°¡´¥ô(€€€€€€€€€€€€€€€€€€€€€€€€ğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€€€ğ½9…Ñ¥Ù•M•±•Ğø(€€€€€€€€€€€€€€€€€€ğ½¥•±ø((€€€€€€€€€€€€€€€íÍÑ…Ñ•Ì¹ÁÉ½©•Ğ€„ôô€9=Q}AA1%	1œ€˜˜€ (€€€€€€€€€€€€€€€€€€ñ¥•±(€€€€€€€€€€€€€€€€€€€…Ñ¥½¸õíÍÑ…ÑÕÍÑ¥½¸ ÁÉ½©•Ğœ¥ô(€€€€€€€€€€€€€€€€€€€¹…µ”õì(€€€€€€€€€€€€€€€€€€€€€ÍÑ…Ñ•Ì¹ÁÉ½©•Ğ€ôôô€IEU%Iœ(€€€€€€€€€€€€€€€€€€€€€€€€üĞ AÉ½¥•Ğ€¡½‰±¥…Ñ½É¥Ô¤œ°€AÉ½©•Ğ€¡É•ÅÕ¥É•¤œ¤(€€€€€€€€€€€€€€€€€€€€€€€€èĞ AÉ½¥•Ğ€¡½Ã"m¥½¹…°¤œ°€AÉ½©•Ğ€¡½ÁÑ¥½¹…°¤œ¤(€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€ñ9…Ñ¥Ù•M•±•Ğ(€€€€€€€€€€€€€€€€€€€€€‘…Ñ„µ½Èµ™¥•±ô‰ÁÉ½©•Ğˆ…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€ÁÉ½©•Ğœ¥ô(€€€€€€€€€€€€€€€€€€€€€É•ÅÕ¥É•õíÍÑ…Ñ•Ì¹ÁÉ½©•Ğ€ôôô€IEU%Iô(€€€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí¹ÁÉ½©•Ğñğ€œô(€€€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôøÍ•Ğ ÁÉ½©•Ğœ°”¹Ñ…É•Ğ¹Ù…±Õ”¥ô(€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸Ù…±Õ”ôˆˆùíĞ ËÁÉ½¥•Ğœ°€9¼ÁÉ½©•Ğœ¥ôğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€í½ÁÑ¥½¹Ì ÁÉ½©•ÑÌœ¤¹µ…À ¡´è¹ä¤€ôø€ (€€€€€€€€€€€€€€€€€€€€€€€€ñ½ÁÑ¥½¸­•äõí´¹¥‘ôÙ…±Õ”õí´¹½‘•ôø(€€€€€€€€€€€€€€€€€€€€€€€€€í±…‰•°¡´¥ô(€€€€€€€€€€€€€€€€€€€€€€€€ğ½½ÁÑ¥½¸ø(€€€€€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€€€ğ½9…Ñ¥Ù•M•±•Ğø(€€€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€€€€€€í™¥¹…¹”€˜˜€ (€€€€€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÍ9…µ”ô‰É••¥ÁĞµÍ•Ñ¥½¸ˆ‘…Ñ„µÉ••¥ÁĞµé½¹”ô‰™¥¹…¹”ˆÑ…‰%¹‘•àõì´Åôø(€€€€€€€€€€€€€€€€ñ Ìø(€€€€€€€€€€€€€€€€€íĞ (€€€€€€€€€€€€€€€€€€€€5…Á…É”½¹Ñ…‰¥³¥¹…¹”€¡½Ã"m¥½¹…°¤œ°(€€€€€€€€€€€€€€€€€€€€¥¹…¹”…½Õ¹Ñ¥¹œ½Ù•ÉÉ¥‘”€¡½ÁÑ¥½¹…°¤œ°(€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€ğ½ Ìø(€€€€€€€€€€€€€€€€ñ±…‰•°ø(€€€€€€€€€€€€€€€€€€ñ¥¹ÁÕĞ(€€€€€€€€€€€€€€€€€€€ÑåÁ”ô‰¡•­‰½àˆ(€€€€€€€€€€€€€€€€€€€¡•­•õì„…¹…½Õ¹Ñ¥¹ô(€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôø(€€€€€€€€€€€€€€€€€€€€€Í•Ğ (€€€€€€€€€€€€€€€€€€€€€€€€…½Õ¹Ñ¥¹œœ°(€€€€€€€€€€€€€€€€€€€€€€€”¹Ñ…É•Ğ¹¡•­•(€€€€€€€€€€€€€€€€€€€€€€€€€€üìµ…¥¹½Õ¹Ğè€œœ°±½…±½Õ¹Ğè€œœ°ÍÕ‰½Õ¹Ğè€œœô(€€€€€€€€€€€€€€€€€€€€€€€€€€è¹Õ±°°(€€€€€€€€€€€€€€€€€€€€€€¤(€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€€€€¼ø(€€€€€€€€€€€€€€€€€íĞ (€€€€€€€€€€€€€€€€€€€€½¹ÑÕÉ¤½¹Ñ…‰¥±”Á•ÉÍ½¹…±¥é…Ñ”œ°(€€€€€€€€€€€€€€€€€€€€ÕÍÑ½´…½Õ¹Ñ¥¹œ…½Õ¹ÑÌœ°(€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€ğ½±…‰•°ø(€€€€€€€€€€€€€€€í¹…½Õ¹Ñ¥¹œ€˜˜€ (€€€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰™½É´µÉ¥ˆø(€€€€€€€€€€€€€€€€€€€ílµ…¥¹½Õ¹Ğœ°€±½…±½Õ¹Ğœ°€ÍÕ‰½Õ¹Ğt¹µ…À ¡­•ä¤€ôø€ (€€€€€€€€€€€€€€€€€€€€€€ñ¥•±(€€€€€€€€€€€€€€€€€€€€€€€­•äõí­•åô(€€€€€€€€€€€€€€€€€€€€€€€¹…µ”õíĞ (€€€€€€€€€€€€€€€€€€€€€€€€€€ (€€€€€€€€€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€µ…¥¹½Õ¹Ğè€½¹Ğ0œ°(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€±½…±½Õ¹Ğè€½¹Ğ±½…°œ°(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ÍÕ‰½Õ¹Ğè€MÕ‰½¹Ğœ°(€€€€€€€€€€€€€€€€€€€€€€€€€€€ô…Ì¹ä(€€€€€€€€€€€€€€€€€€€€€€€€€€¥m­•åt°(€€€€€€€€€€€€€€€€€€€€€€€€€­•ä°(€€€€€€€€€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€€€€€€€ñ¥¹ÁÕĞ(€€€€€€€€€€€€€€€€€€€€€€€€€‘…Ñ„µ½Èµ™¥•±õì…½Õ¹Ñ¥¹œèœ€¬­•åô…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€…½Õ¹Ñ¥¹œèœ€¬­•ä¥ô(€€€€€€€€€€€€€€€€€€€€€€€€€É•ÅÕ¥É•õí­•ä€„ôô€ÍÕ‰½Õ¹Ğô(€€€€€€€€€€€€€€€€€€€€€€€€€Ù…±Õ”õí¹…½Õ¹Ñ¥¹m­•åuô(€€€€€€€€€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡”¤€ôø(€€€€€€€€€€€€€€€€€€€€€€€€€€€Í•Ğ …½Õ¹Ñ¥¹œœ°ì€¸¸¹¹…½Õ¹Ñ¥¹œ°m­•åtè”¹Ñ…É•Ğ¹Ù…±Õ”ô¤(€€€€€€€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€€€€€€€€€€¼ø(€€€€€€€€€€€€€€€€€€€€€€ğ½¥•±ø(€€€€€€€€€€€€€€€€€€€€¤¥ô(€€€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€€€€€€€¥ô(€€€€€€€€€€€í™¥¹…¹”€˜˜•áÁ•¹Í”¹½É…¹‘¥‘…Ñ”€˜˜€ (€€€€€€€€€€€€€€ñ±…‰•°±…ÍÍ9…µ”ô‰½¹™¥Éµ…Ñ¥½¸ˆ‘…Ñ„µÉ••¥ÁĞµé½¹”ô‰™¥¹…¹”ˆø(€€€€€€€€€€€€€€€€ñ¥¹ÁÕĞ‘…Ñ„µ½Èµ™¥•±ô‰½ÉY•É¥™¥•ˆ…É¥„µ¥¹Ù…±¥õíÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹Í½µ”¡¥Ñ•´€ôø¥Ñ•´¹­•ä€ôôô€½ÉY•É¥™¥•œ¥ôÑåÁ”ô‰¡•­‰½àˆÉ•ÅÕ¥É•¡•­•õí½ÉY•É¥™¥•‘ô(€€€€€€€€€€€€€€€€€½¹¡…¹”õì¡•Ù•¹Ğ¤€ôø=ÉY•É¥™¥•¡•Ù•¹Ğ¹Ñ…É•Ğ¹¡•­•¥ô€¼ø(€€€€€€€€€€€€€€€íĞ (€€€€€€€€€€€€€€€€€•áÁ•¹Í”¹µ…¹Õ…±½Õ¹ÑM±½Ğ€ü€´Ù•É¥™¥…ĞÙ…±½É¥±”ƒ"e¤QYµÕ°Á”‘½Õµ•¹ÑÕ°½É¥¥¹…°¸œ€è€´Ù•É¥™¥…ĞÉÕÁ…É•„Á…¥¹¥±½È°Ù…±½É¥±”ƒ"e¤QYµÕ°Á”‘½Õµ•¹ÑÕ°½É¥¥¹…°¸œ°(€€€€€€€€€€€€€€€€€•áÁ•¹Í”¹µ…¹Õ…±½Õ¹ÑM±½Ğ€ü€$Ù•É¥™¥•Ñ¡”Ù…±Õ•Ì…¹YP……¥¹ÍĞÑ¡”½É¥¥¹…°‘½Õµ•¹Ğ¸œ€è€$Ù•É¥™¥•Ñ¡”Á…”É½ÕÁ¥¹œ°Ù…±Õ•Ì…¹YP……¥¹ÍĞÑ¡”½É¥¥¹…°‘½Õµ•¹Ğ¸œ°(€€€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€ğ½±…‰•°ø(€€€€€€€€€€€€¥ô(€€€€€€€€€€€€ñ‘¥Ø±…ÍÍ9…µ”ô‰µ½‘…°µ™½½Ñ•ÈÉ••¥ÁĞµÍ…Ù”µ™½½Ñ•Èˆ‘…Ñ„µÉ••¥ÁĞµé½¹”ô‰Í…Ù”ˆÑ…‰%¹‘•àõì´Åôø(€€€€€€€€€€€€€€ñÍ•Ñ¥½¸É•˜õí¹•áÑMÑ•ÁI•™ô¥õí™½½Ñ•ÉMÑ…ÑÕÍ%‘ôÑ…‰%¹‘•àõì´Åô‘…Ñ„µÕ¤µÍ•Ñ¥½¸ô‰¹•áĞµÍÑ•Àˆ(€€€€€€€€€€€€€€€‘…Ñ„µÍ…Ù”µÉ•…‘äõì…™¥¹…±	±½­•€˜˜€…‘É…™ÑÉÉ½È€˜˜€…¹…Ñ¥Ù•ÉÉ½Éô(€€€€€€€€€€€€€€€±…ÍÍ9…µ”ô‰É••¥ÁĞµÍ…Ù”µÍÑ…ÑÕÌÉ••¥ÁĞµ¹•áĞµÍÑ•À¹••‘Ìµ…ÑÑ•¹Ñ¥½¸ˆ(€€€€€€€€€€€€€€€…É¥„µ±…‰•°õíĞ UÉ·Ñ½ÉÕ°Á…Ìœ°€9•áĞÍÑ•Àœ¥ô¡¥‘‘•¸õì…Í¡½İM…Ù•••‘‰…­ôø(€€€€€€€€€€€€€€€€ñ ÌøñM¡¥•±‘¡•¬Í¥é”õìÄáô…É¥„µ¡¥‘‘•¸ô‰ÑÉÕ”ˆ¼ùíµ¥ÍÍ¥¹¥•±‘Ì¹±•¹Ñ €˜˜Í…Ù•ÑÑ•µÁÑ•(€€€€€€€€€€€€€€€€€€üĞ ”½µÁ±•Ñ…Ğƒ¹¹…¥¹Ñ”‘”Í…±Ù…É”œ°€½µÁ±•Ñ”‰•™½É”Í…Ù¥¹œœ¤(€€€€€€€€€€€€€€€€€€èĞ Y•É¥™¥ƒ¹¹…¥¹Ñ”‘”Í…±Ù…É”œ°€¡•¬‰•™½É”Í…Ù¥¹œœ¥ôğ½ Ìø(€€€€€€€€€€€€€€€íÍ…Ù•ÑÑ•µÁÑ•€˜˜€¡™¥¹…±	±½­•ñğ¹…Ñ¥Ù•ÉÉ½Èñğ‘É…™ÑÉÉ½È¤€˜˜€…ÍÕ‰µ¥ÑÑ¥¹œ€˜˜€ñÀÉ½±”ô‰…±•ÉĞˆø(€€€€€€€€€€€€€€€€€íĞ 	½¹Õ°¹Ô„™½ÍĞÍ…±Ù…Ğ¸œ°€I••¥ÁĞİ…Ì¹½ĞÍ…Ù•¸œ¥ôğ½Àùô(€€€€€€€€€€€€€€€íÍ…Ù•ÑÑ•µÁÑ•€˜˜µ¥ÍÍ¥¹¥•±‘Ì¹±•¹Ñ €ø€À€˜˜€ñÕ°ø(€€€€€€€€€€€€€€€€€íµ¥ÍÍ¥¹¥•±‘Ì¹µ…À ¡¥Ñ•´°¥¹‘•à¤€ôø€ñ±¤­•äõí¥Ñ•´¹­•ä€¬€œèœ€¬¥¹‘•áôøñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ±…ÍÍ9…µ”ô‰Ñ•áĞµ‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôø™½ÕÍ=É¥•±¡¥Ñ•´¹­•ä¥ôùí¥Ñ•´¹±…‰•±ôğ½‰ÕÑÑ½¸øğ½±¤ø¥ô(€€€€€€€€€€€€€€€€ğ½Õ°ùô(€€€€€€€€€€€€€€€íÍ…Ù•ÑÑ•µÁÑ•€˜˜€…ÍÕ‰µ¥ÑÑ¥¹œ€˜˜İ…¥Ñ¥¹œ¹µ…À ¡µ•ÍÍ…”°¤¤€ôø€ñÀÉ½±”ô‰ÍÑ…ÑÕÌˆ­•äõí¥ôùíµ•ÍÍ…•ôğ½Àø¥ô(€€€€€€€€€€€€€€€íÍ…Ù•ÑÑ•µÁÑ•€˜˜™¥¹…±	±½­•€˜˜€…µ¥ÍÍ¥¹¥•±‘Ì¹±•¹Ñ €˜˜€…İ…¥Ñ¥¹œ¹±•¹Ñ €˜˜€…¹…Ñ¥Ù•ÉÉ½È€˜˜€…‘É…™ÑÉÉ½È€˜˜€ñÀÉ½±”ô‰ÍÑ…ÑÕÌˆø(€€€€€€€€€€€€€€€€€íĞ Y…±¥‘…É•„¹Ô•ÍÑ”ƒ¹¹™¥¹…±¥é…Ó¸Y•É¥™¥Ù…±½É¥±”ƒ"e¤É—¹¹•…É¸œ°€Y…±¥‘…Ñ¥½¸¥Ì¹½Ğ½µÁ±•Ñ”¸¡•¬Ñ¡”Ù…±Õ•Ì…¹É•ÑÉä¸œ¥ôğ½Àùô(€€€€€€€€€€€€€€€í¹…Ñ¥Ù•ÉÉ½È€˜˜€ñÀ±…ÍÍ9…µ”ô‰•ÉÉ½ÈˆÉ½±”ô‰…±•ÉĞˆùí¹…Ñ¥Ù•ÉÉ½Éôğ½Àùô(€€€€€€€€€€€€€€€í‘É…™ÑÉÉ½È€˜˜€ñÀ±…ÍÍ9…µ”ô‰•ÉÉ½ÈˆÉ½±”ô‰…±•ÉĞˆùí‘É…™ÑÉÉ½Éôğ½Àùô(€€€€€€€€€€€€€€€íÍ…Ù•ÑÑ•µÁÑ•€˜˜€…™¥¹…¹”€˜˜Ù…Ñ¡•­ÉÉ½È€˜˜€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ±…ÍÍ9…µ”ô‰Í•½¹‘…Éäˆ(€€€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôøY…ÑI•ÑÉä¡¸€ôø¸€¬€Ä¥ôùíĞ I—¹¹•…ÉÙ•É¥™¥…É•„QYœ°€I•ÑÉäYPÙ…±¥‘…Ñ¥½¸œ¥ôğ½‰ÕÑÑ½¸ùô((€€€€€€€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€€€€€€€€ì…Í…Ù•É…™Ğ€˜˜€…•áÁ•¹Í”¹¥€˜˜‘É…™ÑMÑ½É…•-•ä€˜˜€ (€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ±…ÍÍ9…µ”ô‰Í•½¹‘…Éäˆ‘¥Í…‰±•õí‰ÕÍäñğ½ÉM•±•Ñ¥¹œñğ€…‘É…™ÑI•…‘åô(€€€€€€€€€€€€€€€€€½¹±¥¬õí…Íå¹Œ€ ¤€ôøì(€€€€€€€€€€€€€€€€€€€¥˜€¡Í…Ù¥¹œ¹ÕÉÉ•¹Ğ¤É•ÑÕÉ¸ì(€€€€€€€€€€€€€€€€€€€É…™ÑÉÉ½È œœ¤ì(€€€€€€€€€€€€€€€€€€€Í…Ù¥¹œ¹ÕÉÉ•¹Ğ€ôÑÉÕ”ì(€€€€€€€€€€€€€€€€€€€¥˜€¡‘É…™ÑQ¥µ•È¹ÕÉÉ•¹Ğ¤±•…ÉQ¥µ•½ÕĞ¡‘É…™ÑQ¥µ•È¹ÕÉÉ•¹Ğ¤ì(€€€€€€€€€€€€€€€€€€€ÑÉäì…İ…¥ĞÁ•ÉÍ¥ÍÑÉ…™Ğ ¤ì½¹±½Í” ¤ìô(€€€€€€€€€€€€€€€€€€€…Ñ €¡”¤ìÉ…™ÑÉÉ½È ¡”…ÌÉÉ½È¤¹µ•ÍÍ…”¤ìô(€€€€€€€€€€€€€€€€€€€™¥¹…±±äìÍ…Ù¥¹œ¹ÕÉÉ•¹Ğ€ô™…±Í”ìô(€€€€€€€€€€€€€€€€€õôùíĞ M…±Ù•…ë¥½É¹„œ°€M…Ù”‘É…™Ğœ¥ôğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€íÍ…Ù•É…™Ğ€˜˜€ (€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€±…ÍÍ9…µ”ô‰Í•½¹‘…Éäˆ(€€€€€€€€€€€€€€€€€‘¥Í…‰±•õí‰ÕÍäñğ½ÉM•±•Ñ¥¹œñğ€…‘É…™ÑI•…‘äñğ€…™¥¹…¹•I•…Í½¹I•…‘åô(€€€€€€€€€€€€€€€€€½¹±¥¬õí…Íå¹Œ€ ¤€ôøì(€€€€€€€€€€€€€€€€€€€¥˜€¡½ÉM•±•Ñ¥¹œñğÍ…Ù¥¹œ¹ÕÉÉ•¹Ğñğ‰ÕÍäñğ€…‘É…™ÑI•…‘äñğ€…™¥¹…¹•I•…Í½¹I•…‘ä¤É•ÑÕÉ¸ì(€€€€€€€€€€€€€€€€€€€É…™ÑÉÉ½È œœ¤ì(€€€€€€€€€€€€€€€€€€€Í…Ù¥¹œ¹ÕÉÉ•¹Ğ€ôÑÉÕ”ì(€€€€€€€€€€€€€€€€€€€¥˜€¡‘É…™ÑQ¥µ•È¹ÕÉÉ•¹Ğ¤±•…ÉQ¥µ•½ÕĞ¡‘É…™ÑQ¥µ•È¹ÕÉÉ•¹Ğ¤ì(€€€€€€€€€€€€€€€€€€€…İ…¥Ğ‘É…™ÑEÕ•Õ”¹ÕÉÉ•¹Ğ¹…Ñ   ¤€ôøíô¤ì(€€€€€€€€€€€€€€€€€€€ÑÉäì(€€€€€€€€€€€€€€€€€€€€€¥˜€¡MÑÉ¥¹œ¡¹…µ½Õ¹Ğ€üü€œœ¤¹ÑÉ¥´ ¤€˜˜¹Õµ•É¥Q•áÑÉÉ½È¡¹…µ½Õ¹Ğ±íÍÑ•Àè…¹äô¤€„ôô¹Õ±°¤(€€€€€€€€€€€€€€€€€€€€€€€Ñ¡É½Ü¹•ÜÉÉ½È¡Ğ Q½Ñ…±Õ°‰½¹Õ±Õ¤ÑÉ•‰Õ¥”Ï™¥”Õ¸¹Õ·ÈÔÁÕ¹ĞÁ•¹ÑÉÔé•¥µ…±”¸œ°I••¥ÁĞÑ½Ñ…°µÕÍĞ‰”„¹Õµ‰•ÈÕÍ¥¹œ„‘•¥µ…°Á½¥¹Ğ¸œ¤¤ì(€€€€€€€€€€€€€€€€€€€€€…İ…¥ĞÍ…Ù•É…™Ğ¡ì(€€€€€€€€€€€€€€€€€€€€€€€€¸¸¹°(€€€€€€€€€€€€€€€€€€€€€€€…µ½Õ¹ĞèMÑÉ¥¹œ¡¹…µ½Õ¹Ğ€üü€œœ¤¹ÑÉ¥´ ¤ñğ€œÀœ°(€€€€€€€€€€€€€€€€€€€€€€€…É‘%è¹Á…åµ•¹Ğ€ôôô€½µÁ…¹å…Éœ€ü¹…É‘%ñğ¹Õ±°€è¹Õ±°°(€€€€€€€€€€€€€€€€€€€€€€€Ñ…áÕÉÉ•¹äè¹ÕÉÉ•¹ä°(€€€€€€€€€€€€€€€€€€€€€€€…±Õ±…Ñ•Y…Ñ	…Í•ÌèÑÉÕ”°(€€€€€€€€€€€€€€€€€€€€€€€Õ¤è¥‘•¹Ñ¥™¥•ÍMÕÁÁ±¥•È€ü¹Õ¤ñğ¹Õ±°€è¹Õ±°°(€€€€€€€€€€€€€€€€€€€€€€€ÍÕÁÁ±¥•ÉY…ÑI•¥ÍÑ•É•è¥‘•¹Ñ¥™¥•ÍMÕÁÁ±¥•È€üÍÕÁÁ±¥•ÉI•¥ÍÑÉ…Ñ¥½¸€è¹Õ±°°(€€€€€€€€€€€€€€€€€€€€€€€Ñ…á•ÌèÙ…Ğ€˜˜€ …¹Ù…ÑQÉ•…Ñµ•¹Ğñğ¹Ù…ÑQÉ•…Ñµ•¹Ğ€ôôô€MQ9Iœ¤(€€€€€€€€€€€€€€€€€€€€€€€€€€ü‘É…™ÑY…ÑI½İÌ¡ÍÕ‰µ¥ÑÑ•‘Q…á•Ì°‰…Í•½È¤€èmt°(€€€€€€€€€€€€€€€€€€€€€ô¤ì(€€€€€€€€€€€€€€€€€€€ô…Ñ €¡”¤ì(€€€€€€€€€€€€€€€€€€€€€É…™ÑÉÉ½È ¡”…ÌÉÉ½È¤¹µ•ÍÍ…”¤ì(€€€€€€€€€€€€€€€€€€€ô™¥¹…±±äì(€€€€€€€€€€€€€€€€€€€€€Í…Ù¥¹œ¹ÕÉÉ•¹Ğ€ô™…±Í”ì(€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€€€õô(€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€íĞ M…±Ù•…ë¥½É¹„œ°€M…Ù”‘É…™Ğœ¥ô(€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€¥ô(€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ±…ÍÍ9…µ”ô‰Í•½¹‘…Éäˆ‘¥Í…‰±•õí½ÉM•±•Ñ¥¹œñğ‰ÕÍäñğÍÕ‰µ¥ÑÑ¥¹œñğ€ „…½¹¥Í…É€˜˜€…‘É…™ÑI•…‘ä¥ô½¹±¥¬õí‘¥Í…É‘I••¥ÁÑôø(€€€€€€€€€€€€€€€íĞ ¹Õ±•…ëœ°€…¹•°œ¥ô(€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€±…ÍÍ9…µ”ô‰ÁÉ¥µ…Éäˆ(€€€€€€€€€€€€€€€ÑåÁ”ô‰ÍÕ‰µ¥Ğˆ(€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôøìÍ…Ù•9•áÑI•ÅÕ•ÍÑ•¹ÕÉÉ•¹Ğ€ô™…±Í”ìõô(€€€€€€€€€€€€€€€‘¥Í…‰±•õíÍÕ‰µ¥ÑÑ¥¹ô(€€€€€€€€€€€€€€€…É¥„µ‘•ÍÉ¥‰•‘‰äõíÍ¡½İM…Ù•••‘‰…¬€ü™½½Ñ•ÉMÑ…ÑÕÍ%€èÕ¹‘•™¥¹•‘ô(€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€íÍÕ‰µ¥ÑÑ¥¹œ€üĞ M”Í…±Ù•…ëŠ˜œ°€M…Ù¥¹ŸŠ˜œ¤€èĞ M…±Ù•…ë‰½¹Õ°œ°€M…Ù”É••¥ÁĞœ¥ô(€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€ì…•áÁ•¹Í”¹¥€˜˜•áÁ•¹Í”¹¡…Í9•áÑI••¥ÁĞ€˜˜€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€ÑåÁ”ô‰ÍÕ‰µ¥Ğˆ±…ÍÍ9…µ”ô‰Í•½¹‘…Éäˆ(€€€€€€€€€€€€€€€½¹±¥¬õì ¤€ôøìÍ…Ù•9•áÑI•ÅÕ•ÍÑ•¹ÕÉÉ•¹Ğ€ôÑÉÕ”ìõô(€€€€€€€€€€€€€€€‘¥Í…‰±•õíÍÕ‰µ¥ÑÑ¥¹ô(€€€€€€€€€€€€€€€…É¥„µ‘•ÍÉ¥‰•‘‰äõíÍ¡½İM…Ù•••‘‰…¬€ü™½½Ñ•ÉMÑ…ÑÕÍ%€èÕ¹‘•™¥¹•‘ô(€€€€€€€€€€€€€€ùíĞ M…±Ù•…ëƒ"e¤ÕÉ·Ñ½ÉÕ°œ°€M…Ù”…¹¹•áĞœ¥ôğ½‰ÕÑÑ½¸ùô(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ±…ÍÍ9…µ”ô‰±´µÉ••¥ÁĞµÉ•ÑÕÉ¸µ¹…ØÑ•áĞµ‰ÕÑÑ½¸ˆ½¹±¥¬õíÉ•ÑÕÉ¹Q½9…Ù¥…Ñ½Éôø(€€€€€€€€€€€€€€ñÉÉ½İUÀÍ¥é”õìÄÙô…É¥„µ¡¥‘‘•¸ô‰ÑÉÕ”ˆ¼ùíĞ Ÿ9¹…Á½¤±„¹…Ù¥…É”œ°	…¬Ñ¼¹…Ù¥…Ñ¥½¸œ¥ô(€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€ğ½™½É´ø((€€€€€€€€ğ½‘¥Øø(€€€€€€ğ½Í•Ñ¥½¸ø(€€€€ğ½‘¥Øø(€€¤ì)ô(

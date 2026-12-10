@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -30,6 +31,7 @@ public static class PaddleOcrClient
 
     public static async Task<(string? Engine, string[] Languages)> Health(IConfiguration config, CancellationToken ct)
     {
+        using var timing = OcrTiming.Measure(OcrTiming.Stage.ClientHealth);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
@@ -53,6 +55,7 @@ public static class PaddleOcrClient
 
     public static OcrPage ConvertResult(int number, string json)
     {
+        using var timing = OcrTiming.Measure(OcrTiming.Stage.ClientConvert);
         using var data = JsonDocument.Parse(json);
         var root = data.RootElement;
         var width = root.GetProperty("width").GetDecimal();
@@ -151,6 +154,7 @@ public static class PaddleOcrClient
         bool singleRegion = false
     )
     {
+        using var timing = OcrTiming.Measure(OcrTiming.Stage.ClientRecognize);
         var bytes = await File.ReadAllBytesAsync(imagePath, ct);
         using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint(config, "/ocr"))
         {
@@ -158,9 +162,66 @@ public static class PaddleOcrClient
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         if (singleRegion) request.Headers.Add("X-OCR-Single-Region", "1");
+        if (OcrRuntimeSettings.Current is string timingMode)
+            request.Headers.Add("X-OCR-Timing-Mode", timingMode);
         using var response = await Client.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
         var result = await response.Content.ReadAsStringAsync(ct);
         return ConvertResult(page, result);
+    }
+}
+
+internal static class OcrTiming
+{
+    internal enum Stage { ClientHealth, ClientConvert, ClientRecognize, Parser, SupplierGeometry, RotationAttempt }
+    private static int invalidReported;
+
+    private static long? Start()
+    {
+        var mode = OcrRuntimeSettings.Current ?? Environment.GetEnvironmentVariable("OCR_TIMING_LOGS");
+        if (mode is "on" or "shadow" or "1") return Stopwatch.GetTimestamp();
+        if (mode is not (null or "" or "off" or "0") && Interlocked.Exchange(ref invalidReported, 1) == 0)
+            Emit(new { @event = "ocr_timing_configuration", schemaVersion = 2, code = "INVALID_TIMING_MODE" });
+        return null;
+    }
+
+    private static long Elapsed(long started) =>
+        (long)Math.Round(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+
+    private static void Emit(object record)
+    {
+        try { Console.WriteLine(JsonSerializer.Serialize(record)); }
+        catch (Exception) { /* Diagnostics cannot change extraction. */ }
+    }
+
+    internal static Scope Measure(Stage stage) => new(stage, Start());
+
+    internal readonly struct Scope(Stage stage, long? started) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (started is long t)
+                Emit(new { @event = "ocr_stage_timing", schemaVersion = 2,
+                    stage = stage.ToString(), elapsedMs = Elapsed(t), calls = 1 });
+        }
+    }
+
+    internal static RotationScope? MeasureRotation() =>
+        Start() is long t ? new RotationScope(t) : null;
+
+    internal sealed class RotationScope(long started) : IDisposable
+    {
+        internal int Attempts { get; set; }
+        internal int Wins { get; set; }
+
+        public void Dispose() => Emit(new
+        {
+            @event = "ocr_orientation_timing",
+            schemaVersion = 2,
+            elapsedMs = Elapsed(started),
+            rotationAttempts = Attempts,
+            rotationRankWins = Wins,
+            rotationSelected = Wins > 0 ? 1 : 0,
+        });
     }
 }
