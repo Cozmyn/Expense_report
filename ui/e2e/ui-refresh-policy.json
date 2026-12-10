@@ -480,7 +480,7 @@
       "docs/ocr-timing-v2.md": "5f96c4fb1944eacc759f97d5bece79e5978ea52d",
       "ocr/paddle_service.py": "b7cd7541fc282d01ab9dc9a1d934e9823ab4bbde",
       "ocr/test_ocr_timing.py": "f85e339c3988035039c99ee45601154bcecba537",
-      "server/DocumentExtraction.cs": "0a2dbf8a64243ba2a7f60c91834e41b9b097a0db",
+      "server/DocumentExtraction.cs": "ee69f89475407af2582c74d9235bb1511c136124",
       "server/DocumentOrientation.cs": "0a741d7508338ed06641168418716e337b42cad9",
       "server/OcrTextLearning.cs": "a409d258d26b39f6e174d96e5e1dfa79013a7375",
       "server/PaddleOcrClient.cs": "91d03c4d65f95011a8d08c8dee9ba6efe36bcb43",
@@ -490,7 +490,12 @@
       "tests/DocumentTypeClassifierTests.cs": "4c9cbb06d1bb16edab52a7af813e4d3e0ae4ee63",
       "tests/InvoiceOnlySupplierLearningTests.cs": "bc797f513b2b863a2dfcc373c59408accf58441a",
       "tests/OcrCrossChecksTests.cs": "9d69fc25076fb04c762ca7cc4be25b079915a4d3",
-      "tests/OcrTimingTests.cs": "7550eee5dae2afc8959c2c019c2ec539ac438c60"
+      "tests/OcrTimingTests.cs": "7550eee5dae2afc8959c2c019c2ec539ac438c60",
+      "server/Decont.Api.csproj": "18ec8a19ec42c0edb1166556c1f3244484317a40",
+      "server/DocumentSegmentation.cs": "aa67d85af788d1bcea91bc0aec4fcbb78e560a5c",
+      "tests/Decont.Tests.csproj": "6ff0bb3a7b6c03cee457f281b1e485ebd8ab7ffa",
+      "tests/DocumentSegmentationTests.cs": "00dfc75abe8cb809510d02cfc24194b01cded916",
+      "tests/DocumentSpatialTests.cs": "4589aed50c6dfcace5d500edf82b0a56a67e9dcd"
     }
   }
 }
