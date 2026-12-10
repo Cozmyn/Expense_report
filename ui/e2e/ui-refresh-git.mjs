@@ -37,6 +37,7 @@ const ocrPaths = new Set([
   "docs/ocr-timing-v2.md",
   "ocr/paddle_service.py",
   "ocr/test_ocr_timing.py",
+  "ocr/test_paddle_service.py",
   "server/DocumentExtraction.cs",
   "server/DocumentOrientation.cs",
   "server/PaddleOcrClient.cs",
