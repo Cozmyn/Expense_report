@@ -528,7 +528,11 @@
       "ui/e2e/live-status.spec.ts": "5e3a912aac35b0bbf45ed411ff044d93250d98b8",
       "ui/src/BackgroundJobs.tsx": "087b4642b120ffb4f7caf6467e9520b31dd2eb9d",
       "tests/ExemptVatRowTests.cs": "1d68bd4ec5d12423fba63dd1f8d9f42079922273",
-      "ocr/test_paddle_service.py": "5d7184cdf9e64455b372b0bffc2d95226da433c8"
+      "ocr/test_paddle_service.py": "5d7184cdf9e64455b372b0bffc2d95226da433c8",
+      "deploy/production_preflight.py": "b23ab283366730568e69b0a7bb8302c7ba3b377a",
+      "deploy/test_production_preflight.py": "6925b70e85023b905f9d1f0aa0a8fdcf34ee14a8",
+      ".github/workflows/paddle-live-smoke.yml": "03abda3a179e4c696e96d03306a940fec4ad4762",
+      "docs/DEPLOYMENT.md": "8cae339684f5eeb1cd0f8edb7445fd84b9b9f24e"
     }
   }
 }
