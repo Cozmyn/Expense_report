@@ -85,4 +85,108 @@ public class DocumentSegmentationTests
         Assert.Equal(21m, group.Taxes[0].Vat);
         Assert.Equal(2, group.TaxAlternatives!.Count);
     }
+
+    [Theory]
+    [InlineData("RO35898037")]
+    [InlineData("RO 35898037")]
+    public void CompanyIdentifierWithOrWithoutSpaceEnablesVatBranch(string marker)
+    {
+        var result = ReceiptParser.Parse(
+            [new(1, "BON FISCAL\nBUCURESTI\nCUI: 12345678\nCUI CLIENT " + marker
+                + "\n11.11.2026\nTVA 21% 100.00 21.00\nTOTAL DE PLATA 121.00 RON")],
+            "35898037"
+        );
+        var receipt = Assert.Single(result.Candidates);
+        Assert.Equal("RO", receipt.Fields["country"].Value);
+        Assert.Equal("true", receipt.Fields["hasCompanyCui"].Value);
+        Assert.Equal("121.00", receipt.Fields["amount"].Value);
+        Assert.Single(receipt.Taxes);
+        Assert.Equal(100m, receipt.Taxes[0].Base);
+        Assert.Equal(21m, receipt.Taxes[0].Vat);
+    }
+
+    [Fact]
+    public void DomesticReceiptWithoutCompanyCuiUsesGrossOnlyBranch()
+    {
+        var receipt = Assert.Single(ReceiptParser.Parse(
+            [new(1, "BON FISCAL\nBUCURESTI\n10.11.2026\nTOTAL 89.40 RON")],
+            "35898037"
+        ).Candidates);
+        Assert.Equal("RO", receipt.Fields["country"].Value);
+        Assert.Equal("false", receipt.Fields["hasCompanyCui"].Value);
+        Assert.Equal("89.40", receipt.Fields["amount"].Value);
+        Assert.Empty(receipt.Taxes);
+    }
+
+    [Fact]
+    public void ForeignSupplierCountryIsOnlySuggestedWithExplicitAddressClue()
+    {
+        var german = Assert.Single(ReceiptParser.Parse(
+            [new(1, "Hotel Example\nBerlin, Germany\nINVOICE NO G-22\nTOTAL 55.00 EUR")],
+            null
+        ).Candidates);
+        Assert.Equal("DE", german.Fields["country"].Value);
+        Assert.Null(german.Fields.GetValueOrDefault("hasCompanyCui")?.Value);
+
+        var unknown = Assert.Single(ReceiptParser.Parse(
+            [new(1, "Example Hotel\nINVOICE NO U-22\nTOTAL 55.00 EUR")],
+            null
+        ).Candidates);
+        Assert.False(unknown.Fields.ContainsKey("country"));
+    }
+
+
+    [Theory]
+    [InlineData("SUMA DE PLATA: 123,45 RON")]
+    [InlineData("SUMA ACHITATA 123,45 RON")]
+    [InlineData("VALOARE TOTALA 123,45 RON")]
+    public void RomanianPaidTotalLabelsAreRecognisedWithoutGuessing(string total)
+    {
+        var parsed = ReceiptParser.Parse(
+            [new(1, "BON FISCAL\nBUCURESTI\n10.11.2026\n" + total)],
+            null
+        );
+        var receipt = Assert.Single(parsed.Candidates);
+        Assert.Equal("123.45", receipt.Fields["amount"].Value);
+    }
+
+
+    [Fact]
+    public void MissingCompanyIdentityNeverSilentlyUsesAnotherCompanyCui()
+    {
+        var candidate = Assert.Single(ReceiptParser.Parse(
+            [new(1, "BON FISCAL\nBUCURESTI\nCUI CLIENT RO35898037\nTVA 21% 100.00 21.00\nTOTAL 121.00 RON")],
+            null
+        ).Candidates);
+        Assert.Null(candidate.Fields.GetValueOrDefault("hasCompanyCui")?.Value);
+        Assert.Contains(candidate.Warnings, w => w.StartsWith("COMPANY_IDENTITY_NOT_CONFIGURED:"));
+    }
+
+    [Theory]
+    [InlineData("35898037", "true")]
+    [InlineData("12345678", "false")]
+    public void ConfiguredCompanyCuiControlsVatClassification(string companyCui, string expected)
+    {
+        var candidate = Assert.Single(ReceiptParser.Parse(
+            [new(1, "BON FISCAL\nBUCURESTI\nCUI CLIENT RO35898037\nTOTAL 121.00 RON")],
+            companyCui
+        ).Candidates);
+        Assert.Equal(expected, candidate.Fields["hasCompanyCui"].Value);
+        Assert.DoesNotContain(candidate.Warnings, w => w.StartsWith("COMPANY_IDENTITY_NOT_CONFIGURED:"));
+    }
+
+    [Fact]
+    public void DerivedTaxBaseNeverClaimsToBePrintedSource()
+    {
+        var candidate = Assert.Single(ReceiptParser.Parse(
+            [new(1, "FACTURA NR 77\nTVA 21% 21.00\nTOTAL 121.00 RON")],
+            "35898037"
+        ).Candidates);
+        var tax = Assert.Single(candidate.Taxes);
+        Assert.Equal(100m, tax.Base);
+        Assert.Equal(21m, tax.Vat);
+        Assert.Equal("Derived", tax.Source);
+        Assert.Contains(candidate.Warnings, w => w.Contains("Baza TVA a fost dedusă"));
+    }
+
 }

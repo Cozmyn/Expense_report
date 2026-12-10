@@ -1,8 +1,15 @@
-import { TaxPolicyPanel, CalculationVersions, FinanceAcceptancePanel } from './FinanceControls';
+import { NumericInput } from './components/ui/NumericInput';
+import { displayDateTime } from './i18n.mjs';
+import { NativeSelect } from './components/ui/select';
+import { WalletCards } from 'lucide-react';
+import { CalculationVersions } from './FinanceControls';
 import { formatMoney } from './decimal.mjs';
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
-import { Field } from './Fields';
+import { useVerifiedRead } from './useVerifiedRead';
+import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
+import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
+import { Field, validateFields } from './Fields';
 type Any = Record<string, any>;
 export default function FinancialWorkspace({
   report,
@@ -13,21 +20,25 @@ export default function FinancialWorkspace({
   editable,
   me,
   masters,
+  compact = false,
 }: Any) {
   const [rows, R] = useState<Any[]>([]);
-  const load = async () => R(await api(`/reports/${report.id}/financials`));
+  const gate=useVerifiedRead();
+  const load=()=>gate.read(()=>api(`/reports/${report.id}/financials`),R);
   useEffect(() => {
     run(load);
   }, [report.id, report.version]);
   return (
-    <section className="panel">
-      <h2>{t('Calcul și curs valutar', 'Calculations & exchange rates')}</h2>
-      <p className="muted">
+    <section className="panel" data-ui-workflow="finance-calculation">
+      <h2><WalletCards className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Calcul și curs valutar', 'Calculations & exchange rates')}</h2>
+      {!compact && <p className="muted">
         {t(
-          'Managerul aprobă estimarea. Finance confirmă valoarea finală fără o nouă aprobare managerială. Diferențele de rotunjire nu se transformă în bază 0%.',
-          'The manager approves the estimate. Finance confirms the final amount without another manager approval. Rounding differences never become zero-rated base.',
+          'Finance verifică sumele finale. Pentru RON nu este necesar un curs valutar. Pentru valută, estimarea în RON este folosită la aprobare; înainte de închiderea decontului Finance confirmă estimarea, suma din bancă (dacă există reconciliere) sau un curs / o sumă justificată. Diferențele de rotunjire nu devin bază TVA 0%.',
+          'Finance checks final amounts. RON needs no exchange rate. For foreign currency, approval uses the RON estimate; before completing the report Finance confirms that estimate, the bank amount (if matched), or a documented rate / amount. Rounding differences never become zero-rated VAT base.',
         )}
-      </p>
+      </p>}
+      {gate.state==='loading'&&<p role="status">{t('Se încarcă calculele…','Loading calculations…')}</p>}
+      {gate.state==='failed'&&<div className="issue warning" role="alert">{t('Calculele nu au putut fi citite.','Calculations could not be loaded.')} <button type="button" className="secondary" onClick={()=>run(load)}>{t('Reîncearcă','Retry')}</button></div>}
       {rows.map((row) => (
         <FinancialLine
           key={row.id}
@@ -36,29 +47,25 @@ export default function FinancialWorkspace({
           t={t}
           run={run}
           refresh={refresh}
-          editable={finance && editable}
+          editable={finance && editable && !gate.blocked}
         />
       ))}
-      {!rows.length && (
+      {gate.state==='ready'&&!rows.length && (
         <p>
           {t('Adaugă un bon pentru a vedea calculul.', 'Add a receipt to see its calculation.')}
         </p>
       )}
-      {finance && (
-        <>
-          <TaxPolicyPanel t={t} run={run} me={me} masters={masters} />
-          <FinanceAcceptancePanel t={t} run={run} masters={masters} />
-        </>
-      )}
-      {finance && (
-        <CurrencySettings
-          t={t}
-          run={run}
-          refresh={async () => {
-            await load();
-            await refresh();
-          }}
-        />
+      {finance && !compact && (
+        <aside className="finance-settings-notice" aria-label={t('Configurare financiară', 'Finance configuration')}>
+          <strong>{t('Reguli aplicate, nu configurare globală', 'Applied rules, not global configuration')}</strong>
+          <p className="small muted">
+            {t(
+              'Aici verifici numai calculele acestui decont. Politicile TVA și regulile valutare globale sunt administrate de Admin.',
+              'Review calculations for this report here. Global VAT and currency policies are managed by Admin.',
+            )}
+          </p>
+          <span className="small">{t('Contactează administratorul pentru modificări globale.', 'Contact an administrator for global changes.')}</span>
+        </aside>
       )}
     </section>
   );
@@ -69,7 +76,7 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
     [reason, Reason] = useState('');
   const p = row.preview;
   const money = (n: any, decimals = 2) =>
-    formatMoney(n, document.documentElement.lang === 'en' ? 'en-GB' : 'ro-RO', decimals);
+    formatMoney(n, t('ro-RO','en-GB'), decimals);
   const acceptSource = (source: string) =>
     run(async () => {
       const proposed = await api(
@@ -103,8 +110,13 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
   return (
     <article className="expense">
       <h3>
-        {t('Bon', 'Receipt')} {row.position}
+        {t('Bon', 'Receipt')} {row.position} · {money(p.postingData.amount)} {p.postingData.currency}
       </h3>
+      <p className="small muted">{p.postingData.currency === 'RON'
+        ? t('Bon în RON: verifică suma și confirmă baza și totalul; nu introduce curs.', 'RON receipt: review amount and confirm base and total; no exchange rate needed.')
+        : row.fxDecisionId
+          ? t('Cursul / suma finală a fost confirmată. Verifică și confirmă calculul.', 'Final rate / amount is confirmed. Review and confirm the calculation.')
+          : t('1. Completează motivul. 2. Alege estimarea, suma din bancă sau propune și aplică valoarea manuală. 3. Confirmă baza și totalul.', '1. Enter a reason. 2. Choose the estimate, bank amount, or propose and apply a manual value. 3. Confirm base and total.')}</p>
       <div className="form-grid">
         <p>
           {t('Estimare aprobată', 'Approval estimate')}
@@ -195,10 +207,10 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
             >
               <div className="form-grid">
                 <Field name={t('Mod ajustare', 'Adjustment method')}>
-                  <select value={mode} onChange={(e) => M(e.target.value)}>
+                  <NativeSelect value={mode} onChange={(e) => M(e.target.value)}>
                     <option value="rate">{t('Curs RON', 'RON rate')}</option>
                     <option value="ron">{t('Sumă finală RON', 'Final RON amount')}</option>
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field
                   name={
@@ -207,8 +219,7 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
                       : t('Sumă propusă RON', 'Proposed RON amount')
                   }
                 >
-                  <input
-                    type="number"
+                  <NumericInput
                     step="any"
                     required
                     value={value}
@@ -251,25 +262,25 @@ function FinancialLine({ row, report, t, run, refresh, editable }: Any) {
         </>
       )}
       <CalculationVersions report={report} line={row} t={t} run={run} />
-      <details>
-        <summary>
+      <section>
+        <h4>
           {t('Istoric calcul și FX', 'Calculation & FX history')} (
           {row.calculations.length + row.decisions.length})
-        </summary>
+        </h4>
         {row.decisions.map((d: Any) => (
           <p key={d.id}>
-            {new Date(d.at).toLocaleString()} · {d.actor} · {money(d.finalRon)} RON · {d.reason}
+            {displayDateTime(d.at,t)} · {d.actor} · {money(d.finalRon)} RON · {d.reason}
           </p>
         ))}
         {row.calculations.map((c: Any) => (
           <p key={c.id}>
-            {new Date(c.at).toLocaleString()} · {c.actor} · <code>{c.outputHash}</code>
+            {displayDateTime(c.at,t)} · {c.actor} · <code>{c.outputHash}</code>
           </p>
         ))}
         {!row.calculations.length && !row.decisions.length && (
           <p>{t('Încă nu există confirmări Finance.', 'No Finance confirmations yet.')}</p>
         )}
-      </details>
+      </section>
     </article>
   );
 }
@@ -286,26 +297,34 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
     estimateRate: '',
     reason: '',
   });
-  const load = async () => P(await api('/finance/currency-policies'));
+  const gate=useVerifiedRead();
+  const [query,Query]=useState(''),[page,Page]=useState(0),[notice,Notice]=useState('');
+  const load=()=>gate.read(()=>api('/finance/currency-policies'),P);
+  const result=workspacePageWindow(policies.filter(p=>workspaceTextMatches([p.currency,p.reason,p.version],query)),page);
   useEffect(() => {
     run(load);
   }, []);
   const set = (key: string, value: any) => F({ ...form, [key]: value });
   return (
-    <details>
-      <summary>
+    <section>
+      <h4>
         {t('Administrare monede și rotunjire', 'Currency & rounding administration')}
-      </summary>
+      </h4>
       <p>
         {t(
           'Versiunile sunt păstrate în istoric. Data de valabilitate controlează politica de calcul; noul curs estimativ se aplică la completările următoare, fără a rescrie estimările aprobate. Toleranța maximă este 2 RON.',
           'Versions are retained. The effective date controls calculation policy; the new estimated rate applies to subsequent entries without rewriting approved estimates. Maximum tolerance is RON 2.',
         )}
       </p>
+      <div className="actions"><button type="button" className="secondary" disabled={gate.saving||gate.state==='loading'} onClick={()=>run(load)}>{t('Actualizează versiunile','Refresh versions')}</button></div>
+      {gate.state==='loading'&&<p role="status">{t('Se încarcă versiunile…','Loading versions…')}</p>}
+      {gate.state==='failed'&&<p role="alert" className="issue warning">{t('Versiunile nu au putut fi verificate. Salvarea este blocată.','Versions could not be verified. Saving is blocked.')}</p>}
+      {notice&&<p role="status">{notice}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run(async () => {
+          if(!validateFields(e.currentTarget,[{key:'reason',message:form.reason.trim().length<3?t('Motiv: introdu minimum 3 caractere.','Reason: enter at least 3 characters.'):''}]))return;
+          run(()=>gate.write(async () => {
             await api('/finance/currency-policies', 'POST', {
               currency: form.currency,
               from: form.from,
@@ -318,9 +337,10 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
                 estimateRate: form.estimateRate || null,
               },
             });
+            Notice(t('Versiune salvată.','Version saved.'));F(v=>({...v,reason:''}));Query(form.currency);Page(0);
             await load();
             await refresh();
-          });
+          }));
         }}
       >
         <div className="form-grid">
@@ -342,8 +362,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Zecimale sume', 'Amount decimals')}>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               max="6"
               required
@@ -352,8 +371,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Zecimale curs', 'Rate decimals')}>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               max="12"
               required
@@ -362,15 +380,14 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Metodă rotunjire', 'Rounding method')}>
-            <select value={form.rounding} onChange={(e) => set('rounding', e.target.value)}>
+            <NativeSelect value={form.rounding} onChange={(e) => set('rounding', e.target.value)}>
               <option value="0">{t('Jumătate: departe de zero', 'Half away from zero')}</option>
               <option value="1">{t('Jumătate: către par', 'Half to even')}</option>
-            </select>
+            </NativeSelect>
           </Field>
           <Field name={t('Toleranță RON', 'RON tolerance')}>
-            <input
+            <NumericInput
               required
-              type="number"
               step="0.01"
               min="0"
               max="2"
@@ -379,15 +396,14 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
           <Field name={t('Curs estimativ RON', 'Estimated RON rate')}>
-            <input
-              type="number"
+            <NumericInput
               step="any"
               min="0.000000000001"
               value={form.estimateRate}
               onChange={(e) => set('estimateRate', e.target.value)}
             />
           </Field>
-          <Field name={t('Motiv', 'Reason')}>
+          <Field validationKey="reason" name={t('Motiv', 'Reason')}>
             <input
               required
               minLength={3}
@@ -396,10 +412,13 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
             />
           </Field>
         </div>
-        <button className="primary">{t('Salvează versiunea', 'Save version')}</button>
+        <button className="primary" disabled={gate.blocked}>{t('Salvează versiunea', 'Save version')}</button>
       </form>
+      <h3>{t('Istoric versiuni','Version history')}</h3>
+      <WorkspaceSearch t={t} label={t('Caută monedă sau motiv','Search currency or reason')} value={query} onChange={(v:string)=>{Query(v);Page(0);}}/>
       <div className="queue">
-        {policies.map((p) => (
+        {gate.state==='ready'&&!result.total&&<p className="muted">{t('Nicio versiune în selecția curentă.','No versions in the current selection.')}</p>}
+        {result.rows.map((p) => (
           <div className="simple-row" key={p.id}>
             <strong>
               {p.currency} · v{p.version}
@@ -410,6 +429,7 @@ export function CurrencySettings({ t, run, refresh = async () => {} }: Any) {
           </div>
         ))}
       </div>
-    </details>
+      <WorkspacePager t={t} window={result} label={t('versiuni','versions')} onPage={Page}/>
+    </section>
   );
 }

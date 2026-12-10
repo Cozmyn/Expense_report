@@ -10,3 +10,6 @@ The old VBA 11% vehicle branch contains inconsistent VAT operations, and small 0
 
 
 A separate Finance/Auditor workbook now exports exact per-receipt amounts and the original taxable bases/paid VAT by rate. Its `Bonuri` and `TVA pe cote` worksheets are independent of the unchanged 24-column ERP Import schema. It identifies the report revision/version and should be used when accounting needs the paid VAT values explicitly. It does not replace company-approved ERP mappings or golden-file acceptance.
+
+
+Owner change 2026-12-05: every new accounting row's Date (A) uses the source receipt date in the configured date format, regardless of the previous static exportDate setting. Existing saved exports are immutable. Selecting several reports produces one Import workbook with one header and a common file/hash; the individual batch records preserve per-report posting status and traceability. The combined export is voided as a unit before posting.

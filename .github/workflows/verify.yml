@@ -3,6 +3,18 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  p0-ops-offline:
+    name: P0 restore and Production UAT safety checks (offline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s deploy -p 'test_*.py' -v
+  audit-pilot-metrics-offline:
+    name: Audit OCR pilot metrics (offline calculation, no real documents)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s deploy -p 'test_ocr_pilot_metrics.py' -v
   build-and-test:
     name: Backend and frontend (${{ matrix.database }})
     runs-on: ubuntu-latest
@@ -30,12 +42,72 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '10.0.x'}
       - run: npm ci --prefix ui && npm audit --prefix ui --audit-level=high && npm test --prefix ui && npm run build --prefix ui
+      - name: Validate Playwright test discovery
+        run: npm run test:e2e --prefix ui -- --list
       - name: Backend tests
         env:
-          OCR_QUALITY_OUTPUT: tests/TestResults/ocr-quality.json
-          ERP_REFERENCE_OUTPUT: tests/TestResults/erp-reference
+          OCR_QUALITY_OUTPUT: ${{ github.workspace }}/tests/TestResults/ocr-quality.json
+          ERP_REFERENCE_OUTPUT: ${{ github.workspace }}/tests/TestResults/erp-reference
           TEST_POSTGRES: ${{ matrix.database == 'postgres' && 'Host=localhost;Database=postgres;Username=postgres;Password=ci-test-only' || '' }}
         run: dotnet test tests/Decont.Tests.csproj --configuration Release --logger "trx;LogFileName=backend.trx"
+      - name: Export EF schema DDL for reviewed baseline and drift checks
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          Database__Provider: ${{ matrix.database == 'postgres' && 'Postgres' || 'Sqlite' }}
+          ConnectionStrings__Database: 'Host=localhost;Database=postgres;Username=postgres;Password=ci-test-only'
+        run: |
+          mkdir -p tests/TestResults
+          dotnet run --no-restore --project server/Decont.Api.csproj -c Release -- --schema > tests/TestResults/model-schema-${{ matrix.database }}.sql
+          test -s tests/TestResults/model-schema-${{ matrix.database }}.sql
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          # The release-14 baseline is immutable. Release 15 adds exactly
+          # three nullable columns. Release 16 adds two dedicated payment
+          # tables and their two unique indexes, checked by SchemaMigrationTests
+          # against the migrated database and the pinned migration files.
+          database = "${{ matrix.database }}"
+          actual = Path(f"tests/TestResults/model-schema-{database}.sql").read_text().strip()
+          pinned = Path(f"server/Migrations/001-baseline.{database}.sql").read_text().strip()
+          expected = {
+              "Reports": "ApprovalOverrideManagerId",
+              "Lines": "ApprovalManagerId",
+              "Decisions": "ApprovalManagerId",
+          }
+          column_type = "text" if database == "postgres" else "TEXT NULL"
+          table = None
+          seen = set()
+          retained = []
+          for line in actual.splitlines():
+              if line.startswith('CREATE TABLE "'):
+                  table = line.split('"')[1]
+              elif line == ");":
+                  table = None
+              if table in expected and line == f'    "{expected[table]}" {column_type},':
+                  if table in seen:
+                      raise SystemExit(f"Duplicate release-15 column in {table}")
+                  seen.add(table)
+                  continue
+              retained.append(line)
+          historical = "\n".join(retained)
+          for name in ("EmployeeBankAccounts", "PaymentItems"):
+              historical, count = re.subn(
+                  rf'^CREATE TABLE "{name}" \(.*?^\);\n*', "", historical,
+                  flags=re.M | re.S)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one reviewed release-16 table: {name}")
+          for name in ("IX_PaymentItems_ReportId", "IX_PaymentItems_LotId_Sequence"):
+              historical, count = re.subn(
+                  rf'^CREATE UNIQUE INDEX "{name}"[^;]*;\n*', "", historical,
+                  flags=re.M)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one reviewed release-16 unique index: {name}")
+          def normalize(sql):
+              # Only statement separators are normalized; DDL stays exact.
+              return re.sub(r"(?<=;)\n{2,}(?=CREATE )", "\n\n", sql.strip())
+          if seen != set(expected) or normalize(historical) != normalize(pinned):
+              raise SystemExit("EF model differs from pinned release-14 baseline plus reviewed release-15 and release-16 additions")
+          PY
       - run: dotnet publish server/Decont.Api.csproj --configuration Release --output release
       - uses: actions/upload-artifact@v4
         if: always()
@@ -45,7 +117,9 @@ jobs:
         with: {name: application, path: release/}
   browser-workflows:
     needs: build-and-test
-    runs-on: ubuntu-latest
+    # Pin the OS used to install Chromium's native dependencies; ubuntu-latest
+    # can change suites independently of our Playwright lockfile.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
       scanner:
@@ -77,19 +151,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: application, path: release}
       - name: Configure bounded dependency downloads
-        run: |
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            printf 'https://archive.ubuntu.com/ubuntu\n' | sudo tee /etc/apt/apt-mirrors.txt
-          fi
-          if [ -f /etc/apt/apt-mirrors-security.txt ]; then
-            printf 'https://security.ubuntu.com/ubuntu\n' | sudo tee /etc/apt/apt-mirrors-security.txt
-          fi
-          printf 'Acquire::Retries "2";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99-expense-ci
+        timeout-minutes: 3
+        run: bash .github/scripts/configure-browser-apt.sh
       - name: Install browser test packages
         timeout-minutes: 3
         run: npm ci --prefix ui --fetch-retries=2 --fetch-timeout=60000
       - name: Install browser system and OCR dependencies
-        timeout-minutes: 5
+        timeout-minutes: 8
         working-directory: ui
         run: |
           npx playwright install-deps chromium
@@ -149,7 +217,7 @@ jobs:
             application.log
   container-launch:
     needs: build-and-test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

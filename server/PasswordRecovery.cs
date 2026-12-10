@@ -16,7 +16,11 @@ public static class PasswordRecovery
                     var enabled =
                         !string.IsNullOrWhiteSpace(config["Smtp:Host"])
                         && !string.IsNullOrWhiteSpace(config["Application:BaseUrl"]);
-                    var user = await users.FindByNameAsync(i.Username.Trim());
+                    var code = (i.Worker ?? i.Username ?? "").Trim();
+                    var user = code.Length == 0 ? null : await users.FindByNameAsync(code);
+                    if (user != null &&
+                        !string.Equals(user.Worker, code, StringComparison.OrdinalIgnoreCase))
+                        user = null;
                     if (
                         enabled
                         && user != null
@@ -98,12 +102,7 @@ public static class PasswordRecovery
                         );
                     }
                     var result = await users.ResetPasswordAsync(user!, token, i.Password);
-                    Guard.Require(
-                        result.Succeeded,
-                        "reset",
-                        "Link invalid/expirat sau parola nu respectă politica.",
-                        "Invalid/expired link or password policy failed."
-                    );
+                    AccountValidation.RequireIdentity(result);
                     user!.ChangePassword = false;
                     await users.UpdateAsync(user);
                     await db.Sessions.Where(s => s.UserId == user.Id).ExecuteDeleteAsync();
@@ -123,6 +122,6 @@ public static class PasswordRecovery
     }
 }
 
-public record ForgotInput(string Username);
+public record ForgotInput(string? Username, string? Worker = null);
 
 public record RecoveryInput(string UserId, string Token, string Password);

@@ -128,6 +128,62 @@ public class SecurityBoundaryRegressionTests
     }
 
     [Fact]
+    public async Task ReportListScopesEmployeeManagerAndGlobalReaders()
+    {
+        await using var factory = new Factory();
+        await factory.Seed();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<User>>();
+            var alice = (await users.FindByNameAsync("alice"))!;
+            var bob = (await users.FindByNameAsync("bob"))!;
+            var manager = (await users.FindByNameAsync("manager"))!;
+            var auditor = new User
+            {
+                UserName = "auditor",
+                Email = "auditor@example.invalid",
+                Name = "Auditor fixture",
+                Worker = "auditor",
+                ChangePassword = false,
+            };
+            Assert.True((await users.CreateAsync(auditor, "Valid-test-Password1!")).Succeeded);
+            Assert.True((await users.AddToRoleAsync(auditor, "Auditor")).Succeeded);
+            Assert.True((await users.AddToRoleAsync(manager, "Employee")).Succeeded);
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            db.Reports.AddRange(
+                new Report { EmployeeId = alice.Id, ManagerId = manager.Id, State = States.Draft, Purpose = "Alice draft" },
+                new Report { EmployeeId = alice.Id, ManagerId = manager.Id, State = States.Manager, Purpose = "Alice pending" },
+                new Report { EmployeeId = bob.Id, ManagerId = alice.Id, State = States.Manager, Purpose = "Other route" },
+                new Report { EmployeeId = manager.Id, ManagerId = alice.Id, State = States.Draft, Purpose = "Manager own" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        using var employee = await Login(factory, "alice");
+        var own = await employee.GetFromJsonAsync<JsonElement>("/api/reports");
+        Assert.Equal(2, own.GetArrayLength());
+        Assert.All(own.EnumerateArray(), row => Assert.StartsWith("Alice ", row.GetProperty("purpose").GetString()));
+
+        using var managerClient = await Login(factory, "manager");
+        var assigned = await managerClient.GetFromJsonAsync<JsonElement>("/api/reports");
+        Assert.Equal(2, assigned.GetArrayLength());
+        Assert.True(assigned.EnumerateArray().Single(row => row.GetProperty("purpose").GetString() == "Alice pending")
+            .GetProperty("canApprove").GetBoolean());
+        Assert.False(assigned.EnumerateArray().Single(row => row.GetProperty("purpose").GetString() == "Manager own")
+            .GetProperty("canApprove").GetBoolean());
+
+        foreach (var role in new[] { "finance", "admin", "auditor" })
+        {
+            using var reader = await Login(factory, role);
+            var all = await reader.GetFromJsonAsync<JsonElement>("/api/reports");
+            Assert.Equal(4, all.GetArrayLength());
+            Assert.All(all.EnumerateArray(), row => Assert.False(row.GetProperty("canApprove").GetBoolean()));
+            if (role != "finance")
+                Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync("/api/finance/batches")).StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task AnotherEmployeeCannotReadOrChangeAReportOrItsVersion()
     {
         await using var factory = new Factory();

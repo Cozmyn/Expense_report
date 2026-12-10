@@ -47,7 +47,7 @@ public class ReportReadPathRegressionTests
         issues.Where(p => p.Code is "duplicate_exact" or "duplicate_probable").ToArray();
 
     [Fact]
-    public async Task ExactDuplicateStillChecksOtherEmployeesDraftsAndIsBlocking()
+    public async Task ExactDuplicateStillChecksOtherEmployeesDraftsWithoutBlocking()
     {
         await using var db = Database();
         await db.Database.EnsureCreatedAsync();
@@ -58,7 +58,7 @@ public class ReportReadPathRegressionTests
 
         var duplicate = Assert.Single(Duplicates(await Validate(db, target)));
         Assert.Equal("duplicate_exact", duplicate.Code);
-        Assert.True(duplicate.Blocking);
+        Assert.False(duplicate.Blocking);
         Assert.Equal(target.Lines[0].Id, duplicate.LineId);
     }
 
@@ -72,7 +72,10 @@ public class ReportReadPathRegressionTests
         db.Reports.AddRange(target, probable);
         await db.SaveChangesAsync();
 
-        Assert.Equal("duplicate_probable", Assert.Single(Duplicates(await Validate(db, target))).Code);
+        var duplicate = Assert.Single(Duplicates(await Validate(db, target)));
+        Assert.Equal("duplicate_probable", duplicate.Code);
+        Assert.False(duplicate.Blocking);
+        Assert.Equal(target.Lines[0].Id, duplicate.LineId);
     }
 
     [Fact]

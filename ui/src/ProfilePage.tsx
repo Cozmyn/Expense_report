@@ -1,11 +1,17 @@
-import { useState } from 'react';
-import { api } from './api';
-import { Field } from './Fields';
+import { roleLabel } from './UiLabels';
+import { useRef, useState } from 'react';
+import { api, localizeRequestError, LocalizedRequestError } from './api';
+import { Field, validateFields } from './Fields';
+import { passwordProblems } from './formValidation.mjs';
+import { Card } from './components/ui/card';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
+import { NativeSelect } from './components/ui/select';
+import { PageHeader } from './components/layout/PageHeader';
 
 type Profile = {
   id: string;
   name: string;
-  userName: string;
   email: string;
   worker: string;
   roles: string[];
@@ -15,7 +21,6 @@ const copy = {
   ro: {
     title: 'Profilul meu',
     name: 'Nume',
-    username: 'Utilizator',
     email: 'Email',
     worker: 'Cod Worker',
     roles: 'Roluri',
@@ -24,7 +29,7 @@ const copy = {
     current: 'Parola actuală',
     next: 'Parola nouă',
     confirm: 'Confirmă parola nouă',
-    hint: 'Minimum 12 caractere, cu majuscule, minuscule, cifre și simboluri.',
+    hint: 'Minimum 8 caractere, cu majuscule, minuscule, cifre și simboluri.',
     mismatch: 'Parolele noi nu coincid. Introdu aceeași parolă în ambele câmpuri.',
     saved: 'Parola a fost schimbată. Celelalte sesiuni au fost închise.',
     saving: 'Se salvează…',
@@ -33,7 +38,6 @@ const copy = {
   en: {
     title: 'My profile',
     name: 'Name',
-    username: 'Username',
     email: 'Email',
     worker: 'Worker code',
     roles: 'Roles',
@@ -42,20 +46,12 @@ const copy = {
     current: 'Current password',
     next: 'New password',
     confirm: 'Confirm new password',
-    hint: 'At least 12 characters, with uppercase, lowercase, numbers and symbols.',
+    hint: 'At least 8 characters, with uppercase, lowercase, numbers and symbols.',
     mismatch: 'The new passwords do not match. Enter the same password in both fields.',
     saved: 'Password changed. Other sessions have been signed out.',
     saving: 'Saving…',
     help: 'Contact your administrator to change your profile details or roles.',
   },
-};
-const roles: Record<string, [string, string]> = {
-  Employee: ['Angajat', 'Employee'],
-  Manager: ['Manager', 'Manager'],
-  Finance: ['Financiar', 'Finance'],
-  Admin: ['Administrator', 'Administrator'],
-  Auditor: ['Auditor', 'Auditor'],
-  FinanceReopen: ['Redeschidere contabilă', 'Accounting reopen'],
 };
 export default function ProfilePage({ me, lang, setLanguage }: Props) {
   const c = lang === 'en' ? copy.en : copy.ro;
@@ -65,19 +61,23 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
     [busy, Busy] = useState(false),
     [error, Error] = useState(''),
     [saved, Saved] = useState(false);
+  const pending=useRef(false);
+  const mismatch=!!confirm&&next!==confirm;
   return (
     <>
-      <div className="page-heading">
+      <PageHeader>
         <h1>{c.title}</h1>
-      </div>
+      </PageHeader>
+      <div data-ui-workflow="profile" className="profile-layout lm-profile-layout">
+      <Card asChild className="tw:block tw:gap-0">
       <section className="panel profile-panel">
+        <div className="lm-profile-identity" aria-hidden="true"><span className="avatar">{me.name?.slice(0, 2).toUpperCase()}</span></div>
         <dl className="profile-facts">
           {[
             [c.name, me.name],
-            [c.username, me.userName],
-            [c.email, me.email],
             [c.worker, me.worker],
-            [c.roles, me.roles.map((r) => roles[r]?.[lang === 'en' ? 1 : 0] || r).join(' · ')],
+            [c.email, me.email],
+            [c.roles, me.roles.map((r) => roleLabel(r,(ro,en)=>lang==='en'?en:ro)).join(' · ')],
           ].map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
@@ -87,24 +87,26 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
         </dl>
         <p className="muted">{c.help}</p>
         <Field name={c.language}>
-          <select value={lang} onChange={(e) => setLanguage(e.target.value)}>
+          <NativeSelect value={lang} onChange={(e) => setLanguage(e.target.value)}>
             <option value="ro">Română</option>
             <option value="en">English</option>
-          </select>
+          </NativeSelect>
         </Field>
       </section>
+      </Card>
+      <Card asChild className="tw:block tw:gap-0">
       <section className="panel profile-panel">
         <h2>{c.password}</h2>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            if(pending.current)return;
             Saved(false);
             Error('');
-            if (next !== confirm) {
-              Error(c.mismatch);
-              return;
-            }
-            Busy(true);
+            const root=e.currentTarget;
+            const t=(ro:string,en:string)=>lang==='en'?en:ro;
+            if(!validateFields(root,[{key:'current',message:!current?t('Parola actuală: completează câmpul.','Current password: complete this field.'):''},{key:'next',message:passwordProblems(next,t)},{key:'confirm',message:next!==confirm?c.mismatch:''}]))return;
+            pending.current=true;Busy(true);
             try {
               await api('/auth/change-password', 'POST', { current, new: next });
               Current('');
@@ -112,41 +114,48 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
               Confirm('');
               Saved(true);
             } catch (e) {
-              Error((e as Error).message);
+              const message=localizeRequestError(e,(ro,en)=>lang==='en'?en:ro);
+              Error(message);
+              if(e instanceof LocalizedRequestError&&['password','current_password'].includes(e.code||''))validateFields(root,[{key:e.code==='current_password'?'current':'next',message}]);
             } finally {
-              Busy(false);
+              pending.current=false;Busy(false);
             }
           }}
         >
-          <Field name={c.current}>
-            <input
+          <Field validationKey="current" name={c.current}>
+            <Input
               type="password"
               autoComplete="current-password"
               required
               value={current}
-              onChange={(e) => Current(e.target.value)}
+              disabled={busy}
+              onChange={(e) => {Current(e.target.value);Saved(false);Error('');}}
             />
           </Field>
-          <Field name={c.next} note={c.hint}>
-            <input
+          <Field validationKey="next" name={c.next} note={c.hint}>
+            <Input
               type="password"
               autoComplete="new-password"
-              minLength={12}
+              minLength={8}
               required
               value={next}
-              onChange={(e) => Next(e.target.value)}
+              disabled={busy}
+              onChange={(e) => {Next(e.target.value);Saved(false);Error('');}}
             />
           </Field>
-          <Field name={c.confirm}>
-            <input
+          <Field validationKey="confirm" name={c.confirm}>
+            <Input
               type="password"
               autoComplete="new-password"
-              minLength={12}
+              minLength={8}
               required
               value={confirm}
-              onChange={(e) => Confirm(e.target.value)}
+              disabled={busy}
+              aria-invalid={mismatch||undefined}
+              onChange={(e) => {Confirm(e.target.value);Saved(false);Error('');}}
             />
           </Field>
+
           {error && (
             <p className="error" role="alert">
               {error}
@@ -157,11 +166,13 @@ export default function ProfilePage({ me, lang, setLanguage }: Props) {
               {c.saved}
             </p>
           )}
-          <button className="primary" disabled={busy}>
+          <Button className="primary" disabled={busy}>
             {busy ? c.saving : c.password}
-          </button>
+          </Button>
         </form>
       </section>
+      </Card>
+      </div>
     </>
   );
 }

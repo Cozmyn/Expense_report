@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { add, sub, sum, formatMoney, compare, minimum } from '../src/decimal.mjs';
+import { add, sub, sum, formatMoney, compare, minimum, receiptVatPreview } from '../src/decimal.mjs';
 test('Exact financial sums preserve cents beyond JavaScript integer precision', () => {
   assert.equal(add('9007199254740993.01', '0.02'), '9007199254740993.03');
   assert.equal(sum(['0.1', '0.2']), '0.3');
@@ -37,4 +37,32 @@ test('Legacy snapshot money tokens remain exact while counts retain numeric type
     Object.getPrototypeOf(parseFinancialJson('{"__proto__":{"x":true}}')),
     Object.prototype,
   );
+});
+
+test('VAT entry preview reconstructs gross without accounting mapping IDs', () => {
+  const result = receiptVatPreview([{pct:0,vat:'0'},{pct:11,vat:'11'},{pct:21,vat:'21'}], '232', false);
+  assert.deepEqual(result.bases, {0:'0.00',11:'100.00',21:'100.00'});
+  assert.equal(result.reconstructed, '232.00');
+  assert.equal(result.difference, '0.00');
+  assert.equal(receiptVatPreview([{pct:21,vat:'1.00'}], '5.76', false).bases[21], '4.76');
+  assert.equal(receiptVatPreview([{pct:21,vat:'-1.00'}], '-5.76', false).bases[21], '-4.76');
+  assert.equal(receiptVatPreview([{pct:21,vat:'21'}], '', false).bases[21], '100.00');
+});
+test('VAT zero-rate residual requires explicit confirmation and cannot conceal a mismatch', () => {
+  const rows = [{pct:0,vat:'0'},{pct:11,vat:'11'},{pct:21,vat:'21'}];
+  assert.equal(receiptVatPreview(rows, '282', false).difference, '-50.00');
+  const zero = receiptVatPreview(rows, '282', true);
+  assert.equal(zero.bases[0], '50.00');
+  assert.equal(zero.difference, '0.00');
+  const invalid = receiptVatPreview(rows, '200', true);
+  assert.equal(invalid.bases[0], null);
+  assert.equal(invalid.zeroInvalid, true);
+  assert.equal(invalid.difference, '32.00');
+  const partial = receiptVatPreview([{pct:11,vat:''},{pct:21,vat:'21'}], '232', false);
+  assert.equal(partial.bases[11], null);
+  assert.equal(partial.bases[21], '100.00');
+  assert.equal(partial.difference, null);
+  const negative = receiptVatPreview([{pct:21,vat:'-21'}], '-171', true);
+  assert.equal(negative.bases[0], '-50.00');
+  assert.equal(negative.difference, '0.00');
 });

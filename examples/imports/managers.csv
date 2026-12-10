@@ -1,0 +1,2 @@
+worker,name,email,managerWorker,active,costCenter,role,approvalMode,fixedApproverWorker
+MGR001,Manager Exemplu,manager@example.invalid,,true,CC100,Manager,CostCenter,

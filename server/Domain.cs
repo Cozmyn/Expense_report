@@ -7,6 +7,10 @@ public class User : IdentityUser
 {
     public string Name { get; set; } = "";
     public string Worker { get; set; } = "";
+    // Employee default, editable by Admin; expense allocations remain independent.
+    public string CostCenter { get; set; } = "";
+    public string ApprovalMode { get; set; } = "CostCenter";
+    public string? FixedApproverId { get; set; }
     public string? ManagerId { get; set; }
     public bool Active { get; set; } = true;
     public bool ChangePassword { get; set; } = true;
@@ -18,10 +22,12 @@ public class Report
     public string Number { get; set; } = "ER-" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
     public string EmployeeId { get; set; } = "";
     public string ManagerId { get; set; } = "";
+    public string? ApprovalOverrideManagerId { get; set; }
     public string Purpose { get; set; } = "";
     public string EmployeeName { get; set; } = "";
     public string EmployeeWorker { get; set; } = "";
     public string DepartmentCode { get; set; } = "";
+    public string CostCenter { get; set; } = "";
     public string? Payment { get; set; }
     public Guid? CardId { get; set; }
     public string State { get; set; } = States.Draft;
@@ -41,6 +47,7 @@ public class Line
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid ReportId { get; set; }
     public int Position { get; set; }
+    public string? ApprovalManagerId { get; set; }
     public bool Archived { get; set; }
     public string Json { get; set; } = "{}";
     public decimal EstimatedRon { get; set; }
@@ -86,7 +93,13 @@ public record ExpenseData(
     string TaxCurrency = "RON",
     AccountingOverride? Accounting = null,
     string VatTreatment = "STANDARD",
-    string? VatExplanation = null
+    string? VatExplanation = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool CalculateVatBases = false,
+    // Null preserves historical receipts whose prefix was stripped by older clients.
+    // False means the user confirmed the printed unprefixed CUI and absence of VAT.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? SupplierVatRegistered = null
 );
 
 public record TaxData(
@@ -95,7 +108,11 @@ public record TaxData(
     decimal Vat,
     VatEvidenceState? State = null,
     string? EvidenceReference = null,
-    int? EvidencePage = null
+    int? EvidencePage = null,
+    // Printed evidence can be recorded before Finance resolves the ERP mapping.
+    // Guid.Empty means unresolved, never an accounting code.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? PrintedRate = null
 );
 
 public interface IOriginalDocument
@@ -114,6 +131,8 @@ public interface IOriginalDocument
 public class ReportAttachment : IOriginalDocument
 {
     public bool Capture { get; set; }
+    // Immutable upload intent: one receipt or several receipts in a PDF/photo.
+    public string ReceiptMode { get; set; } = "Auto";
     public string UploadedBy { get; set; } = "";
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid ReportId { get; set; }
@@ -163,6 +182,9 @@ public class Snapshot
 
 public class Decision
 {
+    // Actor records the actual decision maker (possibly a delegate).
+    // ApprovalManagerId records the assignment on whose behalf they decided.
+    public string? ApprovalManagerId { get; set; }
     public string RevisionHash { get; set; } = "";
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid ReportId { get; set; }
@@ -324,6 +346,7 @@ public static class States
         Rejected = "REJECTED",
         Returned = "EMPLOYEE_CORRECTION",
         Finance = "FINANCE_REVIEW",
+        FinanceCorrection = "FINANCE_CORRECTION",
         Reapproval = "REAPPROVAL_REQUIRED",
         Ready = "READY_FOR_ERP",
         Exported = "ERP_EXPORTED",
@@ -332,7 +355,9 @@ public static class States
 
     public static bool EmployeeEdit(string s) => s is Draft or Rejected or Returned;
 
-    public static bool FinanceEdit(string s) => s is Finance or Ready or "PENDING_VENDOR" or "PENDING_CARD_MATCH";
+    public static bool FinanceEdit(string s) => s is Finance or FinanceCorrection or Ready or "PENDING_VENDOR" or "PENDING_CARD_MATCH";
+
+    public static bool FinanceCanCorrect(string s) => FinanceEdit(s) || EmployeeEdit(s) || s is Manager or Reapproval;
 }
 
 public static class Serialization

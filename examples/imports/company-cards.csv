@@ -1,0 +1,2 @@
+code,nameRo,nameEn,lastFour,issuer,currency,ownerWorker,from,to,active
+CARD001,Card companie exemplu,Example company card,4321,Banca Exemplu,RON,EMP001,2026-01-01,,true

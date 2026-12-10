@@ -1,0 +1,395 @@
+/* Step 5 — Lantmannen Modern Workspace, existing expense workflows.
+   Keep the established grids, sticky panes, native controls, document
+   geometry, stacking order and form/validation contracts. */
+[data-ui-workflow] {
+  --wf-heading: var(--lm-brand-ink);
+  --wf-heading-surface: var(--lm-accent-surface);
+  --wf-heading-border: var(--lm-green-field);
+}
+[data-ui-workflow="ocr-groups"],
+[data-ui-workflow="ocr-text"],
+[data-ui-workflow="document"],
+[data-ui-workflow="finance-original"],
+[data-ui-workflow="finance-calculation"],
+[data-ui-workflow="finance-inline"] {
+  --wf-heading: var(--lm-info);
+  --wf-heading-surface: var(--lm-info-surface);
+  --wf-heading-border: var(--lm-chart-blue-2);
+}
+[data-ui-workflow="audit-receipt"],
+[data-ui-workflow="supplier-templates"],
+[data-ui-workflow="finance-policy"],
+[data-ui-workflow="finance-acceptance"],
+[data-ui-workflow="finance-routing"],
+[data-ui-workflow="vehicle-settings"] {
+  --wf-heading: var(--lm-review);
+  --wf-heading-surface: var(--lm-review-surface);
+  --wf-heading-border: var(--lm-chart-violet-3);
+}
+.lm-workflow-heading-icon {
+  display: inline-block;
+  vertical-align: -.2em;
+  margin-inline-end: 8px;
+  color: var(--wf-heading, var(--lm-brand-ink));
+  flex-shrink: 0;
+}
+[data-ui-workflow] [data-ui-field] > .field-label-row > label {
+  color: var(--lm-text);
+  font-weight: 650;
+}
+[data-ui-workflow] [data-ui-field] > small {
+  color: var(--lm-muted);
+}
+[data-ui-workflow] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea) {
+  border-radius: var(--lm-control-radius);
+  background-color: var(--lm-surface);
+  color: var(--lm-text);
+  border-color: var(--lm-control-border);
+  transition: background-color var(--lm-motion), border-color var(--lm-motion), box-shadow var(--lm-motion);
+}
+[data-ui-workflow] :is(input[readonly], textarea[readonly]) {
+  background-color: var(--lm-surface-subtle);
+  color: var(--lm-text);
+}
+[data-ui-workflow] :is(input, select, textarea)[aria-invalid="true"]:not(:disabled) {
+  border-color: var(--lm-danger);
+  outline-color: var(--lm-danger);
+}
+[data-ui-workflow] :is(input, select, textarea):focus-visible {
+  outline: 3px solid var(--lm-focus);
+  outline-offset: 2px;
+}
+[data-ui-workflow] :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--lm-brand-ink);
+}
+
+/* Report header, actions and saved expense list. */
+[data-ui-workflow="report"] .report-next-step {
+  border-color: var(--lm-border);
+  border-inline-start-color: var(--lm-green-field);
+  background: var(--lm-accent-surface);
+  border-radius: var(--lm-panel-radius);
+}
+[data-ui-workflow="report"] .report-next-step strong { color: var(--lm-brand-ink); }
+[data-ui-workflow="report"] [data-ui-section="report-header"] {
+  border-top: 3px solid var(--lm-green-field);
+}
+[data-ui-workflow="report"] [data-ui-section="report-header"].awaiting-confirmation {
+  border-color: var(--lm-green-field);
+}
+[data-ui-workflow="report"] [data-ui-section="locked"] {
+  background: var(--lm-warning-surface);
+  border-color: var(--lm-warning);
+}
+[data-ui-workflow="report"] [data-ui-section="locked"] h2 { color: var(--lm-warning); }
+[data-ui-workflow="report"] :is([data-ui-section="report-facts"], [data-ui-section="expenses"], [data-ui-section="review"], [data-ui-section="decision"]) {
+  border-radius: var(--lm-panel-radius);
+}
+[data-ui-workflow="report"] .expense-table-scroll {
+  border-radius: var(--lm-control-radius);
+  box-shadow: inset 0 0 0 1px var(--lm-border);
+}
+[data-ui-workflow="report"] .saved-expense-table thead th {
+  color: var(--lm-text);
+  background: var(--lm-surface-subtle);
+  border-color: var(--lm-border);
+}
+[data-ui-workflow="report"] .saved-expense-table tbody tr.saved-expense-row:hover {
+  background: var(--lm-surface-subtle);
+}
+[data-ui-workflow="report"] .expense-total-top > strong { color: var(--lm-brand-ink); }
+
+/* Native upload and mode controls; preserve labels, file inputs and progress. */
+[data-ui-workflow="capture"].panel {
+  border-top: 3px solid var(--lm-green-field);
+}
+[data-ui-workflow="capture"] .entry-mode-choice {
+  border-color: var(--lm-border);
+  border-radius: var(--lm-panel-radius);
+  background: var(--lm-surface-subtle);
+}
+[data-ui-workflow="capture"] .entry-mode-choice label:has(input:checked) {
+  background: var(--lm-accent-surface);
+  color: var(--lm-brand-ink);
+  box-shadow: inset 0 0 0 1px var(--lm-green-field);
+  border-radius: var(--lm-control-radius);
+}
+[data-ui-workflow="capture"] .receipt-upload {
+  background: var(--lm-surface-subtle);
+  border-color: var(--lm-control-border);
+  border-radius: var(--lm-panel-radius);
+}
+[data-ui-workflow="capture"] .receipt-upload input[type="file"] {
+  border-color: var(--lm-green-field);
+  background: var(--lm-accent-surface);
+  color: var(--lm-text);
+  border-radius: var(--lm-control-radius);
+}
+[data-ui-workflow] input[type="file"]::file-selector-button {
+  font: inherit;
+  color: var(--lm-primary-foreground);
+  background: var(--lm-primary);
+  border: 0;
+  border-radius: 7px;
+  padding: 8px 10px;
+  margin-inline-end: 8px;
+}
+[data-ui-workflow="capture"] :is(.capture-file-queue, .capture-upload-status) {
+  background: var(--lm-info-surface);
+  border-color: var(--lm-border);
+  border-radius: var(--lm-panel-radius);
+}
+[data-ui-workflow="capture"] .capture-file-name { color: var(--lm-text); font-weight: 650; }
+[data-ui-workflow="capture"] progress { accent-color: var(--lm-green-primary); }
+
+/* Receipt sections use existing state and native form validity, not new steps. */
+[data-ui-workflow="receipt"] #expense-title { color: var(--lm-text); }
+[data-ui-workflow="receipt"] :is(.receipt-classification, .receipt-section) > h3 {
+  background: var(--wf-heading-surface);
+  color: var(--wf-heading);
+  border-inline-start: 3px solid var(--wf-heading-border);
+  border-radius: var(--lm-control-radius);
+  padding: 7px 9px;
+  overflow-wrap: anywhere;
+}
+[data-ui-workflow="receipt"] [data-ui-section="amounts"] {
+  --wf-heading: var(--lm-info);
+  --wf-heading-surface: var(--lm-info-surface);
+  --wf-heading-border: var(--lm-chart-blue-2);
+}
+[data-ui-workflow="receipt"] [data-ui-section="fx"] {
+  --wf-heading: var(--lm-review);
+  --wf-heading-surface: var(--lm-review-surface);
+  --wf-heading-border: var(--lm-chart-violet-3);
+  background: var(--lm-review-surface);
+  border-color: var(--lm-border);
+}
+[data-ui-workflow="receipt"] [data-ui-section="evidence"] {
+  --wf-heading: var(--lm-info);
+  --wf-heading-surface: var(--lm-info-surface);
+  --wf-heading-border: var(--lm-chart-blue-2);
+}
+[data-ui-workflow="receipt"] .receipt-classification {
+  border-color: var(--lm-border);
+  border-radius: var(--lm-panel-radius);
+}
+[data-ui-workflow="receipt"] .receipt-hint {
+  border-inline-start-color: var(--lm-chart-blue-2);
+  background: var(--lm-info-surface);
+  color: var(--lm-text);
+  border-radius: var(--lm-control-radius);
+}
+[data-ui-workflow="receipt"] .vat-grid {
+  border-radius: var(--lm-control-radius);
+  box-shadow: inset 0 -1px 0 var(--lm-border);
+}
+[data-ui-workflow="receipt"] .vat-rate { color: var(--lm-brand-ink); }
+[data-ui-workflow="receipt"] .vat-row-total { color: var(--lm-text); font-variant-numeric: tabular-nums; }
+[data-ui-workflow="receipt"] .receipt-provenance {
+  border-radius: var(--lm-control-radius);
+  font-weight: 600;
+}
+[data-ui-workflow="receipt"] .receipt-provenance.status-unread {
+  background: var(--lm-warning-surface);
+  color: var(--lm-warning);
+  border-color: var(--lm-warning);
+}
+[data-ui-workflow="receipt"] .receipt-provenance.status-ocr {
+  background: var(--lm-info-surface);
+  color: var(--lm-info);
+  border-color: var(--lm-info);
+}
+[data-ui-workflow="receipt"] .receipt-provenance.status-calculated {
+  background: var(--lm-review-surface);
+  color: var(--lm-review);
+  border-color: var(--lm-review);
+}
+[data-ui-workflow="receipt"] .receipt-provenance.status-verified {
+  background: var(--lm-success-surface);
+  color: var(--lm-success);
+  border-color: var(--lm-success);
+}
+[data-ui-workflow="receipt"] .receipt-save-footer {
+  border-color: var(--lm-border);
+  background: var(--lm-surface);
+}
+[data-ui-workflow="receipt"] .receipt-save-status {
+  border-radius: var(--lm-control-radius);
+  border-inline-start: 4px solid var(--lm-warning);
+  background: var(--lm-warning-surface);
+  color: var(--lm-warning);
+  padding: 9px 10px;
+}
+[data-ui-workflow="receipt"] .receipt-save-status[data-save-ready="true"] {
+  background: var(--lm-success-surface);
+  border-inline-start-color: var(--lm-success);
+  color: var(--lm-success);
+}
+[data-ui-workflow="receipt"] .receipt-save-status:has(.error) {
+  background: var(--lm-danger-surface);
+  border-inline-start-color: var(--lm-danger);
+  color: var(--lm-danger);
+}
+[data-ui-workflow="receipt"] [data-ui-section="next-step"].issue.warning {
+  --wf-heading: var(--lm-warning);
+  --wf-heading-surface: var(--lm-warning-surface);
+  --wf-heading-border: var(--lm-warning);
+  border-color: var(--lm-warning);
+}
+
+/* OCR and original document: color the chrome only, not the source pixels.
+   Do not override dimensions, scrolling, transform, crop or region overlays. */
+[data-ui-workflow="ocr-groups"] .ocr-review-summary-heading,
+[data-ui-workflow="ocr-text"] .ocr-source-heading {
+  background: var(--lm-info-surface);
+  color: var(--lm-info);
+  border-radius: var(--lm-control-radius);
+  padding: 8px;
+}
+[data-ui-workflow="ocr-text"] .ocr-source-heading strong { color: var(--lm-info); }
+[data-ui-workflow="ocr-text"] .ocr-source-only,
+[data-ui-workflow="ocr-text"] .ocr-source-pane {
+  border-color: var(--lm-border);
+  background: var(--lm-surface);
+}
+[data-ui-workflow="ocr-text"] .ocr-text-line:not(:disabled):hover,
+[data-ui-workflow="ocr-text"] .ocr-text-line[aria-pressed="true"] {
+  color: var(--lm-text);
+  background: var(--lm-accent-surface);
+  border-color: var(--lm-green-field);
+}
+[data-ui-workflow="ocr-text"] .ocr-text-line[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--lm-brand-ink);
+}
+[data-ui-workflow="ocr-text"] .ocr-line-number {
+  color: var(--lm-info);
+  font-weight: 650;
+}
+[data-ui-workflow="ocr-text"] .ocr-line-value-preview,
+[data-ui-workflow="ocr-text"] .ocr-line-choice-count { color: var(--lm-brand-ink); }
+[data-ui-workflow="ocr-text"] .ocr-mapping-feedback { color: var(--lm-brand-ink); }
+[data-ui-workflow="ocr-text"][aria-busy="true"] .ocr-mapping-feedback { color: var(--lm-muted); }
+[data-ui-workflow="ocr-groups"] .ocr-group-tools {
+  background: var(--lm-surface-subtle);
+  border-color: var(--lm-border);
+  border-radius: var(--lm-panel-radius);
+}
+[data-ui-workflow="document"] .document-title { color: var(--lm-text); }
+[data-ui-workflow="document"] .document-title a { color: var(--lm-info); }
+[data-ui-workflow="document"] .document-toolbar .secondary {
+  background: var(--lm-surface);
+  border-color: var(--lm-control-border);
+  color: var(--lm-text);
+  border-radius: var(--lm-control-radius);
+}
+[data-ui-workflow="document"] .document-toolbar .secondary[aria-pressed="true"],
+[data-ui-workflow="document"] .document-toolbar .secondary:hover:not(:disabled) {
+  background: var(--lm-info-surface);
+  color: var(--lm-info);
+  border-color: var(--lm-info);
+}
+[data-ui-workflow="document"] .document-toolbar output { color: var(--lm-info); font-weight: 650; }
+[data-ui-workflow="document"] .document-image-scroll {
+  background: var(--lm-surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--lm-border);
+  border-radius: var(--lm-control-radius);
+}
+
+/* Finance, audit, import, profile and account recovery. */
+[data-ui-workflow="audit-receipt"] .receipt-review-summary {
+  background: var(--lm-review-surface);
+  color: var(--lm-review);
+  border-radius: var(--lm-control-radius);
+}
+[data-ui-workflow="audit-receipt"] .receipt-review-field:hover:not(:disabled) {
+  background: var(--lm-accent-surface);
+  border-color: var(--lm-green-field);
+}
+[data-ui-workflow="audit-receipt"] .receipt-review-field .match { color: var(--lm-success); }
+[data-ui-workflow="audit-receipt"] .receipt-review-field .needs-review { color: var(--lm-warning); }
+[data-ui-workflow="finance-calculation"] .finance-settings-notice,
+[data-ui-workflow="finance-inline"],
+[data-ui-workflow="finance-routing"],
+[data-ui-workflow="owner-import"] {
+  border-color: var(--lm-border);
+  background: var(--lm-surface-subtle);
+  border-radius: var(--lm-panel-radius);
+}
+[data-ui-workflow="finance-calculation"] .finance-settings-notice strong {
+  color: var(--lm-info);
+}
+[data-ui-workflow="attachments"] .combined-file {
+  border-color: var(--lm-border);
+}
+[data-ui-workflow="supplier-templates"] > h2,
+[data-ui-workflow="finance-policy"] > h4,
+[data-ui-workflow="finance-acceptance"] > h4,
+[data-ui-workflow="vehicle-settings"] > h4 {
+  color: var(--lm-review);
+}
+[data-ui-workflow="password-recovery"] form {
+  border-radius: var(--lm-panel-radius);
+  background: var(--lm-surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--lm-border);
+  padding: 12px;
+}
+[data-ui-workflow="profile"] .profile-panel { border-color: var(--lm-border); }
+@media (max-width: 760px) {
+  [data-ui-workflow="receipt"] :is(.receipt-classification, .receipt-section) > h3 {
+    padding: 6px 7px;
+  }
+  .lm-workflow-heading-icon { margin-inline-end: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-workflow] :is(input, select, textarea) { transition: none; }
+}
+
+.manager-review-shortcuts { display:flex; justify-content:space-between;align-items:center;gap:14px; flex-wrap:wrap; margin-bottom:14px; border-left:3px solid var(--lm-brand-ink); }
+.manager-review-shortcuts p { margin:4px 0 0; }
+.manager-review-target { scroll-margin-top:calc(var(--lm-header-height) + 16px); }
+.manager-decision-assignments { display:grid; gap:12px; margin-top:12px; }
+.manager-decision-assignment { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--lm-border);border-radius:8px;padding:12px; }
+.manager-decision-assignment p { margin:4px 0 0; }
+.manager-confirm-summary { display:grid;gap:6px; overflow-wrap:anywhere; }
+.manager-confirm-summary p { margin:0; }
+.manager-receipt-facts { display:flex;flex-wrap:wrap;gap:10px; }
+.manager-receipt-facts div { flex:1 1 130px; min-width:0; }
+.manager-receipt-facts dt { font-size:var(--font-secondary);color:var(--lm-muted); }
+.manager-receipt-facts dd { margin:4px 0 0;overflow-wrap:anywhere;font-weight:600; }
+@media(max-width:560px){.manager-review-shortcuts .actions,.manager-decision-assignment .actions{width:100%;}.manager-review-shortcuts .actions button,.manager-decision-assignment .actions button{flex:1;}}
+
+/* Only after an explicit final save: expose both business-rule and native
+   constraint failures. Keep the border size constant, and make the invalid
+   field unmistakable even when the previous neutral outline is focused.
+   The browser recomputes :invalid; React recomputes aria-invalid on edits. */
+[data-ui-workflow="receipt"][data-save-attempted="true"]
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea):not(:disabled):not([readonly]):is([aria-invalid="true"], :invalid) {
+  border-color: var(--lm-danger);
+  background-color: var(--lm-danger-surface);
+  box-shadow: inset 0 0 0 1px var(--lm-danger);
+  outline-color: var(--lm-danger);
+}
+[data-ui-workflow="receipt"][data-save-attempted="true"]
+  :is(input, select, textarea):not(:disabled):not([readonly]):is([aria-invalid="true"], :invalid):focus-visible {
+  outline-color: var(--lm-danger);
+}
+[data-ui-workflow="receipt"][data-save-attempted="true"]
+  [data-ui-field]:has(> :is(input, select, textarea):not(:disabled):not([readonly]):is([aria-invalid="true"], :invalid)) > .field-label-row > label,
+[data-ui-workflow="receipt"][data-save-attempted="true"]
+  label.confirmation:has(> input:not(:disabled):is([aria-invalid="true"], :invalid)) {
+  color: var(--lm-danger);
+  font-weight: 700;
+}
+[data-ui-workflow="receipt"][data-save-attempted="true"]
+  :is(input[type="checkbox"], input[type="radio"]):not(:disabled):is([aria-invalid="true"], :invalid) {
+  outline: 2px solid var(--lm-danger);
+  outline-offset: 2px;
+}
+[data-ui-workflow="receipt"] .receipt-save-status:not([hidden]) {
+  border-inline-start-color: var(--lm-danger);
+  background-color: var(--lm-danger-surface);
+  color: var(--lm-danger);
+}
+[data-ui-workflow="receipt"] .receipt-save-status:not([hidden]) .text-button {
+  color: var(--lm-danger);
+}

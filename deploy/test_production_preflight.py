@@ -26,10 +26,13 @@ def plausible_configuration() -> dict[str, str]:
         "Storage__AccessKey": "unit-test-only-access-key",
         "Storage__SecretKey": "unit-test-only-secret-key",
         "Scanner__Host": "scanner.internal",
+        "Ocr__Enabled": "true",
+        "Ocr__ServiceUrl": "http://ocr:8750",
         "Data__Directory": "/var/lib/expense/keys",
         "Smtp__Host": "smtp.example.invalid",
         "Smtp__From": "notify@example.invalid",
         "Session__Minutes": "30",
+        "ReverseProxy__KnownProxies": "10.2.3.4",
     }
 
 
@@ -50,9 +53,18 @@ class ProductionPreflightTests(unittest.TestCase):
         findings = check(plausible_configuration())
         self.assertFalse([f for f in findings if f.severity == "blocker"])
         manual = {f.code for f in findings}
-        self.assertIn("TRUSTED_PROXY", manual)
+        self.assertIn("INGRESS_REVIEW", manual)
         self.assertIn("BACKUP_RESTORE", manual)
         self.assertIn("ERP_AND_OCR_ACCEPTANCE", manual)
+
+    def test_unknown_or_missing_proxy_is_blocked(self) -> None:
+        env = plausible_configuration()
+        del env["ReverseProxy__KnownProxies"]
+        self.assertIn("TRUSTED_PROXY", blockers(env))
+        env["ReverseProxy__KnownProxies"] = "any"
+        self.assertIn("TRUSTED_PROXY", blockers(env))
+        env["ReverseProxy__KnownProxies"] = "10.2.3.4,10.2.3.5"
+        self.assertNotIn("TRUSTED_PROXY", blockers(env))
 
     def test_local_development_compose_is_not_mistaken_for_production(self) -> None:
         env = plausible_configuration()
@@ -64,6 +76,54 @@ class ProductionPreflightTests(unittest.TestCase):
         env = plausible_configuration()
         env["Storage__Endpoint"] = "http://s3.internal"
         self.assertIn("STORAGE_TLS", blockers(env))
+
+    def test_required_production_services_fail_closed(self) -> None:
+        env = plausible_configuration()
+        env["ConnectionStrings__Database"] = env["ConnectionStrings__Database"].replace(
+            "SSL Mode=VerifyFull", "SSL Mode=Require")
+        self.assertIn("DATABASE_TLS_VERIFICATION", blockers(env))
+        env = plausible_configuration()
+        env["Ocr__Enabled"] = "false"
+        self.assertIn("OCR_REQUIRED", blockers(env))
+        env = plausible_configuration()
+        del env["Smtp__Host"]
+        self.assertIn("EMAIL_RECOVERY", blockers(env))
+
+    def test_ocr_endpoint_must_be_explicit_and_private(self) -> None:
+        env = plausible_configuration()
+        del env["Ocr__ServiceUrl"]
+        self.assertIn("OCR_SERVICE_URL", blockers(env))
+        for url in (
+            "https://ocr.example.com", "http://localhost:8750", "http://127.0.0.1:8750",
+            "http://[::1]:8750", "http://169.254.169.254", "http://100.64.0.1",
+            "http://8.8.8.8", "http://[::ffff:8.8.8.8]", "http://0x7f000001",
+            "http://2130706433", "http://ocr:0", "http://ocr:99999",
+            "http://test:private-password@ocr:8750", "http://ocr:8750?secret=1",
+            "http://ocr:8750#", "http://ocr:8750/other", "ftp://ocr",
+            "http://ocr.internal.example.com", "http://localhost.internal",
+            "http://ocr.internal.evil.com", "http://ocr\\\\evil.example.com",
+            "http://ocr\n.example.com",
+        ):
+            with self.subTest(url=url):
+                env["Ocr__ServiceUrl"] = url
+                self.assertIn("OCR_PRIVATE_ENDPOINT", blockers(env))
+        for url in ("http://ocr:8750", "https://ocr.internal", "http://ocr.namespace.svc.cluster.local:8750",
+                    "http://10.2.3.4:8750", "http://172.16.1.1", "http://192.168.2.3",
+                    "https://[fd00::42]:8750"):
+            with self.subTest(url=url):
+                env["Ocr__ServiceUrl"] = url
+                findings = check(env)
+                self.assertFalse([f for f in findings if f.severity == "blocker"])
+                self.assertIn("OCR_PRIVATE_ROUTING", {f.code for f in findings})
+
+    def test_invalid_ocr_url_never_leaks_credentials(self) -> None:
+        env = plausible_configuration()
+        env["Ocr__ServiceUrl"] = "http://user:OCR_SECRET_NEVER_PRINT@ocr:8750"
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            self.assertEqual(1, main(["--json"], env))
+        self.assertNotIn("OCR_SECRET_NEVER_PRINT", buffer.getvalue())
+        self.assertIn("OCR_PRIVATE_ENDPOINT", buffer.getvalue())
 
     def test_database_certificate_bypass_is_blocked(self) -> None:
         env = plausible_configuration()

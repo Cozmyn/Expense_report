@@ -1,0 +1,306 @@
+/* Step 4: presentation of the existing OCR editor only. The source and form
+   are in visual/DOM order, with the original before the extracted text. */
+.receipt-modal .receipt-editor-layout.receipt-ocr-refresh {
+  display:grid;
+  grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+  align-items:start;
+  gap:var(--lm-ui-space-4);
+  min-width:0;
+}
+.receipt-modal .receipt-ocr-refresh > .receipt-source-workspace {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--lm-ui-space-3);
+  min-width:0;
+  position:sticky;
+  top:12px;
+  max-height:calc(100dvh - 24px);
+  overflow:auto;
+  align-content:start;
+}
+.receipt-modal .receipt-ocr-refresh .receipt-source-workspace .receipt-original {
+  min-width:0;
+  max-width:100%;
+  max-height:none;
+  padding:var(--lm-ui-space-3);
+  overflow:visible;
+}
+.receipt-ocr-refresh .receipt-source-workspace .receipt-original .document-image-scroll {
+  max-height:clamp(180px,55dvh,720px);
+}
+.receipt-ocr-refresh .lm-extracted-text-drawer {
+  min-width:0;
+  max-width:100%;
+  border:1px solid var(--lm-border);
+  border-radius:var(--lm-panel-radius);
+  background:var(--lm-surface);
+}
+.receipt-ocr-refresh .lm-extracted-text-drawer > summary {
+  min-height:44px;
+  padding:var(--lm-ui-space-3);
+  cursor:pointer;
+  font-weight:650;
+  overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-extracted-text-drawer > summary:focus-visible,
+.receipt-ocr-refresh .lm-ocr-proposal-actions button:focus-visible {
+  outline:3px solid var(--lm-focus);
+  outline-offset:2px;
+}
+.receipt-ocr-refresh .lm-extracted-text-drawer[open] > summary {
+  border-block-end:1px solid var(--lm-border);
+}
+.receipt-ocr-refresh .receipt-source-workspace .ocr-source-only {
+  max-height:none;
+  min-width:0;
+  overflow:visible;
+}
+.receipt-ocr-refresh .receipt-source-workspace .ocr-source-only .ocr-text-lines {
+  max-height:clamp(144px,26dvh,420px);
+}
+.receipt-ocr-refresh .receipt-source-workspace .receipt-ocr-workspace {
+  padding:var(--lm-ui-space-2);
+}
+.receipt-ocr-refresh .receipt-single-form {min-width:0;max-width:100%;}
+.receipt-ocr-refresh .receipt-single-form .field-label-row {flex-wrap:wrap;}
+.receipt-ocr-refresh .receipt-single-form .ocr-scan-action {
+  min-height:44px;min-width:44px;max-width:100%;overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-ocr-proposal-host:empty {display:none;}
+.receipt-ocr-refresh .lm-ocr-proposals {
+  min-width:0;
+  padding:var(--lm-ui-space-3);
+  border:1px solid var(--lm-border);
+  border-radius:var(--lm-panel-radius);
+  background:var(--lm-surface-subtle);
+}
+.receipt-ocr-refresh .lm-ocr-proposal-list {
+  display:grid;gap:var(--lm-ui-space-2);margin:0;padding:0;list-style:none;
+}
+.receipt-ocr-refresh .lm-ocr-proposal-list > li {
+  min-width:0;
+  border-block-start:1px solid var(--lm-border);
+  padding-block:var(--lm-ui-space-2);
+}
+.receipt-ocr-refresh .lm-ocr-proposal-heading,
+.receipt-ocr-refresh .lm-ocr-proposal-actions {
+  display:flex;flex-wrap:wrap;align-items:center;gap:var(--lm-ui-space-2);
+  min-width:0;overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-ocr-proposal-heading > *,
+.receipt-ocr-refresh .lm-ocr-proposal-actions > * {
+  min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-ocr-proposal-state {
+  padding:4px 8px;border-radius:var(--lm-control-radius);
+  color:var(--lm-warning);background:var(--lm-warning-surface);
+}
+.receipt-ocr-refresh .lm-ocr-proposal-state[data-mapped="true"] {
+  color:var(--lm-brand-ink);background:var(--lm-accent-surface);
+}
+.receipt-ocr-refresh .lm-ocr-proposal-actions button {
+  min-height:44px;min-width:44px;
+}
+.receipt-ocr-refresh .receipt-source-workspace :is(.document-toolbar button,.ocr-source-controls .secondary,.ocr-line-edit,.ocr-text-line,.ocr-value-options button) {
+  min-height:44px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+/* Validation feedback remains in normal flow; sticky actions are only used
+   when there is enough space and no error/validation panel to cover fields. */
+@media(min-width:981px) and (min-height:700px) {
+  .receipt-modal .receipt-ocr-refresh .receipt-single-form .receipt-save-footer:has(.receipt-save-status[data-save-ready="true"][hidden]) {
+    position:sticky;bottom:0;z-index:3;
+    background:var(--lm-surface);border-block-start:1px solid var(--lm-border);
+    padding:var(--lm-ui-space-3) 0;
+  }
+  .receipt-ocr-refresh .receipt-single-form :is(input,textarea,select,button) {
+    scroll-margin-block-end:100px;
+  }
+}
+@media(min-width:1200px){
+  .receipt-ocr-refresh .receipt-single-form .form-grid,
+  .receipt-ocr-refresh .receipt-single-form .receipt-identity-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+@media(max-width:980px){
+  .receipt-modal .receipt-editor-layout.receipt-ocr-refresh {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .receipt-modal .receipt-ocr-refresh > .receipt-source-workspace {
+    position:static;max-height:none;overflow:visible;
+  }
+  .receipt-ocr-refresh .receipt-source-workspace .receipt-original .document-image-scroll {
+    max-height:42dvh;
+  }
+  .receipt-ocr-refresh .receipt-single-form .form-grid,
+  .receipt-ocr-refresh .receipt-single-form .receipt-identity-grid {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .receipt-ocr-refresh .lm-extracted-text-drawer,
+  .receipt-ocr-refresh .lm-ocr-proposal-actions button {transition:none;}
+}
+@media(forced-colors:active){
+  .receipt-ocr-refresh .lm-ocr-proposal-state {border:1px solid CanvasText;}
+}
+
+/* Step 4 review: mutually exclusive, mounted source panels. Switching text
+   never reduces original-image height or resets the viewer/mapper state. */
+.receipt-ocr-refresh .lm-receipt-source-toolbar {
+  display:flex;flex-wrap:wrap;gap:var(--lm-ui-space-2);min-width:0;
+  padding:var(--lm-ui-space-2);background:var(--lm-surface);
+  border:1px solid var(--lm-border);border-radius:var(--lm-control-radius);
+}
+.receipt-ocr-refresh .lm-receipt-source-toolbar button,.lm-mobile-source-toggle {
+  min-height:44px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-source-tab {flex:1 1 104px;}
+.receipt-ocr-refresh .lm-source-tab[aria-pressed="true"] {
+  border-color:var(--lm-brand-ink);color:var(--lm-brand-ink);background:var(--lm-accent-surface);
+}
+.receipt-ocr-refresh .lm-receipt-source-panel[hidden] {display:none;}
+.receipt-ocr-refresh .receipt-source-workspace .ocr-source-only .ocr-text-lines {
+  max-height:clamp(180px,55dvh,660px);
+}
+.lm-mobile-source-toggle {display:none;}
+.receipt-ocr-refresh .lm-ocr-inline-slot:not(:empty) {display:block;flex:1 0 100%;min-width:0;max-width:100%;}
+.receipt-ocr-refresh .lm-ocr-inline-slot:empty {display:none;}
+.receipt-ocr-refresh .lm-ocr-inline-proposal {
+  display:grid;gap:var(--lm-ui-space-1);min-width:0;max-width:100%;
+  border-inline-start:2px solid var(--lm-border);padding-inline-start:var(--lm-ui-space-2);
+  overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-ocr-batch {display:grid;gap:var(--lm-ui-space-2);margin-block:var(--lm-ui-space-3);}
+.receipt-ocr-refresh .lm-ocr-batch button {
+  min-height:44px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+.receipt-ocr-refresh .lm-ocr-inline-proposal:focus-within {border-color:var(--lm-focus);}
+.receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original:not(.unified-ocr-editor) {
+  grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+}
+.receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original > .receipt-original {grid-column:1;grid-row:1;min-width:0;}
+.receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original > form {grid-column:2;grid-row:1;min-width:0;}
+.receipt-modal .receipt-manual-refresh .receipt-classification {
+  padding:var(--lm-ui-space-3);border:1px solid var(--lm-border);border-radius:var(--lm-panel-radius);
+}
+.manual-entry-workspace.lm-manual-refresh {grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);}
+.manual-entry-workspace.lm-manual-refresh > .manual-original-pane {grid-column:1;grid-row:1;}
+.manual-entry-workspace.lm-manual-refresh > .manual-entry-fields {grid-column:2;grid-row:1;}
+@media(max-width:980px) {
+  .receipt-modal .receipt-ocr-refresh > .receipt-source-workspace,
+  .receipt-modal .receipt-manual-refresh > .receipt-original,
+  .manual-entry-workspace.lm-manual-refresh > .manual-original-pane {
+    position:static;align-self:start;
+    max-height:none;overflow:visible;
+    background:var(--lm-surface);padding:var(--lm-ui-space-2);
+    border:1px solid var(--lm-border);border-radius:var(--lm-control-radius);
+  }
+  .receipt-ocr-refresh .lm-receipt-source-toolbar {position:static;}
+  .receipt-ocr-refresh .lm-mobile-source-toggle,
+  .receipt-manual-refresh .lm-mobile-source-toggle,
+  .manual-entry-workspace.lm-manual-refresh .lm-mobile-source-toggle {display:inline-flex;align-items:center;justify-content:center;flex:1 1 100%;width:100%;}
+  .receipt-ocr-refresh [data-source-expanded="false"] .lm-receipt-source-panel,
+  .receipt-ocr-refresh [data-source-expanded="false"] .lm-source-tab,
+  .receipt-manual-refresh [data-source-expanded="false"] .lm-receipt-original-content,
+  .manual-entry-workspace.lm-manual-refresh [data-source-expanded="false"] .lm-manual-preview-body {display:none;}
+  .receipt-ocr-refresh [data-source-expanded="false"] {max-height:none;overflow:visible;}
+  .receipt-ocr-refresh .receipt-source-workspace .receipt-original .document-image-scroll {max-height:42dvh;}
+  .receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original:not(.unified-ocr-editor),
+  .manual-entry-workspace.lm-manual-refresh {grid-template-columns:minmax(0,1fr);}
+  .receipt-modal .receipt-editor-layout.receipt-manual-refresh.with-original > form,
+  .manual-entry-workspace.lm-manual-refresh > .manual-entry-fields {grid-column:1;grid-row:2;}
+  .receipt-ocr-refresh .receipt-single-form :is(input,textarea,select,button),
+  .receipt-manual-refresh form :is(input,textarea,select,button),
+  .manual-entry-workspace.lm-manual-refresh .manual-entry-fields :is(input,textarea,select,button) {scroll-margin-block-start:clamp(64px,15dvh,128px);}
+}
+/* Very short viewports must retain space for the actual form and keyboard. */
+@media(max-width:980px) and (max-height:480px) {
+  .receipt-modal .receipt-ocr-refresh > .receipt-source-workspace,
+  .receipt-modal .receipt-manual-refresh > .receipt-original,
+  .manual-entry-workspace.lm-manual-refresh > .manual-original-pane {position:static;max-height:none;overflow:visible;}
+}
+
+/* In-flow source panels never cover the form; retain a compact return action. */
+.lm-mobile-form-source {display:none;}
+.lm-ocr-batch-result {display:grid;gap:var(--lm-ui-space-2);min-width:0;}
+.lm-ocr-batch-entries {list-style:none;padding:0;margin:0;display:grid;gap:var(--lm-ui-space-1);}
+.lm-ocr-batch-entries > li {
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;
+  gap:var(--lm-ui-space-2);padding:var(--lm-ui-space-2);
+  border-block-start:1px solid var(--lm-border);min-width:0;overflow-wrap:anywhere;
+}
+.lm-ocr-batch-entries > li > * {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+.lm-ocr-batch-entries [data-batch-status="confirmed"] strong {color:var(--lm-brand-ink);}
+.lm-ocr-batch-entries :is([data-batch-status="failed"],[data-batch-status="manual"],[data-batch-status="acceptedReview"]) strong {color:var(--lm-warning);}
+@media(max-width:980px){
+  .lm-mobile-form-source {
+    display:flex;position:sticky;top:0;z-index:2;min-width:0;
+    background:var(--lm-surface);padding:var(--lm-ui-space-1) 0;
+  }
+  .lm-mobile-form-source button {min-height:44px;min-width:44px;width:100%;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+}
+@media(max-width:980px) and (max-height:480px){.lm-mobile-form-source {position:static;}}
+
+/* At 320 CSS px, enlarged text must reflow instead of widening the page.
+   Keep the full wording and controls; do not mask horizontal overflow. */
+@media(max-width:360px) {
+  .report-detail.has-receipt-editor .expense-table-context > span,
+  .report-detail.has-receipt-editor .review-panel h2 {
+    min-width:0;
+    max-width:100%;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+  .receipt-modal > .section-heading > div:first-child,
+  .receipt-modal > .section-heading h2,
+  .receipt-modal :is(.receipt-original,.vat-breakdown) {
+    min-width:0;
+    max-width:100%;
+    overflow-wrap:anywhere;
+  }
+  .receipt-modal > .section-heading h2,
+  .receipt-modal .receipt-original .document-title :is(h3,a,span),
+  .receipt-modal .vat-breakdown :is(h3,p,.vat-row-note,.vat-mapping,.vat-reconstruction > span,.vat-row-total) {
+    white-space:normal;
+    overflow-wrap:anywhere;
+    min-width:0;
+    max-width:100%;
+  }
+  .receipt-modal .receipt-single-form .vat-grid {
+    grid-template-columns:minmax(0,1fr);
+    gap:8px;
+  }
+  .receipt-modal .receipt-single-form .vat-grid > :is(.vat-rate,.field,.vat-row-total,.vat-row-note,.vat-mapping) {
+    grid-column:1/-1;
+    min-width:0;
+    max-width:100%;
+  }
+  .receipt-modal .receipt-single-form .vat-row-total {
+    flex-wrap:wrap;
+    gap:4px 8px;
+  }
+  .receipt-modal .receipt-single-form .vat-reconstruction > span {
+    flex:1 1 100%;
+  }
+}
+
+/* The inline receipt editor shares the long report page's scrollport.
+   A bottom-sticky footer is pulled above its natural position and covers
+   the classification heading and other controls during scrolling. Keep
+   the actions at the end of the form; the existing Save navigator and
+   sticky source pane remain available. The modal and mobile rules remain. */
+@media(min-width:981px) {
+  .receipt-modal-inline .receipt-ocr-refresh .receipt-single-form .receipt-save-footer:has(.receipt-save-status[data-save-ready="true"][hidden]) {
+    position:static;bottom:auto;z-index:auto;
+  }
+}
+
+/* Both source panes share the second row, so the controls are always first.
+   The inherited mobile .receipt-original grid-row:1 predates the toolbar. */
+.receipt-ocr-refresh > .receipt-source-workspace > .lm-receipt-source-toolbar {
+  grid-column:1;grid-row:1;
+}
+.receipt-ocr-refresh > .receipt-source-workspace > .lm-receipt-source-panel {
+  grid-column:1;grid-row:2;min-width:0;
+}

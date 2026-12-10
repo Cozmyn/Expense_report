@@ -29,11 +29,11 @@ public class PlatformTests
                 ),
                 new(2, "INVOICE NO INV002\n02.01.2026\nTOTAL 1.234,56 EUR"),
             ],
-            null
+            "35898037"
         );
         Assert.Equal(2, result.Candidates.Count);
         var first = result.Candidates[0];
-        Assert.Equal("18546294", first.Fields["cui"].Value);
+        Assert.Equal("RO18546294", first.Fields["cui"].Value);
         Assert.Equal("Supplier SRL", first.Fields["supplier"].Value);
         Assert.Equal("B001", first.Fields["invoice"].Value);
         Assert.Equal("332.00", first.Fields["amount"].Value);
@@ -48,7 +48,8 @@ public class PlatformTests
                 Assert.Null(f.Confidence);
             }
         );
-        Assert.False(first.Fields.ContainsKey("hasCompanyCui"));
+        Assert.Equal("RO", first.Fields["country"].Value);
+        Assert.Equal("false", first.Fields["hasCompanyCui"].Value);
         Assert.Equal(2, result.Pages.Count);
     }
 
@@ -132,8 +133,9 @@ public class PlatformTests
         Assert.Throws<DomainException>(() =>
             PlatformFeatures.AccountingPermission(Principal("Employee"), d, "Approved")
         );
-        Assert.Throws<DomainException>(() => PlatformFeatures.AccountingPermission(Principal("Finance"), d, null));
-        PlatformFeatures.AccountingPermission(Principal("Finance"), d, "Verified mapping");
+        Assert.Throws<DomainException>(() => PlatformFeatures.AccountingPermission(Principal("Finance"), d, null, financeReview: true));
+        Assert.Throws<DomainException>(() => PlatformFeatures.AccountingPermission(Principal("Finance"), d, "Not a review"));
+        PlatformFeatures.AccountingPermission(Principal("Finance"), d, "Verified mapping", financeReview: true);
     }
 
     [Fact]
@@ -241,8 +243,12 @@ public class PlatformTests
                 Json = "{\"requireReapprovalOnPersonalIncrease\":false}",
             }
         );
+        var employee = await db.Users.SingleAsync(u => u.UserName == "alice");
+        var owner = await db.Users.SingleAsync(u => u.UserName == "manager");
         var r = new Report
         {
+            EmployeeId = employee.Id,
+            ManagerId = owner.Id,
             State = States.Finance,
             ApprovedPersonal = 50,
             Lines =

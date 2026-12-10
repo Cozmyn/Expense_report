@@ -10,3 +10,5 @@ export function masterJson(data:Record<string,unknown>):string;
 
 export function formatOriginal(value:unknown,locale?:string):string;
 export function parseFinancialJson(text:string):any;
+
+export function receiptVatPreview(rows:{pct:number,vat:unknown}[],gross:unknown,zeroRated:boolean):{bases:Record<number,string|null>;totals:Record<number,string|null>;expected:string|null;reconstructed:string|null;difference:string|null;zeroInvalid:boolean};
