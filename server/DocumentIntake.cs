@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Decont;
 
-public record BundleRequest(long Version, string Name, long Size, string Mime, string Hash, string? Reason = null, string ReceiptMode = "Single");
+public record BundleRequest(long Version, string Name, long Size, string Mime, string Hash, string? Reason = null, string ReceiptMode = "Manual");
 
 public record UploadGrant(
     Guid Report,
@@ -80,6 +80,7 @@ public static class DocumentIntake
                         async () =>
                         {
                             var report = await svc.Version(id, input.Version, c.User);
+                            if (input.ReceiptMode != "Manual") OcrAccess.RequireIntake(report, c.User, input.ReceiptMode);
                             svc.Edit(report, c.User, input.Reason);
                             var limits = await Limits(db);
                             Guard.Require(
@@ -104,10 +105,10 @@ public static class DocumentIntake
                                 "Name and fingerprint are required."
                             );
                             Guard.Require(
-                                input.ReceiptMode is "Single" or "Multiple",
+                                input.ReceiptMode is "Single" or "Multiple" or "Manual" or ReceiptCountReview.Mode,
                                 "receipt_mode",
-                                "Selectează un singur bon sau mai multe bonuri.",
-                                "Choose one receipt or multiple receipts."
+                                "Alege un bon, mai multe bonuri sau completare manuală.",
+                                "Choose one receipt, multiple receipts or manual entry."
                             );
                             var name = Path.GetFileName(input.Name);
                             Guard.Require(
@@ -194,6 +195,7 @@ public static class DocumentIntake
                                 "Document is not awaiting upload completion.",
                                 409
                             );
+                            if (source!.ReceiptMode != "Manual") OcrAccess.RequireIntake(report, c.User, source.ReceiptMode);
                             var grant = new UploadGrant(
                                 id,
                                 document,
@@ -238,7 +240,8 @@ public static class DocumentIntake
                                 "File upload is incomplete. Upload it again.",
                                 409
                             );
-                            if (source!.Scan == "AwaitingCompletion")
+                            if (source!.ReceiptMode != "Manual") OcrAccess.RequireIntake(report, c.User, source.ReceiptMode);
+                            if (source.Scan == "AwaitingCompletion")
                             {
                                 source.Scan = "Pending";
                                 db.Jobs.Add(new() { Kind = "ScanReport", Json = source.Id.ToString() });

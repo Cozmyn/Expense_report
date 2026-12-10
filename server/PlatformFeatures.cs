@@ -12,16 +12,17 @@ public static class PlatformFeatures
         ClaimsPrincipal user,
         ExpenseData data,
         string? reason,
-        AccountingOverride? existing = null
+        AccountingOverride? existing = null,
+        bool financeReview = false
     )
     {
         if (data.Accounting == existing)
             return;
         Guard.Require(
-            user.IsInRole("Finance"),
+            user.IsInRole("Finance") && financeReview,
             "accounting_permission",
-            "Doar Finance poate modifica maparea contabilă.",
-            "Only Finance can override accounting mappings.",
+            "Maparea contabilă poate fi modificată doar în verificarea Finance.",
+            "Accounting mappings can only be overridden during Finance review.",
             403
         );
         Guard.Reason(reason);
@@ -82,6 +83,28 @@ public static class PlatformFeatures
                                 Key = key,
                             };
                             db.Preferences.Add(row);
+                        }
+                        if (key.StartsWith("ocr-draft:", StringComparison.Ordinal)
+                            || key.StartsWith("receipt-draft:", StringComparison.Ordinal))
+                        {
+                            var provided = json.TryGetProperty("draftRevision", out var supplied)
+                                && supplied.ValueKind == JsonValueKind.Number && supplied.TryGetInt64(out var revision)
+                                ? revision : 0;
+                            long current = 0;
+                            if (!string.IsNullOrWhiteSpace(row.Json))
+                            {
+                                using var previous = JsonDocument.Parse(row.Json);
+                                if (previous.RootElement.TryGetProperty("draftRevision", out var existing)
+                                    && existing.ValueKind == JsonValueKind.Number)
+                                    current = existing.GetInt64();
+                            }
+                            Guard.Require(provided == current, "draft_conflict",
+                                "Ciorna a fost modificată în altă filă. Reîncarcă și compară modificările.",
+                                "Draft changed in another tab. Reload and compare your changes.", 409);
+                            var updated = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json.GetRawText())!;
+                            updated["draftRevision"] = JsonSerializer.SerializeToElement(current + 1);
+                            row.Json = JsonSerializer.Serialize(updated);
+                            return new { saved = true, draftRevision = current + 1 };
                         }
                         row.Json = json.GetRawText();
                         return new { saved = true };
@@ -337,21 +360,36 @@ public static class PlatformFeatures
     public static IQueryable<Audit> AuditQuery(Db db, HttpContext c)
     {
         var q = db.Audits.AsQueryable();
-        var search = c.Request.Query["q"].ToString();
-        var actor = c.Request.Query["actor"].ToString();
+        var search = c.Request.Query["q"].ToString().Trim();
+        var actor = c.Request.Query["actor"].ToString().Trim();
         var action = c.Request.Query["action"].ToString();
         if (search != "")
-            q = q.Where(a => a.Entity.Contains(search) || (a.Reason != null && a.Reason.Contains(search)));
+        {
+            var term = search.ToUpperInvariant();
+            q = q.Where(a => a.Entity.ToUpper().Contains(term)
+                || (a.Reason != null && a.Reason.ToUpper().Contains(term))
+                || db.Reports.Any(r => r.Id == a.ReportId && r.Number.ToUpper().Contains(term)));
+        }
         if (actor != "")
-            q = q.Where(a => a.Actor == actor);
+        {
+            var term = actor.ToUpperInvariant();
+            q = q.Where(a => a.Actor == actor || db.Users.Any(u => u.Id == a.Actor
+                && (u.Name.ToUpper().Contains(term) || (u.NormalizedUserName != null && u.NormalizedUserName.Contains(term)))));
+        }
         if (action != "")
             q = q.Where(a => a.Action == action);
-        if (DateTime.TryParse(c.Request.Query["from"], out var from))
-            q = q.Where(a => a.At >= from);
-        if (DateTime.TryParse(c.Request.Query["to"], out var to))
+        if (DateOnly.TryParseExact(c.Request.Query["from"].ToString(), "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var from))
         {
-            to = to.Date.AddDays(1);
-            q = q.Where(a => a.At < to);
+            var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            q = q.Where(a => a.At >= start);
+        }
+        if (DateOnly.TryParseExact(c.Request.Query["to"].ToString(), "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var to)
+            && to < DateOnly.MaxValue)
+        {
+            var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            q = q.Where(a => a.At < end);
         }
         return q;
     }

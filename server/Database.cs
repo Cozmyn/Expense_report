@@ -47,10 +47,20 @@ public class Db(DbContextOptions<Db> options) : IdentityDbContext<User>(options)
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Idempotency> Idempotencies => Set<Idempotency>();
+    public DbSet<EmployeeBankAccount> EmployeeBankAccounts => Set<EmployeeBankAccount>();
+    public DbSet<PaymentItem> PaymentItems => Set<PaymentItem>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        b.Entity<EmployeeBankAccount>().HasKey(x => x.UserId);
+        b.Entity<PaymentItem>().HasIndex(x => x.ReportId).IsUnique().HasFilter("\"State\" NOT IN ('Cancelled','Released')");
+        b.Entity<PaymentItem>().HasIndex(x => new { x.LotId, x.Sequence }).IsUnique();
+        b.Entity<PaymentItem>().ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_PaymentItems_Positive", "\"AmountMinor\" > 0");
+            t.HasCheckConstraint("CK_PaymentItems_State", "\"State\" IN ('Prepared','Exported','Submitted','Paid','Rejected','Cancelled','RetryRequested','Released')");
+        });
         b.Entity<PostingLineRecord>()
             .ToTable(t =>
             {
@@ -333,6 +343,11 @@ public class Db(DbContextOptions<Db> options) : IdentityDbContext<User>(options)
                     )
             )
                 throw new InvalidOperationException("Immutable export batch");
+        foreach (var entry in ChangeTracker.Entries<PaymentItem>())
+            if (entry.State == EntityState.Deleted || entry.State == EntityState.Modified
+                && entry.Properties.Any(p => p.IsModified && p.Metadata.Name is not
+                    ("State" or "UpdatedAt" or "ApprovedBy" or "BankFormat" or "FileHash" or "FileCipher" or "ImportReference" or "BankReference")))
+                throw new InvalidOperationException("Immutable reimbursement snapshot");
         return base.SaveChangesAsync(ct);
     }
 }

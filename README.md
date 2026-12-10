@@ -1,5 +1,14 @@
 # Decont — platformă de cheltuieli / expense platform
 
+**© 2026 TAVRO LABS S.R.L.** Drepturile asupra componentelor proprii deținute legal sunt rezervate; clienții primesc drept de utilizare conform contractului B2B. Componentele terților au licențe separate. Vezi [LICENSE.md](LICENSE.md) și [dosarul juridic](docs/legal/README.md). Centrul juridic RO/EN este disponibil la `/legal`. Documentația este propusă pentru avizare; nu este o confirmare a conformității sau licență comercială semnată.
+
+## Instalare locală cu date demonstrative / Local demo setup
+
+`Start-Local.ps1` activează implicit datele fictive de test în mediul Docker Development, inclusiv la actualizarea unei instalări locale. Nu suprascrie master data existente și nu resetează parolele conturilor existente. Vezi [ghidul de testare](docs/LOCAL-DEMO.md). Pentru instalare fără date demo, setează `DEMO_DATA=false` în `.env` înainte de bootstrap. Nu utiliza datele demo sau codurile ERP fictive în producție.
+
+OCR rămâne activ: alege câmpul, rândul din textul extras și valoarea dorită. La confirmarea bonului, aplicația poate reutiliza tiparul textului pentru același furnizor. Baza TVA se calculează pe server din TVA-ul plătit; la 0% confirmă explicit existența pozițiilor respective.
+
+
 [![Validate expense platform](https://github.com/Cozmyn/Expense_report/actions/workflows/verify.yml/badge.svg)](https://github.com/Cozmyn/Expense_report/actions/workflows/verify.yml)
 
 **Stare / Status: platformă internă RO/EN cu bonuri multiple, OCR asistat, aprobări, Finance, reconciliere, exporturi și administrare. Verificarea exactă și dependențele de acceptanță sunt în `docs/STATUS.md`.**
@@ -47,12 +56,17 @@ Necesită Docker Desktop cu Linux containers sau Docker Engine + Compose. Script
 - Alternativ: copiază `.env.example` în `.env`, înlocuiește parolele și datele de admin, apoi rulează:
 
 ```sh
+docker compose --parallel 1 --profile setup build web init ocr
 docker compose up -d db scanner
 docker compose --profile setup run --rm init
-docker compose up -d web
+docker compose up -d --no-build web
 ```
 
 Deschide **http://localhost:5080** după finalizarea build-ului. Folosește contul configurat în `.env`; prima autentificare cere schimbarea parolei. Administratorul creează utilizatorii, configurează rolurile și managerii. Un cont care trebuie să creeze deconturi are și rolul Employee. La o pornire repetată, bootstrap-ul păstrează contul administrativ existent și nu schimbă parola.
+
+**Actualizare locală / Local update:** din directorul repository-ului, rulează `git pull --ff-only origin main` (pe branch-ul main), apoi scriptul de pornire corespunzător. Scripturile reconstruiesc imaginile din sursele actuale, reutilizând cache-ul Docker și păstrând volumele bazei de date, documentelor și modelelor OCR. Un build eșuat oprește scriptul înainte de pornirea versiunii noi; nu presupune că aplicația a fost actualizată dacă browserul continuă să afișeze versiunea anterioară. Nu folosi `docker compose down -v` pentru actualizare. / From the main branch, pull with `git pull --ff-only origin main`, then run the appropriate startup script. A failed build stops the update; the previous application may still be running. Do not remove volumes.
+
+Scripturile de pornire includ commit-ul Git în imaginea web și verifică versiunea servită la `http://localhost:5080/health/version` (doar Development). Compară rezultatul cu `git rev-parse HEAD`. Sufixul `-dirty` indică modificări locale. O eroare de build sau o versiune HTTP diferită nu reprezintă o actualizare reușită. / Startup scripts embed the checkout revision and check the running local HTTP version. A failed build or mismatched HTTP revision is not a successful update.
 
 The container build runs backend tests before publishing. GitHub Actions builds and starts the container, verifies health/static assets and requires HTTP 401 for anonymous report access. Scanner definition download may delay attachment scanning on first launch. Failed jobs are visible to Admin; files stay quarantined until a definitive clean verdict.
 
@@ -125,3 +139,11 @@ PDF03 completion controls: [API and migration](docs/council/API-03.md), [archite
 
 
 PDF04: [final verification,241 tests per database,9 UI tests,6 browser workflows and owner QA](docs/council/PDF04-VERIFICATION.md) · [100-item traceability](docs/council/PDF04-REQUIREMENTS.md) · [posting decision table](docs/council/PDF04-DECISION-TABLE.md). Automated gates pass; real company/ERP acceptance remains explicit.
+
+### Administrare centralizată / Centralized administration
+
+Meniul **Administrare** este disponibil exclusiv pentru Admin: Master Data (editare manuală, versiuni), Importuri și istoric (CSV/XLSX), Utilizatori și acces, Structură organizațională, Delegări, E-mail și notificări, Configurare financiară, Configurare ERP, Politici și reguli, Stare sistem și OCR. Aceeași restricție este aplicată API-urilor administrative, inclusiv vechilor adrese de configurare Finance. Finance păstrează fluxurile operaționale de review, reconciliere și export. Listele necesare completării bonurilor rămân accesibile doar pentru citire. Aprobarea independentă a unei politici TVA și semnarea acceptanței Finance necesită și rolul Finance; autorul nu își poate aproba politica.
+
+**E-mail și notificări:** verifică starea SMTP (STARTTLS), testează conexiunea și pune în coadă un mesaj de test adresat contului administratorului autentificat, gestionează regulile pe evenimente și consultă ultimele operațiuni e-mail. Parola SMTP nu este returnată de API și nu este afișată în browser; setările de conectare sunt gestionate în configurația instalării (.env în Docker local), urmate de repornirea serviciului. Starea Completed înseamnă acceptarea de către SMTP, nu confirmarea primirii în inbox. Testele solicită un motiv și sunt auditate.
+
+English: only Admin can access configuration pages and their APIs. Finance retains operational tasks; independent VAT approval and Finance acceptance require the Finance role in addition to Admin. SMTP connection settings and secrets remain deployment-managed. The admin email page exposes sanitized status, a real STARTTLS connection check, an idempotent self-addressed test delivery, delivery history, and versioned notification rules.

@@ -115,7 +115,7 @@ public static class TaxPolicies
         var day = DateOnly.Parse(d.Date);
         if (adopted.Count == 0 || day < adopted.Min(r => r.From))
             return new(null, null, null, [], FinancialCalculations.OwnerPolicy);
-        var cui = Rules.DomesticVat(d) ? "PRESENT" : "ABSENT";
+        var cui = Rules.DomesticCompanyCui(d) ? "PRESENT" : "ABSENT";
         var country = d.Country == "RO" ? "RO" : "FOREIGN";
         var matching = active
             .Where(p =>
@@ -177,10 +177,10 @@ public static class TaxPolicies
         Guard.Reason(reason);
         var actor = Reports.Actor(user);
         Guard.Require(
-            user.IsInRole("Finance") && actor != policy.Author,
+            user.IsInRole("Admin") && user.IsInRole("Finance") && actor != policy.Author,
             "policy_separation",
-            "Aprobarea trebuie făcută de alt utilizator Finance decât autorul.",
-            "A different Finance user must approve the policy.",
+            "Aprobarea trebuie făcută de alt administrator, care are și rolul Finance.",
+            "A different administrator who also has the Finance role must approve the policy.",
             403
         );
         var decisions = await db.TaxPolicyDecisions.ToListAsync();
@@ -216,7 +216,7 @@ public static class TaxPolicies
 
     public static void Map(RouteGroupBuilder api)
     {
-        var f = api.MapGroup("/finance/tax-policies").RequireAuthorization(p => p.RequireRole("Finance"));
+        var f = api.MapGroup("/finance/tax-policies").RequireAuthorization(p => p.RequireRole("Admin"));
         f.MapGet(
             "",
             async (Db db) =>

@@ -1,0 +1,148 @@
+/* Lantmännen Modern Workspace — approved visual palette.
+   Brand colors are kept separate from semantic UI roles. Original document
+   images, financial values and application behavior are not themed here. */
+:root {
+  --lm-green-primary: #1E6E37;
+  --lm-green-deep: #134623;
+  --lm-green-logo: #23A73F;
+  --lm-green-field: #418C41;
+  --lm-green-meadow: #91B95A;
+  --lm-green-harvest: #B4CD73;
+  --lm-green-spring: #D7E18C;
+  --lm-blue-kick: #69A0D2;
+  --lm-white: #FFFFFF;
+  --lm-sand-light: #F4EEE6;
+  --lm-sand: #ECE2D6;
+  --lm-sand-wet: #E2D4C2;
+  --lm-charcoal: #201E1A;
+  --lm-grey: #575756;
+
+  /* Information graphics palette; available to later dashboard components. */
+  --lm-chart-green-1: #1E6E37;
+  --lm-chart-green-2: #418C41;
+  --lm-chart-green-3: #91B95A;
+  --lm-chart-green-4: #D7E18C;
+  --lm-chart-blue-1: #375A87;
+  --lm-chart-blue-2: #4B7DB9;
+  --lm-chart-blue-3: #7DAFE1;
+  --lm-chart-blue-4: #AFCDF0;
+  --lm-chart-orange-1: #965028;
+  --lm-chart-orange-2: #CD8223;
+  --lm-chart-orange-3: #E6AF41;
+  --lm-chart-orange-4: #FAE68C;
+  --lm-chart-violet-1: #373273;
+  --lm-chart-violet-2: #505596;
+  --lm-chart-violet-3: #7878B4;
+  --lm-chart-violet-4: #B4AFD7;
+  --lm-chart-red-1: #7D2328;
+  --lm-chart-red-2: #AA372D;
+  --lm-chart-red-3: #CD6455;
+  --lm-chart-red-4: #E1A591;
+  --lm-chart-brown-1: #55462D;
+  --lm-chart-brown-2: #7D5F41;
+  --lm-chart-brown-3: #AF967D;
+  --lm-chart-brown-4: #D7CDB9;
+
+  /* Semantic light theme and dark adaptations below. */
+  color-scheme: light;
+  --lm-primary: var(--lm-green-primary);
+  --lm-brand-ink: var(--lm-green-primary);
+  --lm-primary-outline: transparent;
+  --lm-primary-hover: var(--lm-green-deep);
+  --lm-primary-foreground: var(--lm-white);
+  --lm-canvas: var(--lm-sand-light);
+  --lm-surface: var(--lm-white);
+  --lm-surface-subtle: #F8FAF5;
+  --lm-text: var(--lm-charcoal);
+  --lm-muted: var(--lm-grey);
+  --lm-border: #D6D6D6;
+  --lm-control-border: #7B8175;
+  --lm-focus: var(--lm-chart-blue-1);
+  --lm-accent-surface: #E3EFDA;
+  --lm-accent: var(--lm-green-meadow);
+  --lm-success: var(--lm-green-primary);
+  --lm-success-surface: #E3EFDA;
+  --lm-warning: var(--lm-chart-orange-1);
+  --lm-warning-surface: #FAEDCC;
+  --lm-info: var(--lm-chart-blue-1);
+  --lm-info-surface: #E1EBF7;
+  --lm-review: var(--lm-chart-violet-2);
+  --lm-review-surface: #EAE7F5;
+  --lm-danger: var(--lm-chart-red-1);
+  --lm-danger-surface: #F9E4DF;
+
+  /* Fixed presentation roles (both themes). The auth story uses the same
+     artwork palette; print uses dark ink on paper. Effects retain their
+     original alpha and color, independently of theme surfaces.
+     Step 5A: exact-value migration, not a palette unification. */
+  --lm-auth-story-surface: #162b37;
+  --lm-auth-story-text: #f1f4f6;
+  --lm-auth-story-muted: #e5e9ec;
+  --lm-auth-mark-surface: #f7fafb;
+  --lm-auth-mark-ink: var(--lm-auth-story-surface);
+  --lm-overlay: #152a2366;
+  --lm-shadow-avatar: #e5e8e3;
+  --lm-shadow-modal: #10251e33;
+  --lm-shadow-notifications: #25432820;
+  --lm-shadow-sidebar: #24452920;
+  --lm-shadow-error: #50372820;
+  --lm-print-text: #111111;
+
+  --lm-panel-radius: 14px;
+  --lm-control-radius: 9px;
+  --lm-panel-shadow: 0 3px 14px rgb(32 30 26 / 5%);
+  --lm-action-shadow: 0 3px 7px rgb(30 110 55 / 7%);
+  --lm-motion: 180ms ease;
+
+  /* Shared scale: 4px at the standard 16px root; Tailwind stays rem-based. */
+  --lm-spacing-unit: 0.25rem;
+  --lm-radius-small: 6px;
+  --lm-radius-large: 16px;
+  --lm-font-secondary: var(--font-secondary);
+  --lm-font-ui: var(--font-ui);
+  --lm-font-body: var(--font-body);
+  --lm-font-h4: var(--font-h4);
+  --lm-font-h3: var(--font-h3);
+  --lm-font-h2: var(--font-h2);
+  --lm-font-h1: var(--font-h1);
+  --lm-ui-space-1: 4px;
+  --lm-ui-space-2: 8px;
+  --lm-ui-space-3: 12px;
+  --lm-ui-space-4: 16px;
+  --lm-ui-space-6: 24px;
+  --lm-ui-fast: 140ms ease-out;
+  --lm-ui-pressed-shadow: inset 0 0 0 2px rgb(32 30 26 / 14%);
+
+}
+
+/* Dark adaptation of the approved palette. Original document pixels are
+   never filtered, inverted, or recolored. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --lm-brand-ink: #B4CD73;
+  --lm-primary-outline: #91B95A;
+  --lm-canvas: #141D17;
+  --lm-surface: #202B23;
+  --lm-surface-subtle: #27372B;
+  --lm-text: #EDF1E8;
+  --lm-muted: #B3BFB0;
+  --lm-border: #455649;
+  --lm-control-border: #839680;
+  --lm-focus: #7DAFE1;
+  --lm-accent-surface: #304735;
+  --lm-accent: #B4CD73;
+  --lm-success: #B4CD73;
+  --lm-success-surface: #293D2C;
+  --lm-warning: #FAE68C;
+  --lm-warning-surface: #403626;
+  --lm-info: #AFCDF0;
+  --lm-info-surface: #283849;
+  --lm-review: #D3C9EF;
+  --lm-review-surface: #37334C;
+  --lm-danger: #E1A591;
+  --lm-danger-surface: #462E2D;
+  --lm-panel-shadow: 0 3px 14px rgb(0 0 0 / 16%);
+  --lm-action-shadow: 0 3px 7px rgb(0 0 0 / 14%);
+  --lm-ui-pressed-shadow: inset 0 0 0 2px rgb(255 255 255 / 28%);
+
+}

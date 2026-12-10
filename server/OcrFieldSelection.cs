@@ -20,6 +20,20 @@ public static class OcrFieldSelection
     public static bool Supported(string field) =>
         Fields.Contains(field) || Regex.IsMatch(field, @"\Atax(?:Base|Vat):\d{1,2}(?:\.\d+)?\z");
 
+    static readonly Regex SelectedMoney = new(
+        @"(?<![\d.,])[-+]?\d+(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{2}(?![\d.,]|\s*%)");
+    static readonly Regex SelectedCurrency = new(
+        @"(?i)\b(?:RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK|TRY|MDL)\b");
+    static string PrimaryTotalEvidence(string text)
+    {
+        // Only a positively labelled payable total preceding an explicit
+        // equivalent can exclude that equivalent; otherwise keep ambiguity.
+        var equivalent = Regex.Match(text, @"(?i)\b(?:ECHIVALENT|EQUIVALENT)\b");
+        if (equivalent.Success && Regex.IsMatch(text[..equivalent.Index], @"(?im)^\s*TOTAL\b"))
+            return text[..equivalent.Index].Trim();
+        return text;
+    }
+
     public static string? Extract(string field, string evidence)
     {
         var text = evidence.Trim();
@@ -27,105 +41,72 @@ public static class OcrFieldSelection
             return null;
         if (field == "amount" || field.StartsWith("taxBase:") || field.StartsWith("taxVat:"))
         {
-            var matches = Regex.Matches(text, @"(?<!\d)[-+]?\d+(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{2}(?!\d)")
-                .Select(m => ReceiptParser.Number(m.Value))
-                .Where(v => v.HasValue)
-                .Select(v => v!.Value)
-                .ToList();
-            var value = matches.Count == 0 && Regex.IsMatch(text, @"\A[-+]?\d+\z")
-                ? ReceiptParser.Number(text)
-                : null;
-            if (matches.Count == 1)
-                value = matches[0];
-            if (field == "amount")
+            bool tax = field.StartsWith("tax", StringComparison.Ordinal);
+            decimal? printedRate = null;
+            decimal expectedRate = 0;
+            if (tax)
             {
-                // A highlighted area can include both the original amount and a
-                // converted equivalent. Never silently pick the last number.
-                var equivalent = Regex.Match(text, @"(?i)\b(?:ECHIVALENT|EQUIVALENT)\b");
-                if (equivalent.Success && Regex.IsMatch(text, @"(?i)\bTOTAL\b"))
+                if (!decimal.TryParse(field.Split(':')[1], NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out expectedRate)) return null;
+                var rate = OcrTextSelection.VatLabel(text);
+                if (rate.Success)
                 {
-                    var primary = Regex.Matches(text[..equivalent.Index],
-                            @"(?<!\d)[-+]?\d+(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{2}(?!\d)")
-                        .Select(m => ReceiptParser.Number(m.Value))
-                        .Where(v => v.HasValue).Select(v => v!.Value).Distinct().ToList();
-                    value = primary.Count == 1 ? primary[0] : null;
+                    printedRate = ReceiptParser.Number(rate.Groups["rate"].Value);
+                    if (printedRate != expectedRate) return null;
+                    text = text[(rate.Index + rate.Length)..].TrimStart(' ', ':', '=');
                 }
-                else if (matches.Distinct().Count() > 1)
-                    value = null;
+                // A second explicit rate or another tax row cannot identify a
+                // single paid VAT/base. Keep the existing manual-entry fallback.
+                if (Regex.IsMatch(text, @"\d\s*%")) return null;
             }
-            else if (matches.Count > 1)
+            else
+                text = PrimaryTotalEvidence(text);
+            var matches = SelectedMoney.Matches(text).Select(m => ReceiptParser.Number(m.Value)).ToList();
+            if (matches.Any(v => v == null)) return null;
+            var numbers = matches.Select(v => v!.Value).ToList();
+            decimal? value = null;
+            if (numbers.Count == 0 && Regex.IsMatch(text, @"\A[-+]?\d+\z"))
+                value = ReceiptParser.Number(text);
+            else if (!tax && numbers.Distinct().Count() == 1)
+                value = numbers[0];
+            else if (tax && numbers.Count == 1)
+                value = numbers[0];
+            else if (tax && numbers.Count == 2 && printedRate.HasValue)
             {
-                // Tax base and paid VAT may share one printed line only when
-                // the VAT rate and exact two monetary amounts are explicit.
-                var rate = field.Split(':')[1];
-                var printed = Regex.Matches(text, @"(?<!\d)(\d{1,2}(?:[.,]\d+)?)\s*%")
-                    .Select(m => m.Groups[1].Value.Replace(',', '.')).Distinct().ToList();
-                if (matches.Count == 2 && printed.Count == 1
-                    && decimal.TryParse(printed[0], NumberStyles.Number,
-                        CultureInfo.InvariantCulture, out var percentage)
-                    && decimal.TryParse(rate, NumberStyles.Number,
-                        CultureInfo.InvariantCulture, out var expectedRate)
-                    && percentage == expectedRate
-                    && Regex.IsMatch(text, @"(?i)\b(?:TVA|VAT|TAX)\b"))
-                {
-                    // Printed columns may be base/VAT or VAT/base. Determine
-                    // direction only when the arithmetic supports exactly one.
-                    // Never assume that the first number is a base.
-                    var firstIsBase = Math.Abs(matches[0] * expectedRate / 100m - matches[1]) <= .05m;
-                    var secondIsBase = Math.Abs(matches[1] * expectedRate / 100m - matches[0]) <= .05m;
-                    if (firstIsBase == secondIsBase)
-                        value = null;
-                    else
-                    {
-                        var taxableBase = firstIsBase ? matches[0] : matches[1];
-                        var paidVat = firstIsBase ? matches[1] : matches[0];
-                        value = field.StartsWith("taxBase:") ? taxableBase : paidVat;
-                    }
-                }
-                else
-                    value = null;
+                // Both amounts must be printed and exactly one direction
+                // must agree with the printed rate. No new values are derived.
+                // Bound magnitudes before multiplying to avoid decimal overflow.
+                var a = numbers[0];
+                var b = numbers[1];
+                if (Math.Abs(a) > 1_000_000_000_000m || Math.Abs(b) > 1_000_000_000_000m ||
+                    expectedRate is < 0 or > 100) return null;
+                bool firstBase = Math.Abs(a * expectedRate / 100m - b) <= .03m;
+                bool secondBase = Math.Abs(b * expectedRate / 100m - a) <= .03m;
+                if (firstBase != secondBase)
+                    value = field.StartsWith("taxBase:") == firstBase ? a : b;
             }
             return value?.ToString("0.00", CultureInfo.InvariantCulture);
         }
         if (field == "date")
         {
-            var parsed = new List<DateOnly>();
-            foreach (System.Text.RegularExpressions.Match match in Regex.Matches(text,
-                @"\b(?:\d{2}[./-]\d{2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\b"))
-            {
-                var parts = match.Value.Split('/');
-                if (parts.Length == 3 &&
-                    int.TryParse(parts[0], out var first) &&
-                    int.TryParse(parts[1], out var second) &&
-                    first <= 12 && second <= 12 && first != second)
-                    return null; // Slash format could mean either day/month order.
-                if (DateOnly.TryParseExact(match.Value,
-                    ["dd.MM.yyyy", "dd/MM/yyyy", "dd-MM-yyyy", "yyyy-MM-dd"],
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-                    parsed.Add(date);
-            }
-            return parsed.Distinct().Count() == 1
-                ? parsed[0].ToString("yyyy-MM-dd") : null;
+            // Preserve explicit Romanian single-date normalization; never
+            // discard invalid date evidence and then select another date.
+            var dates = OcrTextSelection.DateTokens(text)
+                .Select(m => OcrTextSelection.NormalizeDate(m.Value)).ToList();
+            return dates.Count > 0 && dates.All(d => d != null) && dates.Distinct().Count() == 1
+                ? dates[0] : null;
         }
         if (field == "currency")
         {
-            var primary = text;
-            var equivalent = Regex.Match(text, @"(?i)\b(?:ECHIVALENT|EQUIVALENT)\b");
-            if (equivalent.Success && Regex.IsMatch(text, @"(?i)\bTOTAL\b"))
-                primary = text[..equivalent.Index];
-            var codes = Regex.Matches(primary,
-                    @"(?i)\b(?:RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK)\b")
+            var codes = SelectedCurrency.Matches(PrimaryTotalEvidence(text))
                 .Select(m => m.Value.Equals("LEI", StringComparison.OrdinalIgnoreCase)
-                    ? "RON" : m.Value.ToUpperInvariant())
-                .Distinct().ToArray();
-            return codes.Length == 1 ? codes[0] : null;
+                    ? "RON" : m.Value.ToUpperInvariant()).Distinct().ToList();
+            return codes.Count == 1 ? codes[0] : null;
         }
         if (field == "cui")
         {
-            var codes = Regex.Matches(text, @"(?:RO\s*)?(\d{2,10})\b", RegexOptions.IgnoreCase)
-                .Select(m => Rules.Cui(m.Groups[1].Value))
-                .Where(Rules.ValidCui).Distinct().ToArray();
-            return codes.Length == 1 ? codes[0] : null;
+            var codes = OcrTextSelection.Values("cui", text).Distinct().ToList();
+            return codes.Count == 1 ? codes[0] : null;
         }
         if (field == "invoice")
             return Regex.Replace(text, @"(?i)^(?:FACTUR[ĂA]|INVOICE|BON(?:\s+FISCAL)?|DOCUMENT)\s*(?:NR\.?|NO\.?|NUMBER|#)?\s*[:#-]?\s*", "")
@@ -144,6 +125,7 @@ public static class OcrFieldSelection
                     async () =>
                     {
                         var report = await svc.Version(id, input.Version, context.User);
+                        OcrAccess.RequireTools(report, context.User);
                         svc.Edit(report, context.User, input.Reason);
                         Guard.Require(
                             Supported(input.Field),
@@ -159,10 +141,12 @@ public static class OcrFieldSelection
                         );
                         var review = await db.DocumentReviews.SingleAsync(r => r.Id == document && r.ReportId == id);
                         var item = await db.DocumentGroups.SingleAsync(g => g.Id == group && g.BundleId == document);
+                        Guard.Require(!ReceiptCountReview.WholeDocument(item), "ocr_manual_slot",
+                            "Completează acest bon manual din original.", "Enter this receipt manually from the original.", 409);
                         var unverified = item.State == "ReviewRequired" && item.ExpenseId == null;
                         var financeCorrection = context.User.IsInRole("Finance")
                             && States.FinanceEdit(report.State)
-                            && item.State == "Verified"
+                            && (item.State is "Verified" or "ReviewRequired")
                             && item.ExpenseId != null
                             && report.Lines.Any(l => l.Id == item.ExpenseId && !l.Archived);
                         Guard.Require(
@@ -207,8 +191,8 @@ public static class OcrFieldSelection
                         Guard.Require(
                             value != null,
                             "ocr_source_unreadable",
-                            "Textul selectat nu poate fi interpretat pentru acest câmp. Completează-l manual.",
-                            "Selected text cannot be read as this field. Enter it manually."
+                            input.Field == "cui" ? Rules.ReceiptCuiFormatRo : "Textul selectat nu poate fi interpretat pentru acest câmp. Completează-l manual.",
+                            input.Field == "cui" ? Rules.ReceiptCuiFormatEn : "Selected text cannot be read as this field. Enter it manually."
                         );
                         var before = item.Fields;
                         var fields = Serialization.Read<Dictionary<string, OcrField>>(item.Fields);

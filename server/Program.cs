@@ -11,12 +11,13 @@ using Microsoft.AspNetCore.HttpOverrides;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 
+var isMigrationJob = args.Contains("--migrate");
 var builder = WebApplication.CreateBuilder(
-    args.Where(a => a is not ("--init" or "--bootstrap" or "--schema")).ToArray()
+    args.Where(a => a is not ("--init" or "--bootstrap" or "--schema" or "--migrate")).ToArray()
 );
 // Only a precisely enumerated ingress may set forwarded scheme/client IP.
 // Never trust client-supplied X-Forwarded-* headers from the public Internet.
-if (!builder.Environment.IsDevelopment())
+if (!builder.Environment.IsDevelopment() && !isMigrationJob)
 {
     var configured = builder.Configuration["ReverseProxy:KnownProxies"]?
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
@@ -40,6 +41,40 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.W
 var postgres = builder.Configuration["Database:Provider"] == "Postgres";
 if (!postgres && !builder.Environment.IsDevelopment())
     throw new InvalidOperationException("Production requires PostgreSQL");
+if (!builder.Environment.IsDevelopment())
+{
+    // Security gates belong in the application too, not only an optional
+    // external deployment preflight. A DDL migrator must also verify server TLS.
+    var connection = builder.Configuration.GetConnectionString("Database");
+    if (string.IsNullOrWhiteSpace(connection))
+        throw new InvalidOperationException("Production requires a PostgreSQL TLS connection.");
+    var settings = new Npgsql.NpgsqlConnectionStringBuilder(connection);
+    if (settings.SslMode != Npgsql.SslMode.VerifyFull || settings.TrustServerCertificate)
+        throw new InvalidOperationException("Production PostgreSQL requires SSL Mode=VerifyFull without certificate bypass.");
+    if (!isMigrationJob)
+    {
+        var s3Endpoint = builder.Configuration["Storage:Endpoint"];
+        if (!Uri.TryCreate(s3Endpoint, UriKind.Absolute, out var endpoint)
+            || endpoint.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(endpoint.UserInfo))
+            throw new InvalidOperationException("Production S3 endpoint requires verified HTTPS.");
+        var baseUrl = builder.Configuration["Application:BaseUrl"];
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var publicUrl)
+            || publicUrl.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(publicUrl.UserInfo)
+            || publicUrl.AbsolutePath != "/" || !string.IsNullOrEmpty(publicUrl.Query)
+            || !string.IsNullOrEmpty(publicUrl.Fragment))
+            throw new InvalidOperationException("Production requires an HTTPS application origin.");
+        if (string.IsNullOrWhiteSpace(builder.Configuration["Scanner:Host"])
+            || builder.Configuration.GetValue<bool>("Ocr:Enabled") != true
+            || string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"])
+            || string.IsNullOrWhiteSpace(builder.Configuration["Smtp:From"]))
+            throw new InvalidOperationException("Production requires configured scanner, OCR and SMTP.");
+        var keysRoot = builder.Configuration["Data:Directory"];
+        if (string.IsNullOrWhiteSpace(keysRoot) || !Path.IsPathFullyQualified(keysRoot))
+            throw new InvalidOperationException("Production requires a persistent absolute Data Protection directory.");
+    }
+}
+if (!isMigrationJob && !args.Contains("--bootstrap") && !args.Contains("--init") && !args.Contains("--schema"))
+    LegalCenter.CheckPublication(builder.Configuration);
 var dataRoot = builder.Configuration["Data:Directory"] ?? Path.Combine(builder.Environment.ContentRootPath, ".data");
 Directory.CreateDirectory(dataRoot);
 builder.Services.AddDbContext<Db>(o =>
@@ -52,7 +87,7 @@ builder.Services.AddDbContext<Db>(o =>
 builder
     .Services.AddIdentity<User, IdentityRole>(o =>
     {
-        o.Password.RequiredLength = 12;
+        o.Password.RequiredLength = 8;
         o.Lockout.MaxFailedAccessAttempts = 5;
         o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         o.User.RequireUniqueEmail = true;
@@ -116,7 +151,7 @@ if (builder.Configuration["Storage:Provider"] == "S3")
 }
 else
 {
-    if (!builder.Environment.IsDevelopment())
+    if (!builder.Environment.IsDevelopment() && !isMigrationJob)
         throw new InvalidOperationException("Production requires configured private S3 storage");
     builder.Services.AddScoped<IStore, LocalStore>();
 }
@@ -188,19 +223,30 @@ builder
     );
 var app = builder.Build();
 PasswordRecovery.Map(app);
-if (args.Contains("--init") || args.Contains("--bootstrap") || args.Contains("--schema"))
+if (args.Contains("--init") || args.Contains("--bootstrap") || args.Contains("--schema") || isMigrationJob)
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<Db>();
     if (args.Contains("--schema"))
     {
+        // Audit-only model DDL output. This is never applied to an existing DB.
         Console.Write(db.Database.GenerateCreateScript());
         return;
     }
-    await db.Database.EnsureCreatedAsync();
-    await SchemaUpgrades.Apply(db);
+    if (isMigrationJob)
+    {
+        await SchemaUpgrades.Apply(db);
+        Console.WriteLine("Reviewed schema migrations applied and verified.");
+        return;
+    }
+    if (!app.Environment.IsDevelopment() && args.Contains("--init"))
+        throw new InvalidOperationException("Production schema changes require an isolated --migrate job with a dedicated DDL role.");
+    if (app.Environment.IsDevelopment())
+        await SchemaUpgrades.Apply(db);
+    else
+        await SchemaUpgrades.VerifyRuntime(db);
     var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-    foreach (var role in new[] { "Employee", "Manager", "Finance", "Admin", "Auditor", "FinanceReopen" })
+    foreach (var role in Admin.Roles)
         if (!await roles.RoleExistsAsync(role))
             await roles.CreateAsync(new(role));
     if (args.Contains("--bootstrap"))
@@ -219,11 +265,14 @@ if (args.Contains("--init") || args.Contains("--bootstrap") || args.Contains("--
                 "Existing bootstrap account is not an active administrator."
             );
             Console.WriteLine("Administrator already initialized; password unchanged.");
+            if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Demo:Enabled"))
+                await DemoData.Seed(db, users, builder.Configuration["Demo:Password"]);
             return;
         }
         var user = new User
         {
             UserName = name,
+            Worker = name,
             Name = "Administrator",
             Email = builder.Configuration["Bootstrap:Email"],
         };
@@ -235,13 +284,37 @@ if (args.Contains("--init") || args.Contains("--bootstrap") || args.Contains("--
         if (!result.Succeeded)
             throw new InvalidOperationException(string.Join(";", result.Errors.Select(e => e.Code)));
         await users.AddToRoleAsync(user, "Admin");
+        if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Demo:Enabled"))
+            await DemoData.Seed(db, users, builder.Configuration["Demo:Password"]);
     }
     return;
+}
+// SQLite is Development/test-only. The pinned SQL baseline must not be
+// edited for a connection-level tuning change; enable WAL on the runtime
+// connection after the one-shot bootstrap transaction has committed. WAL
+// permits OCR/scan readers alongside a writer and prevents session-read
+// starvation that the old DELETE journaling mode allowed.
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    var database = scope.ServiceProvider.GetRequiredService<Db>();
+    // Integration tests can replace the provider after configuration; always
+    // inspect the actual EF connection, not only Database:Provider.
+    if (database.Database.IsSqlite())
+        await database.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
+}
+// Production application identity must have SELECT/DML only. Startup validates
+// the pinned release and physical schema but never attempts DDL repairs.
+if (!app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    await SchemaUpgrades.VerifyRuntime(scope.ServiceProvider.GetRequiredService<Db>());
 }
 app.Use(
     async (c, next) =>
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        string? failureCode = null;
         c.Response.Headers["X-Request-ID"] = c.TraceIdentifier;
         try
         {
@@ -249,6 +322,7 @@ app.Use(
         }
         catch (DomainException ex)
         {
+            failureCode = ex.Code;
             c.Response.StatusCode = ex.Status;
             await c.Response.WriteAsJsonAsync(
                 new
@@ -260,20 +334,24 @@ app.Use(
                 }
             );
         }
-        catch (BadHttpRequestException)
+        catch (BadHttpRequestException ex)
         {
-            c.Response.StatusCode = 400;
+            failureCode = "input";
+            c.Response.StatusCode = ex.StatusCode;
             await c.Response.WriteAsJsonAsync(
                 new
                 {
                     code = "input",
-                    ro = "Datele trimise nu sunt valide.",
-                    en = "Invalid request data.",
+                    ro = ex.StatusCode == 413 ? "Fișierul sau cererea depășește limita permisă. Redu dimensiunea și încearcă din nou."
+                        : "Datele trimise nu sunt valide. Verifică formularul și încearcă din nou.",
+                    en = ex.StatusCode == 413 ? "The file or request exceeds the permitted size. Reduce its size and try again."
+                        : "Invalid request data. Check the form and try again.",
                 }
             );
         }
         catch (DbUpdateConcurrencyException)
         {
+            failureCode = "conflict";
             c.Response.StatusCode = 409;
             await c.Response.WriteAsJsonAsync(
                 new
@@ -286,6 +364,7 @@ app.Use(
         }
         catch (AntiforgeryValidationException)
         {
+            failureCode = "csrf";
             c.Response.StatusCode = 400;
             await c.Response.WriteAsJsonAsync(
                 new
@@ -296,16 +375,24 @@ app.Use(
                 }
             );
         }
+        catch (OperationCanceledException) when (c.RequestAborted.IsCancellationRequested)
+        {
+            // The client has disconnected; do not write another response or claim the operation failed.
+            failureCode = "client_disconnected";
+            throw;
+        }
         catch (Exception ex)
         {
+            failureCode = "server";
             app.Logger.LogError(ex, "Request {Trace} failed", c.TraceIdentifier);
+            if (c.Response.HasStarted) throw;
             c.Response.StatusCode = 500;
             await c.Response.WriteAsJsonAsync(
                 new
                 {
                     code = "server",
-                    ro = "Operațiunea a eșuat.",
-                    en = "Operation failed.",
+                    ro = "Serverul nu a putut confirma rezultatul. Verifică starea operațiunii înainte de a reîncerca. Dacă problema persistă, contactează administratorul.",
+                    en = "The server could not confirm the result. Check the operation status before retrying. If the problem persists, contact your administrator.",
                     trace = c.TraceIdentifier,
                 }
             );
@@ -313,6 +400,17 @@ app.Use(
         finally
         {
             Operations.Record(c.Response.StatusCode, watch.Elapsed.TotalMilliseconds);
+            // Log request outcome, not the contents of forms, documents, cookies or URL parameters.
+            if (c.Request.Path.StartsWithSegments("/api")
+                && (!HttpMethods.IsGet(c.Request.Method) || c.Response.StatusCode >= 400 || failureCode != null))
+            {
+                var route = (c.GetEndpoint() as Microsoft.AspNetCore.Routing.RouteEndpoint)?.RoutePattern.RawText
+                    ?? "unmatched API route";
+                app.Logger.LogInformation("API operation {Method} {Route} status {Status} outcome {Outcome} duration {ElapsedMs} ms reference {Trace}",
+                    c.Request.Method, route, c.Response.StatusCode,
+                    failureCode ?? (c.Response.StatusCode < 400 ? "completed" : "rejected"),
+                    watch.ElapsedMilliseconds, c.TraceIdentifier);
+            }
         }
     }
 );
@@ -340,6 +438,13 @@ app.Use(
     {
         if (c.Request.Path.StartsWithSegments("/api") && c.Request.Method is not ("GET" or "HEAD" or "OPTIONS"))
             await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);
+        // Public legal information must remain accessible before sign-in or password change.
+        if (c.Request.Method is "GET" or "HEAD" &&
+            (c.Request.Path == "/api/legal/public" || c.Request.Path == "/api/legal/public/download"))
+        {
+            await next();
+            return;
+        }
         if (c.User.Identity?.IsAuthenticated == true)
         {
             var db = c.RequestServices.GetRequiredService<Db>();
@@ -386,6 +491,13 @@ app.Use(
 );
 app.UseAuthorization();
 app.MapGet("/health/live", () => Results.Ok(new { state = "alive" }));
+// Local diagnostics only. Production deployments do not disclose the source revision.
+if (app.Environment.IsDevelopment())
+    app.MapGet("/health/version", (HttpContext context) =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Text(Environment.GetEnvironmentVariable("EXPENSE_BUILD_REVISION") ?? "unknown");
+    }).AllowAnonymous();
 app.MapGet(
     "/health/ready",
     async (Db db) => await db.Database.CanConnectAsync() ? Results.Ok(new { state = "ready" }) : Results.StatusCode(503)
@@ -398,7 +510,11 @@ app.MapPost(
         "/api/auth/login",
         async (Login i, UserManager<User> users, SignInManager<User> sign, Db db) =>
         {
-            var user = await users.FindByNameAsync(i.Username);
+            var code = (i.Worker ?? i.Username ?? "").Trim();
+            var user = string.IsNullOrEmpty(code) ? null : await users.FindByNameAsync(code);
+            if (user != null &&
+                !string.Equals(user.Worker, code, StringComparison.OrdinalIgnoreCase))
+                user = null;
             var result =
                 user != null && await PlatformFeatures.Active(db, user, DateOnly.FromDateTime(DateTime.UtcNow))
                     ? await sign.PasswordSignInAsync(user, i.Password, false, true)
@@ -450,12 +566,7 @@ app.MapPost(
         {
             var u = await users.FindByIdAsync(Reports.Actor(c.User));
             var result = await users.ChangePasswordAsync(u!, i.Current, i.New);
-            Guard.Require(
-                result.Succeeded,
-                "password",
-                "Parola nu respectă politica sau parola actuală este incorectă.",
-                "Password policy failed or current password is incorrect."
-            );
+            AccountValidation.RequireIdentity(result);
             u!.ChangePassword = false;
             await users.UpdateAsync(u);
             reports.Log(c.User, null, "Authentication", "PasswordChanged");
@@ -488,11 +599,15 @@ app.MapGet(
     )
     .RequireAuthorization();
 var api = app.MapGroup("/api").RequireAuthorization();
+LegalCenter.Map(app, api);
 Api.Map(api);
 Admin.Map(api);
+EmailAdministration.Map(api);
 Finance.Map(api);
+Reimbursements.Map(api);
 FinancialCalculations.Map(api);
 TaxPolicies.Map(api);
+SupplierOcrTemplates.Map(api);
 CalculationHistory.Map(api);
 ReportResets.Map(api);
 BankTreatments.Map(api);
@@ -505,7 +620,7 @@ app.UseStaticFiles();
 app.MapFallbackToFile("index.html");
 app.Run();
 
-public record Login(string Username, string Password);
+public record Login(string? Username, string Password, string? Worker = null);
 
 public record PasswordChange(string Current, string New);
 

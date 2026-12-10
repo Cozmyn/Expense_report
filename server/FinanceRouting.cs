@@ -47,11 +47,14 @@ public static class FinanceRouting
                         {
                             var r = await svc.Version(id, i.Version, c.User);
                             Guard.Require(
-                                States.FinanceEdit(r.State),
+                                States.FinanceEdit(r.State) && r.State != States.FinanceCorrection,
                                 "state",
                                 "Corecția se face în verificarea Finance.",
                                 "Routing can be corrected during Finance review."
                             );
+                            Guard.Require(r.ApprovalOverrideManagerId == null && !r.Lines.Any(l=>!l.Archived && l.ApprovalManagerId != null),
+                                "approval_plan", "Folosește planul de aprobare Finance pentru acest decont.",
+                                "Use the Finance approval plan for this report.",409);
                             svc.Edit(r, c.User, i.Reason);
                             Guard.Reason(i.Reason);
                             var employee = await users.FindByIdAsync(i.EmployeeId);
@@ -92,7 +95,7 @@ public static class FinanceRouting
                                 new { r.EmployeeId, r.ManagerId, r.CostCenter, route.DominantCostCenter },
                                 i.Reason
                             );
-                            await svc.Notify(r, r.ManagerId, "ReapprovalRequired");
+                            await FinanceApprovalPlan.Notify(db, svc, r, "ReapprovalRequired");
                             return Api.View(r);
                         }
                     )

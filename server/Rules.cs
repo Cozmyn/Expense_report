@@ -10,8 +10,35 @@ public static class Rules
 
     public static string Cui(string? x)
     {
-        var s = (x ?? "").Trim().ToUpperInvariant().Replace(" ", "");
+        var s = new string((x ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray()).ToUpperInvariant();
         return s.StartsWith("RO") ? s[2..] : s;
+    }
+
+    // Receipt entry captures printed evidence, not a registry admission test.
+    // Keep the RO prefix and any number of ASCII digits; only normalize
+    // whitespace between RO and the digits. Strict master-data checks remain.
+    public const string ReceiptCuiFormatRo = "CUI: introdu RO urmat de cifre (de exemplu RO 12345) sau numai cifre pentru un cod fără prefix. Nu folosi alte litere, semne sau spații între cifre.";
+    public const string ReceiptCuiFormatEn = "Supplier tax ID: enter RO followed by digits (for example RO 12345), or digits only for an unprefixed code. Do not use other letters, symbols or spaces between digits.";
+    public static string? ReceiptCui(string? value)
+    {
+        var s = (value ?? "").Trim().ToUpperInvariant();
+        if (s.Length == 0) return null;
+        var prefix = s.StartsWith("RO", StringComparison.Ordinal);
+        var digits = prefix ? s[2..].TrimStart(' ', '\u00a0', '\u202f') : s;
+        return digits.Length > 0 && digits.All(char.IsAsciiDigit)
+            ? (prefix ? "RO" : "") + digits : null;
+    }
+    public static bool ValidReceiptCui(string? value) => ReceiptCui(value) != null;
+
+    // OCR commonly reads the letter O in the Romanian VAT prefix as zero.
+    // Repair only that prefix in a CUI-specific context, then validate the
+    // complete value. Never change any character of the numeric identity.
+    public static string? OcrReceiptCui(string? value)
+    {
+        var text = (value ?? "").Trim();
+        if (text.StartsWith("R0", StringComparison.OrdinalIgnoreCase))
+            text = "RO" + text[2..];
+        return ReceiptCui(text);
     }
 
     public static bool ValidCui(string? value)
@@ -40,11 +67,27 @@ public static class Rules
     public static decimal Personal(Report r) =>
         Money(r.Lines.Where(l => !l.Archived && l.Data().Payment == "Personal").Sum(l => l.Final()));
 
-    public static bool DomesticVat(ExpenseData d) =>
+    public static bool DomesticCompanyCui(ExpenseData d) =>
         d.Country == "RO" && (d.HasCompanyCui ?? d.DocumentType == "InvoiceWithCui");
+
+    public static bool DomesticVat(ExpenseData d) =>
+        DomesticCompanyCui(d) && (d.SupplierVatRegistered != false || d.Taxes.Any(t=>t.Vat!=0));
+
+    public static bool SupplierVatChoiceMatches(ExpenseData d) =>
+        d.SupplierVatRegistered == null || (ReceiptCui(d.Cui) is { } printed &&
+            printed.StartsWith("RO", StringComparison.Ordinal) == d.SupplierVatRegistered.Value);
 
     public static int VatCodeCount(ExpenseData d, IReadOnlyList<Master> masters, decimal? ronFactor = null) =>
         d.Taxes.Count(t => t.Base != 0 || t.Vat != 0);
+
+    public static decimal? PrintedVatRate(TaxData tax, IReadOnlyList<Master> masters) =>
+        tax.PrintedRate ?? (masters.FirstOrDefault(m => m.Id == tax.RateId && m.Kind == "vat") is { } mapping
+            ? Number(mapping, "rate") : null);
+
+    // Employee entry and managerial approval check the receipt itself.
+    // Finance acceptance and ERP preflight still enforce accounting mapping.
+    public static bool ShowFinanceVatMapping(string state, bool erp = false) =>
+        erp || (!States.EmployeeEdit(state) && state is not (States.Manager or States.Reapproval));
 
     public static decimal TaxTotal(ExpenseData d) => Money(d.Taxes.Sum(t => t.Base + t.Vat));
 
@@ -68,8 +111,8 @@ public static class Rules
     {
         var fields = new Dictionary<string, string>
         {
-            { "supplier", DomesticVat(d) ? "REQUIRED" : "NOT_APPLICABLE" },
-            { "invoice", DomesticVat(d) ? "REQUIRED" : "OPTIONAL" },
+            { "supplier", DomesticCompanyCui(d) ? "REQUIRED" : "NOT_APPLICABLE" },
+            { "invoice", DomesticCompanyCui(d) ? "REQUIRED" : "OPTIONAL" },
             { "date", "REQUIRED" },
             { "country", "REQUIRED" },
             { "documentType", "REQUIRED" },
@@ -79,7 +122,7 @@ public static class Rules
             { "costCenter", "REQUIRED" },
             { "amount", "REQUIRED" },
             { "currency", "REQUIRED" },
-            { "cui", DomesticVat(d) ? "REQUIRED" : "NOT_APPLICABLE" },
+            { "cui", DomesticCompanyCui(d) ? "REQUIRED" : "NOT_APPLICABLE" },
             { "cardId", d.Payment == "CompanyCard" ? "REQUIRED" : "NOT_APPLICABLE" },
             { "project", "OPTIONAL" },
             { "taxes", DomesticVat(d) ? "REQUIRED" : "NOT_APPLICABLE" },
@@ -112,10 +155,10 @@ public static class Rules
                     fields[field] = state;
             }
         }
-        if (DomesticVat(d))
+        if (DomesticCompanyCui(d))
         {
             fields["cui"] = "REQUIRED";
-            fields["taxes"] = d.VatTreatment == "STANDARD" ? "REQUIRED" : "NOT_APPLICABLE";
+            fields["taxes"] = DomesticVat(d) && d.VatTreatment == "STANDARD" ? "REQUIRED" : "NOT_APPLICABLE";
             fields["supplier"] = "REQUIRED";
             fields["invoice"] = "REQUIRED";
         }
@@ -168,6 +211,10 @@ public static class Rules
             issues.Add(new("purpose", "Scopul este obligatoriu.", "Business purpose is required."));
         if (active.Count is < 1 or > MaxLines)
             issues.Add(new("line_count", "Adaugă între 1 și 50 de cheltuieli.", "Add between 1 and 50 expenses."));
+        if (!r.Attachments.Any(a => !a.Archived && a.Scan == "Clean") &&
+            !active.SelectMany(l => l.Evidence).Any(e => !e.Archived && e.Scan == "Clean"))
+            issues.Add(new("report_original_required", "Decontul trebuie să conțină cel puțin un atașament justificativ verificat.",
+                "The report must contain at least one scanned supporting attachment."));
         if (string.IsNullOrWhiteSpace(r.ManagerId))
             issues.Add(new("manager", "Configurează managerul pentru aprobare.", "Configure the approval manager."));
         var workflow = masters.FirstOrDefault(m =>
@@ -241,8 +288,12 @@ public static class Rules
                 || !d.Country.All(char.IsAsciiLetterUpper)
             )
                 Add("codes", "Codul țării sau monedei nu este valid.", "Invalid country or currency code.");
-            if (fields["cui"] == "REQUIRED" && !ValidCui(d.Cui))
-                Add("cui", "CUI-ul nu este valid.", "Invalid Romanian VAT ID.");
+            if (fields["cui"] == "REQUIRED" && !ValidReceiptCui(d.Cui))
+                Add("cui", ReceiptCuiFormatRo, ReceiptCuiFormatEn);
+            if (DomesticCompanyCui(d) && !SupplierVatChoiceMatches(d))
+                Add("supplier_vat_status", "Prefixul RO nu corespunde statutului TVA selectat. Verifică documentul.", "The RO prefix does not match the selected VAT status. Check the original.");
+            if (DomesticCompanyCui(d) && d.SupplierVatRegistered == false && !d.SupplierConfirmed)
+                Add("supplier_vat_confirmation", "Confirmă CUI-ul furnizorului de pe document.", "Confirm the supplier tax ID printed on the document.");
             if (
                 !erp
                 && requireCard
@@ -321,7 +372,7 @@ public static class Rules
                     "Precizează dacă bonul are CUI-ul companiei.",
                     "Specify whether the receipt includes the company VAT ID."
                 );
-            if (DomesticVat(d))
+            if (DomesticCompanyCui(d))
             {
                 var supplier = masters.SingleOrDefault(m =>
                     m.Kind == "suppliers" && m.Code == Cui(d.Cui) && Effective(m, date)
@@ -333,7 +384,7 @@ public static class Rules
                         "VAT ID is absent from the internal database. Check the receipt and confirm it is correct; Finance will add the supplier."
                     );
             }
-            issues.AddRange(VatIssues(l, masters));
+            issues.AddRange(VatIssues(l, masters).Where(p => p.Code != "vat_mapping" || ShowFinanceVatMapping(r.State, erp)));
             if (erp)
             {
                 var mapping = masters.SingleOrDefault(m =>
@@ -345,7 +396,7 @@ public static class Rules
                         && (Text(mapping, "mainAccount") == "" || Text(mapping, "localAccount") == "")
                 )
                     Add("mapping", "Lipsește maparea GL / cont local.", "GL / local account mapping is missing.");
-                if (DomesticVat(d))
+                if (DomesticCompanyCui(d))
                 {
                     var supplier = masters.SingleOrDefault(m =>
                         m.Kind == "suppliers" && m.Code == Cui(d.Cui) && Effective(m, date)

@@ -7,6 +7,35 @@ namespace Decont;
 
 public static class Documents
 {
+    private const long MaximumPackBytes = 128L * 1024 * 1024;
+    public const long MaximumCombinedBytes = 32L * 1024 * 1024;
+    public const int MaximumCombinedRows = 25000;
+    public const string CombinedPrefix = "batches/combined/";
+    public static bool IsCombined(string key) => key.StartsWith(CombinedPrefix, StringComparison.Ordinal);
+    private static readonly SemaphoreSlim PackSlots = new(2, 2);
+    private static readonly SemaphoreSlim PdfSlots = new(2, 2);
+    public const int MaximumPdfBytes = 16 * 1024 * 1024;
+
+    // PDFsharp serializes a complete PDF to bytes. Until the renderer supports
+    // streaming, bound concurrent generators and reject excessive results
+    // instead of allowing unbounded PDF/ZIP request amplification.
+    public static async Task<byte[]> LimitedPdf(Func<Task<byte[]>> generate, CancellationToken ct)
+    {
+        Guard.Require(await PdfSlots.WaitAsync(TimeSpan.FromSeconds(15), ct),
+            "pdf_busy", "Sunt prea multe PDF-uri simultane. Reîncearcă.",
+            "Too many PDF exports running concurrently. Retry.", 429);
+        try
+        {
+            var data = await generate();
+            Guard.Require(data.Length <= MaximumPdfBytes,
+                "pdf_limit", "PDF-ul depășește limita permisă.",
+                "PDF exceeds supported size.", 413);
+            return data;
+        }
+        finally { PdfSlots.Release(); }
+    }
+
+
     public static void CheckExcelAmount(decimal amount) =>
         Guard.Require(
             Math.Abs(amount) <= long.MaxValue / 100m && (decimal)(double)amount == amount,
@@ -39,6 +68,30 @@ public static class Documents
                     await PostingWorkflow.Preview(id, db, svc, posting, c)
             )
             .RequireAuthorization(p => p.RequireRole("Finance", "Auditor"));
+        api.MapGet("/finance/erp/example.xlsx", () => Results.File(
+                ErpExampleWorkbook(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "TEST-NEIMPORTA-ERP-exemplu.xlsx"))
+            .RequireAuthorization(p => p.RequireRole("Finance"));
+        api.MapGet("/reports/{id:guid}/erp-preview/xlsx",
+            async (Guid id, long version, string fingerprint, Db db, Reports svc, Posting engine, HttpContext c) =>
+            {
+                var report = await svc.Get(id, c.User);
+                Guard.Require(report.State is States.Finance or States.Ready && report.Version == version,
+                    "posting_stale", "Reîncarcă previzualizarea Finance înainte de test.", "Reload the Finance preview before testing.", 409);
+                Guard.Require(!await db.Batches.AnyAsync(b => b.ReportId == id && (b.State == "Exported" || b.State == "Posted")),
+                    "export_conflict", "Există deja un export salvat. Descarcă originalul.", "A saved export already exists. Download the original.", 409);
+                var (issues, result) = await PostingWorkflow.BuildPreview(report, db, svc, engine);
+                Guard.Require(result != null && result.Rows.Count > 0 && !issues.Any(p => p.Blocking)
+                    && result.Fingerprint == fingerprint, "posting_stale",
+                    "Previzualizarea s-a modificat sau conține erori. Reîncarcă înainte de test.",
+                    "Preview changed or has blocking issues. Reload before testing.", 409);
+                var bytes = Workbook(result!.Rows);
+                svc.Log(c.User, report.Id, "Report", "ERPPreviewDownloaded", after: new { report.Version, result.Fingerprint });
+                await db.SaveChangesAsync(c.RequestAborted);
+                var name = new string(report.Number.Where(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_').Take(100).ToArray());
+                return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "TEST-NEIMPORTA-" + name + ".xlsx");
+            }).RequireAuthorization(p => p.RequireRole("Finance"));
         api.MapGet(
                 "/batches/{id:guid}/xlsx",
                 async (Guid id, Db db, Reports svc, IStore store, HttpContext c) =>
@@ -47,6 +100,18 @@ public static class Documents
                         await db.Batches.SingleOrDefaultAsync(b => b.Id == id)
                         ?? throw new DomainException("missing", "Export inexistent.", "Batch not found.", 404);
                     var report = await svc.Get(b.ReportId, c.User);
+                    var members = IsCombined(b.Key)
+                        ? await db.Batches.Where(x=>x.Key==b.Key).ToListAsync(c.RequestAborted)
+                        : new List<Batch>{b};
+                    Guard.Require(!IsCombined(b.Key) || !members.Any(x=>x.State is "Voided" or "Reversed"), "export_conflict",
+                        "Fișierul comun este anulat sau parțial reversat. Consultă rândurile istorice; nu îl reimporta.",
+                        "The combined workbook is voided or partially reversed. Inspect saved historical rows; do not reimport it.",409);
+                    foreach(var member in members)
+                    {
+                        if(member.Id!=b.Id) await svc.Get(member.ReportId,c.User);
+                        Guard.Require(member.FileHash==b.FileHash && member.Hash==Serialization.Hash(member.Rows),
+                            "integrity","Integritatea exportului comun este invalidă.","Combined export integrity check failed.");
+                    }
                     Guard.Require(
                         b.Hash == Serialization.Hash(b.Rows),
                         "integrity",
@@ -60,7 +125,8 @@ public static class Documents
                         "Integritatea fișierului este invalidă.",
                         "File integrity check failed."
                     );
-                    svc.Log(c.User, b.ReportId, b.Id.ToString(), "BatchDownloaded", after: b.Hash);
+                    foreach(var member in members)
+                        svc.Log(c.User, member.ReportId, member.Id.ToString(), "BatchDownloaded", after: member.Hash);
                     await db.SaveChangesAsync();
                     return Results.File(
                         file,
@@ -78,7 +144,7 @@ public static class Documents
             {
                 var r = await svc.Get(id, c.User);
                 var employee = await db.Users.SingleAsync(u => u.Id == r.EmployeeId);
-                var bytes = ReportPdf.Generate(
+                var bytes = await LimitedPdf(async () => ReportPdf.Generate(
                     r,
                     employee,
                     await db.Decisions.Where(d => d.ReportId == id).ToListAsync(),
@@ -86,7 +152,7 @@ public static class Documents
                     await db.Reviews.Where(review => review.ReportId == id).ToListAsync(),
                     await db.Batches.Where(batch => batch.ReportId == id).ToListAsync(),
                     await svc.Names()
-                );
+                ), c.RequestAborted);
                 svc.Log(c.User, id, "Report", "PDFDownloaded");
                 await db.SaveChangesAsync();
                 return Results.File(bytes, "application/pdf", r.Number + ".pdf");
@@ -97,7 +163,25 @@ public static class Documents
             async (Guid id, Db db, Reports svc, IStore store, HttpContext c) =>
             {
                 var r = await svc.Get(id, c.User);
-                using var output = new MemoryStream();
+                var docs = r.Lines.SelectMany(l => l.Evidence).Cast<IOriginalDocument>()
+                    .Concat(r.Attachments).Where(e => e.Scan == "Clean").ToList();
+                Guard.Require(docs.Count <= 200
+                    && docs.Sum(e => (long)e.Size) <= MaximumPackBytes,
+                    "pack_limit", "Arhiva depășește limita permisă.",
+                    "Archive exceeds the supported size limit.", 413);
+                Guard.Require(await PackSlots.WaitAsync(TimeSpan.FromSeconds(15), c.RequestAborted),
+                    "pack_busy", "Prea multe arhive simultane. Reîncearcă.", "Too many concurrent archives. Retry.", 429);
+                FileStream? output = null;
+                try
+                {
+                // Delete-on-close keeps temporary exports private, even if the
+                // client disconnects. Never clone the full ZIP into a byte[].
+                output = new FileStream(Path.Combine(Path.GetTempPath(), "decont-" + Guid.NewGuid().ToString("N") + ".zip"),
+                    new FileStreamOptions
+                    {
+                        Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite,
+                        Share = FileShare.None, Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose
+                    });
                 using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
                 {
                     async Task Write(string name, byte[] bytes)
@@ -110,7 +194,7 @@ public static class Documents
                     await Write("report.html", Encoding.UTF8.GetBytes(Html(r, await db.Masters.ToListAsync())));
                     await Write(
                         "report.pdf",
-                        ReportPdf.Generate(
+                        await LimitedPdf(async () => ReportPdf.Generate(
                             r,
                             await db.Users.SingleAsync(u => u.Id == r.EmployeeId),
                             await db.Decisions.Where(d => d.ReportId == id).ToListAsync(),
@@ -118,7 +202,7 @@ public static class Documents
                             await db.Reviews.Where(review => review.ReportId == id).ToListAsync(),
                             await db.Batches.Where(batch => batch.ReportId == id).ToListAsync(),
                             await svc.Names()
-                        )
+                        ), c.RequestAborted)
                     );
                     await Write(
                         "snapshots.json",
@@ -132,12 +216,6 @@ public static class Documents
                             Serialization.Write(await db.Audits.Where(a => a.ReportId == id).ToListAsync())
                         )
                     );
-                    var docs = r
-                        .Lines.SelectMany(l => l.Evidence)
-                        .Cast<IOriginalDocument>()
-                        .Concat(r.Attachments)
-                        .Where(e => e.Scan == "Clean")
-                        .ToList();
                     await Write(
                         "manifest.json",
                         Encoding.UTF8.GetBytes(
@@ -165,9 +243,18 @@ public static class Documents
                         await Write("originals/" + e.Id + Path.GetExtension(e.Name), bytes);
                     }
                 }
+                output.Position = 0;
                 svc.Log(c.User, id, "Report", "PackDownloaded");
                 await db.SaveChangesAsync();
-                return Results.File(output.ToArray(), "application/zip", r.Number + ".zip");
+                var response = Results.File((Stream)output, "application/zip", r.Number + ".zip");
+                output = null; // Response owns and closes the delete-on-close stream.
+                return response;
+                }
+                finally
+                {
+                    if (output != null) await output.DisposeAsync();
+                    PackSlots.Release();
+                }
             }
         );
         api.MapGet(
@@ -254,6 +341,14 @@ public static class Documents
         );
         return (filename == "" ? "Import-" + batch.Id : filename.Replace(".xlsx", "")) + ".xlsx";
     }
+
+    // Deliberately non-production values. Demonstrates the exact Import A:X
+    // writer without accepting a posting, creating a batch or touching reports.
+    public static byte[] ErpExampleWorkbook() => Workbook([
+        ["2026-01-01", "Ledger", "TEST-GL", "", "TEST-CC", "", "", "TEST-LOCAL", "", "", "SUB", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "100.00", "", "", "VDOM", "G21", "", "", "", "", "", ""],
+        ["2026-01-01", "Vendor", "TEST-VENDOR", "", "", "", "", "", "", "", "", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "", "100.00", "", "", "", "", "", "TEST-ERP-001", "2026-01-01", "", ""],
+        ["2026-01-01", "Ledger", "TEST-CLEAR", "", "TEST-CC", "", "", "TEST-CLEAR-LOCAL", "", "", "", "TEST-EMPLOYEE", "TEST - NEIMPORTA", "", "121.00", "", "", "", "Vendor", "TEST-VENDOR", "", "", "", ""]
+    ]);
 
     public static byte[] Workbook(List<string[]> rows)
     {
@@ -345,7 +440,7 @@ public static class Documents
                             + "</p><p>Furnizor România / Romanian supplier: "
                             + (d.Country == "RO" ? "Da / Yes" : "Nu / No")
                             + " · CUI companie / Company VAT ID: "
-                            + (Rules.DomesticVat(d) ? "Da / Yes" : "Nu / No")
+                            + (Rules.DomesticCompanyCui(d) ? "Da / Yes" : "Nu / No")
                             + " · CUI furnizor / Supplier VAT ID: "
                             + E(d.Cui)
                             + "</p>"

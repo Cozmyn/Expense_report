@@ -57,6 +57,25 @@ public class PaddleOcrAdapterTests
     }
 
     [Fact]
+    public void SingleReceiptReadsAmountAndCurrencyFromSeparateBoxesOnSameRow()
+    {
+        const string payload = """
+            {"width":800,"height":1200,"words":[
+              {"text":"MAGAZIN TEST","x":0.10,"y":0.08,"width":0.30,"height":0.02,"confidence":0.98},
+              {"text":"BON FISCAL","x":0.10,"y":0.12,"width":0.22,"height":0.02,"confidence":0.98},
+              {"text":"01.12.2026","x":0.10,"y":0.18,"width":0.24,"height":0.02,"confidence":0.98},
+              {"text":"TOTAL","x":0.10,"y":0.601,"width":0.12,"height":0.027,"confidence":0.98},
+              {"text":"123,45","x":0.66,"y":0.599,"width":0.15,"height":0.030,"confidence":0.98},
+              {"text":"RON","x":0.83,"y":0.603,"width":0.07,"height":0.023,"confidence":0.98}]}
+            """;
+        var page = PaddleOcrClient.ConvertResult(1, payload);
+        var candidate = Assert.Single(ReceiptParser.Parse([page], null).Candidates);
+        Assert.Equal("123.45", candidate.Fields["amount"].Value);
+        Assert.Equal("RON", candidate.Fields["currency"].Value);
+        Assert.Contains("TOTAL 123,45 RON", page.Text);
+    }
+
+    [Fact]
     public void InvalidGeometryFailsInsteadOfSilentlyAssigningMoney()
     {
         const string payload = """{"width":0,"height":100,"words":[]}""";

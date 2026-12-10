@@ -79,6 +79,8 @@ public record FxProposalInput(
 
 public record FxDecisionInput(long Version, Guid ProposalId, string Reason);
 
+public record ReceiptFxAdjustment(string? Rate, string? RonAmount);
+
 public record AcceptFinancials(long Version, string? ExceptionPolicy, string Reason);
 
 public record FinancialPreview(
@@ -103,6 +105,43 @@ public static class FinancialCalculations
         "OWNER-2026-11-05: original VAT bases; Finance-only FX/rounding; 2RON rounding; signed warnings; no FX reapproval";
 
     public static string SourceHash(Line l) => Serialization.Hash(l.Json);
+
+    public static async Task ApplyReceiptFx(Db db, Reports svc, Report report, Line line,
+        ClaimsPrincipal actor, ReceiptFxAdjustment adjustment, string? reason)
+    {
+        Guard.Require(Reports.CanFinanceEdit(report, actor),"forbidden",
+            "Cursul poate fi corectat doar în modul de editare Finance.",
+            "FX can only be adjusted in Finance edit mode.",403);
+        Guard.Reason(reason);
+        var data = line.Data();
+        Guard.Require(data.Currency != "RON","fx_source","Documentul în RON nu necesită curs.","RON receipts do not need FX.");
+        var (policy,_) = await Policy(db,data.Currency,DateOnly.Parse(data.Date));
+        var rate = InvoiceArithmetic.Parse(adjustment.Rate);
+        var ron = InvoiceArithmetic.Parse(adjustment.RonAmount);
+        Guard.Require((rate != null) ^ (ron != null),"fx_value",
+            "Introdu fie cursul, fie suma finală RON.","Enter either rate or final RON amount.");
+        if (rate != null)
+            Guard.Require(rate > 0 && rate <= 1000000 && decimal.Round(rate.Value,policy.RateDecimals)==rate,
+                "fx_precision","Cursul nu respectă precizia Finance.","Rate does not match Finance precision.");
+        if (ron != null)
+            Guard.Require(ron != 0 && Math.Sign(ron.Value)==Math.Sign(data.Amount) && Rules.Money(ron.Value)==ron,
+                "fx_sign","Suma RON trebuie să aibă semnul documentului și două zecimale.",
+                "RON amount must match the receipt sign and two-decimal precision.");
+        var final=ron ?? InvoiceArithmetic.Quantize(data.Amount*rate!.Value,2,policy.Rounding);
+        Guard.Require(final != 0 && Math.Sign(final)==Math.Sign(data.Amount),"fx_value",
+            "Conversia produce o valoare RON invalidă.","Conversion produces an invalid RON amount.");
+        var proposal=new ExpenseFxProposal { LineId=line.Id,InputHash=SourceHash(line),Source="MANUAL",
+            Rate=rate?.ToString(CultureInfo.InvariantCulture),RonAmount=ron?.ToString(CultureInfo.InvariantCulture),
+            Reason=reason!,Actor=Reports.Actor(actor) };
+        var decision=new ExpenseFxDecision {LineId=line.Id,ProposalId=proposal.Id,InputHash=proposal.InputHash,
+            FinalRon=final,Source="MANUAL",Reason=reason!,Actor=Reports.Actor(actor)};
+        db.FxProposals.Add(proposal);
+        db.FxDecisions.Add(decision);
+        Invalidate(line);
+        line.FinanceRon=final;
+        line.FxDecisionId=decision.Id;
+        svc.Log(actor,report.Id,line.Id.ToString(),"FxAppliedWithReceiptCorrection",after:new{proposal.Id,decisionId=decision.Id,final},reason:reason);
+    }
 
     public static string Stamp(Line l) =>
         Serialization.Hash(
@@ -249,6 +288,7 @@ public static class FinancialCalculations
         var posting = d;
         var applicability =
             d.Country != "RO" ? "FOREIGN_NO_ROMANIAN_VAT_RECOVERY"
+            : Rules.DomesticCompanyCui(d) && d.SupplierVatRegistered == false && !Rules.DomesticVat(d) ? "NON_VAT_REGISTERED_SUPPLIER"
             : !Rules.DomesticVat(d) ? "WITHOUT_COMPANY_CUI_NO_ROMANIAN_VAT_RECOVERY"
             : "DOMESTIC_DOCUMENTED_VAT";
         decimal difference = 0;
@@ -266,14 +306,32 @@ public static class FinancialCalculations
                 var rate = masters.SingleOrDefault(m =>
                     m.Id == tax.RateId && m.Kind == "vat" && Rules.Effective(m, DateOnly.Parse(d.Date))
                 );
+                decimal percentage;
                 if (rate == null)
                 {
-                    Add("vat_rate", "Cota TVA nu este valabilă.", "VAT rate is not effective.");
-                    continue;
+                    var printed = Rules.PrintedVatRate(tax, masters);
+                    // A stored rate with a retired mapping is also still
+                    // printed evidence, but an arbitrary unknown ID is invalid.
+                    var known = tax.RateId == Guid.Empty || masters.Any(m => m.Id == tax.RateId && m.Kind == "vat");
+                    if (!known || printed is not (0m or 11m or 21m))
+                    {
+                        Add("vat_rate", "Cota TVA nu este valabilă.", "VAT rate is not effective.");
+                        continue;
+                    }
+                    percentage = printed.Value;
+                    Add("vat_mapping",
+                        $"TVA {percentage}%: Finance trebuie să aleagă o mapare contabilă valabilă la data bonului.",
+                        $"VAT {percentage}%: Finance must select an accounting mapping effective on the receipt date.");
+                }
+                else
+                {
+                    percentage = Rules.Number(rate, "rate");
+                    if (tax.PrintedRate.HasValue && tax.PrintedRate.Value != percentage)
+                        Add("vat_rate", "Cota tipărită nu corespunde mapării TVA.", "Printed VAT rate does not match the mapping.");
                 }
                 components.Add(
                     new(
-                        (int)(Rules.Number(rate, "rate") * 100),
+                        (int)(percentage * 100),
                         tax.Vat.ToString(CultureInfo.InvariantCulture),
                         tax.Base.ToString(CultureInfo.InvariantCulture),
                         tax.State ?? (tax.Vat == 0 ? VatEvidenceState.ExplicitZero : VatEvidenceState.PrintedAmount),
@@ -330,8 +388,8 @@ public static class FinancialCalculations
         else if (d.Taxes.Count > 0)
             Add(
                 "vat_na",
-                "Păstrează TVA-ul străin în dovezi; nu îl contabiliza drept TVA românesc.",
-                "Keep foreign VAT in source evidence; do not book Romanian input VAT."
+                "Documentul este clasificat fără TVA deductibil. Păstrează valorile tipărite în original și verifică statutul TVA.",
+                "This receipt is classified without recoverable VAT. Keep printed values in the original and verify the VAT status."
             );
         if (d.VatTreatment != "STANDARD")
         {
@@ -428,7 +486,7 @@ public static class FinancialCalculations
                         l.Id
                     )
                 );
-            if (rule.InputVatRequired && data.Taxes.Count == 0)
+            if (rule.InputVatRequired && data.SupplierVatRegistered != false && data.Taxes.Count == 0)
                 issues.Add(
                     new(
                         "vat_missing",
@@ -468,6 +526,7 @@ public static class FinancialCalculations
             403
         );
         Guard.Reason(reason);
+        await BankStatementReconciliation.ApplyBankValue(db,svc,r,l,user,reason);
         var fx =
             l.FxDecisionId == null
                 ? null
@@ -552,6 +611,7 @@ public static class FinancialCalculations
             )
             .ToListAsync();
         var bankTransactions = await db.Transactions.Where(t => transactionIds.Contains(t.Id)).ToListAsync();
+        var statementProofs=await BankStatementReconciliation.Proofs(db,bankTransactions);
         var json = Serialization.Write(
             new
             {
@@ -568,6 +628,7 @@ public static class FinancialCalculations
                 currencyVersions,
                 bankSources,
                 bankTransactions,
+                statementProofs,
                 estimate = new { l.EstimatedRon, l.FxVersion },
                 exception,
                 reason,
@@ -687,6 +748,10 @@ public static class FinancialCalculations
                     ? null
                     : db.FxDecisions.Local.FirstOrDefault(d => d.Id == l.FxDecisionId)
                         ?? await db.FxDecisions.FindAsync(l.FxDecisionId);
+            var bankValue=await BankStatementReconciliation.VerifiedBankValue(db,l);
+            if(l.Data().Currency!="RON"&&bankValue!=null&&(l.Final()!=bankValue.Value||fx?.Source!="BANK_STATEMENT"))
+                issues.Add(new("bank_settlement_mismatch","Valoarea RON trebuie să corespundă exact extrasului reconciliat. Confirmă din nou calculul Finance.",
+                    "RON must equal the reconciled statement amount. Accept the Finance calculation again.",l.Id));
             if (
                 l.Data().Currency != "RON"
                 && (fx == null || fx.LineId != l.Id || fx.InputHash != SourceHash(l) || fx.FinalRon != l.FinanceRon)
@@ -709,7 +774,7 @@ public static class FinancialCalculations
                 "/finance/currency-policies",
                 async (Db db) => await db.FinancePolicies.OrderByDescending(p => p.At).ToListAsync()
             )
-            .RequireAuthorization(p => p.RequireRole("Finance"));
+            .RequireAuthorization(p => p.RequireRole("Admin"));
         api.MapPost(
                 "/finance/currency-policies",
                 async (FinancePolicyInput i, Db db, Reports svc, HttpContext c) =>
@@ -741,6 +806,17 @@ public static class FinancialCalculations
                                 "Curs estimativ invalid.",
                                 "Invalid estimated rate."
                             );
+                            // A policy's effective end is derived from the next
+                            // From-date. Equal From-dates have no deterministic
+                            // winner; serializable Atomic plus this predicate
+                            // prevents concurrent overlapping versions.
+                            Guard.Require(
+                                !await db.FinancePolicies.AnyAsync(p =>
+                                    p.Currency == i.Currency && p.From == i.From),
+                                "policy_overlap",
+                                "Există deja o politică pentru această monedă și dată. Închide sau revizuiește versiunea existentă.",
+                                "A policy for this currency/effective date already exists.", 409
+                            );
                             var version =
                                 (
                                     await db
@@ -770,7 +846,7 @@ public static class FinancialCalculations
                         }
                     )
             )
-            .RequireAuthorization(p => p.RequireRole("Finance"));
+            .RequireAuthorization(p => p.RequireRole("Admin"));
         api.MapGet(
             "/reports/{id:guid}/financials",
             async (Guid id, Db db, Reports svc, HttpContext c) =>
@@ -778,12 +854,16 @@ public static class FinancialCalculations
                 var r = await svc.Get(id, c.User);
                 var rows = new List<object>();
                 foreach (var l in r.Lines.Where(l => !l.Archived))
+                {
+                    var preview = await Preview(db, l);
+                    if (!Rules.ShowFinanceVatMapping(r.State))
+                        preview.Issues.RemoveAll(i => i.Code == "vat_mapping");
                     rows.Add(
                         new
                         {
                             l.Id,
                             l.Position,
-                            preview = await Preview(db, l),
+                            preview,
                             l.CalculationId,
                             l.FxDecisionId,
                             bankMatches = await db
@@ -816,6 +896,7 @@ public static class FinancialCalculations
                                 .ToListAsync(),
                         }
                     );
+                }
                 return rows;
             }
         );
@@ -842,8 +923,8 @@ public static class FinancialCalculations
                         Guard.Require(
                             States.FinanceEdit(r.State),
                             "state",
-                            "Ajustările Finance sunt disponibile după aprobarea managerului.",
-                            "Finance adjustments are available after manager approval."
+                            "Deschide decontul pentru verificare sau corecție Finance.",
+                            "Open the report for Finance review or correction."
                         );
                         svc.Edit(r, c.User, i.Reason);
                         await Accept(
@@ -873,8 +954,8 @@ public static class FinancialCalculations
                         Guard.Require(
                             States.FinanceEdit(r.State),
                             "state",
-                            "Ajustările Finance sunt disponibile după aprobarea managerului.",
-                            "Finance adjustments are available after manager approval."
+                            "Deschide decontul pentru verificare sau corecție Finance.",
+                            "Open the report for Finance review or correction."
                         );
                         svc.Edit(r, c.User, i.Reason);
                         var l = r.Lines.Single(l => l.Id == line && !l.Archived);
@@ -887,6 +968,8 @@ public static class FinancialCalculations
                         var (policy, _) = await Policy(db, l.Data().Currency, DateOnly.Parse(l.Data().Date));
                         decimal? rate = InvoiceArithmetic.Parse(i.Rate),
                             ron = InvoiceArithmetic.Parse(i.RonAmount);
+                        Guard.Require(await BankStatementReconciliation.VerifiedBankValue(db,l)==null||i.Source=="BANK_STATEMENT",
+                            "bank_authoritative","Pentru un bon reconciliat cu un extras confirmat, folosește valoarea RON din bancă.","For a receipt reconciled against a confirmed statement, use the bank RON amount.");
                         if (i.Source == "ESTIMATE")
                         {
                             ron = l.EstimatedRon;
@@ -913,8 +996,8 @@ public static class FinancialCalculations
                                 .ToListAsync();
                             Guard.Require(
                                 allocatedTransactionIds.Count > 0
-                                    && treatments.Select(t => t.TransactionId).Distinct().Count()
-                                        == allocatedTransactionIds.Count,
+                                    && (treatments.Select(t => t.TransactionId).Distinct().Count()==allocatedTransactionIds.Count
+                                        || await BankStatementReconciliation.VerifiedBankValue(db,l)!=null),
                                 "bank_classification",
                                 "Confirmă principalul și eventualele costuri ale extrasului înainte de alegerea valorii bancare. Dacă ai alocat deja tranzacția, anulează alocarea și reclasifică.",
                                 "Confirm statement principal and any charges before choosing bank FX. Undo existing allocations before classifying."
@@ -984,8 +1067,8 @@ public static class FinancialCalculations
                         Guard.Require(
                             States.FinanceEdit(r.State),
                             "state",
-                            "Ajustările Finance sunt disponibile după aprobarea managerului.",
-                            "Finance adjustments are available after manager approval."
+                            "Deschide decontul pentru verificare sau corecție Finance.",
+                            "Open the report for Finance review or correction."
                         );
                         svc.Edit(r, c.User, i.Reason);
                         var l = r.Lines.Single(l => l.Id == line && !l.Archived);
@@ -1012,6 +1095,8 @@ public static class FinancialCalculations
                                 "Bank allocation changed.",
                                 409
                             );
+                        Guard.Require(await BankStatementReconciliation.VerifiedBankValue(db,l)==null||p.Source=="BANK_STATEMENT",
+                            "bank_authoritative","Valoarea bancară reconciliată este obligatorie.","The reconciled bank value is required.");
                         var currentPolicy = (await Policy(db, l.Data().Currency, DateOnly.Parse(l.Data().Date))).Policy;
                         var final =
                             p.RonAmount != null

@@ -54,6 +54,21 @@ public static class CostCenterRouting
                 .OrderBy(g => g.Code, StringComparer.Ordinal)
                 .ToList();
 
+        // An audited, report-specific Finance override is authoritative only
+        // for approval, not accounting. It never rewrites the employee policy.
+        if (!string.IsNullOrWhiteSpace(report.ApprovalOverrideManagerId))
+        {
+            var id = report.ApprovalOverrideManagerId;
+            var manager = await FinanceApprovalPlan.ValidManager(db, id, report.EmployeeId);
+            var breakdown = groups.Select(g => new CostCenterTotal(g.Code, g.Total, null, null)).ToList();
+            return manager == null
+                ? new(null, null, null, 0m, breakdown, "manual_approver_invalid",
+                    "Aprobatorul Finance este inactiv, invalid sau coincide cu angajatul.",
+                    "Finance-selected approver is inactive, invalid or is the employee.", "FinanceManual")
+                : new(manager.Id, manager.Name, null, Rules.Money(groups.Sum(g => g.Total)),
+                    breakdown, null, null, null, "FinanceManual");
+        }
+
         // Exceptional employees have a named, validated approver. The rule
         // overrides only approval routing, not individual cost-centre accounting.
         var employee = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == report.EmployeeId);
@@ -206,7 +221,7 @@ public static class CostCenterRouting
                         svc.Log(c.User, report.Id, "Report", "ApprovalOwnerRouted",
                             new { managerId = oldManager }, new { report.ManagerId, route.DominantCostCenter },
                             input.Reason);
-                        await svc.Notify(report, report.ManagerId, "ReapprovalRequired");
+                        await FinanceApprovalPlan.Notify(db, svc, report, "ReapprovalRequired");
                     }
                     return new { owner.CostCenterCode, owner.ManagerId, owner.UpdatedAt };
                 })

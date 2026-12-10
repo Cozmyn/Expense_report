@@ -1,0 +1,6 @@
+# Reviewed migrations are SHA-256 pinned; preserve LF on every checkout.
+/server/Migrations/*.sql text eol=lf
+
+# Linux build scripts must remain LF even with Git for Windows core.autocrlf=true.
+*.sh text eol=lf
+Dockerfile text eol=lf

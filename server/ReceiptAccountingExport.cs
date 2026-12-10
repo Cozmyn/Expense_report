@@ -71,6 +71,9 @@ public static class ReceiptAccountingExport
         {
             var d = line.Data();
             var taxable = Rules.DomesticVat(d);
+            var date = DateOnly.ParseExact(d.Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var settings = masters.FirstOrDefault(m => m.Kind == "erpSettings" && m.Code == "default" && Rules.Effective(m, date));
+            var exportDate = Posting.FormatDocumentDate(d.Date, settings == null ? "" : Rules.Text(settings, "exportDateFormat"));
             var files = line
                 .Evidence.Where(e => !e.Archived)
                 .Select(e => e.Name)
@@ -82,11 +85,11 @@ public static class ReceiptAccountingExport
                 report.Version,
                 line.Position,
                 line.Id.ToString(),
-                d.Date,
+                exportDate,
                 d.Category,
                 d.Description,
                 d.Country == "RO" ? "Da / Yes" : "Nu / No",
-                taxable ? "Da / Yes" : "Nu / No",
+                Rules.DomesticCompanyCui(d) ? "Da / Yes" : "Nu / No",
                 d.Cui,
                 d.Supplier,
                 d.Invoice,
@@ -132,12 +135,12 @@ public static class ReceiptAccountingExport
                             line.Position,
                             line.Id.ToString(),
                             d.Cui,
-                            mapping == null ? null : Rules.Number(mapping, "rate"),
+                            tax.PrintedRate ?? (mapping == null ? (decimal?)null : Rules.Number(mapping, "rate")),
                             d.TaxCurrency,
                             tax.Base,
                             tax.Vat,
                             Rules.Money(tax.Base + tax.Vat),
-                            tax.RateId.ToString(),
+                            tax.RateId == Guid.Empty ? "" : tax.RateId.ToString(),
                         ]
                     );
                 }

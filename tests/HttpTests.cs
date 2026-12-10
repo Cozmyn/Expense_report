@@ -19,6 +19,8 @@ namespace Decont.Tests;
 public sealed class Factory : WebApplicationFactory<Program>
 {
     readonly string root = Path.Combine(Path.GetTempPath(), "decont-tests-" + Guid.NewGuid());
+    internal IDocumentExtractor? TestExtractor { get; init; }
+    internal IDocumentScanner? TestScanner { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -43,6 +45,16 @@ public sealed class Factory : WebApplicationFactory<Program>
         }
         builder.ConfigureServices(services =>
         {
+            if (TestExtractor is not null)
+            {
+                services.RemoveAll<IDocumentExtractor>();
+                services.AddSingleton<IDocumentExtractor>(TestExtractor);
+            }
+            if(TestScanner is not null)
+            {
+                services.RemoveAll<IDocumentScanner>();
+                services.AddSingleton<IDocumentScanner>(TestScanner);
+            }
             services.RemoveAll<IDataProtectionProvider>();
             services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
             foreach (
@@ -170,6 +182,113 @@ public class HttpTests
         var repeated = await alice.PostAsJsonAsync("/api/reports", new { purpose = "Visit" });
         Assert.Equal(await created.Content.ReadAsStringAsync(), await repeated.Content.ReadAsStringAsync());
         Assert.Equal(1, (await alice.GetFromJsonAsync<JsonElement>("/api/reports")).GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData(null, "Lant00001")]
+    [InlineData("Lant00001", "Lant00002")]
+    [InlineData("Lant99999", "Lant100000")]
+    public void ReportNumbersUseConsecutiveLantFormat(string? last, string expected)
+        => Assert.Equal(expected, Reports.NextReportNumber(last));
+
+    [Fact]
+    public async Task ReportNumbersAreGlobalAndIdempotentAcrossEmployees()
+    {
+        await using var factory = new Factory();
+        await factory.Seed();
+        using var alice = await Login(factory, "alice");
+        using var bob = await Login(factory, "bob");
+        alice.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        bob.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var first = await alice.PostAsJsonAsync("/api/reports", new { purpose = "First" });
+        var second = await bob.PostAsJsonAsync("/api/reports", new { purpose = "Second" });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal("Lant00001", (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetString());
+        Assert.Equal("Lant00002", (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetString());
+        var replay = await alice.PostAsJsonAsync("/api/reports", new { purpose = "First" });
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await replay.Content.ReadAsStringAsync());
+
+        // Both workers can request a number at once. If serialization rejects
+        // one request, retry that exact operation with its original key.
+        foreach (var client in new[] { alice, bob })
+        {
+            client.DefaultRequestHeaders.Remove("Idempotency-Key");
+            client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        }
+        var parallel = await Task.WhenAll(
+            alice.PostAsJsonAsync("/api/reports", new { purpose = "Third" }),
+            bob.PostAsJsonAsync("/api/reports", new { purpose = "Fourth" }));
+        if (parallel[0].StatusCode == HttpStatusCode.Conflict)
+            parallel[0] = await alice.PostAsJsonAsync("/api/reports", new { purpose = "Third" });
+        if (parallel[1].StatusCode == HttpStatusCode.Conflict)
+            parallel[1] = await bob.PostAsJsonAsync("/api/reports", new { purpose = "Fourth" });
+        var numbers = new List<string>();
+        foreach (var result in parallel)
+        {
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            numbers.Add((await result.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetString()!);
+        }
+        Assert.Equal(new[] { "Lant00003", "Lant00004" }, numbers.OrderBy(x => x));
+    }
+
+    [Fact]
+    public async Task ReportHeaderRequiresPurposePaymentAndCostCentreBeforeConfirmationOrSubmission()
+    {
+        await using var factory = new Factory();
+        await factory.Seed();
+        using (var setupScope = factory.Services.CreateScope())
+        {
+            var setupDb = setupScope.ServiceProvider.GetRequiredService<Db>();
+            setupDb.Masters.Add(new Master { Kind="costCenters", Code="CC", NameRo="CC", From=new(2020,1,1) });
+            await setupDb.SaveChangesAsync();
+        }
+        var client = await Login(factory, "alice");
+        void Key()
+        {
+            client.DefaultRequestHeaders.Remove("Idempotency-Key");
+            client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        }
+        Key();
+        using var created = await client.PostAsJsonAsync("/api/reports", new { purpose = "Required header" });
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        var report = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var path = "/api/reports/" + report.GetProperty("id").GetGuid();
+        long version = report.GetProperty("version").GetInt64();
+        Key();
+        using var noPayment = await client.PatchAsJsonAsync(path, new { version, purpose = "Required header", payment = "" });
+        Assert.False(noPayment.IsSuccessStatusCode);
+        Key();
+        using var noCentre = await client.PatchAsJsonAsync(path, new { version, purpose = "Required header", payment = "Personal", costCenter = "" });
+        Assert.False(noCentre.IsSuccessStatusCode);
+        Key();
+        using var noPurpose = await client.PatchAsJsonAsync(path, new { version, purpose = "   ", payment = "Personal", costCenter = "CC" });
+        Assert.False(noPurpose.IsSuccessStatusCode);
+        Assert.Contains("\"purpose\"", await noPurpose.Content.ReadAsStringAsync());
+        Key();
+        using var submit = await client.PostAsJsonAsync(path + "/submit", new { version });
+        Assert.False(submit.IsSuccessStatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var saved = await db.Reports.SingleAsync(x => x.Id == report.GetProperty("id").GetGuid());
+        Assert.Null(saved.Payment);
+        Assert.Equal("Required header", saved.Purpose);
+        Assert.Equal(version, saved.Version);
+        Key();
+        using var confirmed = await client.PatchAsJsonAsync(path, new { version, purpose = "Visit", payment = "Personal", costCenter = "CC" });
+        Assert.True(confirmed.IsSuccessStatusCode, await confirmed.Content.ReadAsStringAsync());
+        var valid = await confirmed.Content.ReadFromJsonAsync<JsonElement>();
+        var newVersion = valid.GetProperty("version").GetInt64();
+        Key();
+        using var clearPurpose = await client.PatchAsJsonAsync(path, new { version = newVersion, purpose = " " });
+        Assert.False(clearPurpose.IsSuccessStatusCode);
+        Key();
+        using var corrected = await client.PatchAsJsonAsync(path, new { version = newVersion, purpose = "Visit corrected" });
+        Assert.True(corrected.IsSuccessStatusCode, await corrected.Content.ReadAsStringAsync());
+        var updated = await corrected.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Visit corrected", updated.GetProperty("purpose").GetString());
+        Assert.Equal("Personal", updated.GetProperty("payment").GetString());
+        Assert.Equal("CC", updated.GetProperty("costCenter").GetString());
     }
 
     [Fact]
@@ -488,7 +607,7 @@ public class HttpTests
         client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
         var result = await client.PostAsJsonAsync(
             "/api/auth/login",
-            new { username, password = "Valid-test-Password1!" }
+            new { worker = username, password = "Valid-test-Password1!" }
         );
         Assert.Equal(HttpStatusCode.OK, result.StatusCode);
         csrf = await client.GetFromJsonAsync<JsonElement>("/api/auth/csrf");

@@ -1,11 +1,13 @@
 using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Decont;
 
 public static class Api
 {
-    public static object View(Report r) =>
+    public static object View(Report r, bool includeRawOcr = false) =>
         new
         {
             r.Id,
@@ -19,6 +21,7 @@ public static class Api
             r.Payment,
             r.CardId,
             r.ManagerId,
+            r.ApprovalOverrideManagerId,
             r.State,
             r.Version,
             r.Revision,
@@ -26,7 +29,12 @@ public static class Api
             r.Updated,
             r.RetainUntil,
             r.LegalHold,
-            attachments = r.Attachments.Where(e => !e.Archived),
+            attachments = r.Attachments.Where(e => !e.Archived).Select(e => new
+            {
+                e.Capture, e.ReceiptMode, e.UploadedBy, e.Id, e.ReportId, e.CoveredLines,
+                e.Name, e.Mime, e.Size, e.Hash, e.Scan, e.Archived,
+                Ocr = includeRawOcr ? e.Ocr : OcrAccess.StatusOnly(e.Ocr), e.Created,
+            }),
             total = r.Lines.Where(l => !l.Archived).Sum(l => l.Final()),
             personal = Rules.Personal(r),
             lines = r
@@ -36,6 +44,7 @@ public static class Api
                 {
                     l.Id,
                     l.Position,
+                    l.ApprovalManagerId,
                     data = l.Data(),
                     l.EstimatedRon,
                     l.SettledRon,
@@ -48,10 +57,63 @@ public static class Api
                     l.FxDecisionId,
                     l.CalculationId,
                     l.RoundingRon,
-                    evidence = l.Evidence.Where(e => !e.Archived),
+                    evidence = l.Evidence.Where(e => !e.Archived).Select(e => new
+                    {
+                        e.Id, e.LineId, e.Name, e.Mime, e.Size, e.Hash, e.Scan, e.Archived,
+                        Ocr = includeRawOcr ? e.Ocr : OcrAccess.StatusOnly(e.Ocr), e.Created,
+                    }),
                 }),
         };
 
+    private static DomainException ConcurrentWrite() => new(
+        "concurrent_write",
+        "Datele au fost modificate simultan. Reîncarcă și reîncearcă operațiunea.",
+        "Concurrent update. Refresh and retry the operation.", 409);
+
+    private static bool RetryablePg(PostgresException ex) =>
+        ex.SqlState is "40001" or "40P01" or "23P01" or "23505";
+
+    // Npgsql's EF execution strategy can wrap serialization failures inside
+    // an InvalidOperationException/DbUpdateException. Inspect the root cause,
+    // not only the outer provider exception.
+    private static bool DatabaseWriteRace(Exception ex)
+    {
+        var root = ex.GetBaseException();
+        return root is PostgresException pg && RetryablePg(pg)
+            || root is SqliteException sqlite && sqlite.SqliteErrorCode is 5 or 6 or 19;
+    }
+
+    private static async Task<IResult> ReplayCommittedOperation(
+        Db db, HttpContext c, object request, int successStatus)
+    {
+        // A concurrent identical operation can lose the unique-key insert race
+        // after the first worker commits. Re-read its committed response instead
+        // of reporting a conflict and inviting the client to create a new key.
+        // After PostgreSQL transaction failure the original transaction is
+        // disposed before this method runs.
+        db.ChangeTracker.Clear();
+        var key = c.Request.Headers["Idempotency-Key"].ToString();
+        if (key.Length is >= 16 and <= 100)
+        {
+            var id = Serialization.Hash(Reports.Actor(c.User) + c.Request.Path + key);
+            var hash = Serialization.Hash(Serialization.Write(request));
+            var prior = await db.Idempotencies.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id);
+            if (prior != null)
+            {
+                Guard.Require(prior.RequestHash == hash, "idempotency_conflict",
+                    "Identificatorul a fost reutilizat cu alte date.",
+                    "Idempotency key reused with different data.", 409);
+                return Results.Text(prior.Response, "application/json", statusCode: successStatus);
+            }
+        }
+        throw ConcurrentWrite(); // Retry exact request + same key after a race.
+    }
+
+    /// <summary>
+    /// All mutations use serializable isolation. A competing interval insert
+    /// must never be silently accepted; map database serialization, exclusion
+    /// and unique constraint conflicts to an explicit 409.
+    /// </summary>
     public static async Task<IResult> Atomic(
         Db db,
         HttpContext c,
@@ -60,43 +122,50 @@ public static class Api
         int successStatus = 200
     )
     {
-        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        var key = c.Request.Headers["Idempotency-Key"].ToString();
-        Guard.Require(
-            key.Length is >= 16 and <= 100,
-            "idempotency",
-            "Identificatorul operațiunii lipsește.",
-            "Operation identifier is missing.",
-            400
-        );
-        var id = Serialization.Hash(Reports.Actor(c.User) + c.Request.Path + key);
-        var hash = Serialization.Hash(Serialization.Write(request));
-        var previous = await db.Idempotencies.FindAsync(id);
-        if (previous != null)
+        try
         {
+            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var key = c.Request.Headers["Idempotency-Key"].ToString();
             Guard.Require(
-                previous.RequestHash == hash,
-                "idempotency_conflict",
-                "Identificatorul a fost reutilizat.",
-                "Operation identifier reused with different data.",
-                409
+                key.Length is >= 16 and <= 100,
+                "idempotency",
+                "Identificatorul operațiunii lipsește.",
+                "Operation identifier is missing.",
+                400
             );
-            return Results.Text(previous.Response, "application/json", statusCode: successStatus);
-        }
-        var result = await work();
-        var response = Serialization.Write(result);
-        db.Idempotencies.Add(
-            new()
+            var id = Serialization.Hash(Reports.Actor(c.User) + c.Request.Path + key);
+            var hash = Serialization.Hash(Serialization.Write(request));
+            var previous = await db.Idempotencies.FindAsync(id);
+            if (previous != null)
             {
-                Id = id,
-                Actor = Reports.Actor(c.User),
-                RequestHash = hash,
-                Response = response,
+                Guard.Require(
+                    previous.RequestHash == hash,
+                    "idempotency_conflict",
+                    "Identificatorul a fost reutilizat.",
+                    "Operation identifier reused with different data.",
+                    409
+                );
+                return Results.Text(previous.Response, "application/json", statusCode: successStatus);
             }
-        );
-        await db.SaveChangesAsync();
-        await tx.CommitAsync();
-        return Results.Text(response, "application/json", statusCode: successStatus);
+            var result = await work();
+            var response = Serialization.Write(result);
+            db.Idempotencies.Add(
+                new()
+                {
+                    Id = id,
+                    Actor = Reports.Actor(c.User),
+                    RequestHash = hash,
+                    Response = response,
+                }
+            );
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return Results.Text(response, "application/json", statusCode: successStatus);
+        }
+        catch (Exception ex) when (DatabaseWriteRace(ex))
+        {
+            return await ReplayCommittedOperation(db, c, request, successStatus);
+        }
     }
 
     public static void Map(RouteGroupBuilder api)
@@ -124,8 +193,10 @@ public static class Api
         DocumentPages.Map(api);
         OcrReviews.Map(api);
         OcrFieldSelection.Map(api);
+        OcrTextSelection.Map(api);
         ReceiptFiles.Map(api);
         FinanceRouting.Map(api);
+        FinanceApprovalPlan.Map(api);
         DocumentPreviews.Map(api);
         DocumentCapture.Map(api);
         PlatformFeatures.Map(api);
@@ -144,7 +215,8 @@ public static class Api
                     .Include(r => r.Lines)
                     .ToListAsync();
                 // Only the employee/manager names displayed by this response are needed.
-                var userIds = rows.SelectMany(r => new[] { r.EmployeeId, r.ManagerId }).Distinct().ToList();
+                var userIds = rows.SelectMany(r => new[] { r.EmployeeId, r.ManagerId }
+                    .Concat(r.Lines.Where(l=>!l.Archived && l.ApprovalManagerId != null).Select(l=>l.ApprovalManagerId!))).Distinct().ToList();
                 var users = await db.Users
                     .Where(u => userIds.Contains(u.Id))
                     .ToDictionaryAsync(u => u.Id, u => u.Name);
@@ -154,17 +226,25 @@ public static class Api
                     .Delegations.Where(d => d.DelegateId == actor && d.From <= day && d.To >= day)
                     .Select(d => d.ManagerId)
                     .ToListAsync();
+                var reportIds = rows.Select(r=>r.Id).ToList();
+                var approvals = (await db.Decisions.AsNoTracking().Where(d=>reportIds.Contains(d.ReportId) && (d.Action == "approve" || d.Action == "financeApprove")).ToListAsync()).ToLookup(d=>d.ReportId);
                 return rows.OrderByDescending(r => r.Updated)
                     .Select(r =>
                     {
                         var view = Serialization.Read<Dictionary<string, object?>>(Serialization.Write(View(r)));
                         view["employeeName"] = users.GetValueOrDefault(r.EmployeeId);
                         view["managerName"] = users.GetValueOrDefault(r.ManagerId);
+                        var required = FinanceApprovalPlan.Required(r);
+                        var approved = FinanceApprovalPlan.Approved(r, approvals[r.Id]);
+                        view["approvalManagers"] = required.Select(managerId => new {
+                            id = managerId, name = users.GetValueOrDefault(managerId),
+                            approved = approved.Contains(managerId)
+                        });
                         view["canApprove"] =
-                            c.User.IsInRole("Manager")
-                            && r.EmployeeId != actor
-                            && (r.ManagerId == actor || delegated.Contains(r.ManagerId))
-                            && (r.State is States.Manager or States.Reapproval);
+                            c.User.IsInRole("Manager") && r.EmployeeId != actor
+                            && (r.State is States.Manager or States.Reapproval)
+                            && required.Any(managerId => !approved.Contains(managerId)
+                                && (managerId == actor || delegated.Contains(managerId)));
                         view["ageDays"] = (int)(DateTime.UtcNow - r.Created).TotalDays;
                         return view;
                     });
@@ -181,14 +261,32 @@ public static class Api
             {
                 var r = await svc.Get(id, c.User);
                 var lineIds = r.Lines.Select(l => l.Id).ToList();
+                var pendingIntake = new HashSet<Guid>();
+                var issues = await svc.Validate(r, pendingIntake: pendingIntake);
+                if (c.User.IsInRole("Finance") || c.User.IsInRole("Auditor"))
+                    issues.AddRange(await SupplierValidation.ReviewWarnings(db,r));
+                else
+                    issues.RemoveAll(p => p.Code is "duplicate_exact" or "duplicate_probable");
+                var payment = await db.PaymentItems.AsNoTracking().Where(p=>p.ReportId==id&&p.State!="Cancelled"&&p.State!="Released")
+                    .Select(p=>new{p.State,p.UpdatedAt}).SingleOrDefaultAsync();
+                if(payment==null&&r.State==States.Closed)
+                {
+                    var recorded=await db.Audits.AsNoTracking().Where(a=>a.ReportId==id&&a.Action=="ExternalPaymentConfirmed")
+                        .OrderByDescending(a=>a.Id).Select(a=>(DateTime?)a.At).FirstOrDefaultAsync();
+                    if(recorded.HasValue)payment=new{State="ExternalPaid",UpdatedAt=recorded.Value};
+                }
                 return Results.Ok(
                     new
                     {
-                        report = View(r),
+                        report = View(r, OcrAccess.CanReadTools(r, c.User)),
+                        payment,
+                        financeCanEdit = c.User.IsInRole("Finance") && States.FinanceCanCorrect(r.State)
+                            && !await db.Batches.AnyAsync(b=>b.ReportId==id && (b.State=="Exported" || b.State=="Posted")),
                         managerName = await db.Users.Where(u => u.Id == r.ManagerId)
                             .Select(u => u.Name).FirstOrDefaultAsync(),
                         employeeCostCenter = await svc.EmployeeCostCenter(r),
                         approvalRouting = await CostCenterRouting.Preview(db, r),
+                        approvalAssignments = await FinanceApprovalPlan.Assignments(db, r, c.User),
                         sourceGroups = await db
                             .DocumentGroups.Where(g => g.ExpenseId != null && lineIds.Contains(g.ExpenseId.Value))
                             .Select(g => new
@@ -203,10 +301,13 @@ public static class Api
                                 g.Fields,
                                 g.Taxes,
                                 g.Warnings,
+                                manualCountSlot = g.SourceKey.StartsWith(ReceiptCountReview.SlotPrefix),
                             })
                             .ToListAsync(),
-                        issues = await svc.Validate(r),
-                        timeline = await db.Audits.Where(a => a.ReportId == id).OrderBy(a => a.At).ToListAsync(),
+                        issues,
+                        pendingIntake,
+                        timeline = await AuditViews.Read(db, await db.Audits.Where(a => a.ReportId == id)
+                            .OrderBy(a => a.At).ThenBy(a => a.Id).ToListAsync()),
                         decisions = await db.Decisions.Where(d => d.ReportId == id).ToListAsync(),
                         comments = await db.Comments.Where(x => x.ReportId == id).OrderBy(x => x.At).ToListAsync(),
                         snapshots = await db
@@ -242,10 +343,16 @@ public static class Api
                             r.CostCenter,
                         };
                         if (i.Payment != null)
-                            await svc.ConfigureHeader(r, i.Payment, i.CardId);
+                            await svc.ConfigureHeader(r, i.Payment, i.CardId,
+                                financeCorrection: c.User.IsInRole("Finance") && r.State == States.FinanceCorrection);
                         if (i.CostCenter != null)
                             await svc.ConfigureCostCenter(r, i.CostCenter);
                         r.Purpose = i.Purpose.Trim();
+                        // Drafts can exist before header confirmation. Once a payment
+                        // is configured, even a purpose-only edit must retain all
+                        // required general details. Atomic rolls back invalid edits.
+                        if (i.Payment != null || i.CostCenter != null || r.Payment != null)
+                            Reports.RequireHeader(r);
                         Reports.Touch(r);
                         await svc.Reapproval(r, c.User);
                         svc.Log(
@@ -286,6 +393,12 @@ public static class Api
                             "Source document unavailable.",
                             404
                         );
+                        if (i.RequireOriginal)
+                            Guard.Require(i.SourceAttachmentId != null && r.Attachments.Any(a =>
+                                a.Id == i.SourceAttachmentId && !a.Archived && a.Scan == "Clean"),
+                                "receipt_original_required",
+                                "Încarcă fotografia sau PDF-ul și așteaptă verificarea documentului înainte să salvezi bonul.",
+                                "Upload a photo or PDF and wait for document scanning before saving the receipt.");
                         if (i.SourceGroupId != null)
                         {
                             var existing = await db.DocumentGroups.SingleOrDefaultAsync(g =>
@@ -316,7 +429,7 @@ public static class Api
                                 "Selectează și verifică un grup de documente.",
                                 "Select and verify a document group."
                             );
-                        PlatformFeatures.AccountingPermission(c.User, i.Data, i.Reason);
+                        PlatformFeatures.AccountingPermission(c.User, i.Data, i.Reason, financeReview: States.FinanceEdit(r.State));
                         Guard.Require(
                             r.Lines.Count(l => !l.Archived) < 50,
                             "limit",
@@ -324,7 +437,9 @@ public static class Api
                             "Maximum 50 expenses."
                         );
                         var l = new Line { ReportId = id, Position = r.Lines.Count + 1 };
-                        await svc.Apply(l, i.Data);
+                        await svc.Apply(l, i.Data, financeSupplierCorrection: Reports.CanFinanceEdit(r, c.User));
+                        if (i.FinanceFx != null)
+                            await FinancialCalculations.ApplyReceiptFx(db,svc,r,l,c.User,i.FinanceFx,i.Reason);
                         r.Lines.Add(l);
                         db.Lines.Add(l);
                         if (i.SourceGroupId != null)
@@ -367,9 +482,11 @@ public static class Api
                         var r = await svc.Version(id, i.Version, c.User);
                         svc.Edit(r, c.User, i.Reason);
                         var l = r.Lines.Single(l => l.Id == lineId && !l.Archived);
-                        PlatformFeatures.AccountingPermission(c.User, i.Data, i.Reason, l.Data().Accounting);
+                        PlatformFeatures.AccountingPermission(c.User, i.Data, i.Reason, l.Data().Accounting, States.FinanceEdit(r.State));
                         var before = l.Json;
-                        await svc.Apply(l, i.Data);
+                        await svc.Apply(l, i.Data, financeSupplierCorrection: Reports.CanFinanceEdit(r, c.User));
+                        if (i.FinanceFx != null)
+                            await FinancialCalculations.ApplyReceiptFx(db,svc,r,l,c.User,i.FinanceFx,i.Reason);
                         if (i.SourceGroupId != null)
                         {
                             Guard.Require(
@@ -517,7 +634,7 @@ public static class Api
                     async () =>
                     {
                         var r = await svc.Version(id, i.Version, c.User);
-                        await svc.Action(r, c.User, action, i.Reason);
+                        await svc.Action(r, c.User, action, i.Reason, i.ApprovalManagerId, i.ExternalPaymentReference, i.CheckedExternalPayment);
                         return View(r);
                     }
                 )
@@ -534,11 +651,13 @@ public static class Api
         // Read-only financial preview: reuse the exact submit/preflight arithmetic, including RON tolerance.
         api.MapPost(
             "/vat-validation",
-            async (ExpenseData d, Db db) =>
+            async (ExpenseData d, Db db, bool? entry) =>
             {
                 Guard.Require(d.Amount != 0, "amount", "Suma nu poate fi zero.", "Amount cannot be zero.");
                 Guard.Require(DateOnly.TryParse(d.Date, out var day), "date", "Data nu este validă.", "Invalid date.");
                 var masters = await db.Masters.ToListAsync();
+                if (d.CalculateVatBases)
+                    d = ReceiptVatEntry.Calculate(d, masters, (await FinancialCalculations.Policy(db, d.Currency, day)).Policy);
                 decimal estimated = Rules.Money(d.Amount);
                 if (d.Currency != "RON")
                 {
@@ -547,11 +666,14 @@ public static class Api
                 }
                 var line = new Line { Json = Serialization.Write(d), EstimatedRon = estimated };
                 var result = await FinancialCalculations.Preview(db, line);
+                if (entry == true)
+                    result.Issues.RemoveAll(i => i.Code == "vat_mapping");
                 return new
                 {
                     issues = result.Issues,
                     expected = d.Amount,
                     reconstructed = result.Vat?.ReconstructedGross,
+                    taxes = d.Taxes,
                     calculation = result,
                 };
             }
@@ -577,7 +699,8 @@ public static class Api
                     0,
                     q["currency"].ToString(),
                     [],
-                    bool.TryParse(q["hasCompanyCui"], out var has) ? has : null
+                    bool.TryParse(q["hasCompanyCui"], out var has) ? has : null,
+                    SupplierVatRegistered: bool.TryParse(q["supplierVatRegistered"], out var registered) ? registered : null
                 );
                 return Rules.FieldStates(d, await db.Masters.ToListAsync());
             }
@@ -603,25 +726,7 @@ public static class Api
                     )
                     .ToListAsync()
         );
-        api.MapGet(
-            "/notices",
-            async (Db db, HttpContext c) =>
-                await db
-                    .Notices.Where(n => n.UserId == Reports.Actor(c.User) && !n.Hidden)
-                    .OrderByDescending(n => n.At)
-                    .Take(100)
-                    .ToListAsync()
-        );
-        api.MapPost(
-            "/notices/{id:guid}/read",
-            async (Guid id, Db db, HttpContext c) =>
-            {
-                await db
-                    .Notices.Where(n => n.Id == id && n.UserId == Reports.Actor(c.User))
-                    .ExecuteUpdateAsync(s => s.SetProperty(n => n.Read, true));
-                return Results.NoContent();
-            }
-        );
+        NotificationInbox.Map(api);
         api.MapPost(
             "/reports/{id:guid}/lines/{lineId:guid}/evidence",
             async (Guid id, Guid lineId, HttpContext c, Db db, Reports svc, IStore store) =>
@@ -681,7 +786,10 @@ public record LineEdit(
     ExpenseData Data,
     string? Reason,
     Guid? SourceAttachmentId = null,
-    Guid? SourceGroupId = null
+    Guid? SourceGroupId = null,
+    bool RequireOriginal = false,
+    ReceiptFxAdjustment? FinanceFx = null
 );
 
-public record VersionRequest(long Version, string? Reason);
+public record VersionRequest(long Version, string? Reason, string? ApprovalManagerId = null,
+    string? ExternalPaymentReference = null, bool CheckedExternalPayment = false);

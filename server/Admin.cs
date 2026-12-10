@@ -6,7 +6,7 @@ namespace Decont;
 
 public static class Admin
 {
-    public static readonly string[] Roles = ["Employee", "Manager", "Finance", "Admin", "Auditor", "FinanceReopen"];
+    public static readonly string[] Roles = ["Employee", "Manager", "Finance", "Admin", "Auditor", "FinanceReopen", OcrAccess.TrainerRole];
     public static readonly string[] Kinds =
     [
         "costCenters",
@@ -26,13 +26,7 @@ public static class Admin
         "notificationRules",
     ];
 
-    static void Identity(IdentityResult result) =>
-        Guard.Require(
-            result.Succeeded,
-            "identity",
-            "Datele contului sau parola nu respectă politica: " + string.Join(", ", result.Errors.Select(e => e.Code)),
-            "Account or password policy failed: " + string.Join(", ", result.Errors.Select(e => e.Code))
-        );
+    static void Identity(IdentityResult result) => AccountValidation.RequireIdentity(result);
 
     private static async Task<string> EmployeeCostCenter(string? code, Db db)
     {
@@ -68,6 +62,7 @@ public static class Admin
     public static void Map(RouteGroupBuilder api)
     {
         var admin = api.MapGroup("/admin").RequireAuthorization(p => p.RequireRole("Admin"));
+        OcrRuntimeSettings.Map(admin);
         admin.MapGet(
             "/users",
             async (UserManager<User> um, Db db) =>
@@ -105,20 +100,22 @@ public static class Admin
                     i,
                     async () =>
                     {
-                        Guard.Require(i.Roles.All(Roles.Contains), "role", "Rol invalid.", "Invalid role.");
-                        Guard.Require(
-                            !string.IsNullOrWhiteSpace(i.Name) && !string.IsNullOrWhiteSpace(i.Email),
-                            "user",
-                            "Numele și emailul sunt obligatorii.",
-                            "Name and email are required."
-                        );
+                        Guard.Require(i.Roles.Length > 0 && i.Roles.All(Roles.Contains), "role", "Roluri: selectează cel puțin un rol valid.", "Roles: select at least one valid role.");
+                        Guard.Require(!string.IsNullOrWhiteSpace(i.Name), "user_name", "Nume complet: completează numele.", "Full name: enter the name.");
+                        Guard.Require(System.Net.Mail.MailAddress.TryCreate(i.Email, out _), "user_email", "E-mail: introdu o adresă validă.", "Email: enter a valid address.");
+                        Guard.Require(!string.IsNullOrWhiteSpace(i.Worker), "user_identifier", "Completează codul Worker.", "Enter the Worker code.");
+                        var code = i.Worker.Trim();
+                        Guard.Require(code.Length <= 100 && (string.IsNullOrWhiteSpace(i.Username)
+                            || string.Equals(code, i.Username.Trim(), StringComparison.Ordinal)), "user_identifier",
+                            "Codul Worker trebuie să fie singurul identificator al contului.",
+                            "The Worker code must be the account's only identifier.");
                         await Manager(i.ManagerId, um);
                         var u = new User
                         {
-                            UserName = i.Username,
+                            UserName = code,
                             Name = i.Name,
                             Email = i.Email,
-                            Worker = i.Worker,
+                            Worker = code,
                             CostCenter = await EmployeeCostCenter(i.CostCenter, db),
                             ManagerId = i.ManagerId,
                             Active = i.Active,
@@ -163,7 +160,9 @@ public static class Admin
                         var u =
                             await um.FindByIdAsync(id)
                             ?? throw new DomainException("user", "Cont inexistent.", "Account not found.", 404);
-                        Guard.Require(i.Roles.All(Roles.Contains), "role", "Rol invalid.", "Invalid role.");
+                        Guard.Require(i.Roles.Length > 0 && i.Roles.All(Roles.Contains), "role", "Roluri: selectează cel puțin un rol valid.", "Roles: select at least one valid role.");
+                        Guard.Require(!string.IsNullOrWhiteSpace(i.Name), "user_name", "Nume complet: completează numele.", "Full name: enter the name.");
+                        Guard.Require(System.Net.Mail.MailAddress.TryCreate(i.Email, out _), "user_email", "E-mail: introdu o adresă validă.", "Email: enter a valid address.");
                         Guard.Reason(i.Reason);
                         Guard.Require(
                             id != Reports.Actor(c.User) || i.Active && i.Roles.Contains("Admin"),
@@ -190,9 +189,14 @@ public static class Admin
                             u.Active,
                             roles = await um.GetRolesAsync(u),
                         };
+                        // Historic identifiers participate in sign-in and accounting.
+                        // Do not silently rewrite either when editing unrelated account data.
+                        Guard.Require((string.IsNullOrEmpty(i.Username) || string.Equals(i.Username, u.UserName, StringComparison.Ordinal))
+                            && string.Equals(i.Worker, u.Worker, StringComparison.Ordinal), "user_identifier",
+                            "Cod Worker: identificatorul existent nu se modifică prin editarea contului.",
+                            "Worker code: the existing identifier cannot be changed through account editing.");
                         u.Name = i.Name;
                         u.Email = i.Email;
-                        u.Worker = i.Worker;
                         if (i.CostCenter != null)
                             u.CostCenter = await EmployeeCostCenter(i.CostCenter, db);
                         u.ManagerId = i.ManagerId;
@@ -223,7 +227,7 @@ public static class Admin
                             svc.Log(c.User, report.Id, "Report", "ApprovalOwnerRouted",
                                 new { managerId = oldManager },
                                 new { report.ManagerId, route.RoutingMode }, i.Reason);
-                            await svc.Notify(report, report.ManagerId, "ReapprovalRequired");
+                            await FinanceApprovalPlan.Notify(db,svc,report,"ReapprovalRequired");
                         }
                         svc.Log(
                             c.User,
@@ -340,7 +344,7 @@ public static class Admin
                     }
                 )
         );
-        var config = api.MapGroup("/configuration").RequireAuthorization(p => p.RequireRole("Finance", "Admin"));
+        var config = api.MapGroup("/configuration").RequireAuthorization(p => p.RequireRole("Admin"));
         config.MapGet(
             "/masters",
             async (Db db) => await db.Masters.OrderBy(m => m.Kind).ThenBy(m => m.Code).ThenBy(m => m.From).ToListAsync()
@@ -369,11 +373,11 @@ public static class Admin
                                 404
                             );
                         Guard.Require(
-                            (m.Kind != "fx" && !(m.Kind == "policies" && VehicleDeductibility.IsCode(m.Code)))
-                                || c.User.IsInRole("Finance"),
+                            c.User.IsInRole("Admin") &&
+                                (!(m.Kind == "policies" && VehicleDeductibility.IsCode(m.Code)) || c.User.IsInRole("Finance")),
                             "forbidden",
-                            "Doar Finance poate modifica un curs valutar.",
-                            "Only Finance may change exchange rates.",
+                            "Administrarea este rezervată Admin. Pentru închiderea unei politici auto prin nomenclator sunt necesare și drepturi Finance.",
+                            "Administration requires Admin. Closing a vehicle policy through master data also requires Finance.",
                             403
                         );
                         Guard.Require(
@@ -401,7 +405,8 @@ public static class Admin
         api.MapGet(
                 "/audit",
                 async (Db db, HttpContext c) =>
-                    await PlatformFeatures.AuditQuery(db, c).OrderByDescending(a => a.At).Take(1000).ToListAsync()
+                    await AuditViews.Read(db, await PlatformFeatures.AuditQuery(db, c)
+                        .OrderByDescending(a => a.At).ThenByDescending(a => a.Id).Take(1000).ToListAsync())
             )
             .RequireAuthorization(p => p.RequireRole("Finance", "Admin", "Auditor"));
         admin.MapGet(
@@ -500,7 +505,7 @@ public static class Admin
 }
 
 public record UserInput(
-    string Username,
+    string? Username,
     string Name,
     string Email,
     string Worker,

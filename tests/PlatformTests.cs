@@ -33,7 +33,7 @@ public class PlatformTests
         );
         Assert.Equal(2, result.Candidates.Count);
         var first = result.Candidates[0];
-        Assert.Equal("18546294", first.Fields["cui"].Value);
+        Assert.Equal("RO18546294", first.Fields["cui"].Value);
         Assert.Equal("Supplier SRL", first.Fields["supplier"].Value);
         Assert.Equal("B001", first.Fields["invoice"].Value);
         Assert.Equal("332.00", first.Fields["amount"].Value);
@@ -133,8 +133,9 @@ public class PlatformTests
         Assert.Throws<DomainException>(() =>
             PlatformFeatures.AccountingPermission(Principal("Employee"), d, "Approved")
         );
-        Assert.Throws<DomainException>(() => PlatformFeatures.AccountingPermission(Principal("Finance"), d, null));
-        PlatformFeatures.AccountingPermission(Principal("Finance"), d, "Verified mapping");
+        Assert.Throws<DomainException>(() => PlatformFeatures.AccountingPermission(Principal("Finance"), d, null, financeReview: true));
+        Assert.Throws<DomainException>(() => PlatformFeatures.AccountingPermission(Principal("Finance"), d, "Not a review"));
+        PlatformFeatures.AccountingPermission(Principal("Finance"), d, "Verified mapping", financeReview: true);
     }
 
     [Fact]

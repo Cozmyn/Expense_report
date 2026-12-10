@@ -1,0 +1,51 @@
+/* UI v2 foundation: presentation only. Existing palette, typography,
+   control dimensions, document geometry and native semantics remain intact. */
+/* Existing native and shared button variants retain their colors, dimensions,
+   handlers and HTML types. No movement or disabled-state overrides. */
+:where(.lm-shell, .lm-auth, [data-ui-workflow]) button:is(.primary, .secondary, .icon, .text-button),
+button[data-slot="button"] {
+  transition: background-color var(--lm-ui-fast), border-color var(--lm-ui-fast),
+    color var(--lm-ui-fast), box-shadow var(--lm-ui-fast);
+}
+:where(.lm-shell, .lm-auth, [data-ui-workflow]) button:is(.primary, .secondary):not(:disabled):not([aria-disabled="true"]):active,
+button[data-slot="button"]:not(:disabled):not([aria-disabled="true"]):is([data-variant="default"], [data-variant="outline"], [data-variant="secondary"], [data-variant="destructive"]):active {
+  box-shadow: var(--lm-ui-pressed-shadow);
+}
+.lm-state-panel.empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--lm-ui-space-2);
+  padding: clamp(24px, 4vw, 40px) var(--lm-ui-space-4);
+  border: 1px solid var(--lm-border);
+  border-radius: var(--lm-panel-radius);
+  background: var(--lm-surface-subtle);
+  color: var(--lm-text);
+  text-align: center;
+  min-width: 0;
+}
+.lm-state-panel .lm-state-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--lm-panel-radius);
+  color: var(--lm-info);
+  background: var(--lm-info-surface);
+}
+.lm-state-panel[data-tone="neutral"] .lm-state-icon { color: var(--lm-brand-ink); background: var(--lm-accent-surface); }
+.lm-state-panel[data-tone="warning"] .lm-state-icon { color: var(--lm-warning); background: var(--lm-warning-surface); }
+.lm-state-panel[data-tone="success"] .lm-state-icon { color: var(--lm-success); background: var(--lm-success-surface); }
+.lm-state-panel[data-tone="danger"] .lm-state-icon { color: var(--lm-danger); background: var(--lm-danger-surface); }
+.lm-state-panel.empty h3 { margin: var(--lm-ui-space-1) 0 0; color: var(--lm-text); font-weight: 650; }
+.lm-state-panel.empty p { margin: 0; color: var(--lm-muted); max-width: 44ch; overflow-wrap: anywhere; }
+.lm-state-panel .lm-state-action { margin-top: var(--lm-ui-space-2); max-width: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  :root { --lm-ui-fast: 0ms; }
+  :where(.lm-shell, .lm-auth, [data-ui-workflow]) button:is(.primary, .secondary, .icon, .text-button),
+  button[data-slot="button"] { transition: none !important; }
+}
+@media (forced-colors: active) {
+  .lm-state-panel .lm-state-icon { border: 1px solid CanvasText; }
+}
