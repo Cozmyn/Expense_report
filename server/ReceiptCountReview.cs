@@ -62,6 +62,27 @@ public static class ReceiptCountReview
             && OcrReviews.Regions(groups[0]).All(r => r.Page == extraction.Pages[0].Number)
             && !Serialization.Read<List<string>>(groups[0].Warnings).Any(w => w.StartsWith("MULTIPLE_SECTIONS_SINGLE:"));
 
+    // A higher count is not evidence that previously ambiguous regions are
+    // separate receipts. Retain safe groups and already manual slots only;
+    // otherwise use the existing protected count-replacement path.
+    static bool CanAppendSlots(OcrResult extraction, List<DocumentGroup> active)
+    {
+        var geometric = active.Where(g => !WholeDocument(g)).ToList();
+        foreach (var group in geometric)
+        {
+            var regions = OcrReviews.Regions(group);
+            if (regions.Count == 0 || Serialization.Read<List<string>>(group.Warnings).Any(w =>
+                    w.StartsWith("MULTIPLE_SECTIONS_SINGLE:") || w.StartsWith("BOUNDARY_REVIEW:"))
+                || regions.Any(r => !extraction.Pages.Any(p => p.Number == r.Page && p.Error == null &&
+                    !p.BoundaryReview && p.FailureReason == null))) return false;
+        }
+        for (int i = 0; i < geometric.Count; i++)
+            for (int j = i + 1; j < geometric.Count; j++)
+                if (OcrReviews.Regions(geometric[i]).Any(a =>
+                    OcrReviews.Regions(geometric[j]).Any(b => OcrReviews.Overlap(a, b)))) return false;
+        return true;
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
         api.MapPost("/reports/{id:guid}/documents/{document:guid}/receipt-count",
@@ -94,7 +115,7 @@ public static class ReceiptCountReview
                     // active OCR groups, keep those suggestions and add only
                     // the missing whole-document manual slots. The OCR groups
                     // remain editable and their values are not copied elsewhere.
-                    var addMissingSlots = input.Count > active.Count;
+                    var addMissingSlots = input.Count > active.Count && CanAppendSlots(extraction, active);
                     var keep = addMissingSlots || ValidCount(previous, groups) == input.Count ||
                         (previous == null && Reliable(extraction, review!, active, input.Count));
                     if (!keep && previous == null && input.Count == 1 && CanRetainSingleSuggestion(extraction, review!, active))

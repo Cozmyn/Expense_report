@@ -332,8 +332,7 @@
       "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
-      "ui/tests/counted-receipt-prefill.test.mjs",
-      "ui/e2e/ui-refresh-git.mjs"
+      "ui/tests/counted-receipt-prefill.test.mjs"
     ],
     "approvedVisualChanges": {},
     "activation": "Draft at explicit user request. Step 4 independent exact gate; previous visual manifests unchanged. Acceptance blocked until dependency CI and five full regression flows.",
@@ -421,8 +420,7 @@
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
       "ui/tests/counted-receipt-prefill.test.mjs",
-      "ui/e2e/platform.spec.ts",
-      "ui/e2e/ui-refresh-git.mjs"
+      "ui/e2e/platform.spec.ts"
     ],
     "approvedVisualChanges": {},
     "maxBundleGrowthPercent": 10,
@@ -484,7 +482,6 @@
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
       "ui/e2e/platform.spec.ts",
-      "ui/e2e/ui-refresh-git.mjs",
       "ui/src/workspace.css",
       "ui/tests/counted-receipt-prefill.test.mjs"
     ]
@@ -520,14 +517,14 @@
       "tests/OcrCrossChecksTests.cs": "9d69fc25076fb04c762ca7cc4be25b079915a4d3",
       "tests/OcrRuntimeSettingsTests.cs": "c6eca4e79e9d941dbfa4655d96960602ab34a6d5",
       "tests/OcrTimingTests.cs": "7550eee5dae2afc8959c2c019c2ec539ac438c60",
-      "tests/OcrReviewTests.cs": "4202f3c852aa9c4dded657885b36d65ba6dc88fb",
+      "tests/OcrReviewTests.cs": "9bb6093c073b25e7bcac54ff8fa7007a5807f43e",
       "tests/ReceiptNumberLabelTests.cs": "df342ae6d6f8adcb9191d81a6e550404e99570c2",
       "tests/SupplierPaymentColumnTests.cs": "d8320624436255aaf69f73242f167f3263d0c535",
       "tests/Decont.Tests.csproj": "6ff0bb3a7b6c03cee457f281b1e485ebd8ab7ffa",
       "server/Decont.Api.csproj": "18ec8a19ec42c0edb1166556c1f3244484317a40",
       "server/OcrAccess.cs": "8bb03fbae9cb3055a0c94db39702888db929adbe",
       "server/OcrReviews.cs": "539a59960e3961ae3bd023b3c90ec4c115c4bd4a",
-      "server/ReceiptCountReview.cs": "de38fca9f5082303bf3c6ee99704f8cd4c560200",
+      "server/ReceiptCountReview.cs": "8048f5e7371991781b8da5a50a35dc965e1d86c2",
       "ui/e2e/live-status.spec.ts": "5e3a912aac35b0bbf45ed411ff044d93250d98b8",
       "ui/src/BackgroundJobs.tsx": "087b4642b120ffb4f7caf6467e9520b31dd2eb9d"
     }
