@@ -332,7 +332,7 @@ internal static class InvoiceLearningScope
 
     internal static Mode ReadMode()
     {
-        var value = Environment.GetEnvironmentVariable("Ocr__InvoiceOnlySupplierLearning");
+        var value = OcrRuntimeSettings.Current ?? Environment.GetEnvironmentVariable("Ocr__InvoiceOnlySupplierLearning");
         if (value == "shadow") return Mode.Shadow;
         if (value == "on") return Mode.On;
         if (value is not (null or "" or "off") && Interlocked.Exchange(ref invalidReported, 1) == 0)

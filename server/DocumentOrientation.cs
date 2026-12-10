@@ -94,7 +94,7 @@ public static class DocumentOrientation
 
     static RetryMode Mode(IConfiguration config)
     {
-        return config["Ocr:OrientationRetryV2"] switch
+        return (OcrRuntimeSettings.Current ?? config["Ocr:OrientationRetryV2"]) switch
         {
             null or "" or "off" => RetryMode.Off,
             "shadow" => RetryMode.Shadow,

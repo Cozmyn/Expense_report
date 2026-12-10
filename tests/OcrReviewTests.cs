@@ -162,7 +162,7 @@ public class OcrReviewTests
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
-    public async Task CountCorrectionCreatesExactlyTheConfirmedManualSlotsWithoutDrawing(int count)
+    public async Task CountCorrectionPreservesDetectedSuggestionsAndAddsMissingSlots(int count)
     {
         await using var f = new Factory();
         await f.Seed();
@@ -186,13 +186,45 @@ public class OcrReviewTests
         Assert.Equal(count, slots.Length);
         foreach (var slot in slots)
         {
-            Assert.True(slot.GetProperty("manualCountSlot").GetBoolean());
-            Assert.Empty(slot.GetProperty("fields").EnumerateObject());
-            Assert.Empty(slot.GetProperty("taxes").EnumerateArray());
-            Assert.Equal(2, slot.GetProperty("pages").GetArrayLength());
+            if (count == 3 && !slot.GetProperty("manualCountSlot").GetBoolean())
+            {
+                Assert.True(slot.GetProperty("fields").TryGetProperty("amount", out _));
+                Assert.Equal(1, slot.GetProperty("pages").GetArrayLength());
+            }
+            else
+            {
+                Assert.True(slot.GetProperty("manualCountSlot").GetBoolean());
+                Assert.Empty(slot.GetProperty("fields").EnumerateObject());
+                Assert.Empty(slot.GetProperty("taxes").EnumerateArray());
+                Assert.Equal(2, slot.GetProperty("pages").GetArrayLength());
+            }
         }
+        if (count == 3)
+        {
+            Assert.Equal(2, slots.Count(s => !s.GetProperty("manualCountSlot").GetBoolean()));
+            Assert.All(slots.Take(2), g => Assert.False(g.GetProperty("manualCountSlot").GetBoolean()));
+            Assert.True(slots[^1].GetProperty("manualCountSlot").GetBoolean());
+            Assert.Equal(initial.Select(g => g.GetProperty("id").GetGuid()).Order(),
+                slots.Where(g => !g.GetProperty("manualCountSlot").GetBoolean())
+                    .Select(g => g.GetProperty("id").GetGuid()).Order());
+            foreach (var original in initial)
+            {
+                var preserved = slots.Single(g => g.GetProperty("id").GetGuid() == original.GetProperty("id").GetGuid());
+                Assert.Equal(original.GetProperty("fields").GetRawText(), preserved.GetProperty("fields").GetRawText());
+                Assert.Equal(original.GetProperty("taxes").GetRawText(), preserved.GetProperty("taxes").GetRawText());
+            }
+        }
+        // Reconfirming the same count must keep the existing groups, not create slots again.
+        Key(alice);
+        var repeated = await alice.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/receipt-count",
+            new ReceiptCountCommand(review.GetProperty("version").GetInt64(), count));
+        Assert.True(repeated.IsSuccessStatusCode, await repeated.Content.ReadAsStringAsync());
+        review = (await View(alice, r, d)).GetProperty("review");
+        Assert.Equal(slots.Select(g => g.GetProperty("id").GetGuid()).Order(),
+            review.GetProperty("candidates").EnumerateArray().Select(g => g.GetProperty("id").GetGuid()).Order());
         // Correcting the count must not hide OCR text or contaminate other slots.
-        var textPath = $"/api/reports/{r}/documents/{d}/groups/{slots[0].GetProperty("id").GetGuid()}";
+        var manualSlot = Assert.Single(slots.Where(g => g.GetProperty("manualCountSlot").GetBoolean()));
+        var textPath = $"/api/reports/{r}/documents/{d}/groups/{manualSlot.GetProperty("id").GetGuid()}";
         var textSource = await alice.GetFromJsonAsync<JsonElement>(textPath + "/text-lines");
         var totalRow = textSource.GetProperty("lines").EnumerateArray()
             .First(l => l.GetProperty("text").GetString()!.Contains("TOTAL"));
@@ -204,12 +236,15 @@ public class OcrReviewTests
                 attempt.ValueKind == JsonValueKind.Null ? null : attempt.GetGuid(), null));
         Assert.True(selection.IsSuccessStatusCode, await selection.Content.ReadAsStringAsync());
         review = (await View(alice, r, d)).GetProperty("review");
-        var mapped = review.GetProperty("candidates")[0].GetProperty("fields").GetProperty("amount");
+        var editedManual = review.GetProperty("candidates").EnumerateArray()
+            .Single(g => g.GetProperty("id").GetGuid() == manualSlot.GetProperty("id").GetGuid());
+        var mapped = editedManual.GetProperty("fields").GetProperty("amount");
         Assert.Equal("10.00", mapped.GetProperty("value").GetString());
         Assert.Equal("HumanTextSelected", mapped.GetProperty("source").GetString());
         Assert.False(mapped.TryGetProperty("textAnchor", out var anchor) && anchor.ValueKind != JsonValueKind.Null);
-        foreach (var other in review.GetProperty("candidates").EnumerateArray().Skip(1))
-            Assert.Empty(other.GetProperty("fields").EnumerateObject());
+        foreach (var other in review.GetProperty("candidates").EnumerateArray()
+                     .Where(g => g.GetProperty("id").GetGuid() != manualSlot.GetProperty("id").GetGuid()))
+            Assert.Equal("10.00", other.GetProperty("fields").GetProperty("amount").GetProperty("value").GetString());
         var denied = await Login(f, "bob");
         Assert.Equal(HttpStatusCode.NotFound, (await denied.GetAsync(textPath + "/text-lines")).StatusCode);
         Key(denied);
@@ -232,6 +267,37 @@ public class OcrReviewTests
         Assert.Equal(count, Serialization.Read<List<Guid>>(report.Attachments.Single().CoveredLines).Count);
         Assert.Empty(await OcrReviews.Problems(db, report));
         Assert.Equal(0, await db.Audits.CountAsync(a => a.ReportId == r && a.Action == OcrAccess.TrainingAction));
+    }
+
+    [Fact]
+    public async Task IncreasingCountDoesNotRetainOverlappingUnverifiedGroups()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var (r, d) = await Fixture(f, 2, receiptMode: ReceiptCountReview.Mode);
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            var groups = await db.DocumentGroups.Where(g => g.BundleId == d).ToListAsync();
+            Assert.Equal(2, groups.Count);
+            groups[1].Regions = groups[0].Regions;
+            await db.SaveChangesAsync();
+        }
+        var alice = await Login(f, "alice");
+        var review = (await View(alice, r, d)).GetProperty("review");
+        Key(alice);
+        var accepted = await alice.PostAsJsonAsync($"/api/reports/{r}/documents/{d}/receipt-count",
+            new ReceiptCountCommand(review.GetProperty("version").GetInt64(), 3));
+        Assert.True(accepted.IsSuccessStatusCode, await accepted.Content.ReadAsStringAsync());
+        review = (await View(alice, r, d)).GetProperty("review");
+        var slots = review.GetProperty("candidates").EnumerateArray().ToArray();
+        Assert.Equal(3, slots.Length);
+        Assert.All(slots, slot =>
+        {
+            Assert.True(slot.GetProperty("manualCountSlot").GetBoolean());
+            Assert.Empty(slot.GetProperty("fields").EnumerateObject());
+            Assert.Empty(slot.GetProperty("taxes").EnumerateArray());
+        });
     }
 
     [Fact]
@@ -383,8 +449,13 @@ public class OcrReviewTests
         Assert.Equal(count, slots.Length);
         foreach (var slot in slots)
         {
-            Assert.True(slot.GetProperty("manualCountSlot").GetBoolean());
-            Assert.Empty(slot.GetProperty("fields").EnumerateObject());
+            if (count == 3 && !slot.GetProperty("manualCountSlot").GetBoolean())
+                Assert.True(slot.GetProperty("fields").TryGetProperty("amount", out _));
+            else
+            {
+                Assert.True(slot.GetProperty("manualCountSlot").GetBoolean());
+                Assert.Empty(slot.GetProperty("fields").EnumerateObject());
+            }
             var group = slot.GetProperty("id").GetGuid();
             Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(
                 $"/api/reports/{r}/documents/{d}/groups/{group}/text-lines")).StatusCode);

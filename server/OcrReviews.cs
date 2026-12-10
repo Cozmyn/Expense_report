@@ -408,7 +408,8 @@ public static class OcrReviews
             dispositions = Serialization.Read<List<PageDisposition>>(review.Dispositions),
             candidates = groups
                 .Where(Active)
-                .OrderBy(g => Regions(g).Min(r => r.Page))
+                .OrderBy(g => ReceiptCountReview.WholeDocument(g) ? 1 : 0)
+                .ThenBy(g => Regions(g).Min(r => r.Page))
                 .ThenBy(g => Regions(g).First().Y)
                 .ThenBy(g => Regions(g).First().X)
                 .ThenBy(g => ReceiptCountReview.WholeDocument(g) ? g.SourceKey : "")

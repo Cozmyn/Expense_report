@@ -14,7 +14,7 @@ MARKER = "SYNTHETIC_TEST_MARKER"
 
 
 class TimingTests(unittest.TestCase):
-    def invoke(self, mode, *, single=True, fail=False, health=False):
+    def invoke(self, mode, *, single=True, fail=False, health=False, request_mode=None):
         data = io.BytesIO()
         Image.new("RGB", (300, 100), "white").save(data, format="PNG")
         source = data.getvalue()
@@ -25,6 +25,8 @@ class TimingTests(unittest.TestCase):
             "Content-Type": "application/octet-stream",
             "X-OCR-Single-Region": "1" if single else "0",
         }
+        if request_mode is not None:
+            handler.headers["X-OCR-Timing-Mode"] = request_mode
         handler.rfile = io.BytesIO(source)
         responses = []
         handler.respond = lambda status, body: responses.append((status, body))
@@ -87,6 +89,19 @@ class TimingTests(unittest.TestCase):
                   if e["event"] == "ocr_timing_v2")
         self.assertEqual(v2["outcome"], "failed")
         self.assertEqual(v2["predictionCalls"], 1)
+
+    def test_operation_mode_overrides_process_setting_without_changing_results(self):
+        baseline, _ = self.invoke("off")
+        for mode in ("on", "shadow", "off", MARKER):
+            result, log = self.invoke("on" if mode == "off" else "off", request_mode=mode)
+            self.assertEqual(result, baseline)
+            self.assertNotIn(MARKER, log)
+            if mode in ("on", "shadow"):
+                self.assertIn('"ocr_timing_v2"', log)
+            elif mode == "off":
+                self.assertEqual(log, "")
+            else:
+                self.assertEqual(json.loads(log)["code"], "INVALID_TIMING_MODE")
 
     def test_health_parity(self):
         baseline, log = self.invoke("off", health=True)
