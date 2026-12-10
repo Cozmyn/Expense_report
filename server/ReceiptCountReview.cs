@@ -62,6 +62,27 @@ public static class ReceiptCountReview
             && OcrReviews.Regions(groups[0]).All(r => r.Page == extraction.Pages[0].Number)
             && !Serialization.Read<List<string>>(groups[0].Warnings).Any(w => w.StartsWith("MULTIPLE_SECTIONS_SINGLE:"));
 
+    // A higher count is not evidence that previously ambiguous regions are
+    // separate receipts. Retain safe groups and already manual slots only;
+    // otherwise use the existing protected count-replacement path.
+    static bool CanAppendSlots(OcrResult extraction, List<DocumentGroup> active)
+    {
+        var geometric = active.Where(g => !WholeDocument(g)).ToList();
+        foreach (var group in geometric)
+        {
+            var regions = OcrReviews.Regions(group);
+            if (regions.Count == 0 || Serialization.Read<List<string>>(group.Warnings).Any(w =>
+                    w.StartsWith("MULTIPLE_SECTIONS_SINGLE:") || w.StartsWith("BOUNDARY_REVIEW:"))
+                || regions.Any(r => !extraction.Pages.Any(p => p.Number == r.Page && p.Error == null &&
+                    !p.BoundaryReview && p.FailureReason == null))) return false;
+        }
+        for (int i = 0; i < geometric.Count; i++)
+            for (int j = i + 1; j < geometric.Count; j++)
+                if (OcrReviews.Regions(geometric[i]).Any(a =>
+                    OcrReviews.Regions(geometric[j]).Any(b => OcrReviews.Overlap(a, b)))) return false;
+        return true;
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
         api.MapPost("/reports/{id:guid}/documents/{document:guid}/receipt-count",
@@ -90,7 +111,12 @@ public static class ReceiptCountReview
                         .OrderByDescending(a => a.Created).ThenByDescending(a => a.Id).FirstOrDefaultAsync();
                     var extraction = Serialization.Read<OcrResult>(attempt?.Json ?? review!.OriginalExtraction);
                     var before = active.Select(g => new { g.Id, g.State }).ToList();
-                    var keep = ValidCount(previous, groups) == input.Count ||
+                    // When the user confirms a larger count than the currently
+                    // active OCR groups, keep those suggestions and add only
+                    // the missing whole-document manual slots. The OCR groups
+                    // remain editable and their values are not copied elsewhere.
+                    var addMissingSlots = input.Count > active.Count && CanAppendSlots(extraction, active);
+                    var keep = addMissingSlots || ValidCount(previous, groups) == input.Count ||
                         (previous == null && Reliable(extraction, review!, active, input.Count));
                     if (!keep && previous == null && input.Count == 1 && CanRetainSingleSuggestion(extraction, review!, active))
                     {
@@ -137,6 +163,30 @@ public static class ReceiptCountReview
                                 db.DocumentGroups.Add(slot);
                                 active.Add(slot);
                             }
+                        }
+                    }
+                    else if (addMissingSlots)
+                    {
+                        var parents = active.Select(g => g.Id).ToList();
+                        // Whole-document references are evidence scope, never
+                        // estimated receipt boundaries. New slots carry no OCR
+                        // fields or taxes, so the recognized groups stay intact.
+                        var regions = Serialization.Write(Enumerable.Range(1, review!.PageCount)
+                            .Select(page => new SourceRegion(page)).ToList());
+                        var batch = Guid.NewGuid().ToString("N");
+                        for (int n = active.Count + 1; n <= input.Count; n++)
+                        {
+                            var slot = new DocumentGroup
+                            {
+                                BundleId = document,
+                                SourceKey = SlotPrefix + batch + ":" + n.ToString("D2"),
+                                Regions = regions,
+                                Parents = Serialization.Write(parents),
+                                Warnings = Serialization.Write(new[] {
+                                    "Completează manual din documentul original. / Enter manually from the original document." }),
+                            };
+                            db.DocumentGroups.Add(slot);
+                            active.Add(slot);
                         }
                     }
                     var evidence = new Evidence(input.Count, active.Select(g => g.Id).ToArray());
