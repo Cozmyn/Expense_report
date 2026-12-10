@@ -146,6 +146,7 @@ public static class ScopedReceiptRecognition
         Guard.Require(regions.Count is > 0 and <= 6, "ocr_crop_count",
             "Recitește cel mult șase zone odată sau completează manual.",
             "Re-read at most six regions at once or enter details manually.");
+        using var ocrMode = OcrRuntimeSettings.Enter(await OcrRuntimeSettings.ForOperation(db, context.RequestAborted));
         var crops = new List<OcrPage>();
         foreach (var region in regions)
             crops.Add(await OcrRegionRecognition.RecognizePage(original, store, config, region, context.RequestAborted));

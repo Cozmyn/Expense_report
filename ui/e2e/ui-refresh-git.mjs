@@ -9,6 +9,58 @@ export const policy = JSON.parse(readFileSync(join(ui,'e2e','ui-refresh-policy.j
 const git = (args, options={}) => execFileSync('git',args,{cwd:root,timeout:120_000,maxBuffer:16*1024*1024,...options});
 const validSha = value => typeof value==='string' && /^[a-f0-9]{40}$/.test(value);
 
+// Owner-authorized OCR integration scope: exact paths and immutable blobs only.
+// These are draft versions allowed to enter CI, not production acceptance.
+const ocrPaths = new Set([
+  "ui/e2e/live-status.spec.ts",
+  "server/Admin.cs",
+  "server/Storage.cs",
+  "server/OcrRegionRecognition.cs",
+  "server/FinanceReceiptOcr.cs",
+  "ui/src/BackgroundJobs.tsx",
+  "server/OcrRuntimeSettings.cs",
+  "tests/OcrRuntimeSettingsTests.cs",
+  "docs/ocr-runtime-mode.md",
+  "tests/ReceiptNumberLabelTests.cs",
+  "tests/ExemptReceiptTotalTests.cs",
+  "tests/SupplierPaymentColumnTests.cs",
+  "docs/ocr-cross-checks.md",
+  "tests/OcrCrossChecksTests.cs",
+  "docs/ocr-invoice-only-supplier-learning.md",
+  "tests/InvoiceOnlySupplierLearningTests.cs",
+  "server/OcrTextLearning.cs",
+  "docs/ocr-document-type-classifier.md",
+  "tests/DocumentTypeClassifierTests.cs",
+  "docs/ocr-cui-coverage.md",
+  "docs/ocr-orientation-retry-v2.md",
+  "docs/ocr-timing-v2.md",
+  "ocr/paddle_service.py",
+  "ocr/test_ocr_timing.py",
+  "server/DocumentExtraction.cs",
+  "server/DocumentOrientation.cs",
+  "server/PaddleOcrClient.cs",
+  "server/SupplierOcrLearning.cs",
+  "tests/CuiCoverageTests.cs",
+  "tests/DocumentOrientationV2Tests.cs",
+  "tests/OcrTimingTests.cs"
+]);
+const ocrBaseline = '6be517e031e9ba11ebe13c2f930db7513cce444d';
+
+export function validateOcrScope(scope) {
+  if(scope===undefined)return new Map();
+  if(!scope||typeof scope!=='object'||Array.isArray(scope)||
+    scope.schemaVersion!==1||scope.baselineCommit!==ocrBaseline||
+    !scope.blobs||typeof scope.blobs!=='object'||Array.isArray(scope.blobs)||
+    Object.keys(scope).some(key=>!['schemaVersion','baselineCommit','blobs'].includes(key)))
+    throw Error('Exact versioned OCR integration scope required');
+  const entries=Object.entries(scope.blobs);
+  if(entries.some(([path,sha])=>!ocrPaths.has(path)||!validSha(sha)))
+    throw Error('Unapproved OCR path or invalid immutable blob');
+  return new Map(entries);
+}
+
+const ocrBlobs=validateOcrScope(policy.ocrScope);
+
 function validatePolicy() {
   if(!Number.isInteger(policy.stage)||policy.stage<1||policy.stage>5||!validSha(policy.referenceCommit))
     throw Error('A stage and an immutable full reference commit are required');
@@ -17,7 +69,7 @@ function validatePolicy() {
     throw Error('The stage allowlist must contain exact unique UI paths');
   if(!policy.approvedVisualChanges||typeof policy.approvedVisualChanges!=='object'||Array.isArray(policy.approvedVisualChanges))
     throw Error('Explicit visual change policy required');
-  if(policy.stage===1&&Object.keys(policy.approvedVisualChanges).length)
+  if(policy.stage===1&&(Object.keys(policy.approvedVisualChanges).length||ocrBlobs.size))
     throw Error('Stage 1 is a pure refactor: zero changed pixels, no exceptions');
   for(const [key,value] of Object.entries(policy.approvedVisualChanges)){
     if(!value||typeof value.reason!=='string'||!value.reason.trim()||
@@ -62,13 +114,39 @@ const invariantFiles=new Set([
   'ui/src/receiptDraftTaxes.mjs','ui/src/receiptProvenance.mjs','ui/src/receiptCurrencies.mjs',
   'ui/src/numericText.mjs',
 ]);
+// Check the committed file mode and blob, and reject dirty index/worktree
+// content. Deletions, unexpected file modes and different revisions fail closed.
+// Inject the command runner only for hermetic unit tests. The default always uses real Git.
+export function matchesOcrBlob(path,sha,runGit=git) {
+  if(!ocrPaths.has(path)||!validSha(sha))return false;
+  try {
+    const entry=runGit(['ls-tree','HEAD','--',path],{encoding:'utf8'}).trimEnd();
+    if(entry!==`100644 blob ${sha}\t${path}`)return false;
+    runGit(['diff','--quiet','--no-ext-diff','HEAD','--',path],{stdio:'ignore'});
+    return true;
+  } catch { return false; }
+}
+
+export function unexpectedScopePaths(changed,allowed,blobs=ocrBlobs,verify=matchesOcrBlob) {
+  // Verify every configured pin on the real checkout, not just paths present
+  // in this particular historical diff. Docker's UI-only unit test layer has
+  // no .git or OCR files; the browser scope gates enforce real Git identity.
+  const rejectedPins=new Set([...blobs].filter(([path,sha])=>
+    !ocrPaths.has(path)||!validSha(sha)||!verify(path,sha)).map(([path])=>path));
+  return [...new Set([...changed.filter(path=>{
+    if(invariantFiles.has(path))return true;
+    if(path.startsWith('ui/'))return !allowed.has(path);
+    return !ocrPaths.has(path)||!blobs.has(path)||rejectedPins.has(path);
+  }),...rejectedPins])];
+}
+
 export function stageScope() {
   const sha=ensureReference();
   const changed=git(['diff','--no-ext-diff','--no-renames','--name-only','-z',sha,'--'],{encoding:'utf8'})
     .split('\0').filter(Boolean).sort();
   const allowed=new Set(policy.allowedChanges);
   return {stage:policy.stage,referenceCommit:sha,changed,
-    unexpected:changed.filter(path=>!path.startsWith('ui/')||invariantFiles.has(path)||!allowed.has(path))};
+    unexpected:unexpectedScopePaths(changed,allowed)};
 }
 
 // Additional, independent scope check for the stacked hub candidate. It
@@ -81,5 +159,5 @@ export function candidateScope(referenceCommit,allowedChanges) {
   const changed=git(['diff','--no-ext-diff','--no-renames','--name-only','-z',sha,'--'],{encoding:'utf8'})
     .split('\0').filter(Boolean).sort();
   const allowed=new Set(allowedChanges);
-  return {referenceCommit:sha,changed,unexpected:changed.filter(path=>!path.startsWith('ui/')||invariantFiles.has(path)||!allowed.has(path))};
+  return {referenceCommit:sha,changed,unexpected:unexpectedScopePaths(changed,allowed)};
 }

@@ -44,6 +44,7 @@ public static class FinanceReceiptOcr
                 var policy = policies.FirstOrDefault(m => Rules.Effective(m, DateOnly.FromDateTime(DateTime.UtcNow)));
                 // Use the multiple-receipt detector, even for one linked expense,
                 // to avoid silently joining separate receipts into a single group.
+                using var ocrMode = OcrRuntimeSettings.Enter(await OcrRuntimeSettings.ForOperation(db, c.RequestAborted));
                 var result = await extractor.ExtractIntake(bytes, source.Name, source.Mime,
                     policy == null ? null : Rules.Text(policy, "cui"), "Multiple", _ => Task.CompletedTask, c.RequestAborted);
                 Guard.Require(result.Pages.Count > 0 && result.Candidates.Count == 1

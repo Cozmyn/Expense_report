@@ -300,6 +300,21 @@ public static class OcrTextLearning
     public static OcrResult Suggest(OcrResult result, IReadOnlyList<Example> examples,
         IReadOnlySet<string>? managedVendors = null, IReadOnlySet<string>? companyIds = null)
     {
+        var mode = InvoiceLearningScope.ReadMode();
+        if (mode == InvoiceLearningScope.Mode.Off)
+            return SuggestCore(result, examples, managedVendors, companyIds, false);
+        // Unproven raw per-CUI examples cannot enter the strict path. Keep the
+        // existing common-receipt branch independent of the invoice gate.
+        var filtered = SuggestCore(result, examples.Where(e => e.SharedReceipt).ToList(), managedVendors, companyIds, true);
+        if (mode == InvoiceLearningScope.Mode.On) return filtered;
+        var legacy = SuggestCore(result, examples, managedVendors, companyIds, false);
+        InvoiceLearningScope.Observe(result, legacy, filtered, "text");
+        return legacy;
+    }
+
+    static OcrResult SuggestCore(OcrResult result, IReadOnlyList<Example> examples,
+        IReadOnlySet<string>? managedVendors, IReadOnlySet<string>? companyIds, bool invoiceOnly)
+    {
         examples = examples.Where(e => OcrTextSelection.Learnable(e.Field) || e.Field is "hasCompanyCui" or "description")
             .Select(e => e with { Cui = e.SharedReceipt ? "" : Rules.Cui(e.Cui) })
             .Where(e => e.SharedReceipt ? SharedField(e.Field) : e.Cui.Length > 0)
@@ -319,7 +334,8 @@ public static class OcrTextLearning
             if (managedVendors != null && (managedVendors.Contains(detected) || possible.Any(managedVendors.Contains)))
                 return candidate;
             var receipt = IsFiscalReceipt(lines.Select(l => l.Text));
-            var vendor = examples.Where(e => !e.SharedReceipt && possible.Contains(e.Cui)
+            var supplierEligible = !invoiceOnly || InvoiceLearningScope.Eligible(result, candidate);
+            var vendor = examples.Where(e => supplierEligible && !e.SharedReceipt && possible.Contains(e.Cui)
                 && (e.Cui == detected || (detected.Length == 0 && e.Field == "cui"
                     && Rules.Cui(Extract(e, lines, out _)) == e.Cui))).Select(e => e.Cui).Distinct().ToList();
             var applicable = examples.Where(e => e.SharedReceipt
@@ -378,9 +394,32 @@ public static class OcrTextLearning
 
     public static async Task<OcrResult> Suggest(Db db, OcrResult result)
     {
+        var mode = InvoiceLearningScope.ReadMode();
+        if (mode == InvoiceLearningScope.Mode.Off) return await SuggestDatabase(db, result, false);
+        var legacy = mode == InvoiceLearningScope.Mode.Shadow ? await SuggestDatabase(db, result, false) : result;
+        OcrResult filtered;
+        try { filtered = await SuggestDatabase(db, result, true); }
+        catch (Exception)
+        {
+            InvoiceLearningScope.ReadFailure("text");
+            if (mode == InvoiceLearningScope.Mode.Shadow) return legacy;
+            // Do not enable per-CUI suggestions on evidence failure. Retry only
+            // the existing common receipt read path; no OCR or database writes.
+            return await SuggestDatabase(db, result, true, sharedOnly: true);
+        }
+        if (mode == InvoiceLearningScope.Mode.On) return filtered;
+        InvoiceLearningScope.Observe(result, legacy, filtered, "text");
+        return legacy;
+    }
+
+    static async Task<OcrResult> SuggestDatabase(Db db, OcrResult result, bool invoiceOnly, bool sharedOnly = false)
+    {
         var candidateLines = result.Candidates.Select(c => CandidateLines(result, c)).ToList();
         var hasReceipt = candidateLines.Any(lines => IsFiscalReceipt(lines.Select(l => l.Text)));
-        var possible = SupplierIds(candidateLines.SelectMany(c => c)).ToHashSet(StringComparer.Ordinal);
+        var possible = invoiceOnly
+            ? result.Candidates.Where(c => !sharedOnly && InvoiceLearningScope.Eligible(result, c))
+                .Select(c => Rules.Cui(c.Fields.GetValueOrDefault("cui")?.Value)).ToHashSet(StringComparer.Ordinal)
+            : SupplierIds(candidateLines.SelectMany(c => c)).ToHashSet(StringComparer.Ordinal);
         var managed = SupplierOcrTemplates.Latest(await SupplierOcrTemplates.Versions(db))
             .Select(v => v.Cui).ToHashSet(StringComparer.Ordinal);
         possible.ExceptWith(managed);
@@ -398,6 +437,9 @@ public static class OcrTextLearning
         var verified = OcrAccess.TrainingGroups(db)
             .OrderByDescending(g => g.VerifiedAt)
             .Select(g => new { g.BundleId, g.Regions, g.Fields, g.CorrectedExpense,
+                Original = invoiceOnly && !sharedOnly
+                    ? db.DocumentReviews.Where(r => r.Id == g.BundleId).Select(r => r.OriginalExtraction).FirstOrDefault()
+                    : null,
                 Hash=db.ReportAttachments.Where(a=>a.Id==g.BundleId).Select(a=>a.Hash).FirstOrDefault() }).AsAsyncEnumerable();
         await foreach (var row in verified)
         {
@@ -421,7 +463,8 @@ public static class OcrTextLearning
                     historical.Add((row.BundleId, evidenceBundle, row.Regions, expense, row.Fields));
                     sharedCount++;
                 }
-                if (counts.TryGetValue(cui, out var count) && count < 300)
+                if (counts.TryGetValue(cui, out var count) && count < 300
+                    && (!invoiceOnly || InvoiceLearningScope.HistoricalEligible(row.Original, row.Regions, expense)))
                 {
                     counts[cui]++;
                     if (!sharedSample && count < 12 && historical.Count < 180)
@@ -447,12 +490,17 @@ public static class OcrTextLearning
             {
                 var extraction = Serialization.Read<OcrResult>(original);
                 foreach (var receipt in sample)
-                    examples.AddRange(ConfirmedExamples(extraction,
-                        Serialization.Read<List<SourceRegion>>(receipt.Regions), receipt.Expense, masters,
-                        Serialization.Read<Dictionary<string, OcrField>>(receipt.Fields), receipt.EvidenceBundle));
+                {
+                    var regions = Serialization.Read<List<SourceRegion>>(receipt.Regions);
+                    var confirmed = ConfirmedExamples(extraction, regions, receipt.Expense, masters,
+                        Serialization.Read<Dictionary<string, OcrField>>(receipt.Fields), receipt.EvidenceBundle);
+                    bool proven = !invoiceOnly || (!sharedOnly && possible.Contains(Rules.Cui(receipt.Expense.Cui))
+                        && InvoiceLearningScope.HistoricalEligible(extraction, regions, receipt.Expense));
+                    examples.AddRange(confirmed.Where(e => e.SharedReceipt || proven));
+                }
             }
             catch (Exception) { /* Unreadable legacy evidence cannot teach. */ }
         }
-        return Suggest(result, examples, managed, companyIds);
+        return SuggestCore(result, examples, managed, companyIds, invoiceOnly);
     }
 }
