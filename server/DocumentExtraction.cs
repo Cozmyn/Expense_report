@@ -1057,6 +1057,28 @@ public static class ReceiptParser
                         );
                     }
                 }
+                // Explicit exempt category: this is a printed OCR proposal, not
+                // a fiscal decision. Do not invent a rate or overwrite another
+                // zero-rate proposal. Off/Shadow retain their prior output.
+                if (extraMode == "on" && fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                    && page.Error == null && page.FailureReason == null && !page.BoundaryReview
+                    && segments.Count == 1 && !taxes.Any(tax => tax.Rate == 0)
+                    && Number(fields.GetValueOrDefault("amount")?.Value ?? "") is decimal payable && payable >= 0
+                    && ClassifyDocument(text).Kind == DocumentClass.FiscalReceiptRO)
+                {
+                    var exemptLines = lines.Where(line =>
+                        Regex.IsMatch(line, @"(?i)^\s*TOTAL\s+EXCEPTAT(?:[ĂA])?\s+S\b")).ToList();
+                    var exemptMatches = exemptLines.Select(line => Regex.Match(line,
+                        @"(?i)^\s*TOTAL\s+EXCEPTAT(?:[ĂA])?\s+S\s*[:=]?\s*(?<amount>[-+]?\d+(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{2})\s*(?:RON|LEI)?\s*$")).ToList();
+                    // A malformed/ambiguous explicit row must not be discarded
+                    // merely because a different row contains one clean value.
+                    var values = exemptMatches.Select(match => match.Success
+                        ? Number(match.Groups["amount"].Value) : null).ToList();
+                    if (values.Count > 0 && values.All(value => value.HasValue)
+                        && values.Distinct().Count() == 1 && values[0] is decimal exempt
+                        && exempt >= 0 && exempt <= payable)
+                        taxes.Add(new(0, exempt, 0, page.Number, exemptLines[0]));
+                }
                 var name = lines.FirstOrDefault(l =>
                     l.Length >= 3
                     && !Regex.IsMatch(l, @"(?i)BON\s+FISCAL|FACTURA|INVOICE|CUI|CIF|TOTAL|\d{2}[./]\d{2}[./]\d{4}")

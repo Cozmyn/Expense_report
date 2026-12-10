@@ -500,7 +500,7 @@
       "ocr/paddle_service.py": "8106c004e36be6eaa43268eeacdc5e6573bf1676",
       "ocr/test_ocr_timing.py": "5bf9c9ff890038059d665dd7a4427acc15d67223",
       "server/Admin.cs": "ee70b745bce2d96e8c04644e52f77828a97eea45",
-      "server/DocumentExtraction.cs": "1d279421507436039370f2964d79c2825f11e6b3",
+      "server/DocumentExtraction.cs": "8b4a258d820fb02abc1b5f61a8b4371ae4c4cb2f",
       "server/DocumentOrientation.cs": "8a73f6c54a0a0f63a8e85bf19086e73ebb57cefa",
       "server/FinanceReceiptOcr.cs": "5a755bfdee3805a984923d0147137b8a575a1234",
       "server/OcrRegionRecognition.cs": "650d5946f345dcb0b20b743e5532fe0ba80aa127",
@@ -526,7 +526,8 @@
       "server/OcrReviews.cs": "539a59960e3961ae3bd023b3c90ec4c115c4bd4a",
       "server/ReceiptCountReview.cs": "8048f5e7371991781b8da5a50a35dc965e1d86c2",
       "ui/e2e/live-status.spec.ts": "5e3a912aac35b0bbf45ed411ff044d93250d98b8",
-      "ui/src/BackgroundJobs.tsx": "087b4642b120ffb4f7caf6467e9520b31dd2eb9d"
+      "ui/src/BackgroundJobs.tsx": "087b4642b120ffb4f7caf6467e9520b31dd2eb9d",
+      "tests/ExemptVatRowTests.cs": "1d68bd4ec5d12423fba63dd1f8d9f42079922273"
     }
   }
 }

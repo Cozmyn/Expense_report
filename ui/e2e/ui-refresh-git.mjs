@@ -23,6 +23,7 @@ const ocrPaths = new Set([
   "docs/ocr-runtime-mode.md",
   "tests/ReceiptNumberLabelTests.cs",
   "tests/ExemptReceiptTotalTests.cs",
+  "tests/ExemptVatRowTests.cs",
   "tests/SupplierPaymentColumnTests.cs",
   "docs/ocr-cross-checks.md",
   "tests/OcrCrossChecksTests.cs",
