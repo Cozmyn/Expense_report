@@ -12,11 +12,19 @@ const validSha = value => typeof value==='string' && /^[a-f0-9]{40}$/.test(value
 // Owner-authorized OCR integration scope: exact paths and immutable blobs only.
 // These are draft versions allowed to enter CI, not production acceptance.
 const ocrPaths = new Set([
-  "server/Decont.Api.csproj",
-  "server/DocumentSegmentation.cs",
-  "tests/Decont.Tests.csproj",
-  "tests/DocumentSegmentationTests.cs",
-  "tests/DocumentSpatialTests.cs",
+  "ui/e2e/live-status.spec.ts",
+  "server/Admin.cs",
+  "server/Storage.cs",
+  "server/OcrRegionRecognition.cs",
+  "server/FinanceReceiptOcr.cs",
+  "ui/src/BackgroundJobs.tsx",
+  "server/OcrRuntimeSettings.cs",
+  "tests/OcrRuntimeSettingsTests.cs",
+  "docs/ocr-runtime-mode.md",
+  "tests/ReceiptNumberLabelTests.cs",
+  "tests/ExemptReceiptTotalTests.cs",
+  "tests/ExemptVatRowTests.cs",
+  "tests/SupplierPaymentColumnTests.cs",
   "docs/ocr-cross-checks.md",
   "tests/OcrCrossChecksTests.cs",
   "docs/ocr-invoice-only-supplier-learning.md",
@@ -30,12 +38,20 @@ const ocrPaths = new Set([
   "ocr/paddle_service.py",
   "ocr/test_ocr_timing.py",
   "server/DocumentExtraction.cs",
+  "server/DocumentSegmentation.cs",
+  "tests/FastMultipleOcrTests.cs",
   "server/DocumentOrientation.cs",
   "server/PaddleOcrClient.cs",
   "server/SupplierOcrLearning.cs",
   "tests/CuiCoverageTests.cs",
   "tests/DocumentOrientationV2Tests.cs",
-  "tests/OcrTimingTests.cs"
+  "tests/OcrTimingTests.cs",
+  "server/OcrAccess.cs",
+  "server/OcrReviews.cs",
+  "server/ReceiptCountReview.cs",
+  "server/Decont.Api.csproj",
+  "tests/Decont.Tests.csproj",
+  "tests/OcrReviewTests.cs"
 ]);
 const ocrBaseline = '6be517e031e9ba11ebe13c2f930db7513cce444d';
 

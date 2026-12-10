@@ -22,49 +22,97 @@ public static class DocumentSegmentation
     static bool IndependentDocument(string text) => TotalMarker.IsMatch(text) &&
         (FiscalMarker.IsMatch(text) || IdentityMarker.IsMatch(text) && DateMarker.IsMatch(text));
 
-    static bool PreBill(string text) => Regex.IsMatch(text,
-        @"(?i)\bINSTIINTARE\s+DE\s+PLATA\b|\bSOLICITATI\s+BONUL\s+FISCAL\b|\bPRE[\s-]?BON\b");
+    // The full-page pilot never changes the legacy panel parser or discards
+    // auxiliary evidence. Incomplete/mixed pages use recursive recognition.
+    static readonly Regex FastMultipleAuxiliary = new(
+        @"(?i)\b(?:BON\s+NEFISCAL|SOLICITA[TȚ]I\s+BONUL\s+FISCAL|PRE[\s-]?BON|[IÎ]N[SȘ]TIIN[TȚ]ARE\s+DE\s+PLAT[ĂA]|PAYMENT\s+NOTICE|POS\s+SLIP|SLIP\s+POS|TRANZAC[TȚ]IE\s+APROBAT[ĂA]|CARDHOLDER\s+COPY|COPIE\s+CLIENT|ANEX[ĂA]\s+(?:LA\s+)?FACTUR)\b",
+        RegexOptions.CultureInvariant);
 
-    static bool PaymentSlip(string text) => !FiscalMarker.IsMatch(text) && Regex.IsMatch(text,
-        @"(?i)\b(?:TERMINAL|VANZARE|TRANZACTIE\s+APROBATA|AID|TID|MID|RRN|VISA|MASTERCARD)\b");
-
-    static bool FiscalPanel(string text) => IndependentDocument(text) && !PreBill(text) && !PaymentSlip(text);
-
-    // A one-pass full-page OCR read is safe for multiple-receipt intake only
-    // when the existing parser can account for every text section. Ambiguous
-    // pages are retried through the established recursive OCR path.
-    public static bool NeedsRecursiveOcr(OcrPage page, int parsedCandidates)
+    public static bool CanUseFastMultiple(OcrPage page, OcrResult parsed)
     {
-        if (page.BoundaryReview || parsedCandidates == 0)
-            return true;
-        var sections = TextSections(page.Text).Count;
-        var panels = Panels(page).Count;
-        return sections > Math.Max(parsedCandidates, panels);
+        if (page.Error != null || page.FailureReason != null || page.BoundaryReview
+            || page.RecognitionRotation != 0 || page.Region != null || page.Method != "ImageOcr"
+            || page.Words == null || page.Words.Count < 20 || FastMultipleAuxiliary.IsMatch(page.Text))
+            return false;
+        if (page.Words.Any(w => w.Box.Width <= 0 || w.Box.Height <= 0 || w.Box.X < 0 || w.Box.Y < 0
+            || w.Box.X + w.Box.Width > 1 || w.Box.Y + w.Box.Height > 1))
+            return false;
+        var meaningful = page.Words.Where(w => w.Text.Any(char.IsLetterOrDigit)).ToList();
+        if (meaningful.Count < 20 || meaningful.Count(w => w.Confidence is >= .85m and <= 1m) * 5 < meaningful.Count * 4)
+            return false;
+
+        var panels = Panels(page);
+        var candidates = parsed.Candidates;
+        if (panels.Count < 2 || panels.Count != candidates.Count
+            || TextSections(page.Text).Count > candidates.Count
+            || (page.DetectedRegions is { Count: > 1 } detected && detected.Count != candidates.Count)
+            || parsed.UnassignedPages is { Length: > 0 } || panels.Any(p => p.Region == null || FastMultipleAuxiliary.IsMatch(p.Text)))
+            return false;
+        var regions = panels.Select(p => p.Region!).ToList();
+        for (int i = 0; i < regions.Count; i++)
+            for (int j = i + 1; j < regions.Count; j++)
+                if (OcrReviews.Overlap(regions[i], regions[j])) return false;
+        // Every word must belong to exactly one candidate panel. Do not lose
+        // a prebill, slip, column or ambiguous gutter while seeking speed.
+        if (page.Words.Any(w => regions.Count(r =>
+            w.Box.X + w.Box.Width / 2 >= r.X && w.Box.X + w.Box.Width / 2 < r.X + r.Width
+            && w.Box.Y + w.Box.Height / 2 >= r.Y && w.Box.Y + w.Box.Height / 2 < r.Y + r.Height) != 1))
+            return false;
+
+        static bool Usable(OcrField? f) => f is { State: "ReviewRequired", Confidence: >= .85m and <= 1m, Box: not null }
+            && !string.IsNullOrWhiteSpace(f.Value);
+        foreach (var panel in panels)
+        {
+            if (!IndependentDocument(panel.Text)) return false;
+            var matching = candidates.Where(c => c.Pages.SequenceEqual(new[] { page.Number })
+                && c.Regions is { Count: 1 } && c.Regions[0] == panel.Region).ToList();
+            if (matching.Count != 1) return false;
+            var candidate = matching[0];
+            if (candidate.Fields.GetValueOrDefault("documentType")?.Value != "Receipt"
+                || candidate.Fields.Values.Any(f => f.State == "Ambiguous")
+                || candidate.Warnings.Any(w => w.StartsWith("BOUNDARY_REVIEW:", StringComparison.Ordinal)
+                    || w.StartsWith("AMBIGUOUS_BOUNDARY:", StringComparison.Ordinal)
+                    || w.StartsWith("ORIENTATION_REVIEW:", StringComparison.Ordinal)
+                    || w.StartsWith("VAT_UNCERTAIN:", StringComparison.Ordinal)
+                    || w.StartsWith("CUI_OCR_", StringComparison.Ordinal)
+                    || w.StartsWith("OCR_XCHECK_", StringComparison.Ordinal)))
+                return false;
+            // Do not accept the faster route on the basis of count alone.
+            foreach (var key in new[] { "documentType", "invoice", "supplier", "cui", "date", "amount", "currency" })
+                if (!Usable(candidate.Fields.GetValueOrDefault(key))) return false;
+            if (!Rules.ValidCui(candidate.Fields["cui"].Value!)
+                || !DateOnly.TryParseExact(candidate.Fields["date"].Value, "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                || ReceiptParser.Number(candidate.Fields["amount"].Value!) is not decimal gross || gross < 0)
+                return false;
+            if (Regex.IsMatch(panel.Text, @"(?i)\b(?:TVA|VAT|TAX)\b") && candidate.Taxes.Count == 0)
+                return false;
+            if (candidate.Taxes.Count > 0 &&
+                (candidate.Taxes.Any(t => t.Box == null || t.Confidence is not (>= .85m and <= 1m))
+                    || candidate.Taxes.Select(t => t.Rate).Distinct().Count() != candidate.Taxes.Count
+                    || Math.Abs(candidate.Taxes.Sum(t => t.Base + t.Vat) - gross) > .03m))
+                return false;
+        }
+        return true;
     }
 
     public static List<OcrPage> Panels(OcrPage page)
     {
         if (page.Region != null || page.Words == null || page.Words.Count < 8)
             return [page];
-        var budget = 100;
         if (page.DetectedRegions is { Count: > 1 } detected)
         {
             var proposed = detected.Select(region => (Region: region, Words: page.Words.Where(w =>
                 w.Box.X + w.Box.Width / 2 >= region.X && w.Box.X + w.Box.Width / 2 < region.X + region.Width
                 && w.Box.Y + w.Box.Height / 2 >= region.Y && w.Box.Y + w.Box.Height / 2 < region.Y + region.Height).ToList())).ToList();
             if (proposed.Sum(p => p.Words.Count) == page.Words.Count
-                && proposed.All(p => IndependentDocument(Layout(p.Words).Text)
-                    || PaymentSlip(Layout(p.Words).Text) || PreBill(Layout(p.Words).Text)))
-            {
-                var refined = proposed.SelectMany(p => Split(p.Words, p.Region, 0)).ToList();
-                var fiscal = refined.Where(p => FiscalPanel(Layout(p.Words).Text)).ToList();
-                if (fiscal.Count > 0)
-                    return fiscal.Select(p => {
-                        var ordered = Layout(p.Words);
-                        return page with { Text = ordered.Text, Words = ordered.Words, Region = p.Region };
-                    }).ToList();
-            }
+                && proposed.All(p => IndependentDocument(Layout(p.Words).Text)))
+                return proposed.Select(p => {
+                    var ordered = Layout(p.Words);
+                    return page with { Text = ordered.Text, Words = ordered.Words, Region = p.Region };
+                }).ToList();
         }
+        var budget = 100;
         var panels = Split(page.Words, new SourceRegion(page.Number), 0);
         return panels.Count > 1 ? panels.Select(p =>
         {
@@ -98,29 +146,15 @@ public static class DocumentSegmentation
             foreach (var option in options.OrderByDescending(x => x.Score).Take(20))
             {
                 var cut = option.Cut;
-                decimal Center(OcrWord w) => option.Vertical ? w.Box.X + w.Box.Width / 2 : w.Box.Y + w.Box.Height / 2;
-                // Assign a word crossed by a narrow gutter to the panel that
-                // contains its center. Dropping every straddling OCR box made
-                // real multi-column receipt pages impossible to refine.
-                var left = words.Where(w => Center(w) < cut).ToList();
-                var right = words.Where(w => Center(w) >= cut).ToList();
+                var left = words.Where(w => option.Vertical ? w.Box.X + w.Box.Width <= cut : w.Box.Y + w.Box.Height <= cut).ToList();
+                var right = words.Where(w => option.Vertical ? w.Box.X >= cut : w.Box.Y >= cut).ToList();
                 if (left.Count < 4 || right.Count < 4 || left.Count + right.Count != words.Count) continue;
-                var leftText = Layout(left).Text;
-                var rightText = Layout(right).Text;
-                var keepLeft = FiscalPanel(leftText);
-                var keepRight = FiscalPanel(rightText);
-                var discardLeft = PreBill(leftText) || PaymentSlip(leftText);
-                var discardRight = PreBill(rightText) || PaymentSlip(rightText);
-                var evidencedOnBothSides = IndependentDocument(leftText) && IndependentDocument(rightText);
-                if (!evidencedOnBothSides && !(keepLeft && keepRight)
-                    && !(keepLeft && discardRight) && !(keepRight && discardLeft)) continue;
+                if (!IndependentDocument(Layout(left).Text) || !IndependentDocument(Layout(right).Text)) continue;
                 var first = option.Vertical ? region with { Width = cut - region.X } : region with { Height = cut - region.Y };
                 var second = option.Vertical
                     ? region with { X = cut, Width = region.X + region.Width - cut }
                     : region with { Y = cut, Height = region.Y + region.Height - cut };
-                if (evidencedOnBothSides || keepLeft && keepRight)
-                    return Split(left, first, depth + 1).Concat(Split(right, second, depth + 1)).ToList();
-                return keepLeft ? Split(left, first, depth + 1) : Split(right, second, depth + 1);
+                return Split(left, first, depth + 1).Concat(Split(right, second, depth + 1)).ToList();
             }
             return [(region, words)];
         }
@@ -147,31 +181,23 @@ public static class DocumentSegmentation
         var lines = text.Split('\n');
         var markers = Enumerable.Range(0, lines.Length).Where(i =>
             Regex.IsMatch(lines[i], @"(?i)^\s*(?:BON\s+FISCAL|FACTUR[ĂA]\s+(?:FISCAL[ĂA]|NR)|INVOICE\s+(?:NO|NUMBER))\b")).ToList();
-        var preBillEnds = Enumerable.Range(0, lines.Length).Where(i =>
-            Regex.IsMatch(lines[i], @"(?i)^\s*SOLICITATI\s+BONUL\s+FISCAL\b")).Select(i => i + 1).ToList();
-        if (markers.Count == 0 && preBillEnds.Count == 0) return [text];
-        var first = markers.Count > 0 ? markers[0] : 0;
-        var firstIsFooter = markers.Count > 0 && Regex.IsMatch(lines[first], @"(?i)^\s*BON\s+FISCAL\s*$")
+        if (markers.Count == 0) return [text];
+        var first = markers[0];
+        var firstIsFooter = Regex.IsMatch(lines[first], @"(?i)^\s*BON\s+FISCAL\s*$")
             && TotalMarker.IsMatch(string.Join("\n", lines.Take(first)));
         var cuts = new List<int> { 0 };
-        if (markers.Count > 0 && firstIsFooter)
+        if (firstIsFooter)
         {
             foreach (var marker in markers)
                 if (marker + 1 < lines.Length && TotalMarker.IsMatch(string.Join("\n", lines.Skip(marker + 1))))
                     cuts.Add(marker + 1);
         }
-        else if (markers.Count > 0)
+        else
             cuts.AddRange(markers.Skip(1));
-        // A prebill can share a page with the fiscal receipt requested below it.
-        // Keep those lines in a separate section so the parser can discard only
-        // the prebill while retaining the actual receipt text and geometry.
-        cuts.AddRange(preBillEnds);
         cuts.Add(lines.Length);
         return cuts.Distinct().Order().Zip(cuts.Distinct().Order().Skip(1),
             (start, end) => string.Join("\n", lines.Skip(start).Take(end - start)))
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Where(s => !PreBill(s))
-            .ToList();
+            .Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
     }
 
     static (int Current, int Total)? Numbering(OcrPage page)

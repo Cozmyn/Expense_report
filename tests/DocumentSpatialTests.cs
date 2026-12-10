@@ -146,35 +146,4 @@ public class DocumentSpatialTests
     {
         Assert.Single(DocumentSegmentation.Panels(TwoColumns(false)));
     }
-
-    [Fact]
-    public void PrebillAndPaymentSlipAreExcludedWhileStackedFiscalReceiptIsKept()
-    {
-        List<OcrWord> words = [];
-        var records = new (string[] Lines, decimal X, decimal Y)[]
-        {
-            (["INSTIINTARE DE PLATA", "TOTAL PLATA 118.00", "SOLICITATI BONUL FISCAL"], .03m, .05m),
-            (["BON FISCAL", "CUI RO15859769", "TVA 11% 11.69", "TOTAL 118.00"], .03m, .52m),
-            (["BON FISCAL", "CUI RO11588780", "TVA 21% 9.19", "TVA 11% 26.99", "TOTAL 325.29"], .38m, .12m),
-            (["TERMINAL VISA", "TRANZACTIE APROBATA", "TOTAL 325.29"], .73m, .20m),
-        };
-        foreach (var record in records)
-        for (int row = 0; row < record.Lines.Length; row++)
-        {
-            var x = record.X;
-            foreach (var token in record.Lines[row].Split(' '))
-            {
-                words.Add(new(token, new(x, record.Y + row * .07m, .045m, .025m), .95m));
-                x += .047m;
-            }
-        }
-        var page = new OcrPage(1, string.Join("\n", words.Select(w => w.Text)), Words: words, Method: "ImageOcr");
-        var panels = DocumentSegmentation.Panels(page);
-        Assert.Equal(2, panels.Count);
-        var result = ReceiptParser.Parse([page], null);
-        Assert.Equal(new[] { "118.00", "325.29" }, result.Candidates.Select(c => c.Fields["amount"].Value)
-            .OrderBy(x => decimal.Parse(x!, System.Globalization.CultureInfo.InvariantCulture)));
-        Assert.DoesNotContain(result.Candidates, c => c.Fields.GetValueOrDefault("supplier")?.Value?.Contains("INSTIINTARE") == true);
-        Assert.Empty(result.UnassignedPages!);
-    }
 }

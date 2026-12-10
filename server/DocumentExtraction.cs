@@ -157,7 +157,7 @@ public static class ReceiptParser
 
     static CuiCoverageMode ReadCuiCoverageMode()
     {
-        var mode = Environment.GetEnvironmentVariable("Ocr__CuiCoverage");
+        var mode = OcrRuntimeSettings.Current ?? Environment.GetEnvironmentVariable("Ocr__CuiCoverage");
         if (mode == "on") return CuiCoverageMode.On;
         if (mode == "shadow") return CuiCoverageMode.Shadow;
         if (mode is not (null or "" or "off") &&
@@ -168,7 +168,7 @@ public static class ReceiptParser
 
     const string FiscalRolePattern = @"FURNIZOR|EMITENT|V[ÂA]NZ[ĂA]TOR|SUPPLIER|SELLER|CLIENT|BENEFICIAR|CUMP[ĂA]R[ĂA]TOR|CUSTOMER|BUYER";
     const string FiscalLabelPattern =
-        @"C[ \t]*\.?[ \t]*U[ \t]*\.?[ \t]*I[ \t]*\.?|C[ \t]*\.?[ \t]*I[ \t]*\.?[ \t]*F[ \t]*\.?|COD[ \t]+FISCAL|VAT[ \t]*(?:ID|NO)|COD[ \t]+(?:DE[ \t]+)?IDENTIFICARE[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?[ÎI]NREG(?:ISTRARE|\.?)?[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?PL[ĂA]TITOR[ \t]+TVA";
+        @"C[ \t]*\.?[ \t]*U[ \t]*\.?[ \t]*I[ \t]*\.?|C[ \t]*\.?[ \t]*I[ \t]*\.?[ \t]*F[ \t]*\.?|COD[ \t]+FISCAL|VAT[ \t]*(?:ID|NO)|(?:(?:COD|ID)[ \t]+)?(?:DE[ \t]+)?IDENTIFICARE[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?[ÎI]NREG(?:ISTRARE|\.?)?[ \t]+FISCAL[ĂA]|COD[ \t]+(?:DE[ \t]+)?PL[ĂA]TITOR[ \t]+TVA";
     static readonly Regex CoverageId = new(
         @"\b(?<label>(?:" + FiscalLabelPattern + @"))(?!\p{L})(?:[ \t\u00a0\u202f]+(?<suffix>" + FiscalRolePattern
         + @")\b)?[ \t\u00a0\u202f]*[:#-]?\s*(?<prefix>R[O0][ \u00a0\u202f]*)?(?<digits>[0-9]+)(?![\p{L}\d.,/-])",
@@ -483,7 +483,10 @@ public static class ReceiptParser
 
     static bool ReadDocumentClassifierShadow()
     {
-        var mode = Environment.GetEnvironmentVariable("Ocr__DocumentTypeClassifier");
+        // C remains diagnostic-only, even when the global mode is ON.
+        var mode = OcrRuntimeSettings.Current is string active
+            ? (active == "on" ? "shadow" : active)
+            : Environment.GetEnvironmentVariable("Ocr__DocumentTypeClassifier");
         if (mode == "shadow") return true;
         if (mode is not (null or "" or "off") &&
             Interlocked.Exchange(ref invalidDocumentClassifierFlagReported, 1) == 0)
@@ -515,7 +518,7 @@ public static class ReceiptParser
 
     static CrossChecksMode ReadCrossChecksMode()
     {
-        var mode = Environment.GetEnvironmentVariable("Ocr__CrossChecks");
+        var mode = OcrRuntimeSettings.Current ?? Environment.GetEnvironmentVariable("Ocr__CrossChecks");
         if (mode == "shadow") return CrossChecksMode.Shadow;
         if (mode == "on") return CrossChecksMode.On;
         if (mode is not (null or "" or "off") &&
@@ -673,6 +676,9 @@ public static class ReceiptParser
         var cuiCoverageMode = ReadCuiCoverageMode();
         var classifierShadow = ReadDocumentClassifierShadow();
         var crossChecksMode = ReadCrossChecksMode();
+        // Keep the #83 label-guard regression fix permanent. The three
+        // development parser improvements #84-86 follow the runtime mode.
+        var extraMode = OcrRuntimeSettings.Current ?? "on";
         List<OcrCandidate> candidates = [];
         foreach (var page in pages.SelectMany(DocumentSegmentation.Panels))
         {
@@ -905,12 +911,28 @@ public static class ReceiptParser
                     warnings.Add(
                         "CUI-ul companiei nu a fost detectat; confirmă pe original. / Company VAT ID was not detected; check the original."
                     );
+                int receiptNumberCandidate = 0, exemptCategoryRows = 0, supplierTrimCandidate = 0;
                 var invoice = Regex.Match(
                     text,
                     @"(?im)(?:FACTUR[ĂA](?:\s+FISCAL[ĂA])?|INVOICE|BON(?:\s+FISCAL)?|DOCUMENT)\s*(?:NR\.?|NO\.?|NUMBER|#)\s*[:#-]?\s*(?!FACTUR(?:II|[ĂA])\b)([A-Z0-9/-]+)"
                 );
                 if (invoice.Success)
                     Put("invoice", invoice.Groups[1].Value, invoice.Value);
+                else if (extraMode != "off" && fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                    && page.Error == null && page.FailureReason == null
+                    && !page.BoundaryReview && segments.Count == 1
+                    && lines.Any(line => Regex.IsMatch(line, @"(?i)^BON\s+FISCAL\s*$")))
+                {
+                    var receiptNumbers = lines.Select(line => Regex.Match(line,
+                        @"(?i)^NUM[ĂA]R\s+BON\s*[:#]\s*(?<number>[0-9]{1,20})\s*$"))
+                        .Where(match => match.Success).ToList();
+                    if (receiptNumbers.Select(match => match.Groups["number"].Value).Distinct().Count() == 1)
+                    {
+                        receiptNumberCandidate = 1;
+                        if (extraMode == "on")
+                            Put("invoice", receiptNumbers[0].Groups["number"].Value, receiptNumbers[0].Value);
+                    }
+                }
                 var currency = Regex.Match(
                     text,
                     @"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK|MDL|TRY)\b",
@@ -948,9 +970,14 @@ public static class ReceiptParser
                 // A last matching number can be change, an advance, or a RON
                 // equivalent. Prefer labelled payable/gross totals; ambiguous
                 // alternatives need a human choice rather than a silent guess.
+                bool ExemptCategory(string row) => fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                    && Regex.IsMatch(row, @"(?i)^\s*TOTAL\s+EXCEPTAT(?:[ĂA])?\b");
+                if (extraMode == "shadow")
+                    exemptCategoryRows = lines.Count(ExemptCategory);
                 var totalCandidates = lines
                     .Where(l => Regex.IsMatch(l,
                         @"(?i)\b(?:TOTAL|SUMA(?:\s+TOTAL[ĂA])?\s+(?:DE\s+)?(?:PLAT[ĂA]|ACHITAT[ĂA])|VALOARE(?:A)?\s+TOTAL[ĂA]|AMOUNT\s+DUE|GRAND\s+TOTAL)\b")
+                        && !(extraMode == "on" && ExemptCategory(l))
                         && !Regex.IsMatch(l,
                             @"(?i)SUB[ -]?TOTAL|TOTAL\s*(?:TVA|TAX|VAT|BAZ[ĂA])|REST|CHANGE|AVANS|ADVANCE|ECHIVALENT|EQUIVALENT|BALANCE\s+BROUGHT"))
                     .Select(l => new
@@ -1030,10 +1057,44 @@ public static class ReceiptParser
                         );
                     }
                 }
+                // Explicit exempt category: this is a printed OCR proposal, not
+                // a fiscal decision. Do not invent a rate or overwrite another
+                // zero-rate proposal. Off/Shadow retain their prior output.
+                if (extraMode == "on" && fields.GetValueOrDefault("documentType")?.Value == "Receipt"
+                    && page.Error == null && page.FailureReason == null && !page.BoundaryReview
+                    && segments.Count == 1 && !taxes.Any(tax => tax.Rate == 0)
+                    && Number(fields.GetValueOrDefault("amount")?.Value ?? "") is decimal payable && payable >= 0
+                    && ClassifyDocument(text).Kind == DocumentClass.FiscalReceiptRO)
+                {
+                    var exemptLines = lines.Where(line =>
+                        Regex.IsMatch(line, @"(?i)^\s*TOTAL\s+EXCEPTAT(?:[ĂA])?\s+S\b")).ToList();
+                    var exemptMatches = exemptLines.Select(line => Regex.Match(line,
+                        @"(?i)^\s*TOTAL\s+EXCEPTAT(?:[ĂA])?\s+S\s*[:=]?\s*(?<amount>[-+]?\d+(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{2})\s*(?:RON|LEI)?\s*$")).ToList();
+                    // A malformed/ambiguous explicit row must not be discarded
+                    // merely because a different row contains one clean value.
+                    var values = exemptMatches.Select(match => match.Success
+                        ? Number(match.Groups["amount"].Value) : null).ToList();
+                    if (values.Count > 0 && values.All(value => value.HasValue)
+                        && values.Distinct().Count() == 1 && values[0] is decimal exempt
+                        && exempt >= 0 && exempt <= payable)
+                        taxes.Add(new(0, exempt, 0, page.Number, exemptLines[0]));
+                }
                 var name = lines.FirstOrDefault(l =>
                     l.Length >= 3
                     && !Regex.IsMatch(l, @"(?i)BON\s+FISCAL|FACTURA|INVOICE|CUI|CIF|TOTAL|\d{2}[./]\d{2}[./]\d{4}")
                 );
+                // A payment label can share a reconstructed line with the end of the seller name.
+                if (extraMode != "off" && name != null && fields.GetValueOrDefault("documentType")?.Value == "Invoice")
+                {
+                    var trimmedName = Regex.Replace(name,
+                        @"(?<=\bSRL)\s+(?:TERMEN DE PLAT[ĂA]|PAYMENT TERMS)\s*:.*$",
+                        "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                    supplierTrimCandidate = trimmedName != name ? 1 : 0;
+                    if (extraMode == "on") name = trimmedName;
+                }
+                if (extraMode == "shadow")
+                    CrossChecksLog(new { @event = "ocr_field_refinements", schemaVersion = 1, mode = "shadow",
+                        receiptNumberCandidate, exemptCategoryRows, supplierTrimCandidate });
                 Put("supplier", name, name ?? "");
                 if (taxes.Select(t => t.Rate).Distinct().Count() != taxes.Count)
                     warnings.Add(
@@ -1253,10 +1314,12 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
         Func<OcrProgress, Task> progress, CancellationToken ct
     )
     {
-        // Multiple-receipt intake starts with one full-page recognition. Pages
-        // the parser cannot account for are retried through recursive OCR.
+        // The performance pilot is separately opt-in, and never active in
+        // Off/Shadow or when the setting is unavailable. The existing path
+        // remains the default until independent real-document acceptance.
         bool singleReceipt = receiptMode == "Single";
-        bool fastMultiple = receiptMode == "Multiple";
+        bool fastMultiple = receiptMode == "Multiple" && OcrRuntimeSettings.Current == "on"
+            && config["Ocr:FastMultiplePilot"] == "on";
         var temp = Path.Combine(Path.GetTempPath(), "decont-ocr-" + Guid.NewGuid());
         Directory.CreateDirectory(temp);
         try
@@ -1368,20 +1431,32 @@ public sealed class LocalDocumentExtractor(IConfiguration config) : IDocumentExt
                             );
                             await progress(new("Extracting", i, images.Count, pages.Count(p => p.Error != null)));
                         }
-                        var raster = await DocumentOrientation.Recover(
-                            await PaddleOcrClient.Recognize(config, images[i], i + 1, ct, singleRegion: singleReceipt || fastMultiple),
+                        OcrPage? raster = null;
+                        // Never skip the established native/raster comparison.
+                        // A failed one-pass experiment is not a failed page:
+                        // retry the unchanged recursive/rotation workflow.
+                        if (fastMultiple && native == null)
+                        {
+                            try
+                            {
+                                var fullPage = await PaddleOcrClient.Recognize(config, images[i], i + 1, ct, singleRegion: true);
+                                ct.ThrowIfCancellationRequested();
+                                if (fullPage.Text.Length <= 200000 && DocumentSegmentation.CanUseFastMultiple(
+                                    fullPage, ReceiptParser.Parse([fullPage], companyCui)))
+                                    raster = fullPage;
+                            }
+                            catch (Exception) when (!ct.IsCancellationRequested)
+                            {
+                                // No document contents or exception details are logged.
+                            }
+                        }
+                        raster ??= await DocumentOrientation.Recover(
+                            await PaddleOcrClient.Recognize(config, images[i], i + 1, ct, singleRegion: singleReceipt),
                             images[i],
                             config,
                             ct,
-                            singleRegion: singleReceipt || fastMultiple
+                            singleRegion: singleReceipt
                         );
-                        if (fastMultiple && DocumentSegmentation.NeedsRecursiveOcr(
-                            raster, ReceiptParser.Parse([raster], companyCui).Candidates.Count))
-                        {
-                            raster = await DocumentOrientation.Recover(
-                                await PaddleOcrClient.Recognize(config, images[i], i + 1, ct),
-                                images[i], config, ct);
-                        }
                         page = native == null ? raster : PreferCompletePage(native, raster, companyCui);
                         }
                         catch (Exception) when (native != null && !ct.IsCancellationRequested)

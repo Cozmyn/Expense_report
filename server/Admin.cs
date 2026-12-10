@@ -62,6 +62,7 @@ public static class Admin
     public static void Map(RouteGroupBuilder api)
     {
         var admin = api.MapGroup("/admin").RequireAuthorization(p => p.RequireRole("Admin"));
+        OcrRuntimeSettings.Map(admin);
         admin.MapGet(
             "/users",
             async (UserManager<User> um, Db db) =>
