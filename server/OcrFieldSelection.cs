@@ -20,6 +20,20 @@ public static class OcrFieldSelection
     public static bool Supported(string field) =>
         Fields.Contains(field) || Regex.IsMatch(field, @"\Atax(?:Base|Vat):\d{1,2}(?:\.\d+)?\z");
 
+    static readonly Regex SelectedMoney = new(
+        @"(?<![\d.,])[-+]?\d+(?:[ .,\u00a0\u202f]\d{3})*[.,]\d{2}(?![\d.,]|\s*%)");
+    static readonly Regex SelectedCurrency = new(
+        @"(?i)\b(?:RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK|TRY|MDL)\b");
+    static string PrimaryTotalEvidence(string text)
+    {
+        // Only a positively labelled payable total preceding an explicit
+        // equivalent can exclude that equivalent; otherwise keep ambiguity.
+        var equivalent = Regex.Match(text, @"(?i)\b(?:ECHIVALENT|EQUIVALENT)\b");
+        if (equivalent.Success && Regex.IsMatch(text[..equivalent.Index], @"(?im)^\s*TOTAL\b"))
+            return text[..equivalent.Index].Trim();
+        return text;
+    }
+
     public static string? Extract(string field, string evidence)
     {
         var text = evidence.Trim();
@@ -27,41 +41,72 @@ public static class OcrFieldSelection
             return null;
         if (field == "amount" || field.StartsWith("taxBase:") || field.StartsWith("taxVat:"))
         {
-            if(field.StartsWith("tax",StringComparison.Ordinal))
+            bool tax = field.StartsWith("tax", StringComparison.Ordinal);
+            decimal? printedRate = null;
+            decimal expectedRate = 0;
+            if (tax)
             {
-                var rate=OcrTextSelection.VatLabel(text);
-                if(rate.Success)
+                if (!decimal.TryParse(field.Split(':')[1], NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out expectedRate)) return null;
+                var rate = OcrTextSelection.VatLabel(text);
+                if (rate.Success)
                 {
-                    if(!decimal.TryParse(field.Split(':')[1],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var expected)
-                        || ReceiptParser.Number(rate.Groups["rate"].Value)!=expected) return null;
-                    text=text[(rate.Index+rate.Length)..].TrimStart(' ',':','=');
+                    printedRate = ReceiptParser.Number(rate.Groups["rate"].Value);
+                    if (printedRate != expectedRate) return null;
+                    text = text[(rate.Index + rate.Length)..].TrimStart(' ', ':', '=');
                 }
+                // A second explicit rate or another tax row cannot identify a
+                // single paid VAT/base. Keep the existing manual-entry fallback.
+                if (Regex.IsMatch(text, @"\d\s*%")) return null;
             }
-            var numbers = Regex.Matches(
-                text, @"(?<!\d)[-+]?\d+(?:[ .,]\d{3})*[.,]\d{2}(?!\d)"
-            );
-            var last = numbers.Cast<System.Text.RegularExpressions.Match>().LastOrDefault();
-            var value = last == null
-                ? Regex.IsMatch(text, @"\A[-+]?\d+\z")
-                    ? ReceiptParser.Number(text)
-                    : null
-                : ReceiptParser.Number(last.Value);
+            else
+                text = PrimaryTotalEvidence(text);
+            var matches = SelectedMoney.Matches(text).Select(m => ReceiptParser.Number(m.Value)).ToList();
+            if (matches.Any(v => v == null)) return null;
+            var numbers = matches.Select(v => v!.Value).ToList();
+            decimal? value = null;
+            if (numbers.Count == 0 && Regex.IsMatch(text, @"\A[-+]?\d+\z"))
+                value = ReceiptParser.Number(text);
+            else if (!tax && numbers.Distinct().Count() == 1)
+                value = numbers[0];
+            else if (tax && numbers.Count == 1)
+                value = numbers[0];
+            else if (tax && numbers.Count == 2 && printedRate.HasValue)
+            {
+                // Both amounts must be printed and exactly one direction
+                // must agree with the printed rate. No new values are derived.
+                // Bound magnitudes before multiplying to avoid decimal overflow.
+                var a = numbers[0];
+                var b = numbers[1];
+                if (Math.Abs(a) > 1_000_000_000_000m || Math.Abs(b) > 1_000_000_000_000m ||
+                    expectedRate is < 0 or > 100) return null;
+                bool firstBase = Math.Abs(a * expectedRate / 100m - b) <= .03m;
+                bool secondBase = Math.Abs(b * expectedRate / 100m - a) <= .03m;
+                if (firstBase != secondBase)
+                    value = field.StartsWith("taxBase:") == firstBase ? a : b;
+            }
             return value?.ToString("0.00", CultureInfo.InvariantCulture);
         }
         if (field == "date")
         {
-            var dates = OcrTextSelection.Values("date", text).Distinct().ToArray();
-            return dates.Length == 1 ? dates[0] : null;
+            // Preserve explicit Romanian single-date normalization; never
+            // discard invalid date evidence and then select another date.
+            var dates = OcrTextSelection.DateTokens(text)
+                .Select(m => OcrTextSelection.NormalizeDate(m.Value)).ToList();
+            return dates.Count > 0 && dates.All(d => d != null) && dates.Distinct().Count() == 1
+                ? dates[0] : null;
         }
         if (field == "currency")
         {
-            var match = Regex.Match(text, @"\b(RON|LEI|EUR|USD|GBP|CHF|HUF|PLN|CZK|BGN|DKK|NOK|SEK)\b", RegexOptions.IgnoreCase);
-            return match.Success ? (match.Value.Equals("LEI", StringComparison.OrdinalIgnoreCase)
-                ? "RON" : match.Value.ToUpperInvariant()) : null;
+            var codes = SelectedCurrency.Matches(PrimaryTotalEvidence(text))
+                .Select(m => m.Value.Equals("LEI", StringComparison.OrdinalIgnoreCase)
+                    ? "RON" : m.Value.ToUpperInvariant()).Distinct().ToList();
+            return codes.Count == 1 ? codes[0] : null;
         }
         if (field == "cui")
         {
-            return OcrTextSelection.Values("cui", text).FirstOrDefault();
+            var codes = OcrTextSelection.Values("cui", text).Distinct().ToList();
+            return codes.Count == 1 ? codes[0] : null;
         }
         if (field == "invoice")
             return Regex.Replace(text, @"(?i)^(?:FACTUR[ĂA]|INVOICE|BON(?:\s+FISCAL)?|DOCUMENT)\s*(?:NR\.?|NO\.?|NUMBER|#)?\s*[:#-]?\s*", "")

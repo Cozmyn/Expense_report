@@ -550,7 +550,7 @@ export function UsersPage({ t, run }: Any) {
     });
   };
   const visibleUsers = users.filter((user) => {
-    return workspaceTextMatches([user.name,user.email,user.worker,user.costCenter],userSearch) &&
+    return workspaceTextMatches([user.name,user.email,user.worker,user.userName,user.costCenter],userSearch) &&
       (!userRole || user.roles?.includes(userRole)) &&
       (userActivity === 'all' || (userActivity === 'active' ? user.active : !user.active));
   });

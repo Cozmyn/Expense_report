@@ -13,6 +13,9 @@ const validSha = value => typeof value==='string' && /^[a-f0-9]{40}$/.test(value
 // These are draft versions allowed to enter CI, not production acceptance.
 const ocrPaths = new Set([
   "ui/e2e/live-status.spec.ts",
+  // Exact, owner-requested legacy user search reconciliation; no visual exception.
+  "ui/src/AdminPages.tsx",
+  "ui/e2e/ui-v2-role-workspaces.spec.ts",
   "server/Admin.cs",
   "server/Storage.cs",
   "server/OcrRegionRecognition.cs",
@@ -38,6 +41,10 @@ const ocrPaths = new Set([
   "ocr/paddle_service.py",
   "ocr/test_ocr_timing.py",
   "ocr/test_paddle_service.py",
+  "deploy/production_preflight.py",
+  "deploy/test_production_preflight.py",
+  ".github/workflows/paddle-live-smoke.yml",
+  "docs/DEPLOYMENT.md",
   "server/DocumentExtraction.cs",
   "server/DocumentOrientation.cs",
   "server/PaddleOcrClient.cs",
@@ -46,6 +53,8 @@ const ocrPaths = new Set([
   "tests/DocumentOrientationV2Tests.cs",
   "tests/OcrTimingTests.cs",
   "server/OcrAccess.cs",
+  "server/OcrFieldSelection.cs",
+  "tests/OcrSafetyTests.cs",
   "server/OcrReviews.cs",
   "server/ReceiptCountReview.cs",
   "server/Decont.Api.csproj",

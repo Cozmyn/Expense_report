@@ -144,3 +144,40 @@ for (const roles of [['Employee'], ['Employee','Manager'], ['Employee','OcrTrain
     }
   });
 }
+
+test('Admin search includes immutable legacy login without changing Worker identity', async ({ page }) => {
+  const calls = await fixture(page, ['Admin']);
+  const rows = [
+    { id: 'legacy-a', name: 'Fictional Employee A', userName: 'legacy-login-a',
+      worker: 'WORKER-A', email: 'a@example.invalid', costCenter: 'CC-A',
+      active: true, roles: ['Employee'], approvalMode: 'CostCenter' },
+    { id: 'legacy-b', name: 'Fictional Employee B', userName: 'legacy-login-b',
+      worker: 'WORKER-B', email: 'b@example.invalid', costCenter: 'CC-B',
+      active: true, roles: ['Employee'], approvalMode: 'CostCenter' },
+  ];
+  await page.route('**/api/admin/users', route => {
+    calls.push(route.request().method() + ' /api/admin/users');
+    return route.request().method() === 'GET'
+      ? route.fulfill({ json: rows }) : route.fulfill({ status: 405 });
+  });
+  await page.route('**/api/configuration/masters', route => {
+    calls.push(route.request().method() + ' /api/configuration/masters');
+    return route.request().method() === 'GET'
+      ? route.fulfill({ json: [] }) : route.fulfill({ status: 405 });
+  });
+  await page.goto('/dashboard');
+  await page.locator('[data-shortcut-id="users"]').click();
+  const search = page.getByRole('region', { name: 'Căutare utilizatori' });
+  const resultRows = page.locator('.user-account-row');
+  await expect(resultRows).toHaveCount(2);
+  await search.getByRole('searchbox').fill('legacy-login-a');
+  await expect(resultRows).toHaveCount(1);
+  await expect(resultRows.first()).toContainText('WORKER-A');
+  await expect(search.getByRole('status')).toContainText('1 din 2');
+  await search.getByRole('button', { name: 'Resetează filtrele' }).click();
+  await expect(resultRows).toHaveCount(2);
+  await search.getByRole('searchbox').fill('WORKER-B');
+  await expect(resultRows).toHaveCount(1);
+  await expect(resultRows.first()).toContainText('Fictional Employee B');
+  expect(calls.every(call => call.startsWith('GET '))).toBe(true);
+});

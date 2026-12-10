@@ -85,7 +85,9 @@
     "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
     "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
     "ui/tests/ui-v2-role-workspaces.test.mjs",
-    "ui/tests/counted-receipt-prefill.test.mjs"
+    "ui/tests/counted-receipt-prefill.test.mjs",
+    "ui/src/AdminPages.tsx",
+    "ui/e2e/ui-v2-role-workspaces.spec.ts"
   ],
   "approvedVisualChanges": {},
   "stage3Preparation": {
@@ -178,7 +180,9 @@
       "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
-      "ui/tests/counted-receipt-prefill.test.mjs"
+      "ui/tests/counted-receipt-prefill.test.mjs",
+      "ui/src/AdminPages.tsx",
+      "ui/e2e/ui-v2-role-workspaces.spec.ts"
     ],
     "approvedVisualChanges": {},
     "activation": "Draft only. Independent comparison to old menu; acceptance requires green steps 1/2/3A and reviewed visual evidence. Active step 2 policy unchanged.",
@@ -332,7 +336,9 @@
       "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
-      "ui/tests/counted-receipt-prefill.test.mjs"
+      "ui/tests/counted-receipt-prefill.test.mjs",
+      "ui/src/AdminPages.tsx",
+      "ui/e2e/ui-v2-role-workspaces.spec.ts"
     ],
     "approvedVisualChanges": {},
     "activation": "Draft at explicit user request. Step 4 independent exact gate; previous visual manifests unchanged. Acceptance blocked until dependency CI and five full regression flows.",
@@ -420,7 +426,9 @@
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
       "ui/tests/counted-receipt-prefill.test.mjs",
-      "ui/e2e/platform.spec.ts"
+      "ui/e2e/platform.spec.ts",
+      "ui/src/AdminPages.tsx",
+      "ui/e2e/ui-v2-role-workspaces.spec.ts"
     ],
     "approvedVisualChanges": {},
     "maxBundleGrowthPercent": 10,
@@ -483,7 +491,9 @@
       "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
       "ui/e2e/platform.spec.ts",
       "ui/src/workspace.css",
-      "ui/tests/counted-receipt-prefill.test.mjs"
+      "ui/tests/counted-receipt-prefill.test.mjs",
+      "ui/src/AdminPages.tsx",
+      "ui/e2e/ui-v2-role-workspaces.spec.ts"
     ]
   },
   "ocrScope": {
@@ -528,7 +538,15 @@
       "ui/e2e/live-status.spec.ts": "5e3a912aac35b0bbf45ed411ff044d93250d98b8",
       "ui/src/BackgroundJobs.tsx": "087b4642b120ffb4f7caf6467e9520b31dd2eb9d",
       "tests/ExemptVatRowTests.cs": "1d68bd4ec5d12423fba63dd1f8d9f42079922273",
-      "ocr/test_paddle_service.py": "5d7184cdf9e64455b372b0bffc2d95226da433c8"
+      "ocr/test_paddle_service.py": "5d7184cdf9e64455b372b0bffc2d95226da433c8",
+      "deploy/production_preflight.py": "b23ab283366730568e69b0a7bb8302c7ba3b377a",
+      "deploy/test_production_preflight.py": "6925b70e85023b905f9d1f0aa0a8fdcf34ee14a8",
+      ".github/workflows/paddle-live-smoke.yml": "03abda3a179e4c696e96d03306a940fec4ad4762",
+      "docs/DEPLOYMENT.md": "8cae339684f5eeb1cd0f8edb7445fd84b9b9f24e",
+      "server/OcrFieldSelection.cs": "bdf615a8aa4712f95b652ba1efb7d25aa5c80821",
+      "tests/OcrSafetyTests.cs": "50e441f23129ad18c1b23d133ac5a7581e2a7ee1",
+      "ui/src/AdminPages.tsx": "75d1e6acd3778aebe5f3d8daf5b5fd9042841367",
+      "ui/e2e/ui-v2-role-workspaces.spec.ts": "6b9c9b96cea7ff6fdb10d80146c8445d2994b85f"
     }
   }
 }
