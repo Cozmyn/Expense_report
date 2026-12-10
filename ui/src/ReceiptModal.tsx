@@ -1055,6 +1055,13 @@ export default function ReceiptModal({
             </h2>
             {!expense.id && (expense.countedIntake || ocrTools && expense.sourceOriginal?.receiptMode !== 'Single') && expense.receiptCount > 0 && <div className="receipt-detected-summary">
               <strong>{expense.countedIntake ? t('Număr confirmat:', 'Confirmed count:') : t('OCR a detectat', 'OCR detected')} {expense.receiptCount} {expense.receiptCount === 1 ? t('bon', 'receipt') : t('bonuri', 'receipts')}</strong>
+              {expense.countedIntake && <span className={'receipt-prefill-badge' + (expense.manualCountSlot ? ' manual' : '')} role="status">
+                {expense.manualCountSlot
+                  ? t('Bon de completat manual', 'Receipt to fill in manually')
+                  : Object.keys(expense.ocrCandidate?.fields || {}).length > 0 || (expense.ocrCandidate?.taxes || []).length > 0
+                    ? t('Precompletat de OCR', 'OCR prefilled')
+                    : t('Fără valori OCR', 'No OCR values')}
+              </span>}
               <p className="receipt-position" role="status">
                 {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
               </p>

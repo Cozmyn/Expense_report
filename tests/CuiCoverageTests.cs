@@ -34,6 +34,8 @@ public class CuiCoverageTests
     [Theory]
     [InlineData("COD IDENTIFICARE FISCALA")]
     [InlineData("ID IDENTIFICARE FISCALA")]
+    [InlineData("ID IDENTIFICARE FISCALĂ")]
+    [InlineData("IDENTIFICARE FISCALĂ")]
     [InlineData("Cod inreg. fiscala")]
     [InlineData("Cod plătitor TVA")]
     [InlineData("Cod de înregistrare fiscală")]
@@ -96,6 +98,35 @@ public class CuiCoverageTests
         var result = Candidate("on", "ID IDENTIFICARE FISCALA: RO" + Seller +
             "\nCOD FISCAL: RO" + Company + "\nCUI CLIENT: RO" + Company);
         Assert.Equal("RO" + Seller, result.Fields["cui"].Value);
+        Assert.Equal("true", result.Fields["hasCompanyCui"].Value);
+        Assert.Equal("ReviewRequired", result.Fields["cui"].State);
+    }
+
+    [Theory]
+    [InlineData("CLIENT: ID IDENTIFICARE FISCALĂ")]
+    [InlineData("ID IDENTIFICARE FISCALĂ CLIENT")]
+    public void ExplicitBuyerIdentityLabelDoesNotBecomeSupplier(string label)
+    {
+        var result = Candidate("on", label + ": RO" + Other);
+        Assert.False(result.Fields.ContainsKey("cui"));
+    }
+
+    [Fact]
+    public void ConflictingNewFiscalIdentityLabelsAbstain()
+    {
+        var body = "ID IDENTIFICARE FISCALĂ: RO" + Seller +
+            "\nID IDENTIFICARE FISCALĂ: RO" + Other;
+        var result = Candidate("on", body);
+        Assert.False(result.Fields.ContainsKey("cui"));
+        Assert.Contains(result.Warnings, w => w.StartsWith("CUI_OCR_CONFLICT:"));
+    }
+
+    [Fact]
+    public void NewFiscalIdentityLabelShadowDoesNotChangeSuggestions()
+    {
+        var body = "ID IDENTIFICARE FISCALĂ: RO" + Seller;
+        Assert.Equal(JsonSerializer.Serialize(Parse("off", body)),
+            JsonSerializer.Serialize(Parse("shadow", body)));
     }
 
     [Fact]

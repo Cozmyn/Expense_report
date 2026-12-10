@@ -162,6 +162,8 @@ public static class PaddleOcrClient
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         if (singleRegion) request.Headers.Add("X-OCR-Single-Region", "1");
+        if (OcrRuntimeSettings.Current is string timingMode)
+            request.Headers.Add("X-OCR-Timing-Mode", timingMode);
         using var response = await Client.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
         var result = await response.Content.ReadAsStringAsync(ct);
@@ -176,7 +178,7 @@ internal static class OcrTiming
 
     private static long? Start()
     {
-        var mode = Environment.GetEnvironmentVariable("OCR_TIMING_LOGS");
+        var mode = OcrRuntimeSettings.Current ?? Environment.GetEnvironmentVariable("OCR_TIMING_LOGS");
         if (mode is "on" or "shadow" or "1") return Stopwatch.GetTimestamp();
         if (mode is not (null or "" or "off" or "0") && Interlocked.Exchange(ref invalidReported, 1) == 0)
             Emit(new { @event = "ocr_timing_configuration", schemaVersion = 2, code = "INVALID_TIMING_MODE" });
