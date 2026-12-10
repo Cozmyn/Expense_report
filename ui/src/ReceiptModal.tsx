@@ -1,54 +1,73 @@
-import { add, sub, sum, formatMoney, compare } from './decimal.mjs';
-import DocumentViewer from './DocumentViewer';
-import React, { useEffect, useState, useRef } from 'react';
-import { X, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { CurrencyPicker } from './components/ui/CurrencyPicker';
+import { numericTextError } from './numericText.mjs';
+import { NumericInput } from './components/ui/NumericInput';
+import { displayDateTime, uiLabel } from './i18n.mjs';
+import { Input } from './components/ui/input';
+import { NativeSelect } from './components/ui/select';
+import { Textarea } from './components/ui/textarea';
+import { add, sub, sum, formatMoney, compare, receiptVatPreview } from './decimal.mjs';
+import ReceiptSourcePanel from './features/receipts/ReceiptSourcePanel';
+import { receiptOcrFields } from './OcrTextPicker';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { flushSync } from 'react-dom';
+import { ReceiptOcrSlot } from './ReceiptOcrProposals';
+import { equivalentOcrValue, type OcrProposal, type OcrProposalHint } from './receiptOcrPresentation.mjs';
+import { X, Receipt, FileText, WalletCards, Building2, ShieldCheck, ArrowUpRight, ArrowUp } from 'lucide-react';
+import { ReceiptWorkbenchNavigator } from './components/ui/ReceiptWorkbenchNavigator';
+import { receiptZoneIssues, receiptZones, type ReceiptZone } from './receiptWorkbench.mjs';
 import { api } from './api';
 import { Field } from './Fields';
 import { ocrFieldLabel } from './OcrLabels';
+import { attentionFields, fieldProvenance } from './receiptProvenance.mjs';
+import { draftVatRows, draftVatRate, UNMAPPED_VAT_ID } from './receiptDraftTaxes.mjs';
+import { receiptCui, ocrReceiptCui } from './ocrCorrection.mjs';
+import { receiptCurrencyOptions } from './receiptCurrencies.mjs';
+import { clearOwnEncryptedDraftIfMatch, discardEncryptedDraft } from './encryptedDraft.mjs';
+import { useReceiptDraftWrites, useReceiptDraftRestore, createReceiptDraftExitHandlers } from './features/receipts/receiptDraftLifecycle';
 type Any = Record<string, any>;
-export function newReceipt() {
-  return {
-    draftKey: crypto.randomUUID(),
-    data: {
-      supplier: '',
-      cui: null,
-      invoice: '',
-      date: new Date().toISOString().slice(0, 10),
-      country: 'RO',
-      documentType: 'Receipt',
-      hasCompanyCui: null,
-      supplierConfirmed: false,
-      category: '',
-      description: '',
-      payment: 'Personal',
-      cardId: null,
-      costCenter: '',
-      project: '',
-      amount: 0,
-      currency: 'RON',
-      taxCurrency: 'RON',
-      taxes: [],
-    },
-  };
-}
+export { newReceipt } from './features/receipts/receiptModel';
 export default function ReceiptModal({
   expense,
   reportPayment,
   reportCardId,
+  reportCostCenter,
+  reportHeaderReady = true,
+  onEditReportDetails,
+  employeeCostCenter,
   finance,
+  ocrTools = false,
+  financeReason = '',
   draftStorageKey,
+  localDraftScope,
   masters,
   label,
   t,
   busy,
   onClose,
+  onSeparateReceipts,
+  onDiscard,
   save,
   saveDraft,
+  onSourceSelected,
+  inline = false,
 }: Any) {
+  // Older saved receipts stripped RO while keeping their VAT treatment.
+  // Preserve that historical treatment when reopening; new printed evidence
+  // is never inferred to be VAT-registered from a bare code.
+  const legacyRegistered = !!expense.id && expense.data.supplierVatRegistered == null &&
+    expense.data.country === 'RO' && (expense.data.hasCompanyCui ?? expense.data.documentType === 'InvoiceWithCui') &&
+    !!receiptCui(expense.data.cui);
+  const initialCui = receiptCui(expense.data.cui);
   const [d, D] = useState<Any>({
     ...expense.data,
+    cui: legacyRegistered && initialCui && !initialCui.startsWith('RO') ? 'RO' + initialCui : expense.data.cui,
+    // Existing expense keeps its allocation; each NEW receipt defaults to the
+    // employee's database assignment, independently from the header choice.
+    costCenter: expense.id
+      ? (expense.data.costCenter || '')
+      : (employeeCostCenter || expense.data.costCenter || reportCostCenter || ''),
     hasCompanyCui:
-      expense.data.hasCompanyCui ??
+      expense.data.hasCompanyCui === null ? null : expense.data.hasCompanyCui ??
       (expense.data.documentType === 'InvoiceWithCui'
         ? true
         : expense.data.documentType === 'InvoiceWithoutCui'
@@ -56,23 +75,36 @@ export default function ReceiptModal({
           : null),
   });
   const [draftError, DraftError] = useState('');
-  const [original, Original] = useState<any | null>(null);
+  const [financeFxMode, FinanceFxMode] = useState<'none'|'rate'|'ron'>('none');
+  const [financeFxValue, FinanceFxValue] = useState('');
+  const receiptFx = finance && d.currency !== 'RON' && financeFxMode !== 'none'
+    ? {rate:financeFxMode==='rate'?financeFxValue:null,ronAmount:financeFxMode==='ron'?financeFxValue:null}
+    : null;
+  const [original, Original] = useState<any | null>(expense.sourceOriginal || null);
   const [focusedSource, FS] = useState<any | null>(null),
     [focusedPage, FP] = useState(expense.ocrCandidate?.pages?.[0] || 1),
     [focusedToken, FT] = useState(0);
-  const [lookup, Lookup] = useState<Any | null>(null),
-    [looking, Looking] = useState(false),
-    [lookupError, LE] = useState(''),
-    [external, External] = useState<Any | null>(null),
-    [externalReason, ER] = useState(''),
-    [files, Files] = useState<File[]>([]),
-    [attachmentMode, AM] = useState('individual');
+  const [scanField, ScanField] = useState('hasCompanyCui');
+  const [scanRequest, ScanRequest] = useState(0);
+  const [proposalHost, ProposalHost] = useState<HTMLDivElement | null>(null);
+  const [sourceOpen, SourceOpen] = useState(false);
+  const [sourceExpanded, SourceExpanded] = useState(true);
+  const [proposalSlots,ProposalSlots]=useState<Record<string,HTMLElement>>({});
+  const registerProposalSlot=useCallback((field:string,node:HTMLElement|null)=>ProposalSlots(old=>{
+    if(node){return old[field]===node?old:{...old,[field]:node};}
+    if(!old[field])return old;
+    const next={...old};delete next[field];return next;
+  }),[]);
+  const [mappedValues, MappedValues] = useState<Record<string, string>>({});
+  const [manualOverrides, ManualOverrides] = useState<string[]>([]);
+  const [ocrSelecting, OcrSelecting] = useState(false);
+  const manualEdits = useRef<Record<string, number>>({});
+  const batchEditEpoch=useRef(0);
+  const financeReasonReady = !finance || financeReason.trim().length >= 3;
+  const canMapText = !!ocrTools && !!(expense.sourceGroupId && expense.sourceAttachmentId);
+  const [lookup, Lookup] = useState<Any | null>(null);
+  const [looking, Looking] = useState(false);
   useEffect(() => {
-    if (files.length) {
-      const url = URL.createObjectURL(files[0]);
-      Original({ name: files[0].name, url, mime: files[0].type });
-      return () => URL.revokeObjectURL(url);
-    }
     if (expense.sourceOriginal) {
       Original(expense.sourceOriginal);
       return;
@@ -93,16 +125,18 @@ export default function ReceiptModal({
           }
         : null,
     );
-  }, [files, expense.id]);
-  const options = (kind: string) =>
-    masters.filter(
-      (m: Any) =>
-        m.kind === kind &&
-        m.active &&
-        (kind !== 'vat' || ![5, 19].includes(Number(JSON.parse(m.json).rate))) &&
-        m.from <= d.date &&
-        (!m.to || m.to >= d.date),
-    );
+  }, [expense.id, expense.sourceOriginal?.id]);
+  const options = (kind: string) => {
+    // Allocation choices are available even if OCR has not yet read the date.
+    // The chosen date still controls the actual validation; do not extend
+    // the same fallback to VAT mappings or fiscal policy.
+    const allocation = ['expenseTypes', 'costCenters', 'projects'].includes(kind);
+    const day = !d.date && allocation ? new Date().toISOString().slice(0, 10) : d.date;
+    return masters.filter((m: Any) =>
+      m.kind === kind && m.active &&
+      (kind !== 'vat' || ![5, 19].includes(Number(JSON.parse(m.json).rate))) &&
+      m.from <= day && (!m.to || m.to >= day));
+  };
   const [taxes, Taxes] = useState<Any>(() =>
     Object.fromEntries(
       Array.from(
@@ -116,12 +150,7 @@ export default function ReceiptModal({
         ]),
       ).map((pct) => {
         const old = d.taxes.find(
-          (x: Any) =>
-            Number(
-              masters.find((m: Any) => m.id === x.rateId)?.json
-                ? JSON.parse(masters.find((m: Any) => m.id === x.rateId).json).rate
-                : -1,
-            ) === pct,
+          (x: Any) => draftVatRate({ rateId: x.rateId, printedRate: x.printedRate }, masters) === pct,
         );
         return [
           pct,
@@ -131,76 +160,80 @@ export default function ReceiptModal({
     ),
   );
   const [states, States] = useState<Any>({ project: 'OPTIONAL', costCenter: 'REQUIRED' });
+  const [manualFields, ManualFields] = useState<string[]>([]);
+  const [encryptedBackups, EncryptedBackups] = useState<Any[]>([]);
+  const [localBackupError, LocalBackupError] = useState('');
+  const [ocrVerified, OcrVerified] = useState(false);
   const [draftReady, DR] = useState(false),
-    [draftStatus, DS] = useState('');
+    [draftStatus, DS] = useState(''),
+    [draftConflictServer, DraftConflictServer] = useState<Any | null>(null),
+    [draftSaveFailed, DraftSaveFailed] = useState(false);
   const lastSaved = useRef('');
+  const draftRevision = useRef(0);
+  const draftConflicted = useRef(false);
   const saving = useRef(false);
   const modified = useRef(false);
   const requestCloseRef = useRef<() => void>(() => {});
+  const saveNextRequested = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const receiptFormId = React.useId();
+  const footerStatusId = React.useId();
+  const nextStepRef = useRef<HTMLElement>(null);
+  const [submitting, Submitting] = useState(false);
+  const [saveAttempted, SaveAttempted] = useState(false);
+  const [blockedFocus, BlockedFocus] = useState(0);
+  const [nativeError, NativeError] = useState('');
+  const [activeReceiptZone, ActiveReceiptZone] = useState<ReceiptZone>('details');
+  const lastFormZone = useRef<ReceiptZone>('details');
+  const lastFormControl = useRef<HTMLElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
   const draftQueue = useRef<Promise<any>>(Promise.resolve());
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestDraft = useRef<{ data: Any; taxes: Any; sourceVersion?: number }>({
+    data: d, taxes, sourceVersion: expense.ocrVersion,
+  });
+  latestDraft.current = { data: d, taxes, sourceVersion: expense.ocrVersion };
+  const persistDraft = useReceiptDraftWrites({
+    expense, localDraftScope, draftStorageKey, d, taxes, draftReady,
+    modified, latestDraft, lastSaved, draftQueue, draftRevision, draftConflicted,
+    EncryptedBackups, LocalBackupError, DraftSaveFailed, DS, DraftConflictServer, t,
+  });
   useEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    titleRef.current?.focus();
-    return () => previouslyFocused?.focus();
-  }, []);
-  useEffect(() => {
-    let active = true;
-    if (!draftStorageKey || expense.id) {
-      DR(true);
-      return;
+    if (inline) {
+      // Keep the report visible and scroll the embedded form into view.
+      // Never restore focus to a removed/disabled button after saving.
+      titleRef.current?.focus({preventScroll: true});
+      titleRef.current?.scrollIntoView({block:'start'});
+      return () => {
+        if (previouslyFocused?.isConnected && !previouslyFocused.matches(':disabled'))
+          previouslyFocused.focus({preventScroll:true});
+      };
     }
-    api('/preferences/' + draftStorageKey)
-      .then((saved) => {
-        if (
-          active &&
-          saved.data &&
-          (!expense.sourceGroupId ||
-            !expense.ocrCandidate?.correctedExpense ||
-            saved.sourceVersion === expense.ocrVersion) &&
-          (!expense.ocrCandidate || expense.sourceGroupId) &&
-          (!expense.sourceAttachmentId || expense.sourceGroupId)
-        ) {
-          D(saved.data);
-          Taxes(saved.taxes || taxes);
-          DS(t('Ciornă restaurată', 'Draft restored'));
-        }
-        if (active) {
-          lastSaved.current = JSON.stringify(saved);
-          DR(true);
-        }
-      })
-      .catch(() => {
-        if (active) DR(true);
-      });
+    // Only the active dialog may be reached by sequential keyboard navigation.
+    // Inert siblings prevent background controls from leaking into the focus order.
+    const dialog = dialogRef.current;
+    const overlay = dialog?.parentElement;
+    const siblings = overlay ? Array.from(overlay.parentElement?.children || []) : [];
+    const prior = siblings.filter((element): element is HTMLElement =>
+      element instanceof HTMLElement && element !== overlay)
+      .map(element => ({ element, inert: element.inert }));
+    prior.forEach(({ element }) => { element.inert = true; });
+    titleRef.current?.focus();
     return () => {
-      active = false;
+      prior.forEach(({ element, inert }) => { element.inert = inert; });
+      previouslyFocused?.focus();
     };
-  }, []);
-  useEffect(() => {
-    if (!draftReady || !draftStorageKey || expense.id || saving.current) return;
-    const value = { data: d, taxes, sourceVersion: expense.ocrVersion };
-    const json = JSON.stringify(value);
-    if (json === lastSaved.current) return;
-    const timer = setTimeout(() => {
-      if (saving.current) return;
-      DS(t('Se salvează ciorna…', 'Saving draft…'));
-      draftQueue.current = draftQueue.current
-        .catch(() => {})
-        .then(() => api('/preferences/' + draftStorageKey, 'PUT', value))
-        .then(() => {
-          lastSaved.current = json;
-          DS(t('Ciornă salvată automat', 'Draft autosaved'));
-        })
-        .catch(() => DS(t('Ciorna nu a putut fi salvată', 'Draft could not be saved')));
-    }, 800);
-    draftTimer.current = timer;
-    return () => clearTimeout(timer);
-  }, [d, taxes, draftReady]);
+  }, [inline]);
+  useReceiptDraftRestore({
+    expense, draftStorageKey, d, taxes, draftReady, modified,
+    D, Taxes, DS, lastSaved, draftRevision, DR,
+    saving, draftConflicted, latestDraft, persistDraft, draftTimer, t,
+  });
+
   useEffect(() => {
     let active = true;
     const timer = setTimeout(
@@ -215,6 +248,7 @@ export default function ReceiptModal({
               payment: d.payment,
               currency: d.currency,
               hasCompanyCui: String(d.hasCompanyCui),
+              supplierVatRegistered: String(receiptCui(d.cui)?.startsWith('RO') ?? null),
             }),
         )
           .then((result) => {
@@ -227,7 +261,7 @@ export default function ReceiptModal({
       active = false;
       clearTimeout(timer);
     };
-  }, [d.date, d.country, d.documentType, d.category, d.payment, d.currency, d.hasCompanyCui]);
+  }, [d.date, d.country, d.documentType, d.category, d.payment, d.currency, d.hasCompanyCui, d.cui]);
   useEffect(() => {
     if (reportPayment)
       D((old) => ({
@@ -236,22 +270,59 @@ export default function ReceiptModal({
         cardId: reportPayment === 'CompanyCard' ? reportCardId : null,
       }));
   }, [reportPayment, reportCardId, draftReady]);
-  const requestClose = () => {
-    if (saving.current || busy) return;
-    if (
-      modified.current &&
-      !window.confirm(t(
-        'Închizi fără să salvezi bonul? Modificările neconfirmate se pot pierde.',
-        'Close without saving the receipt? Unconfirmed changes may be lost.',
-      ))
-    ) return;
-    onClose();
-  };
-  requestCloseRef.current = requestClose;
+  const { requestClose, discardReceipt } = createReceiptDraftExitHandlers({
+    expense, draftStorageKey, localDraftScope, draftReady, busy, ocrSelecting,
+    saving, modified, draftConflicted, DraftError, draftTimer, draftQueue,
+    persistDraft, latestDraft, draftRevision, Submitting, onDiscard, onClose,
+    requestCloseRef, t,
+  });
   const set = (key: string, value: any) => D((old) => ({ ...old, [key]: value }));
   const domestic = d.country === 'RO',
-    vat = domestic && d.hasCompanyCui === true;
+    identifiesSupplier = domestic && d.hasCompanyCui === true;
+  const supplierCode = receiptCui(d.cui);
+  const supplierRegistration = supplierCode === null ? null : supplierCode.startsWith('RO');
+  // A missing RO prefix is not evidence that the printed paid VAT is absent.
+  const printedPaidVat = Object.values(taxes).some((row: any) => Number(row?.vat || 0) !== 0);
+  const vat = identifiesSupplier && (supplierRegistration !== false || printedPaidVat);
+  const classificationReady = !!d.country && (!domestic || d.hasCompanyCui === true || d.hasCompanyCui === false);
+  const ocrFields = receiptOcrFields(domestic, identifiesSupplier, vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD'));
+  const ocrWorkspaceReady = canMapText;
+  const activeScanField = ocrFields.includes(scanField) ? scanField : ocrFields[0];
+  // Currency entry is independent of permission to select raw OCR text.
+  const manualCurrencies = receiptCurrencyOptions(masters, d.currency);
+  const setManualCurrency = (value: string) => {
+    batchEditEpoch.current++;
+    modified.current = true;
+    OcrVerified(false);
+    ManualFields(old => old.includes('currency') ? old : [...old, 'currency']);
+    manualEdits.current.currency = (manualEdits.current.currency || 0) + 1;
+    ManualOverrides(old => old.includes('currency') ? old : [...old, 'currency']);
+    NativeError('');
+    D((old: Any) => ({...old, currency: value, taxCurrency: value}));
+  };
+  const companyPolicy = masters.find((m: Any) => m.kind === 'policies' && m.code === 'company' &&
+    m.active && (!d.date || m.from <= d.date && (!m.to || m.to >= d.date)));
+  const companyCui = companyPolicy ? String(JSON.parse(companyPolicy.json).cui || '').replace(/\D/g, '') : '';
+  const supplierIsCompany = !!companyCui && supplierCode?.replace(/^RO/, '') === companyCui;
+  const officialSupplierName = lookup?.date === d.date && supplierCode?.replace(/^RO/, '') === lookup?.cui
+    ? String(lookup?.name || '') : '';
+  const supplierFormatRo = 'Format CUI incorect: folosește RO urmat de cifre (de exemplu RO 12345) sau numai cifre. Nu folosi alte litere, semne sau spații între cifre.';
+  const supplierFormatEn = 'Incorrect tax ID format: enter RO followed by digits (for example RO 12345) or digits only. No other letters, symbols or spaces between digits.';
+  const proposedCompanyCui = expense.ocrCandidate?.fields?.hasCompanyCui?.value;
+  const changeClassification = (country: string, hasCompanyCui: boolean | null) => {
+    modified.current = true;
+    OcrVerified(false);
+    D((old: Any) => ({
+      ...old, country, hasCompanyCui,
+      supplierConfirmed: old.country === country && old.hasCompanyCui === hasCompanyCui ? old.supplierConfirmed : false,
+      taxCurrency: old.currency,
+      // Keep suggestions in the open form when toggling; non-VAT saves
+      // already remove the inapplicable supplier CUI and tax rows.
+      ...(country !== 'RO' || hasCompanyCui !== true ? { vatTreatment: 'STANDARD', vatExplanation: null } : {}),
+    }));
+  };
   useEffect(() => {
+    if (inline) return; // Inline form must not intercept keyboard shortcuts globally.
     const listener = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -259,16 +330,19 @@ export default function ReceiptModal({
       }
       if (e.key === 'Tab') {
         const elements = Array.from(
-          document.querySelectorAll<HTMLElement>(
-            '.receipt-modal button,.receipt-modal input,.receipt-modal select,.receipt-modal textarea,.receipt-modal a',
-          ),
-        ).filter((el) => el.offsetParent !== null && !el.hasAttribute('disabled'));
+          dialogRef.current?.querySelectorAll<HTMLElement>(
+            'a[href], button, input, select, textarea, iframe, [tabindex]:not([tabindex="-1"])',
+          ) || [],
+        ).filter((el) => el.getClientRects().length > 0
+          && !el.hasAttribute('disabled') && !el.closest('[inert]'));
         const first = elements[0],
           last = elements[elements.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        if (e.shiftKey && (document.activeElement === first
+          || !dialogRef.current?.contains(document.activeElement))) {
           e.preventDefault();
           last?.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
+        } else if (!e.shiftKey && (document.activeElement === last
+          || !dialogRef.current?.contains(document.activeElement))) {
           e.preventDefault();
           first?.focus();
         }
@@ -276,7 +350,7 @@ export default function ReceiptModal({
     };
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
-  }, []);
+  }, [inline]);
   useEffect(() => {
     let active = true;
     if (!expense.id && expense.reportId && d.date)
@@ -306,32 +380,38 @@ export default function ReceiptModal({
   useEffect(() => {
     let active = true;
     Lookup(null);
-    LE('');
-    if (!vat || !d.cui) {
+    if (!draftReady || !identifiesSupplier || !supplierCode || supplierIsCompany || !d.date) {
       Looking(false);
       return;
     }
-    Looking(true);
-    const timer = setTimeout(() => {
-      api('/suppliers/lookup?' + new URLSearchParams({ cui: d.cui, date: d.date }))
-        .then((result) => {
-          if (!active) return;
-          Lookup(result);
-          if (result.found)
-            D((old) => ({ ...old, supplier: result.name, supplierConfirmed: false }));
-        })
-        .catch((e) => {
-          if (active) LE((e as Error).message);
-        })
-        .finally(() => {
-          if (active) Looking(false);
-        });
-    }, 300);
-    return () => {
-      active = false;
-      clearTimeout(timer);
+    const cui = supplierCode.replace(/^RO/, '');
+    const date = String(d.date);
+    const applyName = (name: string) => {
+      if (!active || !name.trim()) return;
+      Lookup({cui,date,name});
+      D(old => receiptCui(old.cui)?.replace(/^RO/, '') === cui && old.date === date
+        ? {...old, supplier:name} : old);
     };
-  }, [d.cui, d.date, vat]);
+    Looking(true);
+    const timer = setTimeout(async () => {
+      try {
+        let local: Any | null = null;
+        try {
+          local = await api('/suppliers/lookup?' + new URLSearchParams({cui:supplierCode,date}));
+        } catch { /* A failed local lookup must still try the registry. */ }
+        if (!active) return;
+        if (local?.found && String(local.cui) === cui && String(local.name || '').trim())
+          applyName(String(local.name));
+        else {
+          const registry = await api('/suppliers/validate','POST',{cui:supplierCode,date});
+          if (active && registry.valid === true && registry.name)
+            applyName(String(registry.name));
+        }
+      } catch { /* Unavailable registry: the user may enter a verified name manually. */ }
+      finally { if (active) Looking(false); }
+    }, 250);
+    return () => {active=false; clearTimeout(timer);};
+  }, [d.date, identifiesSupplier, supplierCode, supplierIsCompany, draftReady]);
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => {
       const changed =
@@ -351,6 +431,7 @@ export default function ReceiptModal({
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [d, taxes]);
+  const vatDateReady = /^\d{4}-\d{2}-\d{2}$/.test(d.date || '');
   const rates = (pct: number) =>
     options('vat').filter((m: Any) => Number(JSON.parse(m.json).rate) === pct);
   const taxRows = Array.from(
@@ -365,50 +446,45 @@ export default function ReceiptModal({
     pct,
     rateId: rates(pct).some((m: Any) => m.id === taxes[pct]?.rateId)
       ? taxes[pct].rateId
-      : rates(pct)[0]?.id || '',
+      : rates(pct).length === 1 ? rates(pct)[0].id : '',
   }));
-  const reconstructed = sum(taxRows.map((row) => add(row.base || '0', row.vat || '0')));
   const [vatRetry, VatRetry] = useState(0);
   const [vatCheck, VatCheck] = useState<Any | null>(null),
     [vatPending, VatPending] = useState(false),
     [vatCheckError, VatCheckError] = useState('');
-  const expected =
-    vatCheck?.expected ??
-    (d.taxCurrency === 'RON' && d.currency !== 'RON' ? null : String(d.amount || '0'));
-  const difference = expected === null ? 0 : sub(reconstructed, expected);
-  const used = taxRows.filter(
-    (row) =>
-      compare(row.base || '0', '0') !== 0 ||
-      compare(row.vat || '0', '0') !== 0 ||
-      row.state === 0 ||
-      row.state === 1,
-  );
-  const blankTax = taxRows.some((row) => row.base === '' || row.vat === '');
-  const localTaxError =
-    vat &&
-    (blankTax ||
-      used.length === 0 ||
-      used.some((row) => !row.rateId || (row.pct === 0 && compare(row.vat || '0', '0') !== 0)));
+  const zeroRated = taxes[0]?.zeroRated ?? (taxes[0]?.state === 2 || compare(taxes[0]?.base || '0', '0') !== 0);
+  const instantVat = receiptVatPreview(taxRows, d.amount, zeroRated);
+  const used = taxRows.filter(row => row.pct === 0 ? zeroRated :
+    instantVat.bases[row.pct] !== null && compare(row.vat || '0', '0') !== 0);
+  const blankTax = taxRows.some(row => row.pct !== 0 && instantVat.bases[row.pct] === null);
+  const grossReady = instantVat.expected !== null && compare(instantVat.expected, '0') !== 0;
+  const standardVat = !d.vatTreatment || d.vatTreatment === 'STANDARD';
+  const localTaxError = vat && (!vatDateReady || !grossReady || blankTax || used.length === 0 || instantVat.zeroInvalid);
+  // A printed VAT percentage is valid evidence even if Finance has not
+  // configured a unique effective accounting mapping.
+  const canValidateVat = vat && vatDateReady && grossReady &&
+    (!standardVat || !blankTax);
+  const submittedTaxes = used.map(row => ({
+    ...row, rateId: row.rateId || UNMAPPED_VAT_ID,
+    printedRate: row.rateId ? undefined : row.pct,
+    base: '0', vat: String(row.vat || '0'), state: row.pct === 0 ? 2 : 3,
+  }));
   const validationKey = JSON.stringify({
-    ...d,
-    taxCurrency: d.currency,
-    amount: String(d.amount),
-    taxes:
-      d.vatTreatment && d.vatTreatment !== 'STANDARD'
-        ? []
-        : used.map((row) => ({ ...row, base: String(row.base), vat: String(row.vat) })),
+    ...d, supplierVatRegistered: identifiesSupplier ? supplierRegistration : null,
+    calculateVatBases: true, taxCurrency: d.currency, amount: String(d.amount),
+    taxes: d.vatTreatment && d.vatTreatment !== 'STANDARD' ? [] : submittedTaxes,
   });
   useEffect(() => {
     let active = true;
     VatCheck(null);
     VatCheckError('');
-    if (!vat) {
+    if (!canValidateVat) {
       VatPending(false);
       return;
     }
     VatPending(true);
     const timer = setTimeout(() => {
-      api('/vat-validation', 'POST', JSON.parse(validationKey))
+      api('/vat-validation' + (finance ? '' : '?entry=true'), 'POST', JSON.parse(validationKey))
         .then((result) => {
           if (active) VatCheck({ ...result, key: validationKey });
         })
@@ -423,22 +499,125 @@ export default function ReceiptModal({
       active = false;
       clearTimeout(timer);
     };
-  }, [validationKey, vat, vatRetry]);
-  const validationCurrent = vatCheck?.key === validationKey;
+  }, [validationKey, canValidateVat, vatRetry, finance]);
+  const validationCurrent = canValidateVat && vatCheck?.key === validationKey;
+  const calculatedTaxes: Any[] = validationCurrent ? vatCheck?.taxes || [] : [];
+  // Even with no effective mapping, show the bases and gross comparison.
+  // Never send this provisional arithmetic in place of server validation.
+  const baseFor = (row: Any): string | null => validationCurrent
+    ? String(calculatedTaxes.find(tax => tax.printedRate != null
+        ? Number(tax.printedRate) === row.pct : tax.rateId === row.rateId)?.base ?? '0')
+    : instantVat.bases[row.pct] ?? null;
+  const totalFor = (row: Any): string | null => validationCurrent
+    ? add(baseFor(row) ?? '0', row.vat || '0')
+    : instantVat.totals[row.pct] ?? null;
+  const reconstructed = validationCurrent
+    ? sum(calculatedTaxes.map(row => add(row.base || '0', row.vat || '0')))
+    : instantVat.reconstructed;
+  const expected = instantVat.expected;
+  const difference = reconstructed !== null && expected !== null ? sub(reconstructed, expected) : null;
+  const vatDisplayDecimals = validationCurrent ? vatCheck?.calculation?.policy?.exponent ?? 2 : 2;
+  const displayVatMoney = (value: string | null) => value === null ? '—' :
+    formatMoney(value,t('ro-RO','en-GB'),vatDisplayDecimals) + ' ' + d.currency;
+  const arithmeticError = difference !== null && compare(difference, '0') !== 0;
+  const visibleVatIssues: Any[] = (vatCheck?.issues || []).filter((p: Any) => finance || p.code !== 'vat_mapping');
   const taxError =
     vat &&
-    (((!d.vatTreatment || d.vatTreatment === 'STANDARD') && localTaxError) ||
+    ((!vatDateReady || (standardVat && localTaxError)) ||
       vatPending ||
       !validationCurrent ||
       !!vatCheckError ||
-      vatCheck?.issues?.some((p: Any) => p.blocking));
-  const supplierError =
-    vat && (looking || !lookup?.valid || (!lookup.found && !d.supplierConfirmed));
+      visibleVatIssues.some((p: Any) => p.blocking));
+  const supplierError = identifiesSupplier && (!supplierCode || supplierIsCompany);
+  // Keep the entire receipt editable and explain every blocked final action.
+  const missingFields: {key: string; label: string}[] = [];
+  const missing = (condition: boolean, key: string, ro: string, en: string) => {
+    if (condition) missingFields.push({key, label: t(ro, en)});
+  };
+  missing(!reportHeaderReady, 'reportHeader', 'Completează și salvează datele generale ale decontului: scop, plată, centru de cost.', 'Complete and save the report header: purpose, payment, cost centre.');
+  missing(!expense.id && (!expense.sourceOriginal || expense.sourceOriginal.scan !== 'Clean'), 'evidence',
+    'Încarcă fotografia sau PDF-ul bonului și așteaptă scanarea înainte de salvare.',
+    'Upload the receipt photo or PDF and wait for scanning before saving.');
+  missing(!d.country, 'country', 'Țara furnizorului', 'Supplier country');
+  missing(domestic && !classificationReady, 'hasCompanyCui', 'Precizează dacă bonul are CUI-ul companiei', 'Specify whether the company VAT ID is printed');
+  missing(!vatDateReady, 'date', 'Completează data bonului / documentului', 'Enter receipt / document date');
+  missing(vatDateReady && d.date > new Date().toISOString().slice(0, 10), 'date', 'Data bonului nu poate fi în viitor', 'The receipt date cannot be in the future');
+  missing(!d.currency || !/^[A-Z]{3}$/.test(d.currency), 'currency', 'Moneda bonului: alege codul de 3 litere (ex. RON)', 'Receipt currency: choose a 3-letter code (e.g. RON)');
+  missing(!grossReady, 'amount', 'Totalul bonului: număr diferit de zero, cu punct pentru zecimale (ex. 12.50).', 'Receipt total: nonzero number, using a decimal point (e.g. 12.50).');
+  missing(!d.category && !(vatDateReady && !options('expenseTypes').length), 'category', 'Selectează tipul cheltuielii.', 'Select the expense category.');
+  missing(vatDateReady && !options('expenseTypes').length, 'category',
+    'Nu există tipuri de cheltuieli active la data ' + d.date + '. Administratorul trebuie să configureze nomenclatorul. În instalarea locală de test, inițializează datele demo.',
+    'No expense categories are active on ' + d.date + '. Ask the administrator to configure the master data. In a local test installation, initialize the demo data.');
+  missing(!!d.category && vatDateReady && options('expenseTypes').length > 0 && !options('expenseTypes').some((m: Any) => m.code === d.category), 'category', 'Tipul cheltuielii nu este disponibil la data documentului; alege unul din listă.', 'The category is not available on the document date; choose one from the list.');
+  missing(!String(d.description || '').trim() || String(d.description || '').length > 1000, 'description', 'Descriere / justificare', 'Description / business justification');
+  missing(!d.costCenter && !(vatDateReady && !options('costCenters').length), 'costCenter', 'Selectează centrul de cost al bonului.', 'Select the receipt cost centre.');
+  missing(vatDateReady && !options('costCenters').length, 'costCenter',
+    'Nu există centre de cost active la data ' + d.date + '. Administratorul trebuie să configureze nomenclatorul. În instalarea locală de test, inițializează datele demo.',
+    'No cost centres are active on ' + d.date + '. Ask the administrator to configure the master data. In a local test installation, initialize the demo data.');
+  missing(!!d.costCenter && vatDateReady && options('costCenters').length > 0 && !options('costCenters').some((m: Any) => m.code === d.costCenter), 'costCenter', 'Centrul de cost nu este disponibil la data documentului; alege unul din listă.', 'The cost centre is not available on the document date; choose one from the list.');
+  missing(states.project === 'REQUIRED' && !d.project, 'project', 'Proiect obligatoriu', 'Required project');
+  missing(!reportPayment && d.payment === 'CompanyCard' && !d.cardId, 'cardId', 'Cardul companiei', 'Company card');
+  if (identifiesSupplier) {
+    missing(!supplierCode, 'cui', !d.cui ? 'CUI furnizor (RO + cifre sau numai cifre)' : supplierFormatRo,
+      !d.cui ? 'Supplier tax ID (RO + digits or digits only)' : supplierFormatEn);
+    missing(supplierIsCompany, 'cui', 'CUI-ul furnizorului este identic cu cel al companiei. Alege codul furnizorului.',
+      'The supplier tax ID matches our company tax ID. Enter the supplier ID.');
+    missing(!String(d.supplier || '').trim(), 'supplier', 'Denumire furnizor', 'Supplier name');
+    missing(String(d.supplier || '').length > 256, 'supplier', 'Denumirea furnizorului depășește 256 de caractere', 'Supplier name exceeds 256 characters');
+    missing(!String(d.invoice || '').trim(), 'invoice', 'Număr bon / document', 'Receipt / document number');
+    missing(String(d.invoice || '').length > 128, 'invoice', 'Numărul documentului depășește 128 de caractere', 'Document number exceeds 128 characters');
+
+  }
+  if (vat) {
+    missing(!standardVat && !String(d.vatExplanation || '').trim(), 'vatExplanation', 'Justificare tratament TVA', 'VAT treatment explanation');
+    if (!finance && standardVat) {
+      for (const row of taxRows.filter(row => row.pct !== 0 && instantVat.bases[row.pct] === null))
+        missing(true, 'tax:' + row.pct, 'TVA ' + row.pct + '%: introdu suma TVA tipărită sau 0 dacă nu există această cotă.', 'VAT ' + row.pct + '%: enter the printed VAT amount or 0 if this rate is absent.');
+      missing(!blankTax && used.length === 0, 'tax:21',
+        'Nu este introdusă nicio sumă TVA. Completează TVA-ul tipărit sau marchează pozițiile reale la 0%.', 'No VAT amount entered. Enter printed VAT or mark actual zero-rated items.');
+      missing(instantVat.zeroInvalid, 'amount',
+        'Totalul este mai mic decât bazele și TVA-ul introduse. Verifică totalul și TVA-ul.', 'Gross is smaller than the entered bases and VAT. Check total and VAT.');
+    }
+    if (!finance && validationCurrent) {
+      for (const issue of visibleVatIssues.filter(p => p.blocking)) {
+        const key = !standardVat ? 'vatExplanation' :
+          issue.code === 'vat_currency' ? 'currency' :
+          issue.code === 'vat_total' ? 'amount' : 'tax:21';
+        missing(true, key, issue.ro, issue.en);
+      }
+    }
+    missing(!finance && !!vatCheckError, standardVat ? 'tax:21' : 'vatExplanation',
+      'Verificarea TVA nu a reușit: ' + vatCheckError, 'VAT validation failed: ' + vatCheckError);
+  }
+  missing(!financeReasonReady, 'financeReason', 'Motivul corecției Finance (în antet)', 'Finance correction reason (in header)');
+  missing(!!receiptFx && !/^-?\d+(?:\.\d+)?$/.test(financeFxValue.trim()),
+    'financeFx', 'Cursul sau suma finală RON', 'Exchange rate or final RON amount');
+  missing(!!finance && !!expense.ocrCandidate && !ocrVerified, 'ocrVerified', 'Verificarea documentului original', 'Original document verification');
+  missing(!!finance && !!d.accounting && !String(d.accounting?.mainAccount || '').trim(), 'accounting:mainAccount', 'Cont GL', 'GL account');
+  missing(!!finance && !!d.accounting && !String(d.accounting?.localAccount || '').trim(), 'accounting:localAccount', 'Cont local', 'Local account');
+  const waiting: string[] = [];
+  if (submitting || busy) waiting.push(t('Salvarea / actualizarea decontului este în curs.', 'Saving / updating the report.'));
+  if (ocrSelecting) waiting.push(t('Se aplică selecția OCR. Câmpurile rămân editabile.', 'Applying the OCR selection. Fields remain editable.'));
+  if (!draftReady) waiting.push(t('Se încarcă ciorna salvată.', 'Loading the saved draft.'));
+
+  if (!finance && vat && canValidateVat && !validationCurrent && !vatCheckError)
+    waiting.push(t('Se verifică sumele și TVA-ul documentului.', 'Checking document amounts and VAT.'));
+  const finalBlocked = !!(submitting || busy || ocrSelecting || !draftReady || !classificationReady || !financeReasonReady ||
+    (!finance && taxError) || supplierError || missingFields.length);
+  // Render the summary only after a failed final save. Focus it after
+  // React commits the update, not while the panel is still hidden.
+  const showSaveFeedback = !!(draftError || nativeError || (saveAttempted && !submitting && finalBlocked));
+  const showBlockedReason = () => BlockedFocus(n => n + 1);
+  useEffect(() => {
+    if (!blockedFocus) return;
+    nextStepRef.current?.scrollIntoView({block:'nearest'});
+    nextStepRef.current?.focus({preventScroll:true});
+  }, [blockedFocus]);
   const updateTax = (pct: number, key: string, value: any) =>
     Taxes((old: Any) => ({ ...old, [pct]: { ...old[pct], [key]: value } }));
   // Suggestions are navigation aids only. The original document remains the source of truth.
-  const ocrShortcuts = (['date', 'invoice', 'supplier', 'cui', 'description', 'currency', 'amount'] as const)
-    .filter((key) => vat || !['invoice', 'supplier', 'cui'].includes(key))
+  const ocrShortcuts = (['date', 'invoice', 'cui', 'currency', 'amount'] as const)
+    .filter((key) => identifiesSupplier || !['invoice', 'supplier', 'cui'].includes(key))
     .map((key) => ({ key, value: expense.ocrCandidate?.fields?.[key]?.value }))
     .filter((field) => field.value != null && String(field.value).trim().length > 0);
   const ocrTaxShortcuts =
@@ -448,267 +627,230 @@ export default function ReceiptModal({
         )
       : [];
   const focusOcrField = (key: string) => {
-    const field = formRef.current?.querySelector<HTMLElement>(`[data-ocr-field="${key}"]`);
+    if (key === 'reportHeader') { onEditReportDetails?.(); return; }
+    const field = key === 'evidence' ? document.querySelector<HTMLElement>('.capture-panel .capture-heading button') :
+      key === 'financeReason' ? document.querySelector<HTMLElement>('[data-finance-reason]') :
+      dialogRef.current?.querySelector<HTMLElement>(`[data-ocr-field="${key}"]`);
     field?.scrollIntoView({ block: 'center' });
     field?.focus();
   };
-  const fileSection = (
-    <section className="receipt-section">
-      <h3>{t('Fișiere pentru acest bon', 'Files for this receipt')}</h3>
-      <div className="attachment-options">
-        <label>
-          <input
-            type="radio"
-            name="attachment-mode"
-            checked={attachmentMode === 'individual'}
-            onChange={() => AM('individual')}
-          />
-          {t('Încarc fișierul acestui bon', 'Upload this receipt file')}
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="attachment-mode"
-            checked={attachmentMode === 'combined'}
-            onChange={() => {
-              AM('combined');
-              Files([]);
-            }}
-          />
-          {t(
-            'Bonurile sunt într-un fișier comun; îl voi încărca la final',
-            'Receipts are in one combined file; I will upload it at the end',
-          )}
-        </label>
-      </div>
-      {attachmentMode === 'individual' ? (
-        <>
-          <Field
-            name={t(
-              'Selectează fișierele bonului (PDF, JPG, PNG, HEIC)',
-              'Browse receipt files (PDF, JPG, PNG, HEIC)',
-            )}
-            note={t(
-              'Poți selecta mai multe fișiere. Maximum 25 MB per fișier. Scanarea se face după încărcare.',
-              'Select multiple files. Maximum 25 MB per file. Security scanning follows upload.',
-            )}
-          >
-            <input
-              type="file"
-              multiple
-              accept=".pdf,.jpg,.jpeg,.png,.heic,.heif"
-              onChange={(e) => Files(Array.from(e.target.files || []))}
-            />
-          </Field>
-          {files.map((f, i) => (
-            <div className="simple-row" key={i}>
-              <span>
-                {f.name} · {(f.size / 1024).toFixed(0)} KB
-              </span>
-              <button
-                type="button"
-                className="text-button danger"
-                onClick={() => Files((old) => old.filter((_, j) => i !== j))}
-              >
-                {t('Elimină', 'Remove')}
-              </button>
-            </div>
-          ))}
-          {!files.length && !expense.evidence?.some((e: Any) => !e.archived) && (
-            <p className="receipt-hint">
-              {t(
-                'Poți salva bonul acum, dar nu poți trimite decontul până când are un document verificat.',
-                'You can save this receipt now, but the report cannot be submitted until it has scanned evidence.',
-              )}
-            </p>
-          )}
-        </>
-      ) : (
-        <p className="receipt-hint">
-          {t(
-            'După introducerea tuturor bonurilor, folosește secțiunea „Fișier comun pentru bonuri” de la finalul decontului. Trimiterea rămâne blocată până la încărcare și scanare.',
-            'After entering all receipts, use the combined-file section at the end of the report. Submission remains blocked until upload and scanning.',
-          )}
-        </p>
-      )}
-    </section>
+
+  const showReceiptSource=(text:boolean)=>flushSync(()=>{SourceOpen(text);SourceExpanded(true);});
+  const openSourceDrawer = () => showReceiptSource(true);
+  const previewOcrField=(key:string)=>{
+    if(expense.manualCountSlot)return;
+    const field=key.startsWith('taxVat:')
+      ? expense.ocrCandidate?.fields?.[key] || expense.ocrCandidate?.taxes?.find((tax:Any)=>Number(tax.rate)===Number(key.slice(7)))
+      : expense.ocrCandidate?.fields?.[key];
+    if(!field)return;
+    if(field.page)FP(field.page);
+    FS(field.box?{page:field.page,...field.box}:null);FT(n=>n+1);
+  };
+  const openTextField = (key: string) => {
+    openSourceDrawer();
+    const target = ocrFields.includes(key) ? key : ocrFields[0];
+    ScanField(target);
+    ScanRequest(n => n + 1);
+    const picker = dialogRef.current?.querySelector<HTMLElement>('#receipt-ocr-text');
+    if (window.matchMedia('(max-width:980px)').matches) picker?.scrollIntoView({block: 'start'});
+    picker?.querySelector<HTMLElement>('h3')?.focus({preventScroll: true});
+  };
+  const focusNextField = (key: string) => {
+    ScanField(key);
+    ScanRequest(n => n + 1);
+    const button = formRef.current?.querySelector<HTMLElement>('[data-ocr-target="' + key + '"]');
+    button?.scrollIntoView({block: 'center'});
+    button?.focus({preventScroll: true});
+  };
+  const isMapped = (key: string) => {
+    if (manualOverrides.includes(key)) return false;
+    const source = expense.ocrCandidate?.fields?.[key];
+    const value = mappedValues[key] ??
+      (['HumanTextSelected', 'HumanTextCorrected'].includes(source?.source) ? source?.value : undefined);
+    const actual = key.startsWith('taxVat:') ? taxes[Number(key.slice(7))]?.vat : d[key];
+    if (value == null || actual == null || String(actual) === '') return false;
+    if (key === 'amount' || key.startsWith('taxVat:')) {
+      try { return compare(actual, value) === 0; } catch { return false; }
+    }
+    return String(actual).trim() === String(value).trim();
+  };
+  const scanAction = (key: string) =>
+    ocrWorkspaceReady && ocrFields.includes(key) ? (
+      <>
+      <button type="button" className={'ocr-scan-action' + (isMapped(key) ? ' ocr-associated' : '')}
+        data-ocr-target={key} aria-pressed={activeScanField === key} disabled={busy || !draftReady}
+        aria-label={t('Alege din textul OCR: ', 'Choose from OCR text: ') + ocrFieldLabel(key, t)}
+        onClick={() => openTextField(key)}>
+        {isMapped(key) ? t('Asociat', 'Mapped') + ' · OCR' : uiLabel('receiptReview','source',t)}</button>
+      <ReceiptOcrSlot field={key} register={registerProposalSlot}/>
+      </>
+    ) : null;
+  const trackedFields = identifiesSupplier
+    ? ['date', 'invoice', 'cui', 'currency', 'amount']
+    : ['date', 'currency', 'amount'];
+  const needsAttention = expense.ocrCandidate
+    ? attentionFields(d, expense.ocrCandidate.fields || {}, manualFields, ocrVerified, trackedFields)
+    : [];
+  const statusAction = (key: string) => {
+    // Mapped fields already have their live status in the field-first list;
+    // avoid a second (and potentially contradictory) provenance badge.
+    if (!ocrTools || key === 'description') return null;
+    if (canMapText && ocrFields.includes(key)) return scanAction(key);
+    if (!expense.ocrCandidate) return null;
+    if (key === 'project' && !d.project) return null;
+    const state = fieldProvenance({
+      value: d[key], source: expense.ocrCandidate?.fields?.[key] || null,
+      changed: manualFields.includes(key), verified: ocrVerified,
+      calculated: key === 'costCenter' || key === 'project',
+    });
+    const names: Record<string, [string, string]> = {
+      unread: ['De verificat', 'Review'],
+      ocr: ['Propus OCR', 'OCR proposal'],
+      calculated: ['Calculat', 'Calculated'],
+      manual: ['Manual', 'Manual'],
+      verified: ['Verificat', 'Verified'],
+    };
+    return (
+      <>
+        <span className={'small receipt-provenance status-' + state}
+          aria-label={t('Starea câmpului', 'Field status') + ': ' + t(...names[state])}>
+          {t(...names[state])}
+        </span>
+        {scanAction(key)}
+      </>
+    );
+  };
+  const getSelectionContext = () => ({...manualEdits.current,__batchEditEpoch:batchEditEpoch.current});
+  const applyText = async (field: string, value: string, context: Record<string, number>) => {
+    // A user may keep typing or selecting while OCR requests are serialized.
+    // Never overwrite a newer manual entry when a response arrives late.
+    const changed = (key: string) => (manualEdits.current[key] || 0) !== (context[key] || 0);
+    if (field === 'supplier' || changed(field) || (field === 'hasCompanyCui' && changed('country'))) {
+      await onSourceSelected?.();
+      return false;
+    }
+    modified.current = true;
+    OcrVerified(false);
+    MappedValues(old => ({...old, [field]: value}));
+    ManualOverrides(old => old.filter(key => key !== field));
+    if (field === 'hasCompanyCui') {
+      // The server validated the selected row against configured company CUI.
+      // Absence is an explicit manual decision, never inferred from OCR failure.
+      if (value === 'true') changeClassification('RO', true);
+    } else if (field.startsWith('taxVat:')) {
+      updateTax(Number(field.split(':')[1]), 'vat', value);
+    } else {
+      D(old => {
+        if (field === 'currency') return { ...old, currency: value, taxCurrency: value };
+        if (field === 'date') return old.date === value ? old : { ...old, date: value, supplierConfirmed: false };
+        // Apply the same supplier-confirmation reset as editing the CUI manually.
+        if (field === 'cui' && String(old.cui || '') !== value)
+          return { ...old, cui: value,
+            supplier: receiptCui(old.cui)?.replace(/^RO/, '') === receiptCui(value)?.replace(/^RO/, '') ? old.supplier : '',
+            supplierConfirmed: false };
+        return { ...old, [field]: value };
+      });
+      ManualFields(old => old.includes(field) ? old : [...old, field]);
+    }
+    await onSourceSelected?.();
+    return true;
+  };
+  const companyConfirmation = (
+<Field
+                  name={t(
+                    'Bonul are înscris CUI-ul companiei?',
+                    'Does the receipt show the company VAT ID?',
+                  )}
+                  note={companyCui
+                    ? t('CUI companie: ', 'Company VAT ID: ') + companyCui
+                    : t('CUI-ul companiei, nu al furnizorului.', 'Company VAT ID, not supplier VAT ID.')}
+                  action={scanAction('hasCompanyCui')}
+                >
+                  <NativeSelect data-ocr-field="hasCompanyCui" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'hasCompanyCui')} form={receiptFormId} disabled={busy}
+                    required
+                    value={typeof d.hasCompanyCui !== 'boolean' ? '' : d.hasCompanyCui ? 'yes' : 'no'}
+                    onChange={(e) => changeClassification('RO', e.target.value === '' ? null : e.target.value === 'yes')}
+                  >
+                    <option value="">{t('Selectează da sau nu', 'Select yes or no')}</option>
+                    <option value="yes">
+                      {t('Da, CUI-ul companiei apare pe bon', 'Yes, company VAT ID is printed')}
+                    </option>
+                    <option value="no">
+                      {t(
+                        'Nu, CUI-ul companiei nu apare pe bon',
+                        'No, company VAT ID is not printed',
+                      )}
+                    </option>
+                  </NativeSelect>
+                </Field>
   );
-  return (
-    <div className="modal-overlay">
-      <section
-        className="modal receipt-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="expense-title"
-      >
-        <div className="section-heading">
-          <div>
-            <h2 id="expense-title" ref={titleRef} tabIndex={-1}>
-              {expense.id
-                ? t('Editează bonul / documentul', 'Edit receipt / document')
-                : t('Adaugă un bon / document', 'Add receipt / document')}
-            </h2>
-            <p className="muted small">
-              {t(
-                'Un rând în decont pentru fiecare bon. Completează valorile de pe documentul original.',
-                'One report line per receipt. Copy values from the original document.',
-              )}
-            </p>
-          </div>
-          <button className="icon" aria-label={t('Închide', 'Close')} onClick={requestClose}>
-            <X />
-          </button>
-        </div>
-        <div className={original ? 'receipt-editor-layout with-original' : 'receipt-editor-layout'}>
-          {original && (
-            <aside className="receipt-original">
-              <DocumentViewer
-                key={original.url}
-                document={{ ...original, reportId: expense.reportId }}
-                t={t}
-                regions={expense.ocrCandidate?.regions || []}
-                focus={focusedSource}
-                focusPage={focusedPage}
-                focusToken={focusedToken}
-              />
-              <p className="small muted">
-                {t(
-                  'Copiază datele și defalcarea TVA exact de pe bon. Fișierul nou va fi scanat după salvare.',
-                  'Copy receipt data and VAT exactly. New files are scanned after saving.',
-                )}
-              </p>
-            </aside>
-          )}
-          <form
-            ref={formRef}
-            onChangeCapture={() => { modified.current = true; }}
-            onFocusCapture={(e) => {
-              const key = (e.target as HTMLElement).dataset.ocrField;
-              if (!key || !expense.ocrCandidate) return;
-              const field = key.startsWith('tax:')
-                ? expense.ocrCandidate.taxes?.find(
-                    (v: Any) => Number(v.rate) === Number(key.slice(4)),
-                  )
-                : expense.ocrCandidate.fields?.[key];
-              if (field) {
-                FP(field.page);
-                FS(field.box ? { page: field.page, ...field.box } : null);
-                FT((n) => n + 1);
-              }
-            }}
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if ((taxError && !finance) || supplierError) return;
-              saving.current = true;
-              if (draftTimer.current) clearTimeout(draftTimer.current);
-              await draftQueue.current.catch(() => {});
-              try {
-                await save(
-                  {
-                    ...d,
-                    taxCurrency: d.currency,
-                    amount: String(d.amount),
-                    documentType: [
-                      'Receipt',
-                      'Invoice',
-                      'InvoiceWithCui',
-                      'InvoiceWithoutCui',
-                    ].includes(d.documentType)
-                      ? d.documentType === 'Receipt'
-                        ? 'Receipt'
-                        : d.hasCompanyCui
-                          ? 'InvoiceWithCui'
-                          : 'InvoiceWithoutCui'
-                      : d.documentType,
-                    hasCompanyCui: domestic ? d.hasCompanyCui : false,
-                    cui: vat ? d.cui : null,
-                    supplier: vat ? d.supplier : '',
-                    supplierConfirmed: vat && !lookup?.found ? d.supplierConfirmed : false,
-                    taxes: vat
-                      ? d.vatTreatment && d.vatTreatment !== 'STANDARD'
-                        ? []
-                        : used.map((row) => ({
-                            ...row,
-                            base: String(row.base),
-                            vat: String(row.vat),
-                          }))
-                      : [],
-                    cardId: d.payment === 'CompanyCard' ? d.cardId : null,
-                  },
-                  files,
-                );
-              } finally {
-                saving.current = false;
-              }
-            }}
-          >
-            {expense.ocrCandidate && (
-              <section className="receipt-ocr-review" aria-label={t('Propuneri OCR', 'OCR suggestions')}>
-                <h3>{t('Verifică datele propuse de OCR', 'Review the OCR suggestions')}</h3>
-                <p>
-                  {t(
-                    'Selectează o valoare ca să ajungi la câmpul ei și să verifici locul din original. Corectează ce este greșit sau lipsește.',
-                    'Select a value to open its field and check the source on the original. Correct anything missing or wrong.',
-                  )}
-                </p>
-                {(ocrShortcuts.length > 0 || ocrTaxShortcuts.length > 0) && (
-                  <div className="ocr-shortcuts">
-                    {ocrShortcuts.map(({ key, value }) => (
-                      <button
-                        key={key}
-                        type="button"
-                        className="ocr-shortcut"
-                        onClick={() => focusOcrField(key)}
-                      >
-                        <span>{ocrFieldLabel(key, t)}</span>
-                        <strong>{String(value)}</strong>
-                      </button>
+  const receiptIdentity = (
+              <div className="form-grid receipt-identity-grid">
+              <Field name={t('Tip document', 'Document type')}>
+                <NativeSelect form={receiptFormId} disabled={busy}
+                  value={
+                    ['InvoiceWithCui', 'InvoiceWithoutCui'].includes(d.documentType)
+                      ? 'Invoice'
+                      : d.documentType
+                  }
+                  onChange={(e) => { modified.current = true; OcrVerified(false); set('documentType', e.target.value === 'Invoice' ? 'InvoiceWithCui' : e.target.value); }}
+                >
+                  <option value="Receipt">{t('Bon fiscal', 'Receipt')}</option>
+                  <option value="Invoice">{t('Factură', 'Invoice')}</option>
+                  {options('documentTypes')
+                    .filter(
+                      (m: Any) =>
+                        !['Receipt', 'Invoice', 'InvoiceWithCui', 'InvoiceWithoutCui'].includes(
+                          m.code,
+                        ),
+                    )
+                    .map((m: Any) => (
+                      <option key={m.id} value={m.code}>
+                        {label(m)}
+                      </option>
                     ))}
-                    {ocrTaxShortcuts.map((tax: Any, i: number) => (
-                      <button
-                        key={tax.rate + '-' + i}
-                        type="button"
-                        className="ocr-shortcut"
-                        onClick={() => focusOcrField('tax:' + tax.rate)}
-                      >
-                        <span>{t('TVA', 'VAT')} {tax.rate}%</span>
-                        <strong>{tax.base} + {tax.vat}</strong>
-                      </button>
-                    ))}
-                  </div>
+                </NativeSelect>
+              </Field>
+              <Field name={t('Furnizorul este din România?', 'Is the supplier from Romania?')}>
+                <NativeSelect data-ocr-field="country" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'country')} form={receiptFormId} disabled={busy}
+                  required
+                  value={!d.country ? '' : domestic ? 'yes' : 'no'}
+                  onChange={(e) => {
+                    const country = e.target.value === 'yes' ? 'RO' : e.target.value === 'no' ? 'ZZ' : '';
+                    changeClassification(country, country === 'RO' ? (d.country === 'RO' ? d.hasCompanyCui : null) : country ? false : null);
+                  }}
+                >
+                  <option value="">
+                    {t('Selectează țara furnizorului', 'Select supplier country')}
+                  </option>
+                  <option value="yes">{t('Da, din România', 'Yes, Romania')}</option>
+                  <option value="no">{t('Nu, din străinătate', 'No, outside Romania')}</option>
+                </NativeSelect>
+              </Field>
+              {!!d.country &&
+                !domestic &&
+                options('countries').some((m: Any) => m.code !== 'RO') && (
+                  <Field name={t('Țara furnizorului (opțional)', 'Supplier country (optional)')}>
+                    <NativeSelect data-ocr-field="country" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'country')} form={receiptFormId} disabled={busy} value={d.country} onChange={(e) => changeClassification(e.target.value, false)}>
+                      <option value="ZZ">{t('Țară nespecificată', 'Unspecified country')}</option>
+                      {options('countries')
+                        .filter((m: Any) => m.code !== 'RO' && m.code !== 'ZZ')
+                        .map((m: Any) => (
+                          <option key={m.id} value={m.code}>
+                            {label(m)}
+                          </option>
+                        ))}
+                    </NativeSelect>
+                  </Field>
                 )}
-                <p className="receipt-hint">
-                  {t(
-                    'Aceste valori sunt doar sugestii, nu confirmări. Documentul original este afișat lângă formular.',
-                    'These values are suggestions, not confirmations. The original document is shown beside the form.',
-                  )}
-                </p>
-              </section>
-            )}
-            {draftError && (
-              <p className="error" role="alert">
-                {draftError}
-              </p>
-            )}
-            {draftStatus && (
-              <p className="small muted" role="status">
-                {draftStatus}
-              </p>
-            )}
-            {compare(d.amount || '0', '0') < 0 && (
-              <p className="issue warning">
-                {t(
-                  'Sumă negativă: verifică documentul și sensul operațiunii. Finance va primi aceeași avertizare.',
-                  'Negative amount: check evidence and transaction direction. Finance will receive the same warning.',
-                )}
-              </p>
-            )}
-            {fileSection}
-            <section className="receipt-section">
-              <h3>
-                {t('Tipul cheltuielii și data', 'Expense category and date')}
-              </h3>
-              {expense.ocrCandidate?.categorySuggestions?.length > 0 && (
+              {domestic && companyConfirmation}
+              </div>
+  );
+  // Same controls and handlers; only their position changes in the OCR editor.
+  const categorySections = <>
+            <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
+              <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Tipul cheltuielii', 'Expense category')}</h3>
+              {ocrTools && expense.ocrCandidate?.categorySuggestions?.length > 0 && (
                 <div className="receipt-hint">
                   <p>
                     {t(
@@ -731,8 +873,11 @@ export default function ReceiptModal({
                 </div>
               )}
               <div className="form-grid">
-                <Field name={t('Tip cheltuială', 'Expense category')}>
-                  <select
+                <Field name={t('Tip cheltuială', 'Expense category')}
+                  note={!d.date ? t('Poți selecta acum; disponibilitatea se verifică la data bonului după completarea ei.', 'Select now; availability is checked against the receipt date once entered.') : undefined}>
+                  <NativeSelect
+                    data-ocr-field="category"
+                    aria-invalid={saveAttempted && missingFields.some(item => item.key === 'category')}
                     required
                     value={d.category}
                     onChange={(e) => set('category', e.target.value)}
@@ -743,149 +888,14 @@ export default function ReceiptModal({
                         {label(m)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
-                <Field name={t('Data bonului / documentului', 'Receipt / document date')}>
-                  <input
-                    data-ocr-field="date"
-                    required
-                    type="date"
-                    max={new Date().toISOString().slice(0, 10)}
-                    value={d.date}
-                    onChange={(e) => {
-                      set('date', e.target.value);
-                      set('supplierConfirmed', false);
-                    }}
-                  />
-                </Field>
+
+
               </div>
-              <Field name={t('Tip document', 'Document type')}>
-                <select
-                  value={
-                    ['InvoiceWithCui', 'InvoiceWithoutCui'].includes(d.documentType)
-                      ? 'Invoice'
-                      : d.documentType
-                  }
-                  onChange={(e) =>
-                    set(
-                      'documentType',
-                      e.target.value === 'Invoice' ? 'InvoiceWithCui' : e.target.value,
-                    )
-                  }
-                >
-                  <option value="Receipt">{t('Bon fiscal', 'Receipt')}</option>
-                  <option value="Invoice">{t('Factură', 'Invoice')}</option>
-                  {options('documentTypes')
-                    .filter(
-                      (m: Any) =>
-                        !['Receipt', 'Invoice', 'InvoiceWithCui', 'InvoiceWithoutCui'].includes(
-                          m.code,
-                        ),
-                    )
-                    .map((m: Any) => (
-                      <option key={m.id} value={m.code}>
-                        {label(m)}
-                      </option>
-                    ))}
-                </select>
-              </Field>
-              <Field name={t('Furnizorul este din România?', 'Is the supplier from Romania?')}>
-                <select
-                  required
-                  value={!d.country ? '' : domestic ? 'yes' : 'no'}
-                  onChange={(e) =>
-                    D((old) => ({
-                      ...old,
-                      country:
-                        e.target.value === 'yes' ? 'RO' : e.target.value === 'no' ? 'ZZ' : '',
-                      hasCompanyCui: e.target.value === 'yes' ? null : false,
-                      cui: null,
-                      supplier: '',
-                      supplierConfirmed: false,
-                      taxCurrency: old.currency,
-                    }))
-                  }
-                >
-                  <option value="">
-                    {t('Selectează țara furnizorului', 'Select supplier country')}
-                  </option>
-                  <option value="yes">{t('Da, din România', 'Yes, Romania')}</option>
-                  <option value="no">{t('Nu, din străinătate', 'No, outside Romania')}</option>
-                </select>
-              </Field>
-              {!!d.country &&
-                !domestic &&
-                options('countries').some((m: Any) => m.code !== 'RO') && (
-                  <Field name={t('Țara furnizorului (opțional)', 'Supplier country (optional)')}>
-                    <select value={d.country} onChange={(e) => set('country', e.target.value)}>
-                      <option value="ZZ">{t('Țară nespecificată', 'Unspecified country')}</option>
-                      {options('countries')
-                        .filter((m: Any) => m.code !== 'RO' && m.code !== 'ZZ')
-                        .map((m: Any) => (
-                          <option key={m.id} value={m.code}>
-                            {label(m)}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
-                )}
-              {!!d.country && !domestic && (
-                <p className="receipt-hint">
-                  {t(
-                    'Nu se solicită CUI furnizor sau defalcare TVA. Completează descrierea, moneda și suma bonului.',
-                    'Supplier VAT ID and domestic VAT breakdown are not required. Enter description, currency and receipt amount.',
-                  )}
-                </p>
-              )}
-              {domestic && (
-                <Field
-                  name={t(
-                    'Bonul are înscris CUI-ul companiei?',
-                    'Does the receipt show the company VAT ID?',
-                  )}
-                  note={t(
-                    'Este CUI-ul companiei care decontează, nu CUI-ul furnizorului.',
-                    'This is the reimbursing company VAT ID, not the supplier VAT ID.',
-                  )}
-                >
-                  <select
-                    required
-                    value={d.hasCompanyCui === null ? '' : d.hasCompanyCui ? 'yes' : 'no'}
-                    onChange={(e) =>
-                      D((old) => ({
-                        ...old,
-                        hasCompanyCui: e.target.value === '' ? null : e.target.value === 'yes',
-                        cui: null,
-                        supplier: '',
-                        supplierConfirmed: false,
-                        taxCurrency: old.currency,
-                      }))
-                    }
-                  >
-                    <option value="">{t('Selectează da sau nu', 'Select yes or no')}</option>
-                    <option value="yes">
-                      {t('Da, CUI-ul companiei apare pe bon', 'Yes, company VAT ID is printed')}
-                    </option>
-                    <option value="no">
-                      {t(
-                        'Nu, CUI-ul companiei nu apare pe bon',
-                        'No, company VAT ID is not printed',
-                      )}
-                    </option>
-                  </select>
-                </Field>
-              )}
-              {domestic && d.hasCompanyCui === false && (
-                <p className="receipt-hint">
-                  {t(
-                    'Fără CUI-ul companiei: completează descrierea, moneda și suma. Nu completa CUI furnizor sau TVA.',
-                    'Without company VAT ID: enter description, currency and amount. Do not enter supplier VAT ID or VAT breakdown.',
-                  )}
-                </p>
-              )}
             </section>
-            {vat && (
-              <section className="receipt-section">
+            {identifiesSupplier && (
+              <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
                 <h3>
                   {t(
                     'Furnizor și identificarea documentului',
@@ -893,202 +903,572 @@ export default function ReceiptModal({
                   )}
                 </h3>
                 <div className="form-grid">
-                  <Field name={t('CUI furnizor', 'Supplier VAT ID')}>
+                  <Field name={t('CUI furnizor', 'Supplier VAT ID')} action={statusAction('cui')}>
                     <input
-                      data-ocr-field="cui"
+                      data-ocr-field="cui" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'cui')}
                       required
                       value={d.cui || ''}
-                      onChange={(e) =>
-                        D((old) => ({
-                          ...old,
-                          cui: e.target.value,
-                          supplier: '',
-                          supplierConfirmed: false,
-                        }))
-                      }
+                      autoComplete="off"
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const value = /^R0/i.test(raw.trim()) ? (ocrReceiptCui(raw) ?? raw) : raw;
+                        D(old => ({ ...old, cui: value,
+                          supplier: receiptCui(old.cui)?.replace(/^RO/, '') === receiptCui(value)?.replace(/^RO/, '') ? old.supplier : '',
+                          supplierConfirmed: false }));
+                      }}
                     />
                   </Field>
-                  <Field name={t('Număr bon / document', 'Receipt / document number')}>
+
+                  <Field name={t('Număr bon / document', 'Receipt / document number')} action={statusAction('invoice')}>
                     <input
-                      data-ocr-field="invoice"
+                      data-ocr-field="invoice" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'invoice')}
                       required
                       value={d.invoice}
                       onChange={(e) => set('invoice', e.target.value)}
                     />
                   </Field>
                 </div>
-                {looking && (
-                  <p role="status">
-                    {t(
-                      'Se verifică furnizorul în baza internă…',
-                      'Checking the supplier in the internal database…',
-                    )}
-                  </p>
-                )}
-                {lookup && (
-                  <div
-                    className={'supplier-result ' + (lookup.found ? 'found' : 'missing')}
-                    role="status"
-                  >
-                    {lookup.found ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
-                    <span>
-                      {t(lookup.messageRo, lookup.messageEn)}
-                      {lookup.found && (
-                        <strong>
-                          {lookup.name} · CUI {lookup.cui}
-                        </strong>
-                      )}
-                    </span>
-                  </div>
-                )}
-                {d.cui && (
-                  <details className="receipt-optional">
-                    <summary>
-                      {t('Verificare suplimentară a furnizorului', 'Additional supplier checks')}
-                    </summary>
-                    <div className="actions">
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={async () => {
-                        try {
-                          External(
-                            await api('/suppliers/validate', 'POST', { cui: d.cui, date: d.date }),
-                          );
-                        } catch (e) {
-                          LE((e as Error).message);
-                        }
-                      }}
-                    >
-                      {t(
-                        'Verifică prin serviciul extern (opțional)',
-                        'Check external service (optional)',
-                      )}
-                    </button>
-                    {external && (
-                      <span role="status">{t(external.messageRo, external.messageEn)}</span>
-                    )}
-                    {finance &&
-                      external &&
-                      (external.state !== 'Verified' || external.valid === false) && (
-                        <>
-                          <Field
-                            name={t(
-                              'Motiv verificare manuală CUI',
-                              'Manual VAT ID verification reason',
-                            )}
-                          >
-                            <input value={externalReason} onChange={(e) => ER(e.target.value)} />
-                          </Field>
-                          <button
-                            type="button"
-                            className="secondary"
-                            disabled={externalReason.trim().length < 3}
-                            onClick={async () => {
-                              try {
-                                External({
-                                  ...(await api('/suppliers/validation-override', 'POST', {
-                                    cui: d.cui,
-                                    date: d.date,
-                                    reason: externalReason,
-                                  })),
-                                  messageRo: 'Verificat manual de Finance.',
-                                  messageEn: 'Manually verified by Finance.',
-                                });
-                              } catch (e) {
-                                LE((e as Error).message);
-                              }
-                            }}
-                          >
-                            {t('Confirmă verificarea manuală', 'Confirm manual verification')}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </details>
-                )}
-                {lookup?.found &&
-                  expense.ocrCandidate?.fields?.supplier?.value &&
-                  expense.ocrCandidate.fields.supplier.value.trim().toUpperCase() !==
-                    lookup.name.trim().toUpperCase() && (
-                    <p className="issue warning">
-                      {t(
-                        'Denumirea citită diferă de registru. Verifică originalul și CUI-ul.',
-                        'Printed supplier name differs from the registry. Check the original and VAT ID.',
-                      )}{' '}
-                      · {expense.ocrCandidate.fields.supplier.value}
-                    </p>
-                  )}
-                {lookupError && (
-                  <p className="error" role="alert">
-                    {lookupError}
-                  </p>
-                )}
                 <Field name={t('Denumire furnizor', 'Supplier name')}>
-                  <input
-                    data-ocr-field="supplier"
-                    required
-                    readOnly={!!lookup?.found}
-                    value={d.supplier || ''}
-                    onChange={(e) => set('supplier', e.target.value)}
-                  />
+                  <input data-ocr-field="supplier" required
+                    aria-invalid={saveAttempted && missingFields.some(item => item.key === 'supplier')}
+                    value={officialSupplierName || d.supplier || ''}
+                    readOnly={!!officialSupplierName}
+                    maxLength={256}
+                    onChange={e=>set('supplier',e.target.value)}/>
                 </Field>
-                {lookup?.valid && !lookup.found && (
-                  <label className="confirmation">
-                    <input
-                      type="checkbox"
-                      required
-                      checked={d.supplierConfirmed}
-                      onChange={(e) => set('supplierConfirmed', e.target.checked)}
-                    />
-                    {t(
-                      'Am verificat CUI-ul pe bon și confirm că este corect. Furnizorul va fi completat de Finance.',
-                      'I checked the VAT ID on the receipt and confirm it is correct. Finance will add the supplier.',
-                    )}
-                  </label>
-                )}
+                {looking && !officialSupplierName && <span className="small muted" role="status">{t('Se caută denumirea furnizorului…','Looking up supplier name…')}</span>}
+                {!looking && supplierCode && !supplierIsCompany && !officialSupplierName && !d.supplier && <span className="small muted">{t('Denumirea nu a fost găsită. Poți introduce denumirea verificată manual.','Name not found. Enter the manually verified name.')}</span>}
               </section>
             )}
-            <section className="receipt-section">
-              <h3>{t('Descriere și sumă', 'Description and amount')}</h3>
-              <Field name={t('Descriere / justificare', 'Description / business justification')}>
-                <textarea
-                  data-ocr-field="description"
-                  required
-                  value={d.description}
-                  onChange={(e) => set('description', e.target.value)}
-                />
-              </Field>
+            {finance && !identifiesSupplier && <section className="receipt-section" data-receipt-zone="category" tabIndex={-1}>
+              <h3>{t('Furnizor și document', 'Supplier and document')}</h3>
               <div className="form-grid">
-                <Field name={t('Moneda bonului', 'Receipt currency')}>
-                  <input
-                    data-ocr-field="currency"
+                <Field name={t('Denumire furnizor', 'Supplier name')}>
+                  <input value={d.supplier || ''} maxLength={256} onChange={e=>set('supplier',e.target.value)}/>
+                </Field>
+                <Field name={t('Număr bon / document', 'Receipt / document number')}>
+                  <input value={d.invoice || ''} maxLength={128} onChange={e=>set('invoice',e.target.value)}/>
+                </Field>
+              </div>
+            </section>}
+  </>;
+  const proposalHints: Record<string,OcrProposalHint> = {...expense.ocrCandidate?.fields};
+  const taxHintKeys=new Set<string>();
+  for(const tax of expense.ocrCandidate?.taxes || []){
+    const key='taxVat:'+tax.rate;
+    if(expense.ocrCandidate?.fields?.[key])continue;
+    if(taxHintKeys.has(key)){proposalHints[key]={...proposalHints[key],state:'Ambiguous'};continue;}
+    taxHintKeys.add(key);proposalHints[key]={value:tax.vat,page:tax.page,state:tax.state};
+  }
+  const proposalCurrency=String(d.currency||proposalHints.currency?.value||'');
+  const allowBatchProposal=(p:OcrProposal)=>{
+    if(expense.manualCountSlot||manualOverrides.includes(p.field))return false;
+    if(p.field==='hasCompanyCui')return p.companyPresent&&d.hasCompanyCui===true&&!manualOverrides.includes('country');
+    if(p.field==='amount'||p.field.startsWith('taxVat:')){
+      if(!/^[A-Z]{3}$/i.test(proposalCurrency))return false;
+      if(d.currency&&proposalHints.currency?.value&&!equivalentOcrValue('currency',d.currency,proposalHints.currency.value))return false;
+    }
+    const actual=p.field.startsWith('taxVat:')?taxes[Number(p.field.slice(7))]?.vat:d[p.field];
+    return actual==null||String(actual).trim()===''||equivalentOcrValue(p.field,actual,p.value,proposalCurrency);
+  };
+  const sourceHighlights = expense.manualCountSlot ? [] : [
+    ...Object.values(expense.ocrCandidate?.fields || {}),
+    ...(expense.ocrCandidate?.taxes || []),
+  ].flatMap((field: any)=>field?.box?[{page:field.page,...field.box}]:[]);
+  const fileSection = (
+    <section className="receipt-section receipt-evidence-note" data-ui-section="evidence">
+      <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Document justificativ', 'Supporting document')}</h3>
+      <p className="receipt-hint">
+        {original
+          ? t('Acest bon este asociat documentului încărcat. Verifică în previzualizare înainte de salvare.',
+              'This receipt is linked to the uploaded document. Verify it in the preview before saving.')
+          : t('Încarcă documentul din secțiunea unică de la începutul decontului, apoi asociază-l bonului.',
+              'Upload the document in the single upload section at the top of the report, then link it to this receipt.')}
+      </p>
+    </section>
+  );
+  const visibleReceiptZones: ReceiptZone[] = ['details','category','description','allocation',
+    ...(finance ? ['finance' as const] : []),
+    ...(canMapText ? ['ocr' as const] : []),
+    ...(original && (canMapText || !expense.manualEntry) ? ['original' as const] : []),
+    'save'];
+  const navigationIssues = saveAttempted && finalBlocked && !submitting ? receiptZoneIssues(missingFields) : null;
+  const jumpReceiptZone = (zone: ReceiptZone) => {
+    if(zone==='ocr')openSourceDrawer();
+    if(zone==='original')showReceiptSource(false);
+    const target = dialogRef.current?.querySelector<HTMLElement>('[data-receipt-zone="'+zone+'"]');
+    if (!target) return;
+    ActiveReceiptZone(zone);
+    if(zone!=='ocr' && zone!=='original') {
+      lastFormZone.current=zone;
+      lastFormControl.current=null;
+    }
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'start',behavior:'instant'});
+  };
+  const returnToNavigator = () => {
+    const target=dialogRef.current?.querySelector<HTMLElement>('.lm-receipt-navigator');
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:'start',behavior:'instant'});
+  };
+  const returnToFields = () => {
+    if(window.matchMedia('(max-width:980px)').matches)flushSync(()=>SourceExpanded(false));
+    const control=lastFormControl.current;
+    if(control?.isConnected && formRef.current?.contains(control) && !control.matches(':disabled') && control.getClientRects().length) {
+      control.focus({preventScroll:true});
+      control.scrollIntoView({block:'center',behavior:'instant'});
+      return;
+    }
+    jumpReceiptZone(visibleReceiptZones.includes(lastFormZone.current)?lastFormZone.current:'details');
+  };
+  const sourceReturn = <button type="button" className="secondary lm-receipt-back-to-form"
+    onClick={returnToFields}>
+    <ArrowUpRight size={16} aria-hidden="true"/>{t('Înapoi la câmpuri','Back to fields')}
+  </button>;
+  return (
+    <div className={inline ? 'receipt-workbench-content' : 'modal-overlay'}>
+      <section
+        data-ui-workflow="receipt"
+        data-save-attempted={saveAttempted ? 'true' : undefined}
+        className={inline ? 'receipt-modal receipt-modal-inline' : 'modal receipt-modal'}
+        ref={dialogRef}
+        role={inline ? 'region' : 'dialog'}
+        aria-modal={inline ? undefined : true}
+        aria-labelledby="expense-title"
+        onFocusCapture={event=>{
+          const zone=(event.target as HTMLElement).closest<HTMLElement>('[data-receipt-zone]')?.dataset.receiptZone;
+          if(zone && receiptZones.includes(zone as ReceiptZone)) {
+            ActiveReceiptZone(zone as ReceiptZone);
+            if(zone!=='ocr' && zone!=='original' && formRef.current?.contains(event.target as HTMLElement)) {
+              lastFormZone.current=zone as ReceiptZone;
+              lastFormControl.current=(event.target as HTMLElement).matches('input,select,textarea,button') ? event.target as HTMLElement : null;
+            }
+          }
+        }}
+      >
+        <div className="section-heading">
+          <div>
+            <h2 id="expense-title" ref={titleRef} tabIndex={-1}><Receipt className="lm-workflow-heading-icon" size={22} aria-hidden="true" />
+              {expense.id
+                ? t('Editează bonul / documentul', 'Edit receipt / document')
+                : t('Adaugă un bon / document', 'Add receipt / document')}
+            </h2>
+            {!expense.id && (expense.countedIntake || ocrTools && expense.sourceOriginal?.receiptMode !== 'Single') && expense.receiptCount > 0 && <div className="receipt-detected-summary">
+              <strong>{expense.countedIntake ? t('Număr confirmat:', 'Confirmed count:') : t('OCR a detectat', 'OCR detected')} {expense.receiptCount} {expense.receiptCount === 1 ? t('bon', 'receipt') : t('bonuri', 'receipts')}</strong>
+              {expense.countedIntake && <span className={'receipt-prefill-badge' + (expense.manualCountSlot ? ' manual' : '')} role="status">
+                {expense.manualCountSlot
+                  ? t('Bon de completat manual', 'Receipt to fill in manually')
+                  : Object.keys(expense.ocrCandidate?.fields || {}).length > 0 || (expense.ocrCandidate?.taxes || []).length > 0
+                    ? t('Precompletat de OCR', 'OCR prefilled')
+                    : t('Fără valori OCR', 'No OCR values')}
+              </span>}
+              <p className="receipt-position" role="status">
+                {t('Bonul', 'Receipt')} {expense.receiptPosition} {t('din', 'of')} {expense.receiptCount}
+              </p>
+            </div>}
+          </div>
+          <div className="actions">
+            {onEditReportDetails && <button type="button" className="secondary"
+              disabled={busy || submitting || ocrSelecting}
+              onClick={onEditReportDetails}>{t('Editează datele generale','Edit general details')}</button>}
+            {onSeparateReceipts && !expense.countedIntake && !expense.id && canMapText && <button type="button" className="primary"
+              disabled={ocrSelecting || busy || submitting || !draftReady}
+              onClick={() => void requestClose(onSeparateReceipts)}>
+              {t('Selectează manual bonurile', 'Select receipts manually')}
+            </button>}
+            <button type="button" className="icon" aria-label={t('Închide', 'Close')} disabled={ocrSelecting || busy} onClick={() => void requestClose()}>
+              <X />
+            </button>
+          </div>
+        </div>
+        {expense.manualCountSlot && <p className="receipt-hint">{ocrTools
+          ? t('Textul OCR aparține întregului document. Alege din OCR doar valorile bonului curent sau scrie-le manual. Nu trebuie să delimitezi nimic.', 'OCR text belongs to the whole document. Choose only values for the current receipt, or type them manually. No drawing is required.')
+          : t('Verifică bonul curent pe original și completează direct câmpurile. Nu este necesară delimitarea.', 'Check the current receipt against the original and fill the fields directly. No drawing is required.')}</p>}
+        {expense.countedIntake && !expense.manualCountSlot && !ocrTools && !expense.id && <p className="receipt-hint">{t('Am completat automat valorile identificate. Verifică-le pe original și corectează direct câmpurile, dacă este nevoie.', 'Recognized values have been filled automatically. Check them against the original and correct the fields directly if needed.')}</p>}
+        {ocrTools && !expense.id && Object.values(expense.ocrCandidate?.fields || {}).some((f: any) =>
+          f.source === 'ReceiptTextTemplate' || f.source === 'SupplierTextTemplate' || f.source === 'SupplierTemplate') && (
+          <p className="receipt-hint" role="status">{t(
+            'OCR a folosit poziții și etichete învățate din documente confirmate, inclusiv de la alți furnizori pentru bonurile fiscale. Verifică valorile din documentul actual.',
+            'OCR used learned positions and labels from verified documents, including other suppliers for fiscal receipts. Check the values in the current document.')}</p>
+        )}
+        <ReceiptWorkbenchNavigator t={t} zones={visibleReceiptZones}
+          current={visibleReceiptZones.includes(activeReceiptZone)?activeReceiptZone:'details'}
+          issues={navigationIssues} onJump={jumpReceiptZone}/>
+        <div className={'receipt-editor-layout' + (original && !expense.manualEntry ? ' with-original' : '') + (canMapText ? ' unified-ocr-editor receipt-ocr-refresh' : ' receipt-manual-refresh')}
+          role={canMapText ? 'region' : undefined}
+          aria-label={canMapText ? t('Completare din text OCR', 'Fill from OCR text') : undefined}>
+          <ReceiptSourcePanel
+            canMapText={canMapText} original={original} expense={expense} sourceExpanded={sourceExpanded}
+            SourceExpanded={SourceExpanded} sourceReturn={sourceReturn} t={t} focusedSource={focusedSource}
+            focusedPage={focusedPage} focusedToken={focusedToken} sourceOpen={sourceOpen} showReceiptSource={showReceiptSource} sourceHighlights={sourceHighlights}
+            activeScanField={activeScanField} scanRequest={scanRequest} finance={finance} financeReason={financeReason} ocrFields={ocrFields}
+            companyCui={companyCui} busy={busy} draftReady={draftReady} OcrSelecting={OcrSelecting} getSelectionContext={getSelectionContext}
+            applyText={applyText} FP={FP} FT={FT} proposalHost={proposalHost} proposalHints={proposalHints}
+            isMapped={isMapped} proposalSlots={proposalSlots} proposalCurrency={proposalCurrency} allowBatchProposal={allowBatchProposal} previewOcrField={previewOcrField}
+          />
+          <form
+            id={receiptFormId}
+            ref={formRef}
+            noValidate
+            className={canMapText ? 'receipt-single-form' : undefined}
+            onInvalidCapture={(event) => {
+              const field = event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+              const name = field.labels?.[0]?.textContent?.trim() || field.dataset.ocrField || t('Câmp obligatoriu', 'Required field');
+              const reason = field.validity.valueMissing ? t('Câmp obligatoriu necompletat.', 'Required field is empty.') :
+                field.validity.badInput ? t('Valoarea nu are formatul cerut.', 'Value has the wrong format.') :
+                field.validity.rangeOverflow ? t('Valoarea depășește maximul permis.', 'Value exceeds the allowed maximum.') :
+                field.validity.patternMismatch ? t('Verifică formatul indicat lângă câmp.', 'Check the format shown next to the field.') : field.validationMessage;
+              NativeError(name + ': ' + reason);
+              // checkValidity reports here without a browser tooltip following focus.
+            }}
+            onChangeCapture={(event) => {
+              batchEditEpoch.current++;
+              NativeError('');
+              modified.current = true;
+              OcrVerified(false);
+              const key = (event.target as HTMLElement).dataset.ocrField;
+              if (key) {
+                ManualFields(old => old.includes(key) ? old : [...old, key]);
+                const target = key.startsWith('tax:') ? 'taxVat:' + key.slice(4) : key;
+                manualEdits.current[target] = (manualEdits.current[target] || 0) + 1;
+                ManualOverrides(old => old.includes(target) ? old : [...old, target]);
+              }
+            }}
+            onFocusCapture={(e) => {
+              const key = (e.target as HTMLElement).dataset.ocrField;
+              if (!key || !expense.ocrCandidate) return;
+              // Focusing a manual field also prepares the source pane, without
+              // stealing focus or requiring a second copy of the input.
+              const target = key.startsWith('tax:') ? 'taxVat:' + key.slice(4) : key;
+              if (canMapText && ocrFields.includes(target)) ScanField(target);
+              const field = key.startsWith('tax:')
+                ? expense.ocrCandidate.taxes?.find(
+                    (v: Any) => Number(v.rate) === Number(key.slice(4)),
+                  )
+                : expense.ocrCandidate.fields?.[key];
+              if (field) {
+                FP(field.page);
+                FS(field.box ? { page: field.page, ...field.box } : null);
+                FT((n) => n + 1);
+              }
+            }}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const openNext = saveNextRequested.current || (!!expense.autoNextReceipt && !!expense.hasNextReceipt);
+              saveNextRequested.current = false;
+              SaveAttempted(true);
+              NativeError('');
+              // The green action is always usable for validation, even when
+              // a field is incomplete. Keep the actual write strictly guarded.
+              if (finalBlocked || saving.current) {
+                if (saving.current && !submitting && !busy)
+                  NativeError(t('Se salvează ciorna. Apasă din nou după finalizare.', 'The draft is being saved. Try again when it finishes.'));
+                showBlockedReason();
+                return;
+              }
+              if (!e.currentTarget.checkValidity()) {
+                showBlockedReason();
+                return;
+              }
+              DraftError('');
+              saving.current = true;
+              Submitting(true);
+              if (draftTimer.current) clearTimeout(draftTimer.current);
+              await draftQueue.current.catch(() => {});
+              try {
+                const savedSnapshot = latestDraft.current;
+                await save(
+                  {                    ...d,
+                    calculateVatBases: true,
+                    taxCurrency: d.currency,
+                    amount: String(d.amount),
+                    documentType: [
+                      'Receipt',
+                      'Invoice',
+                      'InvoiceWithCui',
+                      'InvoiceWithoutCui',
+                    ].includes(d.documentType)
+                      ? d.documentType === 'Receipt'
+                        ? 'Receipt'
+                        : d.hasCompanyCui
+                          ? 'InvoiceWithCui'
+                          : 'InvoiceWithoutCui'
+                      : d.documentType,
+                    hasCompanyCui: domestic ? d.hasCompanyCui : false,
+                    cui: identifiesSupplier ? supplierCode : null,
+                    supplierVatRegistered: identifiesSupplier ? supplierRegistration : null,
+                    supplier: String(officialSupplierName || d.supplier || '').trim(),
+                    // Explicit receipt Save confirms the entered CUI; it does not assert registry status.
+                    supplierConfirmed: identifiesSupplier,
+                    taxes: vat
+                      ? d.vatTreatment && d.vatTreatment !== 'STANDARD'
+                        ? []
+                        : submittedTaxes
+                      : [],
+                    cardId: d.payment === 'CompanyCard' ? d.cardId : null,
+                  },
+                  [],
+                  openNext,
+                  receiptFx,
+                );
+                if (!expense.id && localDraftScope) {
+                  void clearOwnEncryptedDraftIfMatch(localDraftScope, savedSnapshot).catch(() => {});
+                }
+                if (!expense.id && draftStorageKey && !draftConflicted.current) {
+                  try {
+                    const cleared = await api('/preferences/' + draftStorageKey, 'PUT',
+                      { draftRevision: draftRevision.current });
+                    draftRevision.current = Number(cleared.draftRevision || 0);
+                  } catch {
+                    // Saving the receipt succeeded. Preserve a possibly newer
+                    // concurrent draft instead of deleting someone else's work.
+                  }
+                }
+              } catch (error) {
+                DraftError((error as Error)?.message || t(
+                  'Bonul nu a fost salvat. Datele rămân în formular; reîncearcă.',
+                  'Receipt could not be saved. Your values remain on screen; retry.'
+                ));
+                DraftSaveFailed(true);
+                showBlockedReason();
+              } finally {
+                saving.current = false;
+                Submitting(false);
+              }
+            }}
+          >
+            {(canMapText||original&&!expense.manualEntry)&&<div className="lm-mobile-form-source">
+              <button type="button" className="secondary" onClick={()=>jumpReceiptZone(original?'original':'ocr')}>
+                {uiLabel('receiptReview',original?'showOriginal':'extractedText',t)}
+              </button>
+            </div>}
+            {<section className="receipt-classification" data-ui-section="classification" data-receipt-zone="details" tabIndex={-1} aria-label={t('Tipul bonului', 'Receipt classification')}>
+              <h3><Receipt className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Datele bonului', 'Receipt details')}</h3>
+              {canMapText&&!finance && <p className="small muted">{uiLabel('receiptReview','inlineHint',t)}</p>}
+              {receiptIdentity}
+              {canMapText && domestic && !classificationReady && proposedCompanyCui != null && (
+                <p className="small muted">{String(proposedCompanyCui) === 'true'
+                  ? t('OCR: CUI-ul companiei pare prezent. Confirmă pe original.', 'OCR: company VAT ID appears present. Confirm on original.')
+                  : t('OCR: CUI-ul companiei nu a fost identificat. Confirmă pe original.', 'OCR: company VAT ID was not detected. Confirm on original.')}</p>
+              )}
+            </section>}
+            {canMapText && <div className="lm-ocr-proposal-host" ref={ProposalHost} />}
+            {categorySections}
+            {ocrTools && expense.ocrCandidate && !expense.manualCountSlot && !canMapText && (
+              <div className={'issue ' + (needsAttention.length ? 'warning' : 'success')}
+                role="status" aria-live="polite">
+                <strong>{needsAttention.length
+                  ? t(needsAttention.length + ' câmpuri necesită atenție înainte de confirmare',
+                      needsAttention.length + ' fields need review before confirmation')
+                  : t('Câmpurile completate au fost confirmate', 'Completed fields have been confirmed')
+                }</strong>
+                {needsAttention.length > 0 && !canMapText && (
+                  <div className="actions">
+                    {needsAttention.map(key => (
+                      <button type="button" key={key} className="text-button"
+                        onClick={() => focusOcrField(key)}>
+                        {ocrFieldLabel(key, t)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {ocrTools && expense.ocrCandidate && !expense.manualCountSlot && !canMapText && (
+              <details className="receipt-ocr-review" aria-label={t('Propuneri OCR', 'OCR suggestions')}>
+                <summary>{t('Propuneri OCR', 'OCR suggestions')}</summary>
+                <p className="small muted">{t('Selectează o propunere pentru a ajunge la câmp.', 'Choose a suggestion to jump to its field.')}</p>
+                {(ocrShortcuts.length > 0 || ocrTaxShortcuts.length > 0) && (
+                  <div className="ocr-shortcuts">
+                    {ocrShortcuts.map(({ key, value }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className="ocr-shortcut"
+                        onClick={() => focusOcrField(key)}
+                      >
+                        <span>{ocrFieldLabel(key, t)}</span>
+                        <strong>{String(value)}</strong>
+                      </button>
+                    ))}
+                    {ocrTaxShortcuts.map((tax: Any, i: number) => (
+                      <button
+                        key={tax.rate + '-' + i}
+                        type="button"
+                        className="ocr-shortcut"
+                        onClick={() => focusOcrField('tax:' + tax.rate)}
+                      >
+                        <span>{t('TVA', 'VAT')} {tax.rate}%</span>
+                        <strong>{tax.vat}</strong>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                </details>
+            )}
+            {draftStatus && (
+              <p className="small muted" role="status">
+                {draftStatus}
+              </p>
+            )}
+            {localBackupError && (
+              <p className="issue warning" role="alert">{localBackupError}</p>
+            )}
+            {encryptedBackups.length > 0 && (
+              <section className="issue warning receipt-encrypted-recovery"
+                aria-label={t('Recuperare criptată locală', 'Encrypted local recovery')}>
+                <h4>{t('Ciorne locale recuperabile', 'Recoverable local drafts')}</h4>
+                <p>{t(
+                  'După o închidere neașteptată poți restaura copia locală criptată. Nu înlocuim automat ciorna de pe server; copiile nu se sincronizează între dispozitive.',
+                  'After an unexpected close, recover a local encrypted draft. The server draft is never replaced automatically; copies do not synchronize across devices.'
+                )}</p>
+                {encryptedBackups.slice(0, 8).map((backup: Any) => (
+                  <div className="simple-row" key={backup.id}>
+                    <span>{displayDateTime(backup.updatedAt,t)}
+                      {' · '}{backup.ownTab ? t('Fila curentă', 'Current tab')
+                        : t('Altă filă sau sesiune', 'Another tab/session')}</span>
+                    <button type="button" className="secondary"
+                      onClick={() => {
+                        if (expense.sourceGroupId
+                          && backup.snapshot.sourceVersion !== expense.ocrVersion) {
+                          DraftError(t('Copia locală aparține altei versiuni OCR; compară manual.',
+                            'Backup belongs to a different OCR revision; compare manually.'));
+                          return;
+                        }
+                        if (modified.current && !window.confirm(t(
+                          'Înlocuiești valorile din formularul curent cu această copie?',
+                          'Replace current form values with this local backup?'
+                        ))) return;
+                        D((old: Any) => ({ ...old, ...backup.snapshot.data }));
+                        Taxes(backup.snapshot.taxes || taxes);
+                        modified.current = true;
+                        DS(t('Copia locală a fost încărcată pentru revizuire; verifică înainte de salvare.',
+                          'Local backup loaded for review; verify before saving.'));
+                      }}>
+                      {t('Revizuiește copia', 'Review local backup')}
+                    </button>
+                    <button type="button" className="text-button"
+                      onClick={() => void discardEncryptedDraft(backup.id).then(() =>
+                        EncryptedBackups((current: Any[]) => current.filter(b => b.id !== backup.id)))
+                        .catch(() => LocalBackupError(t(
+                          'Nu s-a putut șterge copia locală.', 'Could not discard encrypted backup.')))}>
+                      {t('Șterge copia', 'Discard backup')}
+                    </button>
+                    <details>
+                      <summary>{t('Compară valorile locale', 'Inspect local values')}</summary>
+                      <Textarea readOnly rows={5}
+                        value={JSON.stringify(backup.snapshot, null, 2)}/>
+                    </details>
+                  </div>
+                ))}
+              </section>
+            )}
+            {draftSaveFailed && !draftConflicted.current && (
+              <button type="button" className="secondary" onClick={() =>
+                void persistDraft().catch(() => {})}>
+                {t('Reîncearcă salvarea ciornei', 'Retry saving draft')}
+              </button>
+            )}
+            {draftConflicted.current && (
+              <section className="issue blocking" role="alert">
+                <h4>{t('Conflict între două file', 'Conflict between tabs')}</h4>
+                <p>{t('Nu suprascriem ciorna de pe server. Datele tale locale rămân în formular; compară și copiază înainte de reîncărcare.',
+                  'We will not overwrite the server draft. Your local edits remain in the form; compare and copy before reloading.')}</p>
+                <details>
+                  <summary>{t('Compară versiunile ciornei', 'Compare draft versions')}</summary>
+                  <label>{t('Modificările din această filă', 'Local changes')}
+                    <Textarea readOnly rows={6} value={JSON.stringify(latestDraft.current, null, 2)}/>
+                  </label>
+                  {draftConflictServer && <label>{t('Ciorna de pe server', 'Server draft')}
+                    <Textarea readOnly rows={6} value={JSON.stringify(draftConflictServer, null, 2)}/>
+                  </label>}
+                </details>
+              </section>
+            )}
+            {instantVat.expected !== null && compare(instantVat.expected, '0') < 0 && (
+              <p className="issue warning">
+                {t(
+                  'Sumă negativă: verifică documentul și sensul operațiunii. Finance va primi aceeași avertizare.',
+                  'Negative amount: check evidence and transaction direction. Finance will receive the same warning.',
+                )}
+              </p>
+            )}
+            {!canMapText && fileSection}
+            <section className="receipt-section receipt-basic-fields" data-ui-section="amounts" data-receipt-zone="details" tabIndex={-1}>
+              <h3><WalletCards className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Data, moneda și totalul', 'Date, currency and total')}</h3>
+                <Field name={t('Data bonului / documentului', 'Receipt / document date')} action={statusAction('date')}>
+                  <Input
+                    data-ocr-field="date" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'date')}
                     required
-                    pattern="[A-Z]{3}"
-                    maxLength={3}
-                    value={d.currency}
-                    onChange={(e) =>
-                      D((old) => ({
-                        ...old,
-                        currency: e.target.value.toUpperCase(),
-                        taxCurrency: e.target.value.toUpperCase(),
-                      }))
-                    }
+                    type="date"
+                    max={new Date().toISOString().slice(0, 10)}
+                    value={d.date}
+                    onChange={(e) => {
+                      const date = e.target.value;
+                      D(old => ({...old, date, supplierConfirmed: old.date === date ? old.supplierConfirmed : false}));
+                    }}
                   />
                 </Field>
+              <div className="form-grid">
+                <Field name={t('Moneda bonului', 'Receipt currency')} action={statusAction('currency')}>
+                  <CurrencyPicker data-ocr-field="currency" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'currency')}
+                    required value={d.currency || ''} codes={manualCurrencies} t={t} onValueChange={setManualCurrency}/>
+                </Field>
                 <Field
-                  name={t('Total bon în moneda documentului', 'Receipt total in document currency')}
+                  name={t('Total bon în moneda documentului', 'Receipt total in document currency')} action={statusAction('amount')}
                 >
-                  <input
-                    data-ocr-field="amount"
+                  <NumericInput
+                    data-ocr-field="amount" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'amount')}
                     required
-                    type="number"
                     step="any"
                     value={d.amount || ''}
                     onChange={(e) => set('amount', e.target.value)}
                   />
                 </Field>
               </div>
+            </section>
+            {finance && d.currency && d.currency !== 'RON' && <section data-ui-section="fx" className="receipt-section finance-receipt-fx" data-receipt-zone="finance" tabIndex={-1} aria-label={t('Curs valutar bon','Receipt exchange rate')}>
+              <h3>{t('Curs valutar / sumă finală RON','Exchange rate / final RON amount')}</h3>
+              <p>{t('Estimare RON','RON estimate')}: <strong>{expense.estimatedRon ?? '—'}</strong>
+                {' · '}{t('Ultima sumă Finance','Last Finance amount')}: <strong>{expense.financeRon ?? '—'}</strong></p>
+              <div className="form-grid">
+                <Field name={t('Ajustare FX','FX adjustment')}>
+                  <NativeSelect value={financeFxMode} onChange={e=>{FinanceFxMode(e.target.value as 'none'|'rate'|'ron');FinanceFxValue('');}}>
+                    <option value="none">{t('Nu stabilesc acum o valoare nouă','Do not set a new amount now')}</option>
+                    <option value="rate">{t('Curs RON pentru 1 unitate de valută','RON rate per currency unit')}</option>
+                    <option value="ron">{t('Sumă finală în RON','Final amount in RON')}</option>
+                  </NativeSelect>
+                </Field>
+                {financeFxMode !== 'none' && <Field name={financeFxMode==='rate'?t('Curs FX nou','New FX rate'):t('Sumă finală RON','Final RON amount')}>
+                  <NumericInput data-ocr-field="financeFx" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'financeFx')} required step="any"
+                    value={financeFxValue} onChange={e=>FinanceFxValue(e.target.value)} />
+                </Field>}
+              </div>
+              <p className="small">{t('Dacă modifici bonul fără un curs nou, reconfirmă suma RON.',
+                'If you change the receipt without a new FX value, reconfirm the RON amount.')}</p>
+            </section>}
+            <section className="receipt-section" data-receipt-zone="description" tabIndex={-1}>
+              <h3><WalletCards className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{vat ? t('Descriere și TVA', 'Description and VAT') : t('Descriere', 'Description')}</h3>
+              <Field name={t('Descriere / justificare', 'Description / business justification')}>
+                <Textarea
+                  data-ocr-field="description"
+                  aria-invalid={saveAttempted && missingFields.some(item => item.key === 'description')}
+                  required
+                  maxLength={1000}
+                  value={d.description}
+                  onChange={(e) => set('description', e.target.value)}
+                />
+              </Field>
+              {ocrTools && expense.ocrCandidate?.fields?.description?.value && !d.description && (
+                <div className="receipt-hint">
+                  <p>{t('Text identificat pe document (verifică dacă justifică cheltuiala):', 'Text detected on the document (check whether it justifies the expense):')} {expense.ocrCandidate.fields.description.value}</p>
+                  <button type="button" className="secondary" disabled={busy || ocrSelecting}
+                    onClick={() => set('description', String(expense.ocrCandidate.fields.description.value))}>
+                    {t('Folosește ca descriere', 'Use as description')}
+                  </button>
+                </div>
+              )}
+
               {vat && (
                 <section className="receipt-section">
                   <Field
@@ -1098,7 +1478,7 @@ export default function ReceiptModal({
                       'Special treatments require an approved Finance policy.',
                     )}
                   >
-                    <select
+                    <NativeSelect
                       value={d.vatTreatment || 'STANDARD'}
                       onChange={(e) => set('vatTreatment', e.target.value)}
                     >
@@ -1113,18 +1493,19 @@ export default function ReceiptModal({
                           {name}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   {d.vatTreatment && d.vatTreatment !== 'STANDARD' && (
                     <>
                       <Field name={t('Justificare tratament TVA', 'VAT treatment explanation')}>
-                        <textarea
+                        <Textarea
+                          data-ocr-field="vatExplanation" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'vatExplanation')}
                           required
                           value={d.vatExplanation || ''}
                           onChange={(e) => set('vatExplanation', e.target.value)}
                         />
                       </Field>
-                      {vatCheck?.issues?.map((issue: Any, i: number) => (
+                      {finance && visibleVatIssues.map((issue: Any, i: number) => (
                         <p className={'issue ' + (issue.blocking ? 'blocking' : 'warning')} key={i}>
                           {t(issue.ro, issue.en)}
                         </p>
@@ -1137,188 +1518,92 @@ export default function ReceiptModal({
                 <div className="vat-breakdown">
                   <h3>
                     {t(
-                      'Baze și TVA pe cote — valori de pe bon',
-                      'Taxable bases and VAT by rate — receipt values',
+                      'TVA plătit pe cote — baze calculate automat', 'Paid VAT by rate — automatically calculated bases',
                     )}
                   </h3>
                   <p>
                     {t(
-                      'Pentru fiecare cotă de pe bon, copiază baza fără TVA și TVA-ul plătit. Lasă 0 la cotele care nu apar. Totalul se recompune din toate bazele + TVA.',
-                      'For each rate on the receipt, copy the base excluding VAT and the VAT paid. Leave unused rates at 0. The total is reconstructed from all bases plus VAT.',
+                      'Introdu TVA-ul plătit; baza se calculează automat.', 'Enter paid VAT; bases are calculated automatically.',
                     )}
                   </p>
-                  <Field name={t('Moneda defalcării TVA', 'VAT breakdown currency')}>
-                    <select
-                      value={d.taxCurrency || d.currency}
-                      onChange={(e) => set('taxCurrency', e.target.value)}
-                    >
-                      <option value={d.currency}>{d.currency}</option>
-                      {d.currency !== 'RON' && (
-                        <option value="RON">
-                          {t(
-                            'RON (valori contabile existente)',
-                            'RON (existing accounting values)',
-                          )}
-                        </option>
-                      )}
-                    </select>
-                  </Field>
-                  <div className="vat-grid vat-head">
-                    <span>{t('Cotă', 'Rate')}</span>
-                    <span>{t('Bază fără TVA', 'Base excluding VAT')}</span>
-                    <span>{t('TVA plătit', 'VAT paid')}</span>
-                    <span>{t('Total cotă', 'Rate total')}</span>
-                  </div>
+                  <p className="small muted">
+                    {t('Baza și TVA sunt în moneda documentului: ', 'Tax base and paid VAT use the document currency: ')}
+                    <strong>{d.currency}</strong>.
+                  </p>
+
+                  <label className="confirmation vat-zero"><input type="checkbox" checked={zeroRated} onChange={e => updateTax(0, 'zeroRated', e.target.checked)} /> {t('Bonul conține poziții la 0% TVA','Receipt contains zero-rated items')}</label>
                   {taxRows.map((row) => (
                     <div key={row.pct} className="vat-grid">
-                      <strong>{row.pct}%</strong>
+                      <strong className="vat-rate">{row.pct}%</strong>
                       <Field name={t('Bază ' + row.pct + '%', 'Base ' + row.pct + '%')}>
-                        <input
-                          data-ocr-field={'tax:' + row.pct}
-                          type="number"
-                          step="any"
-                          required
-                          value={row.base}
-                          onChange={(e) => updateTax(row.pct, 'base', e.target.value)}
-                        />
+                        <input type="text" readOnly value={baseFor(row) ?? '—'} />
                       </Field>
-                      <Field name={t('TVA ' + row.pct + '%', 'VAT ' + row.pct + '%')}>
-                        <input
-                          type="number"
-                          step="any"
-                          required
-                          readOnly={row.pct === 0}
+                      <Field name={t('TVA ' + row.pct + '%', 'VAT ' + row.pct + '%')}
+                        action={row.pct === 0 ? null : scanAction('taxVat:' + row.pct)}>
+                        <NumericInput
+                          data-ocr-field={'tax:' + row.pct} aria-invalid={saveAttempted && missingFields.some(item => item.key === 'tax:' + row.pct)} step="any" required readOnly={row.pct === 0}
                           value={row.vat}
                           onChange={(e) => updateTax(row.pct, 'vat', e.target.value)}
                         />
                       </Field>
-                      <details>
-                        <summary>{t('Dovadă TVA', 'VAT evidence')}</summary>
-                        <Field name={t('Stare TVA ' + row.pct + '%', 'VAT state ' + row.pct + '%')}>
-                          <select
-                            value={row.state ?? ''}
-                            onChange={(e) =>
-                              updateTax(
-                                row.pct,
-                                'state',
-                                e.target.value === '' ? null : Number(e.target.value),
-                              )
-                            }
-                          >
-                            <option value="">
-                              {t('Valoare verificată pe document', 'Value checked on source')}
-                            </option>
-                            <option value="0">{t('Necunoscut', 'Unknown')}</option>
-                            <option value="1">{t('Neprezentat', 'Not present')}</option>
-                            <option value="2">{t('Zero explicit', 'Explicit zero')}</option>
-                            <option value="3">{t('Sumă tipărită', 'Printed amount')}</option>
-                          </select>
-                        </Field>
-                        <Field name={t('Pagina dovezii', 'Evidence page')}>
-                          <input
-                            type="number"
-                            min="1"
-                            value={row.evidencePage || ''}
-                            onChange={(e) =>
-                              updateTax(
-                                row.pct,
-                                'evidencePage',
-                                e.target.value ? Number(e.target.value) : null,
-                              )
-                            }
-                          />
-                        </Field>
-                      </details>
-                      <span>
-                        {formatMoney(
-                          add(row.base || '0', row.vat || '0'),
-                          undefined,
-                          vatCheck?.calculation?.policy?.exponent ?? 2,
-                        )}{' '}
-                        {d.taxCurrency}
+                      <span className="vat-row-total"><small>{t('Total cotă', 'Rate total')}</small>
+                        {displayVatMoney(totalFor(row))}
                       </span>
-                      {rates(row.pct).length > 1 && (
-                        <div className="vat-mapping">
-                          <Field
-                            name={t('Mapare TVA ' + row.pct + '%', 'VAT mapping ' + row.pct + '%')}
-                          >
-                            <select
-                              value={row.rateId}
-                              onChange={(e) => updateTax(row.pct, 'rateId', e.target.value)}
-                            >
-                              {rates(row.pct).map((m: Any) => (
-                                <option key={m.id} value={m.id}>
-                                  {label(m)}
-                                </option>
-                              ))}
-                            </select>
-                          </Field>
-                        </div>
+                      {ocrTools && expense.ocrCandidate?.taxes?.some((tax: Any) => Number(tax.rate) === row.pct) && (
+                        <small className="vat-row-note">{t('TVA propus de OCR — verifică pe bon.', 'OCR VAT suggestion — check the receipt.')}</small>
                       )}
-                      {!row.rateId &&
-                        (compare(row.base || '0', '0') !== 0 ||
-                          compare(row.vat || '0', '0') !== 0) && (
+                      {finance && vatDateReady && used.some(tax => tax.pct === row.pct) && rates(row.pct).length > 1 && (
+                        <Field name={t('Mapare TVA pentru cotă ' + row.pct + '%',
+                          'VAT mapping for rate ' + row.pct + '%')}
+                          note={t('Alege maparea contabilă înainte de finalizarea Finance.',
+                                  'Select the accounting mapping before completing Finance review.')}>
+                          <NativeSelect value={row.rateId || ''}
+                            onChange={(e) => updateTax(row.pct, 'rateId', e.target.value)}>
+                            <option value="">{t('Alege maparea activă', 'Choose active mapping')}</option>
+                            {rates(row.pct).map((m: Any) => (
+                              <option key={m.id} value={m.id}>{m.code} · {t(m.nameRo, m.nameEn)}</option>
+                            ))}
+                          </NativeSelect>
+                        </Field>
+                      )}
+                      {finance && vatDateReady && !row.rateId &&
+                        used.some(tax => tax.pct === row.pct) && (
                           <p className="vat-mapping issue blocking">
                             {t(
-                              'Lipsește maparea activă pentru această cotă. Contactează Finance.',
-                              'Active mapping is missing for this rate. Contact Finance.',
+                              'TVA ' + row.pct + '%: lipsește maparea contabilă valabilă la data bonului. Rezolvă înainte de finalizarea Finance.',
+                              'VAT ' + row.pct + '%: an effective accounting mapping is missing. Resolve before completing Finance review.',
                             )}
                           </p>
                         )}
                     </div>
                   ))}
                   <div
-                    className={'vat-reconstruction ' + (taxError ? 'invalid' : 'valid')}
+                    className={'vat-reconstruction ' + (validationCurrent ? (!taxError ? 'valid' : saveAttempted || finance ? 'invalid' : 'pending') :
+                      (saveAttempted || finance) && (instantVat.zeroInvalid || arithmeticError) ? 'invalid' : 'pending')}
                     role="status"
                   >
                     <span>
                       {t('Total recompus', 'Reconstructed total')}:{' '}
+                      <small className="receipt-provenance status-calculated">{validationCurrent
+                        ? t('Verificat', 'Validated') : t('Calcul estimativ', 'Provisional')}</small>{' '}
                       <strong>
-                        {formatMoney(
-                          reconstructed,
-                          undefined,
-                          vatCheck?.calculation?.policy?.exponent ?? 2,
-                        )}{' '}
-                        {d.taxCurrency}
+                        {displayVatMoney(reconstructed)}
                       </strong>
                     </span>
                     <span>
                       {t('Total bon', 'Receipt total')}:{' '}
                       <strong>
-                        {expected === null
-                          ? t('Se verifică prin cursul intern', 'Checked using internal FX')
-                          : formatMoney(
-                              expected,
-                              undefined,
-                              vatCheck?.calculation?.policy?.exponent ?? 2,
-                            ) +
-                            ' ' +
-                            d.taxCurrency}
+                        {displayVatMoney(expected)}
                       </strong>
                     </span>
-                    {expected !== null && (
-                      <span>
-                        {t('Diferență', 'Difference')}:{' '}
-                        <strong>
-                          {formatMoney(
-                            difference,
-                            undefined,
-                            vatCheck?.calculation?.policy?.exponent ?? 2,
-                          )}{' '}
-                          {d.taxCurrency}
-                        </strong>
-                      </span>
-                    )}
+                    <span>
+                      {t('Diferență', 'Difference')}:{' '}
+                      <strong>{displayVatMoney(difference)}</strong>
+                    </span>
                   </div>
-                  {vatPending && (
-                    <p role="status">
-                      {t(
-                        'Se verifică TVA la cursul intern…',
-                        'Checking VAT using the internal FX rate…',
-                      )}
-                    </p>
-                  )}
-                  {vatCheckError && (
+
+
+                  {finance && vatCheckError && (
                     <p className="issue blocking" role="alert">
                       {vatCheckError}{' '}
                       <button
@@ -1330,8 +1615,8 @@ export default function ReceiptModal({
                       </button>
                     </p>
                   )}
-                  {validationCurrent &&
-                    vatCheck?.issues?.map((issue: Any, index: number) => (
+                  {finance && validationCurrent &&
+                    visibleVatIssues.filter(issue => issue.code !== 'vat_mapping').map((issue: Any, index: number) => (
                       <p
                         key={index}
                         className={'issue ' + (issue.blocking ? 'blocking' : 'warning')}
@@ -1340,48 +1625,29 @@ export default function ReceiptModal({
                         {t(issue.ro, issue.en)}
                       </p>
                     ))}
-                  {localTaxError && (
-                    <p className="issue blocking" role="alert">
-                      {t(
-                        'Verifică defalcarea: bazele + TVA trebuie să corespundă totalului bonului; TVA 0% trebuie să fie 0. TVA la 11% și 21% se verifică față de bază (toleranță de rotunjire maximum 1 RON).',
-                        'Check the breakdown: bases + VAT must match the receipt total; VAT at 0% must be 0. VAT at 11% and 21% is checked against the base (rounding tolerance up to 1 RON).',
-                      )}
-                    </p>
-                  )}
+
                 </div>
               )}
             </section>
-            <section className="receipt-section">
-              <h3>{t('Plată și alocare contabilă', 'Payment and accounting allocation')}</h3>
-              <p className="small muted">
-                {t(
-                  'Plata personală și cardul companiei se decontează separat. Metoda primului bon se aplică întregului decont.',
-                  'Personal and company-card payments require separate reports. The first receipt sets the payment method for this report.',
-                )}
-              </p>
+            <section className="receipt-section" data-receipt-zone="allocation" tabIndex={-1}>
+              <h3><Building2 className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Alocare contabilă', 'Accounting allocation')}</h3>
               <div className="form-grid">
-                {reportPayment ? (
-                  <p className="small">
-                    {t(
-                      'Datele de plată sunt preluate din antetul decontului.',
-                      'Payment details are inherited from the report header.',
-                    )}
-                  </p>
-                ) : (
+                {reportPayment ? null : (
                   <>
                     <Field name={t('Metoda de plată', 'Payment method')}>
-                      <select
+                      <NativeSelect
                         disabled={!!reportPayment}
                         value={d.payment}
                         onChange={(e) => set('payment', e.target.value)}
                       >
                         <option value="Personal">{t('Plată personală', 'Personal payment')}</option>
                         <option value="CompanyCard">{t('Card companie', 'Company card')}</option>
-                      </select>
+                      </NativeSelect>
                     </Field>
                     {d.payment === 'CompanyCard' && (
                       <Field name={t('Card utilizat', 'Company card used')}>
-                        <select
+                        <NativeSelect
+                          data-ocr-field="cardId" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'cardId')}
                           required
                           value={d.cardId || ''}
                           onChange={(e) => set('cardId', e.target.value)}
@@ -1392,15 +1658,20 @@ export default function ReceiptModal({
                               {label(m)}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </Field>
                     )}
                   </>
                 )}
-                {states.costCenter !== 'NOT_APPLICABLE' && (
-                  <Field name={t('Centru de cost', 'Cost centre')}>
-                    <select
-                      required={states.costCenter === 'REQUIRED'}
+                <Field name={t('Centru de cost al bonului', 'Receipt cost centre')}
+                  action={statusAction('costCenter')}
+                  note={!d.date
+                    ? t('Poți selecta acum; disponibilitatea se verifică la data bonului. Modificarea afectează doar acest bon.', 'Select now; availability is checked on the receipt date. Changes affect this receipt only.')
+                    : t('Modificarea afectează doar acest bon.', 'Changes affect this receipt only.')}>
+                    <NativeSelect
+                      data-ocr-field="costCenter"
+                      aria-invalid={saveAttempted && missingFields.some(item => item.key === 'costCenter')}
+                      required
                       value={d.costCenter}
                       onChange={(e) => set('costCenter', e.target.value)}
                     >
@@ -1410,18 +1681,20 @@ export default function ReceiptModal({
                           {label(m)}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
-                )}
+
                 {states.project !== 'NOT_APPLICABLE' && (
                   <Field
+                    action={statusAction('project')}
                     name={
                       states.project === 'REQUIRED'
                         ? t('Proiect (obligatoriu)', 'Project (required)')
                         : t('Proiect (opțional)', 'Project (optional)')
                     }
                   >
-                    <select
+                    <NativeSelect
+                      data-ocr-field="project" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'project')}
                       required={states.project === 'REQUIRED'}
                       value={d.project || ''}
                       onChange={(e) => set('project', e.target.value)}
@@ -1432,13 +1705,13 @@ export default function ReceiptModal({
                           {label(m)}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                 )}
               </div>
             </section>
             {finance && (
-              <section className="receipt-section">
+              <section className="receipt-section" data-receipt-zone="finance" tabIndex={-1}>
                 <h3>
                   {t(
                     'Mapare contabilă Finance (opțional)',
@@ -1459,8 +1732,8 @@ export default function ReceiptModal({
                     }
                   />
                   {t(
-                    'Înlocuiește maparea categoriei; motivul este obligatoriu în decont',
-                    'Override category mapping; report change reason is required',
+                    'Conturi contabile personalizate',
+                    'Custom accounting accounts',
                   )}
                 </label>
                 {d.accounting && (
@@ -1480,6 +1753,7 @@ export default function ReceiptModal({
                         )}
                       >
                         <input
+                          data-ocr-field={'accounting:' + key} aria-invalid={saveAttempted && missingFields.some(item => item.key === 'accounting:' + key)}
                           required={key !== 'subAccount'}
                           value={d.accounting[key]}
                           onChange={(e) =>
@@ -1492,35 +1766,75 @@ export default function ReceiptModal({
                 )}
               </section>
             )}
-            {expense.ocrCandidate && (
-              <label className="confirmation">
-                <input type="checkbox" required />
+            {finance && expense.ocrCandidate && (
+              <label className="confirmation" data-receipt-zone="finance">
+                <input data-ocr-field="ocrVerified" aria-invalid={saveAttempted && missingFields.some(item => item.key === 'ocrVerified')} type="checkbox" required checked={ocrVerified}
+                  onChange={(event) => OcrVerified(event.target.checked)} />
                 {t(
-                  'Am verificat gruparea paginilor, valorile și TVA-ul pe documentul original.',
-                  'I verified the page grouping, values and VAT against the original document.',
+                  expense.manualCountSlot ? 'Am verificat valorile și TVA-ul pe documentul original.' : 'Am verificat gruparea paginilor, valorile și TVA-ul pe documentul original.',
+                  expense.manualCountSlot ? 'I verified the values and VAT against the original document.' : 'I verified the page grouping, values and VAT against the original document.',
                 )}
               </label>
             )}
-            <div className="modal-footer">
+            <div className="modal-footer receipt-save-footer" data-receipt-zone="save" tabIndex={-1}>
+              <section ref={nextStepRef} id={footerStatusId} tabIndex={-1} data-ui-section="next-step"
+                data-save-ready={!finalBlocked && !draftError && !nativeError}
+                className="receipt-save-status receipt-next-step needs-attention"
+                aria-label={t('Următorul pas', 'Next step')} hidden={!showSaveFeedback}>
+                <h3><ShieldCheck size={18} aria-hidden="true"/>{missingFields.length && saveAttempted
+                  ? t('De completat înainte de salvare', 'Complete before saving')
+                  : t('Verifică înainte de salvare', 'Check before saving')}</h3>
+                {saveAttempted && (finalBlocked || nativeError || draftError) && !submitting && <p role="alert">
+                  {t('Bonul nu a fost salvat.', 'Receipt was not saved.')}</p>}
+                {saveAttempted && missingFields.length > 0 && <ul>
+                  {missingFields.map((item, index) => <li key={item.key + ':' + index}><button type="button" className="text-button"
+                    onClick={() => focusOcrField(item.key)}>{item.label}</button></li>)}
+                </ul>}
+                {saveAttempted && !submitting && waiting.map((message, i) => <p role="status" key={i}>{message}</p>)}
+                {saveAttempted && finalBlocked && !missingFields.length && !waiting.length && !nativeError && !draftError && <p role="status">
+                  {t('Validarea nu este încă finalizată. Verifică valorile și reîncearcă.', 'Validation is not complete. Check the values and retry.')}</p>}
+                {nativeError && <p className="error" role="alert">{nativeError}</p>}
+                {draftError && <p className="error" role="alert">{draftError}</p>}
+                {saveAttempted && !finance && vatCheckError && <button type="button" className="secondary"
+                  onClick={() => VatRetry(n => n + 1)}>{t('Reîncearcă verificarea TVA', 'Retry VAT validation')}</button>}
+
+              </section>
+              {!saveDraft && !expense.id && draftStorageKey && (
+                <button type="button" className="secondary" disabled={busy || ocrSelecting || !draftReady}
+                  onClick={async () => {
+                    if (saving.current) return;
+                    DraftError('');
+                    saving.current = true;
+                    if (draftTimer.current) clearTimeout(draftTimer.current);
+                    try { await persistDraft(); onClose(); }
+                    catch (e) { DraftError((e as Error).message); }
+                    finally { saving.current = false; }
+                  }}>{t('Salvează ciorna', 'Save draft')}</button>
+              )}
               {saveDraft && (
                 <button
                   type="button"
                   className="secondary"
-                  disabled={busy}
+                  disabled={busy || ocrSelecting || !draftReady || !financeReasonReady}
                   onClick={async () => {
+                    if (ocrSelecting || saving.current || busy || !draftReady || !financeReasonReady) return;
                     DraftError('');
                     saving.current = true;
                     if (draftTimer.current) clearTimeout(draftTimer.current);
                     await draftQueue.current.catch(() => {});
                     try {
+                      if (String(d.amount ?? '').trim() && numericTextError(d.amount,{step:'any'}) !== null)
+                        throw new Error(t('Totalul bonului trebuie să fie un număr cu punct pentru zecimale.','Receipt total must be a number using a decimal point.'));
                       await saveDraft({
                         ...d,
-                        amount: String(d.amount) || 0,
-                        taxes: used.map(({ rateId, base, vat }) => ({
-                          rateId,
-                          base: String(base || '0'),
-                          vat: String(vat || '0'),
-                        })),
+                        amount: String(d.amount ?? '').trim() || '0',
+                        cardId: d.payment === 'CompanyCard' ? d.cardId || null : null,
+                        taxCurrency: d.currency,
+                        calculateVatBases: true,
+                        cui: identifiesSupplier ? d.cui || null : null,
+                        supplierVatRegistered: identifiesSupplier ? supplierRegistration : null,
+                        taxes: vat && (!d.vatTreatment || d.vatTreatment === 'STANDARD')
+                          ? draftVatRows(submittedTaxes, baseFor) : [],
                       });
                     } catch (e) {
                       DraftError((e as Error).message);
@@ -1529,26 +1843,33 @@ export default function ReceiptModal({
                     }
                   }}
                 >
-                  {t('Salvează ciorna pentru verificare', 'Save review draft')}
+                  {t('Salvează ciorna', 'Save draft')}
                 </button>
               )}
-              <button type="button" className="secondary" onClick={requestClose}>
+              <button type="button" className="secondary" disabled={ocrSelecting || busy || submitting || (!!onDiscard && !draftReady)} onClick={discardReceipt}>
                 {t('Anulează', 'Cancel')}
               </button>
               <button
                 className="primary"
-                disabled={
-                  busy ||
-                  !d.country ||
-                  (taxError && !finance) ||
-                  supplierError ||
-                  (domestic && d.hasCompanyCui === null)
-                }
+                type="submit"
+                onClick={() => { saveNextRequested.current = false; }}
+                disabled={submitting}
+                aria-describedby={showSaveFeedback ? footerStatusId : undefined}
               >
-                {busy ? t('Se salvează…', 'Saving…') : t('Salvează bonul', 'Save receipt')}
+                {submitting ? t('Se salvează…', 'Saving…') : t('Salvează bonul', 'Save receipt')}
               </button>
+              {!expense.id && expense.hasNextReceipt && <button
+                type="submit" className="secondary"
+                onClick={() => { saveNextRequested.current = true; }}
+                disabled={submitting}
+                aria-describedby={showSaveFeedback ? footerStatusId : undefined}
+              >{t('Salvează și următorul', 'Save and next')}</button>}
             </div>
+            <button type="button" className="lm-receipt-return-nav text-button" onClick={returnToNavigator}>
+              <ArrowUp size={16} aria-hidden="true"/>{t('Înapoi la navigare','Back to navigation')}
+            </button>
           </form>
+
         </div>
       </section>
     </div>

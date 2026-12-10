@@ -57,10 +57,10 @@ public class DocumentIntakeTests
     static BundleRequest Request(long version = 1) =>
         new(version, "receipt.png", Png.Length, "image/png", Convert.ToHexString(SHA256.HashData(Png)));
 
-    static async Task<JsonElement> Intent(HttpClient c, Guid report)
+    static async Task<JsonElement> Intent(HttpClient c, Guid report, string mode = "Manual")
     {
         Key(c);
-        var response = await c.PostAsJsonAsync($"/api/reports/{report}/document-bundles", Request());
+        var response = await c.PostAsJsonAsync($"/api/reports/{report}/document-bundles", Request() with { ReceiptMode = mode });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
@@ -77,13 +77,49 @@ public class DocumentIntakeTests
     }
 
     [Fact]
-    public async Task SignedUploadDoesNotQueueScanningUntilCompletionAndCanResume()
+    public async Task CountedIntakeIsAvailableToOwnerButAdvancedModesRequireTrainingPermission()
     {
         await using var f = new Factory();
         await f.Seed();
         var id = await Report(f);
+        var ordinary = await Login(f, "alice");
+        Assert.Equal("Manual", Request().ReceiptMode);
+        foreach (var mode in new[] { "Single", "Multiple" })
+        {
+            Key(ordinary);
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await ordinary.PostAsJsonAsync($"/api/reports/{id}/document-bundles",
+                    Request() with { ReceiptMode = mode })).StatusCode);
+        }
+        Key(ordinary);
+        Assert.True((await ordinary.PostAsJsonAsync($"/api/reports/{id}/document-bundles", Request())).IsSuccessStatusCode);
+        Key(ordinary);
+        Assert.True((await ordinary.PostAsJsonAsync($"/api/reports/{id}/document-bundles",
+            Request() with { ReceiptMode = ReceiptCountReview.Mode })).IsSuccessStatusCode);
+        await OcrTestAccess.Grant(f);
+        var trainer = await Login(f, "alice");
+        Key(trainer);
+        Assert.True((await trainer.PostAsJsonAsync($"/api/reports/{id}/document-bundles",
+            Request() with { ReceiptMode = "Single" })).IsSuccessStatusCode);
+        await OcrTestAccess.Grant(f, "bob");
+        var other = await Login(f, "bob");
+        Key(other);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await other.PostAsJsonAsync($"/api/reports/{id}/document-bundles",
+                Request() with { ReceiptMode = "Single" })).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Single", true)]
+    [InlineData(ReceiptCountReview.Mode, false)]
+    public async Task SignedUploadDoesNotQueueScanningUntilCompletionAndCanResume(string mode, bool trainer)
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var id = await Report(f);
+        if (trainer) await OcrTestAccess.Grant(f);
         var alice = await Login(f, "alice");
-        var grant = await Intent(alice, id);
+        var grant = await Intent(alice, id, mode);
         var document = grant.GetProperty("documentId").GetGuid();
         Key(alice);
         var response = await Content(alice, id, grant);
@@ -94,6 +130,7 @@ public class DocumentIntakeTests
             var source = await db.ReportAttachments.SingleAsync();
             Assert.Equal("AwaitingCompletion", source.Scan);
             Assert.True(source.Capture);
+            Assert.Equal(mode, source.ReceiptMode);
             Assert.Equal(Convert.ToHexString(SHA256.HashData(Png)), source.Hash);
             Assert.False(await db.Jobs.AnyAsync(j => j.Kind == "ScanReport"));
         }
@@ -122,6 +159,36 @@ public class DocumentIntakeTests
             Assert.Equal("Pending", (await db.ReportAttachments.SingleAsync()).Scan);
             Assert.Equal(1, await db.Jobs.CountAsync(j => j.Kind == "ScanReport"));
         }
+    }
+
+    [Fact]
+    public async Task ManualBundleCanBeUploadedBeforeAnyExpenseAndQueuesOnlySecurityScan()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        var id = await Report(f);
+        var alice = await Login(f, "alice");
+        Key(alice);
+        var intent = await alice.PostAsJsonAsync($"/api/reports/{id}/document-bundles", Request() with { ReceiptMode = "Manual" });
+        Assert.True(intent.IsSuccessStatusCode, await intent.Content.ReadAsStringAsync());
+        var grant = await intent.Content.ReadFromJsonAsync<JsonElement>();
+        var document = grant.GetProperty("documentId").GetGuid();
+        Key(alice);
+        var uploaded = await Content(alice, id, grant);
+        Assert.True(uploaded.IsSuccessStatusCode, await uploaded.Content.ReadAsStringAsync());
+        Key(alice);
+        var complete = await alice.PostAsJsonAsync($"/api/reports/{id}/document-bundles/{document}/complete",
+            new BundleComplete(2, grant.GetProperty("token").GetString()!));
+        Assert.Equal(HttpStatusCode.Accepted, complete.StatusCode);
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        var source = await db.ReportAttachments.SingleAsync(a => a.Id == document);
+        Assert.Equal("Manual", source.ReceiptMode);
+        Assert.False(source.Capture);
+        Assert.Equal("[]", source.CoveredLines);
+        Assert.Equal("Pending", source.Scan);
+        Assert.Single(await db.Jobs.Where(j => j.Json == document.ToString() && j.Kind == "ScanReport").ToListAsync());
+        Assert.False(await db.Jobs.AnyAsync(j => j.Json == document.ToString() && j.Kind == "OcrReport"));
     }
 
     [Fact]
@@ -181,6 +248,7 @@ public class DocumentIntakeTests
             Request() with
             {
                 Reason = "Review original receipt",
+                ReceiptMode = "Single",
             }
         );
         Assert.True(accepted.IsSuccessStatusCode, await accepted.Content.ReadAsStringAsync());

@@ -135,12 +135,43 @@ public class PlatformHttpTests
     }
 
     [Fact]
+    public async Task ConcurrentApiReadsKeepAnActiveSessionWithoutUpdatingItsRow()
+    {
+        await using var f = new Factory();
+        await f.Seed();
+        using var client = await Login(f, "alice");
+        DateTime before;
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            before = await db.Sessions.Select(s => s.Expires).SingleAsync();
+        }
+        // Consecutive GETs should not attempt a write to Sessions every time.
+        // Under SQLite OCR/scan transactions those writes could return BUSY,
+        // which must never be translated into an authentication 401.
+        await Task.Delay(75);
+        var urls = new[] { "/api/me", "/api/masters", "/api/reports" };
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, 30).Select(i => client.GetAsync(urls[i % urls.Length])));
+        foreach (var response in responses)
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            response.Dispose();
+        }
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Db>();
+            Assert.Equal(before, await db.Sessions.Select(s => s.Expires).SingleAsync());
+        }
+    }
+
+    [Fact]
     public async Task MasterImportIsAtomicAndPreferencesAreUserScoped()
     {
         await using var f = new Factory();
         await f.Seed();
-        var finance = await Login(f, "finance");
-        Key(finance);
+        var admin = await Login(f, "admin");
+        Key(admin);
         var rows = new[]
         {
             new MasterInput("costCenters", "NEW", "Nou", "New", "{}", new(2026, 1, 1), null, true, "Preview"),
@@ -159,7 +190,7 @@ public class PlatformHttpTests
         Assert.Equal(
             HttpStatusCode.UnprocessableEntity,
             (
-                await finance.PostAsJsonAsync(
+                await admin.PostAsJsonAsync(
                     "/api/configuration/import/confirm",
                     new MasterBatch(rows.ToList(), "Approved import")
                 )
@@ -198,6 +229,7 @@ public class PlatformHttpTests
     {
         await using var f = new Factory();
         await f.Seed();
+        await OcrTestAccess.Grant(f);
         var client = await Login(f, "alice");
         Key(client);
         var created = await client.PostAsJsonAsync("/api/reports", new { purpose = "OCR upload first" });
@@ -461,6 +493,7 @@ public class PlatformHttpTests
                 EmployeeId = alice.Id,
                 ManagerId = manager.Id,
                 State = States.Finance,
+                CostCenter = "TEST-ALLOC",
                 Purpose = "Employee correction",
             };
             db.Reports.Add(r);
@@ -471,7 +504,9 @@ public class PlatformHttpTests
         }
         var aliceClient = await Login(f, "alice");
         Key(aliceClient);
-        var input = new RoutingInput(1, employeeId, managerId, "Wrong expense employee");
+        // A caller's proposed approver is ignored. Only DB cost-centre owners
+        // can select the approver.
+        var input = new RoutingInput(1, employeeId, "untrusted-manager", "Wrong expense employee");
         Assert.Equal(
             HttpStatusCode.Forbidden,
             (await aliceClient.PostAsJsonAsync($"/api/finance/reports/{id}/routing", input)).StatusCode
@@ -487,6 +522,7 @@ public class PlatformHttpTests
             var db = scope.ServiceProvider.GetRequiredService<Db>();
             var report = await db.Reports.FindAsync(id);
             Assert.Equal(employeeId, report!.EmployeeId);
+            Assert.Equal(managerId, report.ManagerId);
             Assert.Equal(States.Reapproval, report.State);
             Assert.Equal(1, report.Revision);
             Assert.Single(await db.Snapshots.ToListAsync());

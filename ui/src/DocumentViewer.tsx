@@ -1,5 +1,7 @@
+import { FileText, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCw, Maximize2 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { normalizeRegion, normalizeRegions, receiptRegionBounds } from './documentGeometry.mjs';
 type Region = { page: number; x: number; y: number; width: number; height: number };
 type Doc = {
   name: string;
@@ -15,21 +17,33 @@ type Props = {
   document: Doc;
   t: (ro: string, en: string) => string;
   regions?: Region[];
+  highlights?: Region[];
   focus?: Region | null;
   focusPage?: number;
   focusToken?: number;
   onRegionSelect?: (r: Region) => void;
+  isolateReceipt?: boolean;
+  directSelection?: boolean;
+  compact?: boolean;
 };
 /** View/crop coordinates refer to the original rendered page; originals are never modified. */
 export default function DocumentViewer({
   document: doc,
   t,
-  regions = [],
-  focus,
+  regions: rawRegions = [],
+  highlights: rawHighlights = [],
+  focus: rawFocus,
   focusPage,
   focusToken,
   onRegionSelect,
+  isolateReceipt = false,
+  directSelection = false,
+  compact = false,
 }: Props) {
+  const regions = normalizeRegions(rawRegions);
+  const highlights = normalizeRegions(rawHighlights);
+  const focus = normalizeRegion(rawFocus);
+  const invalidRegions = rawRegions.length !== regions.length;
   const [zoom, Z] = useState(100),
     [rotation, R] = useState(0),
     [loaded, L] = useState(false),
@@ -38,9 +52,15 @@ export default function DocumentViewer({
     [ratio, Ratio] = useState(1),
     [page, P] = useState(doc.initialPage || Number(doc.url.match(/#page=(\d+)/)?.[1]) || 1),
     [pages, Pages] = useState(doc.pageCount || 1),
-    [crop, Crop] = useState(false),
-    [draft, Draft] = useState<Region | null>(null);
+    [crop, Crop] = useState(directSelection),
+    [draft, Draft] = useState<Region | null>(null),
+    [keyboardSelection, KeyboardSelection] = useState<Region>({
+      page: 1, x: .1, y: .1, width: .8, height: .8,
+    });
   const [viewer, Viewer] = useState('');
+  const [fullPage, FullPage] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const pan = useRef<{ x:number; y:number; left:number; top:number } | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const pdf = doc.mime === 'application/pdf',
     paged = pdf && !!doc.reportId && !!doc.id,
@@ -70,13 +90,16 @@ export default function DocumentViewer({
       P(target);
       L(false);
       F(false);
+      Draft(null);
+      KeyboardSelection(r => ({ ...r, page: target }));
     }
-  }, [focus, focusPage, focusToken]);
+  }, [focus?.page, focusPage, focusToken]);
   const pageChange = (value: number) => {
     P(Math.max(1, Math.min(pages, value)));
     L(false);
     F(false);
     Draft(null);
+    KeyboardSelection(r => ({ ...r, page: Math.max(1, Math.min(pages, value)) }));
   };
   const src = paged
     ? '/api/reports/' +
@@ -88,15 +111,34 @@ export default function DocumentViewer({
       '/preview' +
       (viewer ? '?viewer=' + encodeURIComponent(viewer) : '')
     : doc.previewUrl || doc.url;
+  const groupPages = Array.from(new Set(regions.map(r => r.page))).sort((a,b) => a-b);
+  const scopedPages = isolateReceipt && !fullPage && groupPages.length > 0;
+  const navigablePages = scopedPages ? groupPages : Array.from({length: pages}, (_, n) => n + 1);
+  const pageIndex = navigablePages.indexOf(page);
+  const pageRegions = regions.filter(r => r.page === page);
+  const maskId = React.useId().replace(/:/g,'');
+  const targetRegion = isolateReceipt && !invalidRegions ? receiptRegionBounds(pageRegions, page) : null;
+  const isolated = !fullPage && rotation === 0 && !crop ? targetRegion : null;
   const odd = rotation % 180 !== 0;
-  const displayRatio = odd ? 1 / ratio : ratio;
-  const layer: React.CSSProperties = {
+  const displayRatio = isolated ? ratio * isolated.width / isolated.height : odd ? 1 / ratio : ratio;
+  const layer: React.CSSProperties = isolated ? {
+    position: 'absolute', width: 100 / isolated.width + '%', height: 100 / isolated.height + '%',
+    left: -100 * isolated.x / isolated.width + '%', top: -100 * isolated.y / isolated.height + '%',
+    maxWidth: 'none', maxHeight: 'none',
+  } : {
     position: 'absolute',
     width: (odd ? ratio * 100 : 100) + '%',
     height: (odd ? 100 / ratio : 100) + '%',
     left: (odd ? (1 - ratio) * 50 : 0) + '%',
     top: (odd ? (1 - 1 / ratio) * 50 : 0) + '%',
     transform: 'rotate(' + rotation + 'deg)',
+    maxWidth: 'none', maxHeight: 'none',
+  };
+  const resetView = () => {
+    Z(100);
+    if (groupPages.length && !groupPages.includes(page)) pageChange(groupPages[0]);
+    FullPage(false); R(0); Crop(directSelection); Draft(null);
+    scrollRef.current?.scrollTo(0,0);
   };
   const point = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -105,7 +147,7 @@ export default function DocumentViewer({
       y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
     };
   };
-  const outline = (r: Region, key: string, color: string) => (
+  const outline = (r: Region, key: string, color: string, number?:number) => (
     <div
       key={key}
       aria-hidden="true"
@@ -119,24 +161,37 @@ export default function DocumentViewer({
         background: color + '18',
         boxSizing: 'border-box',
       }}
-    />
+    >{number != null && <span className="receipt-region-number">{number}</span>}</div>
   );
   return (
     <section
-      className="document-viewer"
+      data-ui-workflow="document"
+      className={"document-viewer" + (compact ? " document-viewer-compact" : "")}
       aria-label={t('Previzualizare document', 'Document preview')}
     >
-      <h3>{t('Document original', 'Original document')}</h3>
-      <p className="small">{doc.name}</p>
+      <div className="document-title">{!compact && <h3><FileText className="lm-workflow-heading-icon" size={22} aria-hidden="true" />{t('Document original', 'Original document')}</h3>}
+        <span className="small muted" title={doc.name}>{doc.name}</span>
+        {!directSelection && <a href={doc.url} target="_blank" rel="noopener noreferrer">{t('Deschide originalul', 'Open original')}</a>}
+      </div>
+      {isolateReceipt && invalidRegions && <p role="alert">{t('Delimitarea nu poate fi afișată sigur. Verifică regiunile pe pagina originală.', 'The boundaries cannot be displayed safely. Review the regions on the original page.')}</p>}
+      {isolateReceipt && !invalidRegions && (targetRegion || (paged && groupPages.length > 0 && groupPages.length < pages)) && <div className="document-toolbar">
+        <strong>{fullPage ? t('Pagina originală', 'Original page') : t('Extrasul bonului curent', 'Current receipt crop')}</strong>
+        <button type="button" className="secondary" aria-pressed={fullPage} onClick={() => {
+          if (fullPage && groupPages.length && !groupPages.includes(page)) pageChange(groupPages[0]);
+          FullPage(n => !n); Z(100); R(0); Crop(false);
+          scrollRef.current?.scrollTo(0,0);
+        }}>{fullPage ? t('Înapoi la bon', 'Back to receipt') : t('Vezi pagina întreagă', 'View full page')}</button>
+      </div>}
       {paged && (
         <div className="document-toolbar">
           <button
             type="button"
             className="secondary"
-            disabled={page <= 1}
-            onClick={() => pageChange(page - 1)}
+            disabled={pageIndex <= 0}
+            onClick={() => pageChange(navigablePages[pageIndex - 1])}
+            aria-label={t('Pagina anterioară', 'Previous page')} title={t('Pagina anterioară', 'Previous page')}
           >
-            {t('Pagina anterioară', 'Previous page')}
+            <ChevronLeft size={18} aria-hidden="true"/>
           </button>
           <label>
             {t('Pagina', 'Page')}{' '}
@@ -145,9 +200,9 @@ export default function DocumentViewer({
               value={page}
               onChange={(e) => pageChange(Number(e.target.value))}
             >
-              {Array.from({ length: pages }, (_, n) => (
-                <option key={n} value={n + 1}>
-                  {n + 1}
+              {navigablePages.map(n => (
+                <option key={n} value={n}>
+                  {n}
                 </option>
               ))}
             </select>{' '}
@@ -156,10 +211,11 @@ export default function DocumentViewer({
           <button
             type="button"
             className="secondary"
-            disabled={page >= pages}
-            onClick={() => pageChange(page + 1)}
+            disabled={pageIndex < 0 || pageIndex >= navigablePages.length - 1}
+            onClick={() => pageChange(navigablePages[pageIndex + 1])}
+            aria-label={t('Pagina următoare', 'Next page')} title={t('Pagina următoare', 'Next page')}
           >
-            {t('Pagina următoare', 'Next page')}
+            <ChevronRight size={18} aria-hidden="true"/>
           </button>
         </div>
       )}
@@ -176,7 +232,7 @@ export default function DocumentViewer({
             onClick={() => Z((n) => Math.max(50, n - 25))}
             aria-label={t('Micșorează', 'Zoom out')}
           >
-            −
+            <ZoomOut size={18} aria-hidden="true"/>
           </button>
           <output aria-live="polite">{zoom}%</output>
           <button
@@ -186,31 +242,27 @@ export default function DocumentViewer({
             onClick={() => Z((n) => Math.min(300, n + 25))}
             aria-label={t('Mărește', 'Zoom in')}
           >
-            +
+            <ZoomIn size={18} aria-hidden="true"/>
           </button>
-          <button
+          {!directSelection && <button
             type="button"
             className="secondary"
             onClick={() => {
+              FullPage(true);
               R((n) => (n + 90) % 360);
               Crop(false);
             }}
           >
-            {t('Rotește', 'Rotate')}
-          </button>
+            <RotateCw size={17} aria-hidden="true"/>{t('Rotește', 'Rotate')}
+          </button>}
           <button
             type="button"
             className="secondary"
-            onClick={() => {
-              Z(100);
-              R(0);
-              Crop(false);
-              Draft(null);
-            }}
+            onClick={resetView}
           >
-            {t('Resetează', 'Reset')}
+            <Maximize2 size={17} aria-hidden="true"/>{compact ? t('Încadrează','Fit') : t('Resetează', 'Reset')}
           </button>
-          {onRegionSelect && (
+          {onRegionSelect && !directSelection && (
             <button
               type="button"
               className="secondary"
@@ -224,12 +276,48 @@ export default function DocumentViewer({
         </div>
       )}
       {crop && (
-        <p className="small" role="status">
-          {t(
-            'Trage pe imagine de la un colț al bonului la colțul opus. Poți folosi și câmpurile procentuale de mai jos.',
-            'Drag across the receipt from one corner to the opposite corner. You can also use the percentage inputs below.',
-          )}
-        </p>
+        <div className={directSelection ? 'direct-selection-accessibility' : undefined}>
+          {!directSelection && <p className="small" role="status">
+            {t(
+              'Trage pe imagine sau folosește câmpurile procentuale și butonul de confirmare.',
+              'Drag across the image, or use the percentage fields and confirm button.',
+            )}
+          </p>}
+          <details open={!directSelection ? true : undefined}>
+            <summary>{t('Selectare cu tastatura', 'Keyboard selection')}</summary>
+          <fieldset>
+            <legend>{t('Regiune accesibilă prin tastatură', 'Keyboard accessible source region')}</legend>
+            {([
+              ['x', t('Stânga (%)', 'Left (%)')],
+              ['y', t('Sus (%)', 'Top (%)')],
+              ['width', t('Lățime (%)', 'Width (%)')],
+              ['height', t('Înălțime (%)', 'Height (%)')],
+            ] as const).map(([axis, name]) => (
+              <label key={axis}>
+                {name}{' '}
+                <input type="number" min={0} max={100} step={1}
+                  value={Math.round(keyboardSelection[axis] * 100)}
+                  onChange={e => {
+                    const value = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+                    KeyboardSelection(old => ({ ...old, page, [axis]: value }));
+                  }}
+                />
+              </label>
+            ))}
+            <button type="button" className="secondary"
+              disabled={!loaded || rotation !== 0 || keyboardSelection.width <= 0 || keyboardSelection.height <= 0
+                || keyboardSelection.x + keyboardSelection.width > 1
+                || keyboardSelection.y + keyboardSelection.height > 1}
+              onClick={() => {
+                const selected = { ...keyboardSelection, page };
+                Draft(directSelection ? null : selected);
+                onRegionSelect?.(selected);
+              }}>
+              {t('Confirmă regiunea', 'Confirm source region')}
+            </button>
+          </fieldset>
+          </details>
+        </div>
       )}
       {unsupported ? (
         <p>
@@ -268,33 +356,66 @@ export default function DocumentViewer({
               <iframe
                 key={attempt}
                 title={doc.name}
-                src={doc.url}
+                src={compact ? doc.url.split('#')[0] + '#view=Fit' : doc.url}
                 onLoad={() => L(true)}
                 onError={() => F(true)}
               />
-              <p className="small muted">
+              {!compact && <p className="small muted">
                 {t(
                   'PDF-ul local folosește controalele browserului până la încărcare și scanare.',
                   'Local PDF uses browser controls until uploaded and scanned.',
                 )}
-              </p>
+              </p>}
             </>
           ) : (
             <div
+              ref={scrollRef}
               className="document-image-scroll"
               tabIndex={0}
+              aria-keyshortcuts={!crop ? '= - 0' : undefined}
+              onKeyDown={event=>{
+                // Only the focused image viewport handles zoom. Never steal
+                // input shortcuts or change geometry during region selection.
+                if(crop || event.target!==event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return;
+                if(event.key==='+' || event.key==='=') Z(n=>Math.min(300,n+25));
+                else if(event.key==='-') Z(n=>Math.max(50,n-25));
+                else if(event.key==='0') resetView();
+                else return;
+                event.preventDefault();
+              }}
+              onPointerDown={(event) => {
+                if (crop || event.pointerType !== 'mouse' || event.button !== 0) return;
+                const view = event.currentTarget;
+                pan.current = {x:event.clientX, y:event.clientY, left:view.scrollLeft, top:view.scrollTop};
+                view.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                if (!pan.current) return;
+                event.currentTarget.scrollLeft = pan.current.left + pan.current.x - event.clientX;
+                event.currentTarget.scrollTop = pan.current.top + pan.current.y - event.clientY;
+              }}
+              onPointerUp={() => { pan.current = null; }}
+              onPointerCancel={() => { pan.current = null; }}
+              onLostPointerCapture={() => { pan.current = null; }}
               aria-label={t('Imagine; derulează pentru detalii', 'Image; scroll for details')}
+              aria-description={!crop ? t('Taste: plus și minus pentru zoom, zero pentru resetare.','Keys: plus and minus to zoom, zero to reset.') : undefined}
             >
               <div
                 className="document-image-stage"
                 style={{
-                  width: zoom + '%',
+                  // In the compact read-only preview, 100% means fit the entire
+                  // receipt within both viewport dimensions, not fit the width.
+                  // The same crop/rotation aspect ratio is used for subsequent zooms.
+                  width: compact
+                    ? 'min(' + zoom + '%, calc(var(--compact-preview-height) * ' + (displayRatio * zoom / 100) + '))'
+                    : zoom + '%',
                   aspectRatio: String(displayRatio),
-                  touchAction: crop ? 'none' : 'auto',
-                  cursor: crop ? 'crosshair' : 'auto',
+                  overflow: 'hidden',
+                  touchAction: crop ? 'none' : 'pan-x pan-y',
+                  cursor: crop ? 'crosshair' : 'grab',
                 }}
                 onPointerDown={(e) => {
-                  if (!crop || rotation !== 0) return;
+                  if (!crop || rotation !== 0 || !loaded || e.button !== 0) return;
                   e.preventDefault();
                   start.current = point(e);
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -324,7 +445,7 @@ export default function DocumentViewer({
                     height: Math.abs(p.y - a.y),
                   };
                   if (selected.width > 0.01 && selected.height > 0.01) {
-                    Draft(selected);
+                    Draft(directSelection ? null : selected);
                     onRegionSelect?.(selected);
                   }
                   if (e.currentTarget.hasPointerCapture(e.pointerId))
@@ -347,21 +468,28 @@ export default function DocumentViewer({
                   }}
                   onError={() => F(true)}
                 />
+                {isolated && pageRegions.length > 1 && <svg aria-hidden="true" style={{...layer,pointerEvents:'none'}} viewBox="0 0 1 1" preserveAspectRatio="none">
+                  <defs><mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="1" height="1">
+                    <rect x="0" y="0" width="1" height="1" fill="white"/>
+                    {pageRegions.map((r,i)=><rect key={i} x={r.x} y={r.y} width={r.width} height={r.height} fill="black"/>)}
+                  </mask></defs><rect x="0" y="0" width="1" height="1" fill="white" mask={'url(#'+maskId+')'}/>
+                </svg>}
                 <div style={{ ...layer, pointerEvents: 'none' }}>
-                  {regions
+                  {regions.map((r,n) => r.page === page && !isolated
+                    ? outline(r, 'region' + n, '#075e50', directSelection ? n+1 : undefined) : null)}
+                  {highlights
                     .filter((r) => r.page === page)
-                    .map((r, n) => outline(r, 'region' + n, '#075e50'))}
+                    .map((r, n) => outline(r, 'recognised' + n, '#16a34a'))}
                   {focus?.page === page && outline(focus, 'focus', '#1d4ed8')}
                   {draft?.page === page && outline(draft, 'draft', '#b45309')}
+                  {crop && !directSelection && outline({ ...keyboardSelection, page }, 'keyboard', '#2563eb')}
                 </div>
               </div>
             </div>
           )}
         </>
       )}
-      <a href={doc.url} target="_blank" rel="noopener noreferrer">
-        {t('Deschide originalul', 'Open original')}
-      </a>
+
     </section>
   );
 }

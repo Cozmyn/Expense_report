@@ -10,10 +10,10 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <PackageReference
       Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore"
-      Version="10.0.12"
+      Version="10.0.16"
     />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.12" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
@@ -22,5 +22,10 @@
     <PackageReference Include="MailKit" Version="4.18.1" />
     <PackageReference Include="PDFsharp" Version="6.2.4" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Pinned reviewed SQL must travel inside the immutable published image. -->
+    <EmbeddedResource Include="Migrations/*.sql" LogicalName="decont.migrations.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Legal/legal-content.json" LogicalName="decont.legal.content.json" />
   </ItemGroup>
 </Project>

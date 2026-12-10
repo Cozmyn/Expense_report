@@ -1,0 +1,3 @@
+worker,name,email,managerWorker,active,costCenter,role,approvalMode,fixedApproverWorker
+EMP001,Ana Popescu,ana.popescu@example.invalid,MGR001,true,CC100,Employee,CostCenter,
+EMP002,Director Exemplu,director@example.invalid,,true,CC200,Employee,Fixed,MGR001

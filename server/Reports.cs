@@ -47,10 +47,13 @@ public class Reports(Db db, Posting? posting = null)
                 manager
                 && r.State != States.Draft
                 && (
-                    r.ManagerId == id
-                    || db.Delegations.Any(d =>
-                        d.ManagerId == r.ManagerId && d.DelegateId == id && d.From <= today && d.To >= today
-                    )
+                    r.Lines.Any(l => !l.Archived && (
+                        (l.ApprovalManagerId ?? r.ManagerId) == id
+                        || db.Delegations.Any(d => d.ManagerId == (l.ApprovalManagerId ?? r.ManagerId)
+                            && d.DelegateId == id && d.From <= today && d.To >= today)))
+                    || (!r.Lines.Any(l => !l.Archived) && (
+                        r.ManagerId == id || db.Delegations.Any(d =>
+                            d.ManagerId == r.ManagerId && d.DelegateId == id && d.From <= today && d.To >= today)))
                 )
             )
         );
@@ -83,12 +86,16 @@ public class Reports(Db db, Posting? posting = null)
         r.Updated = DateTime.UtcNow;
     }
 
+    public static bool CanFinanceEdit(Report r, ClaimsPrincipal u) =>
+        u.IsInRole("Finance") && States.FinanceEdit(r.State)
+        && (r.EmployeeId != Actor(u) || r.State == States.FinanceCorrection);
+
     public void Edit(Report r, ClaimsPrincipal u, string? reason)
     {
         if (u.IsInRole("Employee") && r.EmployeeId == Actor(u) && States.EmployeeEdit(r.State))
             return;
         Guard.Require(
-            u.IsInRole("Finance") && States.FinanceEdit(r.State),
+            CanFinanceEdit(r, u),
             "forbidden",
             "Nu poți modifica acest decont.",
             "You cannot edit this report.",
@@ -100,6 +107,16 @@ public class Reports(Db db, Posting? posting = null)
             r.State = States.Finance;
             Log(u, r.Id, "Report", "FinanceReviewInvalidated", States.Ready, States.Finance, reason);
         }
+    }
+
+    public static string NextReportNumber(string? last)
+    {
+        long sequence = 0;
+        if (last != null && (!last.StartsWith("Lant", StringComparison.Ordinal)
+            || !long.TryParse(last.AsSpan(4), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out sequence) || sequence < 1))
+            throw new InvalidOperationException("Invalid stored report sequence.");
+        return "Lant" + checked(sequence + 1).ToString("D5", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public async Task<Report> Create(ClaimsPrincipal u, string purpose)
@@ -116,21 +133,66 @@ public class Reports(Db db, Posting? posting = null)
         var assignment = await db.Assignments.SingleOrDefaultAsync(a =>
             a.UserId == user.Id && a.Active && a.From <= day && (a.To == null || a.To >= day)
         );
+        // Report creation is inside Api.Atomic's serializable transaction.
+        // The unique Number index prevents a concurrent allocation from committing
+        // twice; the losing transaction is rolled back and may retry its same key.
+        var last = await db.Reports.AsNoTracking()
+            .Where(x => x.Number.StartsWith("Lant"))
+            .OrderByDescending(x => x.Number.Length)
+            .ThenByDescending(x => x.Number)
+            .Select(x => x.Number)
+            .FirstOrDefaultAsync();
         var r = new Report
         {
+            Number = NextReportNumber(last),
             EmployeeId = user.Id,
             EmployeeName = user.Name,
             EmployeeWorker = user.Worker,
             DepartmentCode = assignment?.OrganizationCode ?? "",
-            ManagerId = assignment?.ManagerId ?? user.ManagerId ?? "",
             Purpose = purpose.Trim(),
         };
+        r.CostCenter = await EmployeeCostCenter(r);
+        var initialRoute = await CostCenterRouting.Preview(db, r);
+        r.ManagerId = initialRoute.Ready ? initialRoute.ManagerId! : "";
         db.Reports.Add(r);
         Log(u, r.Id, "Report", "Created", after: new { r.Number, r.Purpose });
         return r;
     }
 
-    public async Task ConfigureHeader(Report r, string payment, Guid? card)
+    /// <summary>Current active employee allocation, independent of report/line overrides.</summary>
+    public async Task<string> EmployeeCostCenter(Report report)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var employee = await db.Users.FindAsync(report.EmployeeId);
+        if (!string.IsNullOrWhiteSpace(employee?.CostCenter))
+        {
+            var entries = await db.Masters.Where(m => m.Kind == "costCenters"
+                && m.Code == employee.CostCenter).ToListAsync();
+            return entries.Any(m => Rules.Effective(m, today)) ? employee.CostCenter : "";
+        }
+        // Read-only compatibility for existing employees until their account is assigned.
+        return DocumentAssistance.Defaults(await db.Masters.ToListAsync(), report, today).CostCenter ?? "";
+    }
+
+    public async Task<bool> RefreshApprovalManager(Report r, ClaimsPrincipal u, string? reason = null)
+    {
+        var route = await CostCenterRouting.Preview(db, r);
+        // Historical Finance records may predate the owner migration.
+        // Do not silently erase an existing approver before Admin configures
+        // the mandatory owner. Submission/approval remain blocked by validation.
+        if (!route.Ready) return false;
+        var target = route.ManagerId!;
+        if (r.ManagerId == target) return false;
+        var previous = r.ManagerId;
+        r.ManagerId = target;
+        Log(u, r.Id, "Report", "ApprovalManagerRecalculated",
+            new { managerId = previous },
+            new { managerId = r.ManagerId, route.DominantCostCenter, route.TotalRon },
+            reason);
+        return true;
+    }
+
+    public async Task ConfigureHeader(Report r, string payment, Guid? card, bool financeCorrection = false)
     {
         Guard.Require(
             payment is "Personal" or "CompanyCard",
@@ -156,6 +218,23 @@ public class Reports(Db db, Posting? posting = null)
                 "Select an active company card."
             );
         }
+        if (financeCorrection && r.State == States.FinanceCorrection)
+        {
+            var changed = r.Lines.Where(l => !l.Archived
+                && (l.Data().Payment != payment || l.Data().CardId != card)).ToList();
+            var changedIds = changed.Select(l => l.Id).ToList();
+            Guard.Require(!await db.Matches.AnyAsync(m => changedIds.Contains(m.LineId)),
+                "matched", "Anulează alocările bancare înainte de schimbarea plății/cardului.",
+                "Undo bank allocations before changing payment/card.");
+            foreach (var line in changed)
+            {
+                line.Json = Serialization.Write(line.Data() with { Payment = payment, CardId = card });
+                line.Reconciled = false;
+                line.SettledRon = null;
+                line.OverrideReason = null;
+                FinancialCalculations.Invalidate(line, true);
+            }
+        }
         Guard.Require(
             r.Lines.Where(l => !l.Archived).All(l => l.Data().Payment == payment && l.Data().CardId == card),
             "header_in_use",
@@ -166,7 +245,37 @@ public class Reports(Db db, Posting? posting = null)
         r.CardId = card;
     }
 
-    public async Task Apply(Line l, ExpenseData input)
+    public static void RequireHeader(Report r)
+    {
+        Guard.Require(r.Payment is "Personal" or "CompanyCard", "payment_required",
+            "Selectează metoda de plată a decontului.", "Select the report payment method.");
+        Guard.Require(r.Payment == "Personal" ? r.CardId == null : r.CardId != null, "card",
+            "Verifică datele cardului de companie.", "Check the company card details.");
+        Guard.Require(!string.IsNullOrWhiteSpace(r.CostCenter), "cost_center_required",
+            "Centrul de cost al decontului este obligatoriu.", "Report cost centre is required.");
+        Guard.Require(!string.IsNullOrWhiteSpace(r.Purpose), "purpose",
+            "Scopul decontului este obligatoriu.", "Report business purpose is required.");
+    }
+
+    public async Task ConfigureCostCenter(Report r, string code)
+    {
+        var value = (code ?? "").Trim();
+        Guard.Require(value != "", "cost_center_required",
+            "Centrul de cost al decontului este obligatoriu.", "Report cost centre is required.");
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var masters = await db.Masters.Where(m => m.Kind == "costCenters" && m.Code == value).ToListAsync();
+        Guard.Require(
+            masters.Any(m => Rules.Effective(m, today)),
+            "cost_center",
+            "Selectează un centru de cost activ.",
+            "Select an active cost centre."
+        );
+        // The header is a suggested/default allocation, NOT a bulk edit.
+        // Each expense keeps its own independently editable cost centre.
+        r.CostCenter = value;
+    }
+
+    public async Task Apply(Line l, ExpenseData input, bool financeSupplierCorrection = false)
     {
         var header = await db.Reports.FindAsync(l.ReportId);
         if (header?.Payment != null)
@@ -204,24 +313,56 @@ public class Reports(Db db, Posting? posting = null)
             "Totalul are prea multe zecimale pentru politica monedei. Verifică documentul sau contactează Finance.",
             "Gross exceeds the currency precision. Check the document or contact Finance."
         );
+        var identifiesSupplier = Rules.DomesticCompanyCui(input);
+        if (identifiesSupplier && (!string.IsNullOrWhiteSpace(input.Cui) || input.SupplierVatRegistered.HasValue))
+        {
+            Guard.Require(Rules.ValidReceiptCui(input.Cui), "cui", Rules.ReceiptCuiFormatRo, Rules.ReceiptCuiFormatEn);
+            Guard.Require(Rules.SupplierVatChoiceMatches(input), "supplier_vat_status",
+                "Prefixul RO nu corespunde statutului TVA. Verifică documentul.",
+                "The RO prefix does not match the VAT status. Check the original.");
+            var companyPolicies = await db.Masters.Where(m => m.Kind == "policies" && m.Code == "company" && m.Active).ToListAsync();
+            Guard.Require(!companyPolicies.Any(m => Rules.Effective(m, date) && Rules.Cui(Rules.Text(m, "cui")) == Rules.Cui(input.Cui)),
+                "supplier_company_cui", "CUI-ul companiei nu poate fi CUI-ul furnizorului. Alege codul fiscal al furnizorului.",
+                "The company tax ID cannot be the supplier's tax ID. Select the supplier's ID.");
+            if (input.SupplierVatRegistered == false)
+            {
+                Guard.Require(input.SupplierConfirmed, "supplier_vat_confirmation",
+                    "Confirmă CUI-ul furnizorului de pe document.",
+                    "Confirm the supplier tax ID printed on the document.");
+                // Retain printed paid VAT even when the printed code lacks RO.
+                // Finance receives a non-blocking fiscal-status warning.
+            }
+        }
+        if (input.CalculateVatBases)
+            input = ReceiptVatEntry.Calculate(input, await db.Masters.ToListAsync(), currencyPolicy);
         var applicable = Rules.DomesticVat(input);
         var d = input with
         {
-            Cui = applicable ? Rules.Cui(input.Cui) : null,
+            Cui = identifiesSupplier
+                ? input.SupplierVatRegistered.HasValue ? Rules.ReceiptCui(input.Cui) : Rules.Cui(input.Cui)
+                : null,
+            SupplierVatRegistered = identifiesSupplier ? input.SupplierVatRegistered : null,
             Taxes = applicable ? input.Taxes : [],
             VatTreatment = applicable ? input.VatTreatment : "STANDARD",
             VatExplanation = applicable ? input.VatExplanation : null,
             HasCompanyCui = input.Country == "RO" ? input.HasCompanyCui : false,
             Amount = input.Amount,
         };
-        if (applicable)
+        if (identifiesSupplier)
         {
             var suppliers = await db
                 .Masters.Where(m => m.Kind == "suppliers" && m.Code == Rules.Cui(d.Cui))
                 .ToListAsync();
             var found = suppliers.SingleOrDefault(m => Rules.Effective(m, date));
-            if (found != null)
+            if (found != null && !string.IsNullOrWhiteSpace(found.NameRo))
                 d = d with { Supplier = found.NameRo };
+            else
+            {
+                var checks=await SupplierValidation.LatestChecks(db,new[]{Rules.Cui(d.Cui)});
+                var check=checks.GetValueOrDefault((Rules.Cui(d.Cui),date));
+                if(check?.Valid==true && !string.IsNullOrWhiteSpace(check.Name))
+                    d=d with { Supplier=check.Name };
+            }
         }
         FinancialCalculations.Invalidate(l, true);
         l.Json = Serialization.Write(d);
@@ -254,9 +395,11 @@ public class Reports(Db db, Posting? posting = null)
                 r.EmployeeName,
                 r.EmployeeWorker,
                 r.DepartmentCode,
+                r.CostCenter,
                 r.Payment,
                 r.CardId,
                 r.ManagerId,
+                r.ApprovalOverrideManagerId,
                 r.Purpose,
                 r.Revision,
                 sourceGroups = groups
@@ -271,6 +414,7 @@ public class Reports(Db db, Posting? posting = null)
                         g.VerifiedBy,
                         g.VerifiedAt,
                         g.CorrectedExpense,
+                        wholeDocumentReference = ReceiptCountReview.WholeDocument(g),
                     }),
                 Attachments = r
                     .Attachments.Where(e => !e.Archived)
@@ -286,6 +430,7 @@ public class Reports(Db db, Posting? posting = null)
                     .Select(l => new
                     {
                         l.Id,
+                        l.ApprovalManagerId,
                         l.Json,
                         l.EstimatedRon,
                         l.SettledRon,
@@ -313,17 +458,25 @@ public class Reports(Db db, Posting? posting = null)
         );
     }
 
-    public async Task<List<Problem>> Validate(Report r, bool erp = false)
+    public async Task<List<Problem>> Validate(Report r, bool erp = false, ISet<Guid>? pendingIntake = null)
     {
         var masters = await db.Masters.ToListAsync();
         var problems = Rules.Validate(r, masters, erp, await db.SupplierAccounts.ToListAsync());
+        if (r.State is not (States.Posted or States.Closed))
+        {
+            var route = await CostCenterRouting.Preview(db, r);
+            if (!route.Ready)
+                problems.Add(new(route.ErrorCode!, route.MessageRo!, route.MessageEn!));
+            problems.AddRange(await FinanceApprovalPlan.Problems(db, r, route.ManagerId));
+        }
         foreach (var l in r.Lines.Where(l => !l.Archived && DateOnly.TryParse(l.Data().Date, out _)))
         {
             var defaults = Rules.VatIssues(l, masters);
             problems.RemoveAll(p => p.LineId == l.Id && defaults.Any(x => x.Code == p.Code));
-            problems.AddRange((await FinancialCalculations.Preview(db, l)).Issues);
+            problems.AddRange((await FinancialCalculations.Preview(db, l)).Issues
+                .Where(p => p.Code != "vat_mapping" || Rules.ShowFinanceVatMapping(r.State, erp)));
         }
-        problems.AddRange(await OcrReviews.Problems(db, r));
+        problems.AddRange(await OcrReviews.Problems(db, r, pendingIntake));
         var otherLines = await db.Lines.Where(l => !l.Archived).ToListAsync();
         var hashes = (await db.Evidence.Where(e => !e.Archived).ToListAsync())
             .GroupBy(e => e.Hash)
@@ -332,6 +485,9 @@ public class Reports(Db db, Posting? posting = null)
             .Where(e => !e.Archived && e.ReportId != r.Id)
             .Select(e => e.Hash)
             .ToListAsync()).ToHashSet();
+        var repeatedLocalHashes = r.Attachments.Where(a => !a.Archived && !string.IsNullOrWhiteSpace(a.Hash))
+            .GroupBy(a => a.Hash).Where(g => g.Select(a => a.Id).Distinct().Count() > 1)
+            .Select(g => g.Key).ToHashSet();
         var otherReportLineIds = otherLines.Where(x => x.ReportId != r.Id).Select(x => x.Id).ToHashSet();
         // Preserve lazy parsing so unrelated malformed history does not change validation outcomes.
         var parsedLines = new Dictionary<Guid, ExpenseData>();
@@ -363,17 +519,17 @@ public class Reports(Db db, Posting? posting = null)
                 || l.Evidence.Any(e => !e.Archived && otherBundleHashes.Contains(e.Hash))
                 || r.Attachments.Where(e => !e.Archived && e.Covers(l.Id))
                     .Any(e =>
-                        otherBundleHashes.Contains(e.Hash)
+                        otherBundleHashes.Contains(e.Hash) || repeatedLocalHashes.Contains(e.Hash)
                         || hashes.GetValueOrDefault(e.Hash)?.Any(id => otherReportLineIds.Contains(id)) == true
                     );
             if (exact)
                 problems.Add(
                     new(
                         "duplicate_exact",
-                        "Document duplicat. Finance trebuie să decidă.",
-                        "Duplicate document. Finance must resolve it.",
+                        "Posibil document duplicat. Verifică în Finance.",
+                        "Possible duplicate document. Review in Finance.",
                         l.Id,
-                        erp
+                        false
                     )
                 );
             else if (
@@ -393,16 +549,16 @@ public class Reports(Db db, Posting? posting = null)
                     new(
                         "duplicate_probable",
                         "Posibil duplicat. Necesită verificare.",
-                        "Possible duplicate. Review required.",
+                        "Possible duplicate. Review in Finance.",
                         l.Id,
-                        erp
+                        false
                     )
                 );
         }
         return problems;
     }
 
-    public async Task Notify(Report r, string userId, string action)
+    public async Task Notify(Report r, string userId, string action, Guid? paymentId = null)
     {
         var (inApp, email) = await NotificationPolicies.Channels(db, action);
         if (inApp)
@@ -414,26 +570,9 @@ public class Reports(Db db, Posting? posting = null)
                     Event = action,
                 }
             );
-        var user = await db.Users.FindAsync(userId);
-        if (email && !string.IsNullOrEmpty(user?.Email))
-            db.Jobs.Add(
-                new()
-                {
-                    Kind = "Email",
-                    Json = Serialization.Write(
-                        new
-                        {
-                            to = user.Email,
-                            reportId = r.Id,
-                            userId,
-                            action,
-                            subject = $"Decont {r.Number}: {action}",
-                            text = $"Decont {r.Number} — {r.Purpose}\n{action}",
-                        }
-                    ),
-                }
-            );
-        if (!inApp && action.StartsWith("Reminder:") || !inApp && action.StartsWith("Escalation:"))
+        if (email && userId == r.EmployeeId && WorkflowEmails.EmployeeEvent(action))
+            await WorkflowEmails.Employee(db, r, action, paymentId);
+        if (!inApp && (action.StartsWith("Reminder:") || action.StartsWith("Escalation:") || action.StartsWith("PaymentReminder:")))
             db.Notices.Add(
                 new()
                 {
@@ -455,6 +594,14 @@ public class Reports(Db db, Posting? posting = null)
             "Cannot submit this report.",
             403
         );
+        RequireHeader(r);
+        // Route at submission from line-level allocations, not the employee
+        // manager or the header centre when actual expenses exist.
+        var route = await CostCenterRouting.Preview(db, r);
+        Guard.Require(route.Ready, route.ErrorCode ?? "approval_route",
+            route.MessageRo ?? "Lipsește managerul centrului de cost.",
+            route.MessageEn ?? "Cost centre approval owner is missing.");
+        await RefreshApprovalManager(r, u);
         var issues = await Validate(r);
         Guard.Require(
             !issues.Any(p => p.Blocking),
@@ -481,12 +628,17 @@ public class Reports(Db db, Posting? posting = null)
         r.State = States.Manager;
         Touch(r);
         Log(u, r.Id, "Report", "Submitted", after: new { r.State, r.Revision });
-        await Notify(r, r.ManagerId, "Submitted");
+        await FinanceApprovalPlan.Notify(db, this, r, "Submitted");
+        await EnsureVendorRequests(r);
+    }
+
+    public async Task EnsureVendorRequests(Report r)
+    {
         var masters = await db.Masters.ToListAsync();
         foreach (var l in r.Lines.Where(l => !l.Archived))
         {
             var d = l.Data();
-            if (!Rules.DomesticVat(d))
+            if (!Rules.DomesticCompanyCui(d))
                 continue;
             var supplier = masters.SingleOrDefault(m =>
                 m.Kind == "suppliers" && m.Code == Rules.Cui(d.Cui) && Rules.Effective(m, DateOnly.Parse(d.Date))
@@ -524,32 +676,22 @@ public class Reports(Db db, Posting? posting = null)
         }
     }
 
-    public async Task<bool> Manager(Report r, ClaimsPrincipal u)
-    {
-        var id = Actor(u);
-        var day = DateOnly.FromDateTime(DateTime.UtcNow);
-        return u.IsInRole("Manager")
-            && r.EmployeeId != id
-            && (
-                r.ManagerId == id
-                || await db.Delegations.AnyAsync(d =>
-                    d.ManagerId == r.ManagerId && d.DelegateId == id && d.From <= day && d.To >= day
-                )
-            );
-    }
+    public async Task<bool> Manager(Report r, ClaimsPrincipal u) =>
+        (await FinanceApprovalPlan.Authorized(db, r, u)).Count != 0;
 
-    public async Task Action(Report r, ClaimsPrincipal u, string action, string? reason)
+    public async Task Action(Report r, ClaimsPrincipal u, string action, string? reason, string? approvalManagerId = null,
+        string? externalPaymentReference = null, bool checkedExternalPayment = false)
     {
         var before = r.State;
         if (action is "approve" or "reject")
         {
-            Guard.Require(
-                await Manager(r, u) && r.State is States.Manager or States.Reapproval,
-                "forbidden",
-                "Nu poți decide această aprobare.",
-                "Cannot decide this approval.",
-                403
-            );
+            Guard.Require(r.State is States.Manager or States.Reapproval,
+                "forbidden", "Nu poți decide această aprobare.", "Cannot decide this approval.", 403);
+            var pending = await FinanceApprovalPlan.PendingAuthorized(db, r, u);
+            var assigned = approvalManagerId ?? (pending.Count == 1 ? pending[0] : null);
+            Guard.Require(assigned != null && pending.Contains(assigned),
+                "forbidden", "Alege o aprobare în așteptare care îți este atribuită.",
+                "Choose a pending approval assigned to you.", 403);
             if (action == "approve")
             {
                 var issues = await Validate(r);
@@ -559,6 +701,12 @@ public class Reports(Db db, Posting? posting = null)
                     Serialization.Write(issues),
                     Serialization.Write(issues)
                 );
+                var route = await CostCenterRouting.Preview(db, r);
+                Guard.Require(route.Ready && route.ManagerId == r.ManagerId,
+                    "approval_route_changed",
+                    "Managerul responsabil s-a schimbat sau alocarea este incompletă. Actualizează aprobarea prin Admin.",
+                    "The responsible manager has changed or allocation is incomplete. Ask Admin to refresh the approval route.",
+                    409);
             }
             if (action == "reject")
                 Guard.Reason(reason);
@@ -568,6 +716,7 @@ public class Reports(Db db, Posting? posting = null)
                     ReportId = r.Id,
                     Revision = r.Revision,
                     Actor = Actor(u),
+                    ApprovalManagerId = assigned,
                     Action = action,
                     Reason = reason,
                     RevisionHash = (
@@ -575,10 +724,19 @@ public class Reports(Db db, Posting? posting = null)
                     ).Hash,
                 }
             );
-            r.State = action == "approve" ? States.Finance : States.Rejected;
-            if (action == "approve")
+            if (action == "reject")
+            {
+                r.State = States.Rejected;
+                await Notify(r, r.EmployeeId, action);
+            }
+            else if (await FinanceApprovalPlan.AllApproved(db, r, assigned))
+            {
+                r.State = States.Finance;
                 r.ApprovedPersonal = Rules.Personal(r);
-            await Notify(r, r.EmployeeId, action);
+                await Notify(r, r.EmployeeId, action);
+            }
+            else
+                await Notify(r, r.EmployeeId, "PartialApproval");
         }
         else
         {
@@ -592,12 +750,20 @@ public class Reports(Db db, Posting? posting = null)
             if (action == "close")
             {
                 Guard.Require(r.State == States.Posted, "state", "Decontul nu este postat.", "Report is not posted.");
+                Guard.Require(r.EmployeeId!=Actor(u),"forbidden","Un alt utilizator Finance trebuie să închidă decontul propriu.","Another Finance user must close your own report.",403);
+                var externalReference=await Reimbursements.RequireCanClose(db,r.Id,externalPaymentReference,checkedExternalPayment);
+                if(externalReference!=null)
+                    Log(u,r.Id,"Reimbursement","ExternalPaymentConfirmed",after:new{reference=externalReference,amount=Rules.Personal(r)},reason:reason);
                 r.State = States.Closed;
             }
             else if (action == "return")
             {
+                Guard.Require(r.EmployeeId!=Actor(u),"self_approval",
+                    "Un alt operator Finance trebuie să returneze decontul propriu.","Another Finance operator must return your own report.",403);
+                Guard.Require(!await db.Batches.AnyAsync(b=>b.ReportId==r.Id && (b.State=="Exported" || b.State=="Posted")),
+                    "batch","Există un export activ.","There is an active export.",409);
                 Guard.Require(
-                    States.FinanceEdit(r.State),
+                    States.FinanceEdit(r.State) || r.State is States.Manager or States.Reapproval,
                     "state",
                     "Decontul nu este în verificare.",
                     "Report is not in review."
@@ -608,12 +774,18 @@ public class Reports(Db db, Posting? posting = null)
             }
             else if (action == "complete")
             {
+                Guard.Require(r.EmployeeId != Actor(u), "forbidden",
+                    "Verificarea finală Finance trebuie făcută de alt utilizator.", "Final Finance review must be completed by another user.", 403);
                 Guard.Require(
-                    States.FinanceEdit(r.State),
+                    States.FinanceEdit(r.State) && r.State != States.FinanceCorrection,
                     "state",
                     "Decontul nu este în verificare.",
                     "Report is not in review."
                 );
+                // An earlier statement may have arrived before these receipts.
+                // Match only uniquely eligible exact pairs, inside this review transaction.
+                if(r.Lines.Any(l=>!l.Archived&&l.Data().Payment=="CompanyCard"))
+                    await BankStatementReconciliation.AutoMatch(db,this,u,null,r.Id);
                 foreach (var line in r.Lines.Where(l => !l.Archived))
                     await FinancialCalculations.Accept(
                         db,
@@ -628,9 +800,7 @@ public class Reports(Db db, Posting? posting = null)
                 var issues = await Validate(r, true);
                 issues.AddRange(await FinancialCalculations.ExportProblems(db, r));
                 Guard.Require(
-                    await db.Decisions.AnyAsync(d =>
-                        d.ReportId == r.Id && d.Revision == r.Revision && d.Action == "approve"
-                    ),
+                    await FinanceApprovalPlan.AllApproved(db, r),
                     "approval",
                     "Lipsește aprobarea curentă.",
                     "Current approval missing."
@@ -677,6 +847,13 @@ public class Reports(Db db, Posting? posting = null)
 
     public async Task Reapproval(Report r, ClaimsPrincipal u)
     {
+        var managerChanged = await RefreshApprovalManager(r, u);
+        // Keep the correction workspace open until Finance submits the new
+        // revision. Editing a manually routed approved report starts a fresh
+        // approval cycle so prior decisions cannot cover newly changed lines.
+        if (r.State == States.FinanceCorrection) return;
+        var manualPlan = r.ApprovalOverrideManagerId != null
+            || r.Lines.Any(l => !l.Archived && l.ApprovalManagerId != null);
         var amountIncreased = Rules.Personal(r) > r.ApprovedPersonal;
         var approved = await db.Snapshots.SingleOrDefaultAsync(s => s.ReportId == r.Id && s.Revision == r.Revision);
         if (approved != null)
@@ -707,19 +884,24 @@ public class Reports(Db db, Posting? posting = null)
             }
             amountIncreased = Rules.Money(current) > Rules.Money(baseline);
         }
-        if (u.IsInRole("Finance") && States.FinanceEdit(r.State) && amountIncreased)
+        if (u.IsInRole("Finance") && States.FinanceEdit(r.State) && (amountIncreased || managerChanged || manualPlan))
         {
             var policies = await db.Masters.Where(m => m.Kind == "policies" && m.Code == "workflow").ToListAsync();
             var policy = policies.FirstOrDefault(m => Rules.Effective(m, DateOnly.FromDateTime(DateTime.UtcNow)));
             if (
-                policy != null
+                !manualPlan && !managerChanged && policy != null
                 && Rules.Data(policy).TryGetProperty("requireReapprovalOnPersonalIncrease", out var flag)
                 && !flag.GetBoolean()
             )
                 return;
+            Guard.Require(
+                !string.IsNullOrWhiteSpace(r.ManagerId),
+                "approval_route", "Configurează proprietarii centrelor de cost înainte de modificare.",
+                "Configure cost centre owners before changing the approval route."
+            );
             Snapshot(r, u);
             r.State = States.Reapproval;
-            await Notify(r, r.ManagerId, "ReapprovalRequired");
+            await FinanceApprovalPlan.Notify(db, this, r, "ReapprovalRequired");
         }
     }
 }

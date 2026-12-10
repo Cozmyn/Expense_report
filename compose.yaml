@@ -20,6 +20,8 @@ services:
       dockerfile: ocr/Dockerfile
     environment:
       OCR_PORT: "8750"
+      OCR_CPU_THREADS: ${OCR_CPU_THREADS:-}
+      OCR_TIMING_LOGS: ${OCR_TIMING_LOGS:-0}
       HOME: /models
     expose: ["8750"]
     volumes: ["paddle-models:/models"]
@@ -50,6 +52,32 @@ services:
       Ocr__ServiceUrl: http://ocr:8750
       Application__BaseUrl: ${APPLICATION_BASE_URL:-http://localhost:5080}
       Session__Minutes: ${SESSION_MINUTES:-30}
+      Legal__ProviderEmail: ${LEGAL_PROVIDER_EMAIL:-}
+      Legal__ProviderPhone: ${LEGAL_PROVIDER_PHONE:-}
+      Legal__ProviderPrivacyContact: ${LEGAL_PROVIDER_PRIVACY_CONTACT:-}
+      Legal__ProviderRetentionRo: ${LEGAL_PROVIDER_RETENTION_RO:-}
+      Legal__ProviderRetentionEn: ${LEGAL_PROVIDER_RETENTION_EN:-}
+      Legal__ClientName: ${LEGAL_CLIENT_NAME:-}
+      Legal__ClientAddress: ${LEGAL_CLIENT_ADDRESS:-}
+      Legal__ClientPrivacyContact: ${LEGAL_CLIENT_PRIVACY_CONTACT:-}
+      Legal__ClientDpoContact: ${LEGAL_CLIENT_DPO_CONTACT:-}
+      Legal__HostingMode: ${LEGAL_HOSTING_MODE:-}
+      Legal__HostingLocation: ${LEGAL_HOSTING_LOCATION:-}
+      Legal__TavroRole: ${LEGAL_TAVRO_ROLE:-}
+      Legal__ClientPurposesAndBasesRo: ${LEGAL_CLIENT_PURPOSES_AND_BASES_RO:-}
+      Legal__ClientPurposesAndBasesEn: ${LEGAL_CLIENT_PURPOSES_AND_BASES_EN:-}
+      Legal__ClientRecipientsRo: ${LEGAL_CLIENT_RECIPIENTS_RO:-}
+      Legal__ClientRecipientsEn: ${LEGAL_CLIENT_RECIPIENTS_EN:-}
+      Legal__ClientRetentionRo: ${LEGAL_CLIENT_RETENTION_RO:-}
+      Legal__ClientRetentionEn: ${LEGAL_CLIENT_RETENTION_EN:-}
+      Legal__ClientTransfersRo: ${LEGAL_CLIENT_TRANSFERS_RO:-}
+      Legal__ClientTransfersEn: ${LEGAL_CLIENT_TRANSFERS_EN:-}
+      Legal__Approved: ${LEGAL_APPROVED:-false}
+      Legal__ApprovedVersion: ${LEGAL_APPROVED_VERSION:-}
+      Legal__ApprovedDigest: ${LEGAL_APPROVED_DIGEST:-}
+      Legal__ApprovalReference: ${LEGAL_APPROVAL_REFERENCE:-}
+      Legal__RequireApprovedProfile: ${LEGAL_REQUIRE_APPROVED_PROFILE:-false}
+      SupplierValidation__Provider: ${SUPPLIER_VALIDATION_PROVIDER:-ANAF}
       Smtp__Port: ${SMTP_PORT:-587}
       Smtp__Host: ${SMTP_HOST:-}
       Smtp__From: ${SMTP_FROM:-}
@@ -83,6 +111,8 @@ services:
       Bootstrap__Username: ${ADMIN_USERNAME:?Set ADMIN_USERNAME}
       Bootstrap__Email: ${ADMIN_EMAIL:?Set ADMIN_EMAIL}
       Bootstrap__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      Demo__Enabled: ${DEMO_DATA:-false}
+      Demo__Password: ${DEMO_PASSWORD:-}
     volumes: ["data:/app/.data"]
     depends_on:
       db: {condition: service_healthy}

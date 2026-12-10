@@ -32,6 +32,9 @@ public static class ReportPdf
         int pageNumber = 0;
         void Page()
         {
+            Guard.Require(pageNumber < 120, "pdf_pages",
+                "Raportul PDF ar depăși 120 de pagini. Reduceți cantitatea de text sau exportați separat.",
+                "PDF would exceed 120 pages. Reduce content or export separately.", 413);
             gfx?.Dispose();
             var page = pdf.AddPage();
             page.Size = PdfSharp.PageSize.A4;
@@ -87,13 +90,13 @@ public static class ReportPdf
             foreach (var tax in d.Taxes)
             {
                 var mapping = masters?.FirstOrDefault(m => m.Id == tax.RateId);
-                var rate = mapping == null ? tax.RateId.ToString() : Rules.Number(mapping, "rate") + "%";
+                var rate = tax.PrintedRate is { } printed ? printed + "%" : mapping == null ? tax.RateId.ToString() : Rules.Number(mapping, "rate") + "%";
                 Text(
                     $"Cotă / Rate: {rate} · Bază / Base: {tax.Base:0.00} · TVA plătit / VAT paid: {tax.Vat:0.00} {d.TaxCurrency}"
                 );
             }
             Text(
-                $"Furnizor RO / Romanian supplier: {d.Country == "RO"} · CUI companie / Company VAT ID: {Rules.DomesticVat(d)} · CUI furnizor / Supplier VAT ID: {d.Cui}"
+                $"Furnizor RO / Romanian supplier: {d.Country == "RO"} · CUI companie / Company VAT ID: {Rules.DomesticCompanyCui(d)} · CUI furnizor / Supplier VAT ID: {d.Cui}"
             );
             Text(
                 "Documente / Documents: " + string.Join(", ", line.Evidence.Where(e => !e.Archived).Select(e => e.Name))

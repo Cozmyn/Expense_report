@@ -1,0 +1,150 @@
+/* Final visual polish. All selectors concern presentation or keyboard
+   affordances; no financial, OCR, document geometry or validation changes. */
+.lm-skip-link {
+  position: fixed;
+  inset-block-start: 10px;
+  inset-inline-start: 10px;
+  z-index: 180;
+  max-width: calc(100vw - 20px);
+  padding: 10px 16px;
+  border-radius: var(--lm-control-radius);
+  border: 2px solid var(--lm-primary-outline);
+  background: var(--lm-primary);
+  color: var(--lm-primary-foreground);
+  font-size: var(--font-ui);
+  font-weight: 650;
+  transform: translateY(calc(-100% - 18px));
+}
+.lm-skip-link:focus {
+  transform: none;
+  outline: 3px solid var(--lm-focus);
+  outline-offset: 3px;
+}
+.lm-main:focus-visible { outline: 3px solid var(--lm-focus); outline-offset: -3px; }
+
+/* Use the same clear focus treatment on all new UI controls, including
+   portalled Radix content. In scroll regions keep the outline inside. */
+:where(.lm-shell, .lm-auth, [data-ui-workflow]) :is(button, a, summary, input, select, textarea):focus-visible,
+:is([data-slot="button"], [data-slot="select-trigger"], [data-slot="checkbox"], [data-slot="native-checkbox"], [data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):focus-visible {
+  outline: 3px solid var(--lm-focus);
+  outline-offset: 3px;
+}
+.lm-sidebar :is(button, a):focus-visible,
+.lm-donut-key:focus-visible,
+[data-slot="table-container"] :is(button, a):focus-visible {
+  outline-offset: -3px;
+}
+.lm-sidebar .brand .mobile-only {
+  flex: 0 0 44px;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--lm-text);
+  border-radius: var(--lm-control-radius);
+}
+[data-slot="select-trigger"]:focus-visible {
+  outline: 3px solid var(--lm-focus);
+  outline-offset: 2px;
+}
+:root[data-theme="dark"] [data-slot="button"][data-variant="default"]:not(.secondary):not(.icon) {
+  border-color: var(--lm-primary-outline);
+}
+:root[data-theme="dark"] [data-slot="checkbox"][data-state="checked"] {
+  border-color: var(--lm-primary-outline);
+}
+.lm-shell input::placeholder,
+.lm-auth input::placeholder,
+.lm-shell textarea::placeholder {
+  color: var(--lm-muted);
+  opacity: 1;
+}
+.lm-shell :is(input, textarea)[readonly] {
+  background: var(--lm-surface-subtle);
+  color: var(--lm-text);
+}
+.lm-topbar [data-testid="theme-mode"] { border-color: var(--lm-control-border); }
+
+/* Badge meaning stays in the existing text. Colors are paired with
+   their contrast-tested semantic surfaces rather than raw chart fills. */
+.badge[data-slot="badge"] { color: var(--lm-muted); background: var(--lm-surface-subtle); }
+.badge[data-slot="badge"].manager_review {
+  color: var(--lm-warning); background: var(--lm-warning-surface);
+}
+.badge[data-slot="badge"]:is(.reapproval_required, .finance_correction) {
+  color: var(--lm-review); background: var(--lm-review-surface);
+}
+.badge[data-slot="badge"]:is(.finance_review, .erp_exported) {
+  color: var(--lm-info); background: var(--lm-info-surface);
+}
+.badge[data-slot="badge"]:is(.ready_for_erp, .posted, .closed) {
+  color: var(--lm-success); background: var(--lm-success-surface);
+}
+.badge[data-slot="badge"]:is(.rejected, .employee_correction) {
+  color: var(--lm-danger); background: var(--lm-danger-surface);
+}
+.badge[data-slot="badge"] { overflow-wrap: anywhere; white-space: normal; }
+
+/* Long labels and enlarged text can wrap instead of forcing horizontal
+   page scroll. Existing table/document scroll containers remain intact. */
+.lm-topbar .lm-breadcrumb strong,
+.lm-main .lm-page-heading h1,
+.lm-main .lm-page-heading p,
+.lm-kpi .stat-top > span:first-child,
+.lm-kpi > strong,
+.lm-chart-values dt,
+.lm-auth .internal-login-panel h1,
+.lm-auth .internal-login-panel h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lm-kpi .stat-icon { flex-shrink: 0; }
+.lm-chart-card .lm-chart-values dd { flex-shrink: 0; }
+.lm-main .lm-page-heading { flex-wrap: wrap; }
+.lm-auth .internal-login-panel { min-width: 0; }
+.lm-auth .internal-login-panel .section-heading { flex-wrap: wrap; }
+.lm-auth .internal-login-panel .section-heading h1 { flex: 1 1 11rem; }
+.lm-auth .internal-login-panel .section-heading .language {
+  color: var(--lm-text);
+  min-height: 44px;
+}
+.lm-auth .internal-login-panel [data-testid="theme-mode"] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lm-auth-story-content p { overflow-wrap: anywhere; }
+
+@media (min-width: 761px) and (max-width: 1099px) {
+  .lm-shell .lm-topbar .lm-breadcrumb > span { display: none; }
+  .lm-shell .lm-topbar .lm-breadcrumb strong { white-space: normal; }
+  .lm-shell .lm-topbar .header-actions { gap: 4px; }
+}
+@media (max-width: 760px) {
+  .lm-shell .lm-sidebar .brand { min-width: 0; }
+  .lm-shell .lm-sidebar .brand-symbol { flex-shrink: 0; }
+  .lm-shell .lm-topbar .header-actions { max-width: 100%; }
+  .lm-shell .lm-topbar .lm-breadcrumb strong {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+@media (max-width: 420px) {
+  .lm-shell .lm-topbar .header-actions { flex-wrap: wrap; }
+  .lm-shell .lm-sidebar .lm-brand-copy small { overflow-wrap: anywhere; }
+  .lm-chart-card .lm-chart-values dt { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --lm-motion: 0ms; }
+  .lm-sidebar, .lm-nav-icon, .lm-donut-key,
+  .lm-chart-plot .apexcharts-pie-area,
+  :where([class*="tw:animate-in"], [class*="tw:data-[state=open]:animate-in"], [class*="tw:data-[state=closed]:animate-out"], [class*="tw:animate-pulse"]) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (forced-colors: active) {
+  .lm-sidebar button[aria-current="page"], .lm-donut-key[aria-pressed="true"] { border: 2px solid Highlight; }
+  .lm-chart-swatch { border: 1px solid CanvasText; }
+  .lm-skip-link { border: 2px solid ButtonText; }
+  :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline-color: Highlight; }
+}

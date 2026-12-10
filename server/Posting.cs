@@ -2,7 +2,18 @@ namespace Decont;
 
 public sealed class Posting
 {
-    public const string EngineVersion = "workbook-posting/2-owner-2026-11-06";
+    public const string EngineVersion = "workbook-posting/3-receipt-date-2026-12-05";
+
+    public static string FormatDocumentDate(string isoDate, string? format)
+    {
+        format = string.IsNullOrWhiteSpace(format) ? "yyyy-MM-dd" : format.Trim();
+        Guard.Require(format is "yyyy-MM-dd" or "dd.MM.yyyy" or "dd/MM/yyyy" or "MM/dd/yyyy",
+            "posting_date_format", "Alege un format de dată ERP valid.", "Choose a supported ERP date format.");
+        Guard.Require(DateOnly.TryParseExact(isoDate, "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date),
+            "posting_date", "Data documentului trebuie să fie ISO yyyy-MM-dd.", "Document date must be ISO yyyy-MM-dd.");
+        return date.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     public static void CheckRow(string[] row)
     {
@@ -132,6 +143,7 @@ public sealed class Posting
                 var map = Find("accounting", d.Category, date);
                 var settings = Find("erpSettings", "default", date);
                 Required(settings, "approvalReference");
+                var exportDocumentDate = FormatDocumentDate(d.Date, Rules.Text(settings, "exportDateFormat"));
                 var gl = d.Accounting?.MainAccount ?? Required(map, "mainAccount");
                 var local = d.Accounting?.LocalAccount ?? Required(map, "localAccount");
                 var sub = d.Accounting?.SubAccount ?? Rules.Text(map, "subAccount");
@@ -155,7 +167,7 @@ public sealed class Posting
                     used.Add(policy);
                 var strategy =
                     d.Country != "RO" ? (car ? "FOREIGN_CAR" : "FOREIGN_STANDARD")
-                    : !Rules.DomesticVat(d) ? "RO_NO_CUI"
+                    : !Rules.DomesticCompanyCui(d) ? "RO_NO_CUI"
                     : car ? "RO_CUI_CAR"
                     : "RO_CUI_STANDARD";
                 var firstRow = rows.Count;
@@ -168,7 +180,7 @@ public sealed class Posting
                     var generated = rows.Skip(firstRow).ToList();
                     decimal Parse(string value) =>
                         value == "" ? 0 : decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
-                    var gross = Rules.DomesticVat(d)
+                    var gross = Rules.DomesticCompanyCui(d)
                         ? generated
                             .Where(x => x[1] == "Ledger" && x[2] == clearing && x[18] == "Vendor")
                             .Sum(x => Parse(x[14]) - Parse(x[13]))
@@ -232,7 +244,6 @@ public sealed class Posting
                     foreach (
                         var pair in new[]
                         {
-                            (0, "exportDate"),
                             (3, "businessUnit"),
                             (5, "objective"),
                             (6, "site"),
@@ -244,9 +255,10 @@ public sealed class Posting
                     )
                         r[pair.Item1] = Rules
                             .Text(settings, pair.Item2)
-                            .Replace("{{documentDate}}", d.Date)
+                            .Replace("{{documentDate}}", exportDocumentDate)
                             .Replace("{{invoice}}", d.Invoice)
                             .Replace("{{reportNumber}}", report.Number);
+                    r[0] = exportDocumentDate;
                     r[1] = type;
                     r[2] = account;
                     r[4] = type == "Vendor" ? "" : cc;
@@ -270,7 +282,7 @@ public sealed class Posting
                     if (invoice)
                     {
                         r[20] = d.Invoice;
-                        r[21] = d.Date;
+                        r[21] = exportDocumentDate;
                     }
                     CheckRow(r);
                     rows.Add(r);
@@ -327,7 +339,7 @@ public sealed class Posting
                     );
                     return r;
                 }
-                if (!Rules.DomesticVat(d))
+                if (!Rules.DomesticCompanyCui(d))
                 {
                     if (car && d.Country != "RO")
                     {
@@ -366,7 +378,7 @@ public sealed class Posting
                         }
                     );
                 }
-                if (d.VatTreatment != "STANDARD")
+                if (!Rules.DomesticVat(d) || d.VatTreatment != "STANDARD")
                 {
                     if (car)
                     {
@@ -403,7 +415,9 @@ public sealed class Posting
                         Base = Money(sourceTax.Base * factor),
                         Vat = Money(sourceTax.Vat * factor),
                     };
-                    var rate = masters.Single(m => m.Id == tax.RateId && m.Kind == "vat" && Rules.Effective(m, date));
+                    var vatMapping = masters.SingleOrDefault(m => m.Id == tax.RateId && m.Kind == "vat" && Rules.Effective(m, date));
+                    Guard.Require(vatMapping != null, "vat_mapping", "Finance trebuie să completeze maparea TVA înainte de export.", "Finance must resolve the VAT mapping before export.");
+                    var rate = vatMapping!;
                     used.Add(rate);
                     sourceRate = rate.Id;
                     rateBps = (int)(Rules.Number(rate, "rate") * 100);

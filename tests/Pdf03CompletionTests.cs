@@ -173,7 +173,7 @@ public class Pdf03CompletionTests
     }
 
     [Fact]
-    public async Task TaxPolicyDraftApprovalIsFinanceOnlyAndCannotBeSelfApproved()
+    public async Task TaxPolicyDraftRequiresAdminAndIndependentAdminFinanceApproval()
     {
         await using var f = new Factory();
         await f.Seed();
@@ -181,6 +181,8 @@ public class Pdf03CompletionTests
         {
             var users = scope.ServiceProvider.GetRequiredService<UserManager<Decont.User>>();
             await users.AddToRoleAsync((await users.FindByNameAsync("bob"))!, "Finance");
+            await users.AddToRoleAsync((await users.FindByNameAsync("bob"))!, "Admin");
+            await users.AddToRoleAsync((await users.FindByNameAsync("admin"))!, "Finance");
         }
         var employee = await Login(f, "alice");
         await Send(
@@ -189,7 +191,9 @@ public class Pdf03CompletionTests
             new TaxPolicyCommand(Rule(), "Draft policy"),
             HttpStatusCode.Forbidden
         );
-        var author = await Login(f, "finance");
+        var financeOnly = await Login(f, "finance");
+        await Send(financeOnly, "/api/finance/tax-policies", new TaxPolicyCommand(Rule(), "Draft policy"), HttpStatusCode.Forbidden);
+        var author = await Login(f, "admin");
         var p = await Send(author, "/api/finance/tax-policies", new TaxPolicyCommand(Rule(), "Draft policy"));
         var id = p.GetProperty("id").GetGuid();
         await Send(
@@ -573,6 +577,11 @@ public class Pdf03CompletionTests
     {
         await using var f = new Factory();
         await f.Seed();
+        using (var scope = f.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<Decont.User>>();
+            await users.AddToRoleAsync((await users.FindByNameAsync("finance"))!, "Admin");
+        }
         var c = await Login(f, "finance");
         var config = await c.GetFromJsonAsync<JsonElement>("/api/finance/acceptance");
         var hash = config.GetProperty("configurationHash").GetString()!;
@@ -771,7 +780,7 @@ public class Pdf03CompletionTests
     {
         await using var f = new Factory();
         await f.Seed();
-        var client = await Login(f, "finance");
+        var client = await Login(f, "admin");
         var legacy = await Send(
             client,
             "/api/configuration/masters",

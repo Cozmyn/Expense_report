@@ -1,0 +1,22 @@
+name: ANAF live registry smoke
+on:
+  pull_request:
+    paths:
+      - server/SupplierValidation.cs
+      - tests/SupplierValidationTests.cs
+      - .github/workflows/anaf-live-smoke.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ANAF_LIVE_SMOKE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test tests/Decont.Tests.csproj --configuration Release --filter FullyQualifiedName~LiveAnafPublicRegistrySmoke --logger "console;verbosity=normal"

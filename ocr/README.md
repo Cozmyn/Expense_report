@@ -1,6 +1,6 @@
 # PaddleOCR rollout — single active OCR engine
 
-The application uses **scanned image recognition** to PaddleOCR 3.7 / PP-OCRv6 (Romanian + English). The web API calls an **internal-only**, separate Python OCR service. It never sends receipts to a hosted third-party OCR API. The service has no published host port; its REST endpoint is available only on the Docker Compose network.
+This branch switches **scanned image recognition** to PaddleOCR 3.7 / PP-OCRv6 (Romanian + English). The web API calls an **internal-only**, separate Python OCR service. It never sends receipts to a hosted third-party OCR API. The service has no published host port; its REST endpoint is available only on the Docker Compose network.
 
 The existing native `pdftotext -bbox-layout` path is intentionally retained: a searchable PDF already contains usable text and positional evidence, so there is no reason to degrade it through raster OCR. Rotated image retries call **PaddleOCR** again, not Tesseract. Legacy Tesseract source files/packages are retained as requested, but they are not invoked by active image extraction.
 
@@ -12,7 +12,7 @@ docker compose up -d db scanner ocr web
 docker compose ps
 ```
 
-The PaddleOCR model is downloaded **on initial startup** to the named `paddle-models` volume. This requires a configured download route to Hugging Face, sufficient bandwidth and disk capacity. The app waits for the OCR service's health check. Runtime models are then cached locally. It cannot work in an air-gapped environment until the weights are provisioned into that volume by an approved deployment process. The Python service runs as an unprivileged user, with a read-only root filesystem and a bounded temporary directory. Verify pinned package/image digests and the license terms of deployed model weights separately from the PaddleOCR software license.
+The PaddleOCR model is downloaded **on initial startup** to the named `paddle-models` volume. This requires a configured download route to Hugging Face, sufficient bandwidth and disk capacity. The app waits for the OCR service's health check. Runtime models are then cached locally. It cannot work in an air-gapped environment until the weights are provisioned into that volume by an approved deployment process. The Python service runs as an unprivileged user, with a read-only root filesystem and a bounded temporary directory.
 
 - Python package: `paddleocr==3.7.0`, which is Apache-2.0 licensed.
 - Model: `PP-OCRv6`, `lang="ro"`; the unified Latin model also covers English.
@@ -20,6 +20,26 @@ The PaddleOCR model is downloaded **on initial startup** to the named `paddle-mo
 - Environment: `Ocr__ServiceUrl=http://ocr:8750`; `Ocr__Enabled=true`.
 - Health: `GET http://ocr:8750/health` **within the Compose network only**.
 - No second OCR engine runs in parallel. If PaddleOCR is unavailable, processing fails and users can review/enter receipts manually. Do not silently fall back to lower-quality extraction.
+
+## Performance measurement and CPU tuning
+
+The current image engine remains unchanged (same model, preprocessing, confidence, OCR validation, and review safeguards). Edge polarity is precomputed once per crop to avoid redundant work across candidate seam slopes.
+
+For the local Compose deployment, set `OCR_TIMING_LOGS=1` in the existing local `.env` and recreate only the OCR service:
+
+```sh
+docker compose up -d --no-deps ocr
+docker compose logs -f ocr
+docker stats --no-stream
+```
+
+Each `ocr_timing` log entry contains the number of PaddleOCR calls and aggregate prediction/recognition milliseconds, including incomplete recognition attempts. It excludes filenames, receipt text, images, identifiers and field values. Recognition time starts after image decode and does not include upload, scanner, background queue, HTTP transfer or later field parsing. Compare job StartedAt/CompletedAt in the app for the broader flow. If a separate OCR image is deployed, rebuild/pull the new image before recreating the service.
+
+`OCR_CPU_THREADS` is optional (integer 1–64). Leave it empty to retain the SDK defaults. On an isolated test deployment, compare 2, 4 and 8 threads according to available CPU allocation; more threads may be slower if Docker or other services share the same cores. Retain the 5 GiB OCR memory limit unless actual peak measurements justify changing it. Keep the same model, image inputs and review requirements in comparisons. Use representative approved receipts, record warm median/p95 end-to-end times and per-field correctness against adjudicated values; compare multiple-receipt segmentation and correction time as well. No claimed production speed-up or accuracy improvement until this test passes. GPU inference needs a separately validated GPU-compatible runtime; this CPU image does not enable it.
+
+## Explicit single vs. multiple receipt intake
+
+Single intake keeps one review group and uses full-page PaddleOCR without recursive multi-receipt segmentation, retaining orientation recovery, PDF text extraction and financial validation. Ambiguous detected sections are not mixed: confirm the single receipt visually (clearing ambiguous fields) or discard the unsaved document and upload in Multiple receipts mode. Multiple intake retains automatic segmentation and offers manual selection with explicit count, numbered non-overlapping rectangles, edit/removal and independent OCR re-reading. Verified receipts and original extraction history are preserved. Speed and field accuracy must be measured on approved real documents.
 
 ## How multiple receipts on a page work
 
@@ -38,14 +58,6 @@ The new `OcrFieldSelection` endpoint maps a user-drawn source region to a specif
 The new candidate is marked `Source="SupplierTemplate"`, `State="ReviewRequired"` and has **no recognition-confidence claim**. It does not change a previously verified document, does not create or overwrite any accounting posting, and cannot bypass existing Finance controls. This learns a *position template*, not the supplier's amount or VAT rate. Multiple layouts from one supplier are conservatively rejected rather than forced into a single template. Users can continue to enter values manually.
 
 No database migrations or table deletes are required. Historical document groups, existing audit events and data are preserved. The original extraction JSON is written unchanged; only new group **suggestions** may include learned positions.
-
-## Release readiness — separate from a green CI build
-
-The **real PaddleOCR model** is exercised by `.github/workflows/paddle-live-smoke.yml`, which now runs on OCR-affecting pull requests and changes to `main`. The regular browser workflow also starts the actual OCR container and tests scanned, rotated, low-contrast and multi-document synthetic inputs. That shows the software **can run** and the supported flow works; it does **not** establish expected accuracy on all real thermal receipts.
-
-**No-go** until the owner has provided and approved a private real-document corpus, Finance has checked monetary fields, a backup/restore rehearsal has passed, and the production-only controls in `docs/FINAL-UI-OCR-ACCEPTANCE-2026-11-09.md` have signed evidence. The read-only `deploy/production_preflight.py` now blocks missing, disabled or publicly routed OCR service configuration.
-
-Keep the OCR model weights in a versioned deployment cache; **do not** expose `/ocr` or `/health` on the public internet. On outage, the UI can still support manual entries and review of prior documents, but scans awaiting extraction must not be marked verified. There is no automatic fallback to Tesseract.
 
 ## Validation / current limitations
 

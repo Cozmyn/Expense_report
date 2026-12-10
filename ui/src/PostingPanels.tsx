@@ -1,6 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import { NumericInput } from './components/ui/NumericInput';
+import { WorkspaceSearch, WorkspacePager } from './components/ui/WorkspaceListControls';
+import { workspacePageWindow, workspaceTextMatches } from './workspaceCatalog.mjs';
+import { displayDateTime, displayDate, uiLabel } from './i18n.mjs';
+import React, { useEffect, useRef, useState } from 'react';
+import { useVerifiedRead } from './useVerifiedRead';
 import { api } from './api';
-import { Field } from './Fields';
+import { Field, validateFields } from './Fields';
 import { formatMoney, formatOriginal, parseFinancialJson } from './decimal.mjs';
 import DocumentViewer from './DocumentViewer';
 type Any = Record<string, any>;
@@ -13,8 +18,10 @@ export function VehicleSettings({ t, run, refresh }: Any) {
     [from, F] = useState(day()),
     [reason, R] = useState(''),
     [codes, C] = useState<Any>({});
-  const load = async () => {
-    const next = await api('/finance/vehicle-deductibility');
+  const gate=useVerifiedRead();
+  const [page,Page]=useState(0),[notice,Notice]=useState('');
+  const result=workspacePageWindow((data?.versions||[]) as Any[],page);
+  const load=()=>gate.read(()=>api('/finance/vehicle-deductibility'),next=>{
     D(next);
     if (!data) {
       const current = next.versions.find(
@@ -26,39 +33,42 @@ export function VehicleSettings({ t, run, refresh }: Any) {
         C(Object.fromEntries(Object.entries(settings).filter(([key]) => key.endsWith('Code'))));
       }
     }
-  };
+  });
   useEffect(() => {
     run(load);
   }, []);
   return (
-    <details>
-      <summary>{t('Deductibilitate auto', 'Vehicle deductibility')}</summary>
+    <section data-ui-workflow="vehicle-settings">
+      <h4>{t('Deductibilitate auto', 'Vehicle deductibility')}</h4>
       <p>
         {t(
           'Implicit 50% pentru cheltuielile auto, indiferent de metoda de plată. O versiune nouă păstrează istoricul și cere reverificarea Finance a calculelor afectate.',
           'Default 50% for vehicle expenses, regardless of payment method. A new version preserves history and requires affected calculations to be reviewed by Finance.',
         )}
       </p>
+      <div className="actions"><button type="button" className="secondary" disabled={gate.saving||gate.state==='loading'} onClick={()=>run(load)}>{t('Actualizează politica auto','Refresh vehicle policy')}</button></div>
+      {gate.state==='failed'&&<p role="alert" className="issue warning">{t('Politica nu a putut fi verificată. Salvarea este blocată.','Policy could not be verified. Saving is blocked.')}</p>}
+      {notice&&<p role="status">{notice}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run(async () => {
+          if(!validateFields(e.currentTarget,[{key:'reason',message:reason.trim().length<3?t('Motiv schimbare procent: introdu minimum 3 caractere.','Percentage change reason: enter at least 3 characters.'):''}]))return;
+          run(()=>gate.write(async () => {
             await api('/finance/vehicle-deductibility', 'POST', {
               percentage,
               from,
               reason,
               taxCodes: codes,
             });
-            R('');
+            R('');Notice(t('Versiune salvată.','Version saved.'));Page(0);
             await load();
             await refresh();
-          });
+          }));
         }}
       >
         <div className="form-grid">
           <Field name={t('Procent deductibil auto', 'Vehicle deductible percentage')}>
-            <input
-              type="number"
+            <NumericInput
               min="0"
               max="100"
               step="0.01"
@@ -110,33 +120,34 @@ export function VehicleSettings({ t, run, refresh }: Any) {
             </div>
           </>
         )}
-        <Field name={t('Motiv schimbare procent', 'Percentage change reason')}>
+        <Field validationKey="reason" name={t('Motiv schimbare procent', 'Percentage change reason')}>
           <input required minLength={3} value={reason} onChange={(e) => R(e.target.value)} />
         </Field>
-        <button className="primary" disabled={!data}>
+        <button className="primary" disabled={gate.blocked||!data}>
           {t('Salvează procentul auto', 'Save vehicle percentage')}
         </button>
       </form>
       <h3>{t('Istoricul procentelor', 'Percentage history')}</h3>
       {!data ? (
-        <p role="status">{t('Se încarcă…', 'Loading…')}</p>
+        <p role="status">{gate.state==='failed'?t('Date indisponibile.','Data unavailable.'):t('Se încarcă…','Loading…')}</p>
       ) : !data.versions.length ? (
         <p>{t('Se aplică procentul implicit de 50%.', 'The default 50% applies.')}</p>
       ) : (
-        data.versions.map((v: Any) => {
+        result.rows.map((v: Any) => {
           const d = parseFinancialJson(v.json);
           return (
             <div className="simple-row" key={v.id}>
-              <strong>{formatOriginal(d.percentage)}%</strong>
+              <strong>{formatOriginal(d.percentage,t('ro-RO','en-GB'))}%</strong>
               <span>
-                {t('Din', 'From')} {new Date(v.from + 'T12:00:00').toLocaleDateString('ro-RO')} ·{' '}
+                {t('Din', 'From')} {displayDate(v.from,t)} ·{' '}
                 {t('Versiunea', 'Version')} {d.version || '—'}
               </span>
             </div>
           );
         })
       )}
-    </details>
+      <WorkspacePager t={t} window={result} label={t('versiuni','versions')} onPage={Page}/>
+    </section>
   );
 }
 
@@ -184,17 +195,17 @@ function TraceLines({ lines, t, onSource }: Any) {
               {l.vehiclePercentage != null && (
                 <span>
                   {t('Deductibil auto', 'Vehicle deductible')}:{' '}
-                  {formatOriginal(l.vehiclePercentage)}%
+                  {formatOriginal(l.vehiclePercentage,t('ro-RO','en-GB'))}%
                 </span>
               )}
             </div>
             <p>{d.description}</p>
-            <details>
+            <details className="posting-line-details">
               <summary>{t('Sursă și mapare', 'Source & mapping')}</summary>
               <dl className="posting-facts">
                 <dt>{t('Document original', 'Original document')}</dt>
                 <dd>
-                  {formatOriginal(d.amount)} {d.currency} · {d.invoice}
+                  {formatOriginal(d.amount,t('ro-RO','en-GB'))} {d.currency} · {d.invoice}
                 </dd>
                 <dt>{t('Cont local / subcont', 'Local account / subaccount')}</dt>
                 <dd>
@@ -232,7 +243,7 @@ function TraceLines({ lines, t, onSource }: Any) {
   );
 }
 
-export function PostingPreview({ report, detail, t, run, finance, refresh, busy, change }: Any) {
+export function PostingPreview({ report, detail, t, run, finance, canDownloadTest, canGenerateExport, refresh, busy, change }: Any) {
   const [data, D] = useState<Any | null>(null),
     [reason, R] = useState(''),
     [source, S] = useState<Any | null>(null);
@@ -280,22 +291,22 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
     <>
       <div className="section-heading posting-preview-heading">
         <h2>{t('Previzualizare ERP', 'ERP preview')}</h2>
-        <button className="secondary" onClick={() => run(load)}>
-          {t('Actualizează previzualizarea', 'Refresh preview')}
-        </button>
+        <div className="actions">
+          <button className="secondary" onClick={() => run(load)}>
+            {t('Actualizează previzualizarea', 'Refresh preview')}
+          </button>
+          {canDownloadTest&&data?.frozen&&data.batchId&&data.downloadAvailable!==false&&<a className="text-button" href={'/api/batches/'+data.batchId+'/xlsx'}>{data.combined?t('Descarcă Excel comun','Download shared Excel'):t('Descarcă exportul salvat','Download saved export')}</a>}
+          {canDownloadTest&&data&&!data.frozen&&data.rows?.length>0&&data.fingerprint&&!data.issues?.some((p:Any)=>p.blocking)&&['FINANCE_REVIEW','READY_FOR_ERP'].includes(report.state)&&
+            <a className="secondary text-button" title={t('Nu schimbă starea. Nu importa în ERP.','Does not change status. Do not import into ERP.')} href={'/api/reports/'+report.id+'/erp-preview/xlsx?'+new URLSearchParams({version:String(report.version),fingerprint:data.fingerprint})}>{t('Descarcă XLSX de test','Download test XLSX')}</a>}
+        </div>
       </div>
-      <p>
-        {t(
-          'Valorile sunt cele ale fișierului Import, în ordinea A:X. Aplicația nu adaugă un al doilea calcul TVA și nu modifică sumele pentru a forța egalitatea debit/credit.',
-          'Values match the Import file in A:X order. The application does not add another VAT calculation or alter amounts to force debit/credit equality.',
-        )}
-      </p>
       {!data ? (
         <p role="status">
           {t('Se verifică documentele și calculele…', 'Checking documents and calculations…')}
         </p>
       ) : (
         <>
+          {data.frozen && data.combined&&<small>{t('Rândurile acestui decont · Excel comun','Rows for this report · shared Excel')} · {data.fileName}</small>}
           {data.frozen && (
             <p className="issue ready">
               {t(
@@ -304,6 +315,12 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
               )}
             </p>
           )}
+          <div className="posting-preview-summary" aria-label={t('Rezumat export contabil', 'Accounting export summary')}>
+            <div><strong>{data.rows?.length || 0}</strong><span>{t('rânduri în fișier', 'rows in file')}</span></div>
+            <div><strong>{data.reconciliation?.length || 0}</strong><span>{t('bonuri reconciliate', 'reconciled receipts')}</span></div>
+            <div><strong>{data.issues?.filter((issue: Any) => issue.blocking).length || 0}</strong>
+              <span>{t('probleme care blochează', 'blocking issues')}</span></div>
+          </div>
           {data.issues?.map((p: Any, i: number) => (
             <p className={'issue ' + (p.blocking ? 'blocking' : 'warning')} key={i}>
               {p.lineId &&
@@ -311,6 +328,14 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
               {t(p.ro, p.en)}
             </p>
           ))}
+          {canGenerateExport&&!data.frozen&&data.exportIssues?.map((p:Any,i:number)=><p key={'export-'+i} className={'issue '+(p.blocking?'blocking':'warning')}>{t(p.ro,p.en)}</p>)}
+          {canGenerateExport&&!data.frozen&&report.state==='READY_FOR_ERP'&&
+            <div className="actions">
+              <button type="button" className="primary" disabled={busy||data.canExport!==true} onClick={()=>{
+                if(window.confirm(t('Generezi exportul ERP oficial? Decontul va trece în starea Exportat, nepostat.','Generate the official ERP export? The report will become Exported, not posted.')))
+                  change('/finance/reports/'+report.id+'/export',{version:report.version,reason});
+              }}>{t('Generează export', 'Generate export')}</button>
+            </div>}
           {!data.rows.length && (
             <p>
               {t(
@@ -374,7 +399,7 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
             </section>
           )}
           {data.rows.length > 0 && (
-            <details>
+            <details className="posting-technical-details">
               <summary>
                 {t('Fișierul Import — toate cele 24 de coloane', 'Import file — all 24 columns')}
               </summary>
@@ -423,34 +448,21 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
                   >
                     {t('Respinge previzualizarea', 'Reject posting preview')}
                   </button>
-                  {report.state === 'READY_FOR_ERP' && (
-                    <button
-                      className="primary"
-                      disabled={busy || data.issues.some((p: Any) => p.blocking)}
-                      onClick={() =>
-                        change('/finance/reports/' + report.id + '/export', {
-                          version: report.version,
-                          reason,
-                        })
-                      }
-                    >
-                      {t('Generează export', 'Generate export')}
-                    </button>
-                  )}
+
                 </div>
               </section>
             )}
           {data.reviews?.length > 0 && (
-            <details>
-              <summary>{t('Istoric verificări contabile', 'Posting review history')}</summary>
+            <section>
+              <h4>{t('Istoric verificări contabile', 'Posting review history')}</h4>
               {data.reviews.map((r: Any) => (
                 <p key={r.id}>
-                  {new Date(r.at).toLocaleString()} · {r.actor} ·{' '}
+                  {displayDateTime(r.at,t)} · {r.actor} ·{' '}
                   {r.action === 'ACCEPT' ? t('Confirmat', 'Accepted') : t('Respins', 'Rejected')} ·{' '}
                   {r.reason}
                 </p>
               ))}
-            </details>
+            </section>
           )}
         </>
       )}
@@ -458,34 +470,65 @@ export function PostingPreview({ report, detail, t, run, finance, refresh, busy,
   );
 }
 
-export function PostingDashboard({ t, run, open }: Any) {
+function PostingGroup({t,label,rows}:Any){
+  const [query,Query]=useState(''),[page,Page]=useState(0);
+  const result=workspacePageWindow((rows as Any[]).filter(row=>workspaceTextMatches([row.key||t('Neînregistrat','Not recorded')],query)),page);
+  return <details className="lm-operation-disclosure">
+    <summary>{label} ({rows.length})</summary>
+    <WorkspaceSearch t={t} label={t('Caută în grup','Search group')} value={query} onChange={(v:string)=>{Query(v);Page(0);}}/>
+    <div className="table-wrap" role="region" aria-label={label} tabIndex={0}><table><thead><tr><th scope="col">{label}</th><th scope="col">{t('Total RON','Total RON')}</th></tr></thead>
+      <tbody>{result.rows.map(row=><tr key={row.key}><td>{row.key||t('Neînregistrat','Not recorded')}</td><td className="lm-numeric-value">{money(row.total)} RON</td></tr>)}</tbody>
+    </table></div>
+    {!result.total&&<p className="muted">{t('Nicio înregistrare pentru această căutare.','No records for this search.')}</p>}
+    <WorkspacePager t={t} window={result} label={t('grupuri','groups')} onPage={Page}/>
+  </details>;
+}
+export function PostingDashboard({ t, run, open, openWorklist }: Any) {
   const [data, D] = useState<Any | null>(null),
     [filter, F] = useState({
       from: new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10),
       to: day(),
       state: '',
     }),
-    [selected, S] = useState<Any | null>(null);
-  const load = (page = 1) =>
-    api(
-      '/finance/posting-dashboard?' + new URLSearchParams({ ...filter, page: String(page) }),
-    ).then(D);
+    [selected, S] = useState<Any | null>(null),
+    [applied, Applied]=useState(filter),
+    [loading, Loading]=useState(false),
+    [failed, Failed]=useState(false),
+    [view, View]=useState<'batches'|'totals'|'exceptions'>('batches'),
+    [exceptionPage, ExceptionPage]=useState(0),
+    [exceptionQuery, ExceptionQuery]=useState('');
+  const traceSequence=useRef(0);
+  const [traceBusy,TraceBusy]=useState(false);
+  const clearTrace=()=>{traceSequence.current++;S(null);TraceBusy(false);};
+  const readTrace=(id:string)=>run(async()=>{const seq=++traceSequence.current;S(null);TraceBusy(true);try{const next=await api('/finance/batches/'+id+'/lines');if(seq===traceSequence.current)S(next);}finally{if(seq===traceSequence.current)TraceBusy(false);}});
+  const switchView=(v:typeof view)=>{clearTrace();View(v);};
+  const dirty=JSON.stringify(filter)!==JSON.stringify(applied);
+  const load = async (page=1, criteria=applied) => {
+    if(loading)return;
+    clearTrace();Loading(true);Failed(false);
+    try {
+      const result=await api('/finance/posting-dashboard?' + new URLSearchParams({...criteria,page:String(page)}));
+      D(result);Applied({...criteria});S(null);ExceptionPage(0);
+    } catch(error) {Failed(true);throw error;}
+    finally {Loading(false);}
+  };
+  const exceptions=workspacePageWindow(((data?.exceptions||[]) as Any[]).filter(row=>workspaceTextMatches([row.number,row.state],exceptionQuery)),exceptionPage);
   useEffect(() => {
     run(() => load());
   }, []);
   return (
-    <section className="panel">
-      <h1>{t('Situație contabilă', 'Accounting overview')}</h1>
-      <p>
-        {t(
-          'Totalurile pe departament, furnizor și categorie numără fiecare cheltuială o singură dată și exclud exporturile anulate sau reversate.',
-          'Department, vendor and category totals count each expense once and exclude voided or reversed batches.',
-        )}
-      </p>
+    <section className="panel lm-data-view">
+      <div className="section-heading">
+        <h1>{t('Situație contabilă', 'Accounting overview')}</h1>
+        <div className="actions">
+          <button type="button" className="primary" onClick={openWorklist}>{t('Deconturi pentru export ERP','Reports for ERP export')}</button>
+          <a className="text-button" href="/api/finance/erp/example.xlsx">{t('Exemplu XLSX de test','Test XLSX example')}</a>
+        </div>
+      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => load());
+          if(!loading&&filter.from<=filter.to)run(() => load(1,filter));
         }}
       >
         <div className="form-grid">
@@ -510,7 +553,7 @@ export function PostingDashboard({ t, run, open }: Any) {
             <select value={filter.state} onChange={(e) => F({ ...filter, state: e.target.value })}>
               <option value="">{t('Toate', 'All')}</option>
               {[
-                ['Exported', t('Nepostat', 'Not posted')],
+                ['Exported', t('Exportat · nepostat', 'Exported · not posted')],
                 ['Posted', t('Postat', 'Posted')],
                 ['Voided', t('Anulat', 'Voided')],
                 ['Reversed', t('Reversat', 'Reversed')],
@@ -522,12 +565,14 @@ export function PostingDashboard({ t, run, open }: Any) {
             </select>
           </Field>
         </div>
-        <button className="secondary">
+        <button className="secondary" disabled={loading||filter.from>filter.to}>
           {t('Aplică filtrele contabile', 'Apply accounting filters')}
         </button>
       </form>
+      {dirty&&<p className="muted" role="status">{t('Filtre neaplicate. Rezultatele și paginarea folosesc ultima perioadă confirmată.','Unapplied filters. Results and pagination use the last applied period.')}</p>}
+      {failed&&<p className="issue warning" role="alert">{t('Citirea a eșuat. Rezultatele anterioare pot fi depășite.','Read failed. Previous results may be stale.')}</p>}
       {!data ? (
-        <p role="status">{t('Se încarcă exporturile…', 'Loading exports…')}</p>
+        <p role="status">{failed?t('Nu există încă rezultate disponibile.','No results available yet.'):t('Se încarcă exporturile…', 'Loading exports…')}</p>
       ) : (
         <>
           <div className="stats">
@@ -548,7 +593,13 @@ export function PostingDashboard({ t, run, open }: Any) {
               )}
             </p>
           )}
-          <div className="table-wrap">
+          <div className="lm-operation-summary">
+            <button type="button" className={'secondary '+(view==='batches'?'is-current':'')} aria-pressed={view==='batches'} onClick={()=>switchView('batches')}>{t('Exporturi','Exports')} · {data.total}</button>
+            <button type="button" className={'secondary '+(view==='totals'?'is-current':'')} aria-pressed={view==='totals'} onClick={()=>switchView('totals')}>{t('Totaluri contabile','Accounting totals')}</button>
+            <button type="button" className={'secondary '+(view==='exceptions'?'is-current':'')} aria-pressed={view==='exceptions'} onClick={()=>switchView('exceptions')}>{t('Deconturi în verificare','Reports awaiting review')} · {data.exceptions.length}</button>
+          </div>
+          {view==='batches'&&<>
+          <div className="table-wrap" role="region" aria-label={t('Exporturi contabile','Accounting exports')} tabIndex={0}>
             <table>
               <thead>
                 <tr>
@@ -576,33 +627,22 @@ export function PostingDashboard({ t, run, open }: Any) {
                           {t('Ciclul', 'Cycle')} {b.cycle}
                         </small>
                       </td>
-                      <td>{new Date(b.at).toLocaleDateString('ro-RO')}</td>
+                      <td>{displayDate(b.at,t)}</td>
                       <td>
-                        {t(
-                          (
-                            {
-                              Exported: 'Nepostat',
-                              Posted: 'Postat',
-                              Voided: 'Anulat',
-                              Reversed: 'Reversat',
-                            } as Any
-                          )[b.state] || b.state,
-                          b.state,
-                        )}
+                        {b.state==='Exported'?t('Exportat · nepostat','Exported · not posted'):b.state==='Posted'?t('Postat în ERP','Posted in ERP'):uiLabel('status',b.state,t)}
                       </td>
                       <td>{b.reference || '—'}</td>
                       <td>
                         <button
                           className="text-button"
-                          onClick={() =>
-                            run(async () => S(await api('/finance/batches/' + b.id + '/lines')))
-                          }
+                          disabled={loading} onClick={()=>readTrace(b.id)}
                         >
                           {t('Vezi rândurile salvate', 'View saved lines')}
                         </button>
-                        <a className="text-button" href={'/api/batches/' + b.id + '/xlsx'}>
-                          {t('Descarcă XLSX', 'Download XLSX')}
-                        </a>
+                        {b.combined&&<small className="lm-cell-line" title={b.fileName}>{b.fileName}</small>}
+                        {b.downloadAvailable!==false&&<a className="text-button" href={'/api/batches/' + b.id + '/xlsx'}>
+                          {b.combined?t('Descarcă Excel comun','Download shared Excel'):t('Descarcă XLSX', 'Download XLSX')}
+                        </a>}
                       </td>
                     </tr>
                   );
@@ -619,61 +659,47 @@ export function PostingDashboard({ t, run, open }: Any) {
             <div className="actions">
               <button
                 className="secondary"
-                disabled={data.page === 1}
+                disabled={loading||data.page === 1}
                 onClick={() => run(() => load(data.page - 1))}
               >
                 {t('Anterior', 'Previous')}
               </button>
-              <span>{data.page}</span>
+              <span role="status">{(data.page-1)*25+1}–{Math.min(data.page*25,data.total)} / {data.total}</span>
               <button
                 className="secondary"
-                disabled={data.page * 25 >= data.total}
+                disabled={loading||data.page * 25 >= data.total}
                 onClick={() => run(() => load(data.page + 1))}
               >
                 {t('Următor', 'Next')}
               </button>
             </div>
           )}
-          <div className="form-grid">
+          </>}
+          {view==='totals'&&<section aria-label={t('Totaluri contabile','Accounting totals')}>
+            <p className="muted">{t('Totalurile sunt cele returnate de server pentru întreaga perioadă, nu doar pagina curentă.','Totals are returned by the server for the whole period, not only the current page.')}</p>
             {[
-              ['byDepartment', t('Pe departament', 'By department')],
-              ['byVendor', t('Pe furnizor', 'By vendor')],
-              ['byCategory', t('Pe categorie', 'By category')],
-            ].map(([key, label]) => (
-              <section key={key}>
-                <h2>{label}</h2>
-                {data[key].map((g: Any) => (
-                  <p key={g.key}>
-                    {g.key || t('Neînregistrat', 'Not recorded')}:{' '}
-                    <strong>{money(g.total)} RON</strong>
-                  </p>
-                ))}
-              </section>
-            ))}
-          </div>
-          <details>
-            <summary>
-              {t('Deconturi în verificare', 'Reports awaiting review')} ({data.exceptions.length})
-            </summary>
-            {data.exceptions.map((r: Any) => (
-              <p key={r.id}>
-                <button className="text-button" onClick={() => open(r.id)}>
-                  {r.number}
-                </button>{' '}
-                ·{' '}
-                {r.state === 'READY_FOR_ERP'
-                  ? t('Gata de export', 'Ready for export')
-                  : t('În verificare Finance', 'Under Finance review')}
-              </p>
-            ))}
-          </details>
+              ['byDepartment',t('Pe departament','By department')],
+              ['byVendor',t('Pe furnizor','By vendor')],
+              ['byCategory',t('Pe categorie','By category')],
+            ].map(([key,label])=><PostingGroup key={key} t={t} label={label} rows={data[key]||[]}/>)}
+          </section>}
+          {view==='exceptions'&&<section aria-label={t('Deconturi în verificare','Reports awaiting review')}>
+            <WorkspaceSearch t={t} label={t('Caută număr sau stare','Search number or status')} value={exceptionQuery} onChange={(v:string)=>{ExceptionQuery(v);ExceptionPage(0);}}/>
+            {exceptions.rows.map(r=><div key={r.id} className="simple-row">
+              <button className="text-button" onClick={()=>open(r.id)}>{r.number}</button>
+              <span>{r.state==='READY_FOR_ERP'?t('Gata de export','Ready for export'):t('În verificare Finance','Under Finance review')}</span>
+            </div>)}
+            {!exceptions.total&&<p className="muted">{t('Niciun decont în această selecție.','No reports in this selection.')}</p>}
+            <WorkspacePager t={t} window={exceptions} label={t('deconturi','reports')} onPage={ExceptionPage}/>
+          </section>}
         </>
       )}
-      {selected && (
+      {traceBusy&&<p role="status">{t('Se citesc rândurile contabile…','Loading posting lines…')}</p>}
+      {selected && view==='batches' && (
         <section className="panel">
           <div className="section-heading">
             <h2>{t('Rânduri contabile salvate', 'Saved posting lines')}</h2>
-            <button className="secondary" onClick={() => S(null)}>
+            <button className="secondary" onClick={clearTrace}>
               {t('Închide detaliile', 'Close details')}
             </button>
           </div>

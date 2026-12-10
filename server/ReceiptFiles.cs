@@ -12,7 +12,7 @@ public static class ReceiptFiles
             async (string cui, string date, Db db) =>
             {
                 var code = Rules.Cui(cui);
-                var valid = Rules.ValidCui(code);
+                var valid = Rules.ValidReceiptCui(cui);
                 Guard.Require(
                     DateOnly.TryParse(date, out var day),
                     "date",
@@ -26,7 +26,11 @@ public static class ReceiptFiles
                     {
                         cui = code,
                         valid,
-                        found = found != null,
+                        // A registry miss or checksum mismatch does not invalidate
+                        // the printed evidence captured by an employee.
+                        printedCui = Rules.ReceiptCui(cui),
+                        registeredPrefix = Rules.ReceiptCui(cui)?.StartsWith("RO", StringComparison.Ordinal),
+                        found = valid && found != null,
                         name = found?.NameRo,
                         nameEn = found?.NameEn,
                         hasErpAccount = found != null
@@ -36,10 +40,10 @@ public static class ReceiptFiles
                                     a.Cui == code && a.From <= day && (a.To == null || a.To >= day)
                                 )
                             ),
-                        messageRo = !valid ? "CUI invalid. Verifică cifrele de pe bon."
+                        messageRo = !valid ? Rules.ReceiptCuiFormatRo
                         : found != null ? "Furnizor găsit în baza internă."
                         : "Furnizorul nu există în baza internă. Verifică CUI-ul pe bon; dacă este corect, confirmă și păstrează-l. Finance va adăuga furnizorul.",
-                        messageEn = !valid ? "Invalid VAT ID. Check the receipt."
+                        messageEn = !valid ? Rules.ReceiptCuiFormatEn
                         : found != null ? "Supplier found in the internal database."
                         : "Supplier is absent from the internal database. Check the VAT ID; if correct, confirm and keep it. Finance will add the supplier.",
                     }
@@ -216,12 +220,15 @@ public static class ReceiptFiles
                 file.FileName,
                 reason = form["reason"].ToString(),
                 coversAll = form["coversAll"].ToString(),
-                capture = grant != null || c.Request.Path.Value?.EndsWith("/capture") == true,
+                capture = (grant != null && grant.ReceiptMode != "Manual") || c.Request.Path.Value?.EndsWith("/capture") == true,
+                receiptMode = grant?.ReceiptMode,
                 documentId = grant?.Document,
             },
             async () =>
             {
                 var r = await svc.Version(id, version, c.User);
+                if ((grant != null && grant.ReceiptMode != "Manual") || c.Request.Path.Value?.EndsWith("/capture") == true)
+                    OcrAccess.RequireIntake(r, c.User, grant?.ReceiptMode);
                 svc.Edit(r, c.User, form["reason"]);
                 var line = lineId == null ? null : r.Lines.SingleOrDefault(l => l.Id == lineId && !l.Archived);
                 Guard.Require(lineId == null || line != null, "line", "Bon inexistent.", "Receipt not found.", 404);
@@ -232,8 +239,9 @@ public static class ReceiptFiles
                     $"Limita documentelor este de {maxReport / 1024 / 1024} MB per decont.",
                     $"Report file limit is {maxReport / 1024 / 1024} MB."
                 );
-                var capture = grant != null || c.Request.Path.Value?.EndsWith("/capture") == true;
-                if (lineId == null && !capture)
+                var manual = grant?.ReceiptMode == "Manual";
+                var capture = (grant != null && !manual) || c.Request.Path.Value?.EndsWith("/capture") == true;
+                if (lineId == null && !capture && !manual)
                     Guard.Require(
                         form["coversAll"] == "true" && r.Lines.Any(l => !l.Archived),
                         "coverage",
@@ -265,12 +273,13 @@ public static class ReceiptFiles
                         Scan = grant == null ? "Pending" : "AwaitingCompletion",
                         UploadedBy = Reports.Actor(c.User),
                         Capture = capture,
+                        ReceiptMode = manual ? "Manual" : capture ? grant?.ReceiptMode ?? "Auto" : "Auto",
                         ReportId = id,
                         Name = Path.GetFileName(file.FileName),
                         Mime = mime,
                         Hash = hash,
                         Size = bytes.Length,
-                        CoveredLines = capture
+                        CoveredLines = capture || manual
                             ? "[]"
                             : Serialization.Write(r.Lines.Where(l => !l.Archived).Select(l => l.Id).ToList()),
                     };

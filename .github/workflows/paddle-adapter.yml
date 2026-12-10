@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - run: python -m pip install "Pillow>=10,<13" "numpy>=1.26,<3"
       - name: Validate Python source and image/box adapter without downloading models
         run: |
           python -m py_compile ocr/paddle_service.py
