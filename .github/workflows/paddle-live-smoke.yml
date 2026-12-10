@@ -3,8 +3,11 @@ on:
   push:
     branches:
       - ocr/paddle-supplier-learning-20261109
+      - main
     paths:
       - "ocr/**"
+      - "server/PaddleOcrClient.cs"
+      - "server/DocumentExtraction.cs"
       - ".github/workflows/paddle-live-smoke.yml"
   pull_request:
     paths:

@@ -8,8 +8,10 @@ Passing this preflight is NOT production approval; manual gates remain mandatory
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
+import re
 import sys
 from dataclasses import asdict, dataclass
 from typing import Mapping
@@ -70,6 +72,44 @@ def _is_https_endpoint(value: str) -> bool:
         return False
 
 
+def _private_ocr_endpoint(value: str) -> bool:
+    """Offline syntax gate, not a DNS or network reachability certification."""
+    try:
+        # Reject parser-dependent or credential-bearing URLs before parsing.
+        if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value) or "\\" in value:
+            return False
+        parsed = urlsplit(value)
+        if (parsed.scheme not in ("http", "https") or not parsed.hostname
+                or parsed.username is not None or parsed.password is not None
+                or "?" in value or "#" in value or parsed.path not in ("", "/")
+                or (parsed.port is not None and not 1 <= parsed.port <= 65535)):
+            return False
+        host = parsed.hostname.lower()
+        if "%" in host:
+            return False
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            # Restrict DNS syntax to normal service names/internal suffixes.
+            # Do not resolve DNS or imply that an internal-looking name is private.
+            labels = host.split(".")
+            if not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                       for label in labels) or len(host) > 253:
+                return False
+            if len(labels) == 1:
+                return (bool(re.fullmatch(r"[a-z][a-z0-9-]*", host))
+                        and host not in ("localhost", "localdomain")
+                        and not host.startswith("0x"))
+            return host.endswith((".internal", ".svc", ".svc.cluster.local")) and labels[0] != "localhost"
+        # Explicit private deployment networks only, not loopback, shared
+        # carrier space, link-local, reserved or public addresses.
+        networks = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+        return any(address.version == network.version and address in network
+                   for network in map(ipaddress.ip_network, networks))
+    except (ValueError, UnicodeError):
+        return False
+
+
 def check(config: Mapping[str, str]) -> list[Finding]:
     results: list[Finding] = []
 
@@ -121,6 +161,13 @@ def check(config: Mapping[str, str]) -> list[Finding]:
         block("ANTIVIRUS_SCANNER", "Configure a reachable private antivirus scanning service.")
     if _value(config, "Ocr__Enabled").casefold() != "true":
         block("OCR_REQUIRED", "Production acceptance requires the OCR service enabled and exercised on real documents.")
+    ocr_endpoint = _value(config, "Ocr__ServiceUrl")
+    if not ocr_endpoint:
+        block("OCR_SERVICE_URL", "Configure an explicit private PaddleOCR service origin.")
+    elif not _private_ocr_endpoint(ocr_endpoint):
+        block("OCR_PRIVATE_ENDPOINT", "Use an internal PaddleOCR origin without credentials, public addresses or localhost.")
+    else:
+        warn("OCR_PRIVATE_ROUTING", "Verify private DNS resolution, service reachability and ingress/egress isolation in the actual deployment.")
 
     keys_dir = _value(config, "Data__Directory")
     if not keys_dir or not os.path.isabs(keys_dir):
@@ -142,7 +189,6 @@ def check(config: Mapping[str, str]) -> list[Finding]:
         warn("SMTP_TEST", "Confirm SMTP STARTTLS, password recovery and actual notification delivery to an isolated test mailbox.")
 
     # Production refuses arbitrary forwarded headers: require explicit upstream IPs.
-    import ipaddress
     proxies = _value(config, "ReverseProxy__KnownProxies")
     if not proxies:
         block("TRUSTED_PROXY", "Set ReverseProxy__KnownProxies to the actual ingress proxy IP addresses.")
