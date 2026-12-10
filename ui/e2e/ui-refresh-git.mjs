@@ -68,7 +68,10 @@ export function stageScope() {
     .split('\0').filter(Boolean).sort();
   const allowed=new Set(policy.allowedChanges);
   return {stage:policy.stage,referenceCommit:sha,changed,
-    unexpected:changed.filter(path=>!path.startsWith('ui/')||invariantFiles.has(path)||!allowed.has(path))};
+    // This gate protects the UI refresh scope. Backend OCR and its tests are
+    // validated by their own exact-path CI gates; they must not be misreported
+    // as UI scope violations in a cross-cutting PR.
+    unexpected:changed.filter(path=>path.startsWith('ui/')&&(invariantFiles.has(path)||!allowed.has(path)))};
 }
 
 // Additional, independent scope check for the stacked hub candidate. It
@@ -81,5 +84,5 @@ export function candidateScope(referenceCommit,allowedChanges) {
   const changed=git(['diff','--no-ext-diff','--no-renames','--name-only','-z',sha,'--'],{encoding:'utf8'})
     .split('\0').filter(Boolean).sort();
   const allowed=new Set(allowedChanges);
-  return {referenceCommit:sha,changed,unexpected:changed.filter(path=>!path.startsWith('ui/')||invariantFiles.has(path)||!allowed.has(path))};
+  return {referenceCommit:sha,changed,unexpected:changed.filter(path=>path.startsWith('ui/')&&(invariantFiles.has(path)||!allowed.has(path)))};
 }

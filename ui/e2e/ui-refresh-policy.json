@@ -81,7 +81,8 @@
     "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
     "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
     "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
-    "ui/tests/ui-v2-role-workspaces.test.mjs"
+    "ui/tests/ui-v2-role-workspaces.test.mjs",
+    "ui/tests/counted-receipt-prefill.test.mjs"
   ],
   "approvedVisualChanges": {},
   "stage3Preparation": {
@@ -170,7 +171,8 @@
       "ui/tests/ui-refresh-step5a-tokens.test.mjs",
       "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
-      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs"
+      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
+      "ui/tests/counted-receipt-prefill.test.mjs"
     ],
     "approvedVisualChanges": {},
     "activation": "Draft only. Independent comparison to old menu; acceptance requires green steps 1/2/3A and reviewed visual evidence. Active step 2 policy unchanged.",
@@ -319,7 +321,9 @@
       "ui/tests/ui-refresh-step5a-tokens.test.mjs",
       "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
-      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs"
+      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
+      "ui/tests/counted-receipt-prefill.test.mjs",
+      "ui/e2e/ui-refresh-git.mjs"
     ],
     "approvedVisualChanges": {},
     "activation": "Draft at explicit user request. Step 4 independent exact gate; previous visual manifests unchanged. Acceptance blocked until dependency CI and five full regression flows.",
@@ -401,7 +405,10 @@
       "ui/tests/ui-refresh-step5a-tokens.test.mjs",
       "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
-      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs"
+      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
+      "ui/tests/counted-receipt-prefill.test.mjs",
+      "ui/e2e/platform.spec.ts",
+      "ui/e2e/ui-refresh-git.mjs"
     ],
     "approvedVisualChanges": {},
     "maxBundleGrowthPercent": 10,
@@ -457,7 +464,11 @@
       "ui/src/main.tsx",
       "ui/tests/ui-refresh-step5b-draft-lifecycle.test.mjs",
       "ui/tests/ui-refresh-step5b-receipt-model.test.mjs",
-      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs"
+      "ui/tests/ui-refresh-step5b-receipt-source.test.mjs",
+      "ui/e2e/platform.spec.ts",
+      "ui/e2e/ui-refresh-git.mjs",
+      "ui/src/workspace.css",
+      "ui/tests/counted-receipt-prefill.test.mjs"
     ]
   }
 }

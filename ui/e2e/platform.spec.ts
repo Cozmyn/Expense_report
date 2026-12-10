@@ -1443,7 +1443,7 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     await expect(dialog).toBeVisible({timeout:30000});
     await expect(dialog.locator('.receipt-position')).toHaveText('Bonul '+(index+1)+' din 3');
     await expect(dialog.getByRole('button',{name:'Selectează manual bonurile',exact:true})).toHaveCount(0);
-    await expect(dialog.getByLabel('Total bon în moneda documentului',{exact:true})).toHaveValue('');
+    await expect(dialog.getByLabel('Total bon în moneda documentului',{exact:true})).toHaveValue(index < 2 ? amount+'.00' : '');
     await dialog.getByLabel('Furnizorul este din România?',{exact:true}).selectOption('no');
     await dialog.getByLabel('Data bonului / documentului',{exact:true}).fill('2026-10-15');
     await chooseCurrency(page, dialog.getByLabel('Moneda bonului',{exact:true}), 'RON');
@@ -1452,6 +1452,8 @@ test('Three receipt branches, mixed VAT and evidence enforcement through ERP', a
     const textPane = dialog.getByRole('region',{name:'Text extras OCR',exact:true});
     await expect(textPane.locator('.ocr-text-line').filter({hasText:/TOTAL\s+12[.,]00/i})).toBeVisible();
     if (index < 2) {
+      // The confirmed count retains the two OCR candidates and their amount
+      // proposals; opening the text panel must not be required to restore them.
       await dialog.getByRole('button',{name:'Alege din textul OCR: Total',exact:true}).click();
       const rawAmount = index === 0 ? /TOTAL\s+12[.,]00/i : /TOTAL\s+23[.,]00/i;
       await textPane.locator('.ocr-text-line').filter({hasText:rawAmount}).first().click();
